@@ -1,48 +1,54 @@
-import type { Coin } from '@osprey/shared';
+import { COIN_NAMES, type Coin, type Holding } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { formatUsd } from '../lib/format';
-import { HOLDINGS } from '../mock';
-import { coinColor, color, font, text } from '../theme';
+import { color, font, text } from '../theme';
 import { Card } from './ui';
 
-const NAMES: Record<Coin, string> = { BTC: 'Bitcoin', ETH: 'Ethereum', USDC: 'USD Coin' };
-
-const total = HOLDINGS.reduce((sum, h) => sum + h.valueUsd, 0);
-
 /** Each holding with its share of the total, from 0 to 1. */
-export const HOLDING_SHARES = HOLDINGS.map((h) => ({ ...h, share: h.valueUsd / total }));
+export function withShares(holdings: Holding[]) {
+  const total = holdings.reduce((sum, h) => sum + h.valueUsd, 0);
+  return holdings.map((h) => ({ ...h, share: total > 0 ? h.valueUsd / total : 0 }));
+}
 
-export const holdingsMeta = `${HOLDINGS.length} assets`;
+export const holdingsMeta = (holdings: Holding[]) => `${holdings.length} ${holdings.length === 1 ? 'asset' : 'assets'}`;
 
 const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 
-export function HoldingsCard() {
+export function HoldingsCard({ holdings, tints }: { holdings: Holding[]; tints: Partial<Record<Coin, string>> }) {
+  const shares = withShares(holdings);
+  if (shares.length === 0) {
+    return (
+      <Card padded>
+        <Text style={text.body}>Nothing held yet.</Text>
+      </Card>
+    );
+  }
   return (
     <Card padded>
       <View
         style={styles.bar}
         accessible
-        accessibilityLabel={`Allocation: ${HOLDING_SHARES.map((h) => `${NAMES[h.coin]} ${pct(h.share)}`).join(', ')}`}
+        accessibilityLabel={`Allocation: ${shares.map((h) => `${COIN_NAMES[h.coin]} ${pct(h.share)}`).join(', ')}`}
       >
-        {HOLDING_SHARES.map((h, i) => (
+        {shares.map((h, i) => (
           <View
             key={h.coin}
             style={[
               styles.segment,
-              { flex: h.share, backgroundColor: coinColor[h.coin] },
+              { flex: h.share, backgroundColor: tints[h.coin] },
               i === 0 && styles.first,
-              i === HOLDING_SHARES.length - 1 && styles.last,
+              i === shares.length - 1 && styles.last,
             ]}
           />
         ))}
       </View>
       <View style={styles.legend}>
-        {HOLDING_SHARES.map((h) => (
+        {shares.map((h) => (
           <View key={h.coin} style={styles.item}>
-            <View style={[styles.swatch, { backgroundColor: coinColor[h.coin] }]} />
+            <View style={[styles.swatch, { backgroundColor: tints[h.coin] }]} />
             <Text style={styles.name} numberOfLines={1}>
-              {NAMES[h.coin]}
+              {COIN_NAMES[h.coin]}
               <Text style={styles.symbol}>{`  ${h.coin}`}</Text>
             </Text>
             <Text style={styles.pct}>{pct(h.share)}</Text>

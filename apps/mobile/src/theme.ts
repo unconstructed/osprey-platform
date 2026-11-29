@@ -1,3 +1,4 @@
+import type { Coin } from '@osprey/shared';
 import { StyleSheet } from 'react-native';
 
 // The Orrery direction from docs/design/orrery-home-directions.html: printed
@@ -31,8 +32,19 @@ export const color = {
   chartLine: '#EDEBE5',
 } as const;
 
-/** Each coin's colour in the allocation bar, the legend and the orrery. */
-export const coinColor = { BTC: color.accent, ETH: color.sage, USDC: color.graphite } as const;
+const FIXED_TINT: Partial<Record<Coin, string>> = { BTC: color.accent, ETH: color.sage, USDC: color.graphite };
+const EXTRA_TINTS = [color.mustard, color.ink2, color.chartDim, '#B9B2A4', '#77706A'];
+
+/**
+ * Each coin's colour in the allocation bar, the legend and the orrery. BTC, ETH and
+ * cash keep theirs; other coins take the next free tint, in the order given.
+ */
+export function coinTints(coins: readonly Coin[]): Partial<Record<Coin, string>> {
+  const out: Partial<Record<Coin, string>> = {};
+  let next = 0;
+  for (const c of coins) out[c] = FIXED_TINT[c] ?? EXTRA_TINTS[next++ % EXTRA_TINTS.length];
+  return out;
+}
 
 export const radius = { card: 24, inner: 8, key: 12 } as const;
 

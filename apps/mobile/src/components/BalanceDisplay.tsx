@@ -6,7 +6,7 @@ import Svg, { Circle, ClipPath, Defs, Path, Pattern, Rect } from 'react-native-s
 import { useLoop } from '../hooks/motion';
 import { chartPaths } from '../lib/chart';
 import { formatSignedPct, formatSignedUsd, formatUsd, splitUsd } from '../lib/format';
-import { ACCOUNTS, type RangeKey } from '../mock';
+import type { Period } from '../hooks/useValueHistory';
 import { color, font, radius } from '../theme';
 import { Label, Led, Meta } from './ui';
 
@@ -16,23 +16,33 @@ import { Label, Led, Meta } from './ui';
 const CHART_HEIGHT = 84;
 const PING_EASING = Easing.out(Easing.quad);
 
+/** A flat line while the history loads. */
+const FLAT = [1, 1];
+
 export function BalanceDisplay({
   mode,
-  range,
+  balanceUsd,
+  period,
   still,
   onLayout,
 }: {
   mode: AccountMode;
-  range: RangeKey;
+  /** Null while prices load. */
+  balanceUsd: number | null;
+  /** Null while the history loads. */
+  period: Period | null;
   still: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const account = ACCOUNTS[mode];
-  const period = account.ranges[range];
-  const { whole, cents } = splitUsd(account.balanceUsd);
+  const { whole, cents } = balanceUsd === null ? { whole: '—', cents: '' } : splitUsd(balanceUsd);
   const demo = mode === 'demo';
-  const falling = period.changeUsd < 0;
+  const falling = (period?.changeUsd ?? 0) < 0;
+  const label = demo ? 'Demo' : 'Live';
+  const summary =
+    balanceUsd === null
+      ? `${label} balance loading`
+      : `${label} balance ${formatUsd(balanceUsd)}.${period ? ` ${period.when}: ${formatSignedUsd(period.changeUsd)}, ${formatSignedPct(period.changePct, 2)}` : ''}`;
 
   return (
     <View
@@ -42,13 +52,13 @@ export function BalanceDisplay({
         onLayout?.(e);
       }}
       accessible
-      accessibilityLabel={`${demo ? 'Demo' : 'Live'} balance ${formatUsd(account.balanceUsd)}. ${period.when}: ${formatSignedUsd(period.changeUsd)}, ${formatSignedPct(period.changePct, 2)}`}
+      accessibilityLabel={summary}
     >
       <View style={styles.top}>
         <View style={styles.head}>
           <Label n="01" title="Balance" dark />
           <Meta dark led={<Led on tint={demo ? color.mustard : color.accent} />}>
-            {demo ? 'Demo' : 'Live'}
+            {label}
           </Meta>
         </View>
         <View style={styles.balance}>
@@ -57,22 +67,29 @@ export function BalanceDisplay({
           <Text style={styles.cents}>{cents}</Text>
         </View>
         <View style={styles.delta}>
-          <Svg width={8} height={7} viewBox="0 0 8 7" style={falling ? styles.flip : undefined}>
-            <Path d="M4 0 8 7H0z" fill={color.accent} />
-          </Svg>
-          <Text style={styles.deltaText}>{formatSignedUsd(period.changeUsd)}</Text>
-          <Text style={styles.deltaText}>{formatSignedPct(period.changePct, 2)}</Text>
-          <Text style={styles.when}>{period.when}</Text>
+          {period ? (
+            <>
+              <Svg width={8} height={7} viewBox="0 0 8 7" style={falling ? styles.flip : undefined}>
+                <Path d="M4 0 8 7H0z" fill={color.accent} />
+              </Svg>
+              <Text style={styles.deltaText}>{formatSignedUsd(period.changeUsd)}</Text>
+              <Text style={styles.deltaText}>{formatSignedPct(period.changePct, 2)}</Text>
+              <Text style={styles.when}>{period.when}</Text>
+            </>
+          ) : (
+            <Text style={styles.when}>Loading prices</Text>
+          )}
         </View>
       </View>
-      {width > 0 ? <Chart values={period.values} width={width} still={still} /> : null}
+      {width > 0 ? <Chart values={period?.values ?? FLAT} width={width} still={still || !period} /> : null}
     </View>
   );
 }
 
 /** Dot-matrix chart: dim dots everywhere, lit dots under the line, a live dot at the end. */
 function Chart({ values, width, still }: { values: number[]; width: number; still: boolean }) {
-  const p = useMemo(() => chartPaths(values, width, CHART_HEIGHT), [values, width]);
+  // A move of under half a percent stays small on the chart.
+  const p = useMemo(() => chartPaths(values, width, CHART_HEIGHT, undefined, undefined, undefined, Math.max(...values) * 0.005), [values, width]);
   return (
     <View style={[styles.chart, { width }]}>
       <Svg width={width} height={CHART_HEIGHT}>

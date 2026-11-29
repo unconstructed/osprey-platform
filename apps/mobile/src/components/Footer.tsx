@@ -16,7 +16,7 @@ const RECTS = (() => {
   return rects;
 })();
 
-export function Footer() {
+export function Footer({ screen }: { screen: string }) {
   return (
     <View style={styles.foot}>
       <Text style={styles.note}>Your crypto stays in your own wallet. Not FDIC insured. Prices can fall as well as rise.</Text>
@@ -26,7 +26,7 @@ export function Footer() {
             <Rect key={r.x} x={r.x} y={0} width={r.width} height={24} fill={color.ink2} />
           ))}
         </Svg>
-        <Text style={styles.tagText}>OSP · Home · v0.3</Text>
+        <Text style={styles.tagText}>OSP · {screen} · v0.4</Text>
       </View>
     </View>
   );

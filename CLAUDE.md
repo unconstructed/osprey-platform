@@ -42,6 +42,10 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
    preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent.
 4. **Placeholder strategy signals:** a fake feed of signals in the schema of `docs/app/technical.md`, shown in
    the app. No real strategy, no trading.
+5. **Pretend trading (Demo):** 10,000 USD of pretend money kept on the device; buy and sell any coin in
+   `COINS` (`packages/shared`) at live prices from Coinbase's free public feed, with a 0.3% placeholder fee;
+   the sample signal's Approve fills at the live price; Activity lists every trade. Done (owner, 2026-11-29:
+   "both", "we want access to more coin"). Built before step 2.
 
 ## Running the app
 

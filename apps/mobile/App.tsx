@@ -1,12 +1,35 @@
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import { InterTight_300Light, InterTight_400Regular, InterTight_500Medium } from '@expo-google-fonts/inter-tight';
 import { useFonts } from 'expo-font';
+import type { AccountMode } from '@osprey/shared';
 import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TabBar, type Tab } from './src/components/TabBar';
+import { ActivityScreen } from './src/screens/ActivityScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { TradeScreen } from './src/screens/TradeScreen';
+import { DemoProvider } from './src/state/demo';
+import { PricesProvider } from './src/state/prices';
 import { color } from './src/theme';
+
+const READY: Tab[] = ['home', 'trade', 'activity'];
+
+/** The screens and the tab bar. Demo first: Live is placeholder until login arrives. */
+function Shell() {
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<Tab>('home');
+  const [mode, setMode] = useState<AccountMode>('demo');
+  const props = { mode, onModeChange: setMode };
+  return (
+    <View style={styles.app}>
+      {tab === 'trade' ? <TradeScreen {...props} /> : tab === 'activity' ? <ActivityScreen {...props} /> : <HomeScreen {...props} />}
+      <TabBar bottomInset={insets.bottom} current={tab} ready={READY} onSelect={setTab} />
+    </View>
+  );
+}
 
 export default function App() {
   const [loaded, error] = useFonts({
@@ -21,11 +44,17 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       {/* If the fonts fail to load, show the app in the system font rather than nothing. */}
-      <View style={styles.page}>{loaded || error ? <HomeScreen /> : null}</View>
+      <PricesProvider>
+        <DemoProvider>
+          <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
+        </DemoProvider>
+      </PricesProvider>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
+  // On a wide web screen the app keeps phone width, centred.
+  app: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' },
 });
