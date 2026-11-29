@@ -19,3 +19,26 @@ module "database" {
   multi_az              = false
   deletion_protection   = false
 }
+
+module "redis" {
+  source = "../../modules/redis"
+
+  name               = "osprey-dev"
+  vpc_id             = module.network.vpc_id
+  vpc_cidr           = module.network.vpc_cidr
+  private_subnet_ids = module.network.private_subnet_ids
+
+  # Dev: one node, no snapshots. Prod: node_count = 2, snapshot_days = 7.
+}
+
+module "queues" {
+  source = "../../modules/queues"
+
+  name = "osprey-dev"
+}
+
+module "secrets" {
+  source = "../../modules/secrets"
+
+  name = "osprey-dev"
+}
