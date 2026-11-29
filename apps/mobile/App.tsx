@@ -8,16 +8,18 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar, type Tab } from './src/components/TabBar';
+import { AccountScreen } from './src/screens/AccountScreen';
 import { ActivityScreen } from './src/screens/ActivityScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { TradeScreen } from './src/screens/TradeScreen';
 import { DemoProvider } from './src/state/demo';
 import { PricesProvider } from './src/state/prices';
 import { color } from './src/theme';
+import { WalletProvider } from './src/wallet/WalletProvider';
 
-const READY: Tab[] = ['home', 'trade', 'activity'];
+const READY: Tab[] = ['home', 'trade', 'activity', 'account'];
 
-/** The screens and the tab bar. Demo first: Live is placeholder until login arrives. */
+/** The screens and the tab bar. Demo first: it works without logging in. */
 function Shell() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('home');
@@ -25,7 +27,15 @@ function Shell() {
   const props = { mode, onModeChange: setMode };
   return (
     <View style={styles.app}>
-      {tab === 'trade' ? <TradeScreen {...props} /> : tab === 'activity' ? <ActivityScreen {...props} /> : <HomeScreen {...props} />}
+      {tab === 'trade' ? (
+        <TradeScreen {...props} />
+      ) : tab === 'activity' ? (
+        <ActivityScreen {...props} />
+      ) : tab === 'account' ? (
+        <AccountScreen {...props} />
+      ) : (
+        <HomeScreen {...props} />
+      )}
       <TabBar bottomInset={insets.bottom} current={tab} ready={READY} onSelect={setTab} />
     </View>
   );
@@ -44,11 +54,13 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       {/* If the fonts fail to load, show the app in the system font rather than nothing. */}
-      <PricesProvider>
-        <DemoProvider>
-          <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
-        </DemoProvider>
-      </PricesProvider>
+      <WalletProvider>
+        <PricesProvider>
+          <DemoProvider>
+            <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
+          </DemoProvider>
+        </PricesProvider>
+      </WalletProvider>
     </SafeAreaProvider>
   );
 }

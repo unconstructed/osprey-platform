@@ -23,6 +23,7 @@ export function BalanceDisplay({
   mode,
   balanceUsd,
   period,
+  status,
   still,
   onLayout,
 }: {
@@ -31,6 +32,8 @@ export function BalanceDisplay({
   balanceUsd: number | null;
   /** Null while the history loads. */
   period: Period | null;
+  /** Shown while there's no period, instead of "Loading prices". */
+  status?: string;
   still: boolean;
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
@@ -41,7 +44,7 @@ export function BalanceDisplay({
   const label = demo ? 'Demo' : 'Live';
   const summary =
     balanceUsd === null
-      ? `${label} balance loading`
+      ? `${label} balance: ${status ?? 'loading'}`
       : `${label} balance ${formatUsd(balanceUsd)}.${period ? ` ${period.when}: ${formatSignedUsd(period.changeUsd)}, ${formatSignedPct(period.changePct, 2)}` : ''}`;
 
   return (
@@ -77,7 +80,7 @@ export function BalanceDisplay({
               <Text style={styles.when}>{period.when}</Text>
             </>
           ) : (
-            <Text style={styles.when}>Loading prices</Text>
+            <Text style={styles.when}>{status ?? 'Loading prices'}</Text>
           )}
         </View>
       </View>
