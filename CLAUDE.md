@@ -25,6 +25,7 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 osprey-platform/
 ├── apps/mobile/        # Expo (React Native, TypeScript): iOS and Android
 ├── packages/shared/    # types shared by the app and, later, the services
+├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
 ```
 
