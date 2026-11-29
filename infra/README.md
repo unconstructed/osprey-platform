@@ -1,7 +1,11 @@
 # Infrastructure (Terraform, AWS us-east-1)
 
 - `bootstrap/` - the S3 bucket that holds Terraform state for every other root. Run once; its own state is local.
-- `envs/dev/` - the dev environment (later). Prod will be a separate AWS account.
+- `envs/dev/` - dev: the network, one small server (the "dev box") running the whole stack, the trade queue and
+  the secret slots.
+- `modules/` - building blocks. `database` (RDS) and `redis` (ElastiCache Valkey) are the AWS-managed versions for
+  prod; both were built and tested once in dev before dev moved to the dev box.
+- `PROD.md` - how to stand up prod (a separate AWS account).
 
 Run from a root folder with the `osprey-dev` profile set up:
 
@@ -19,15 +23,34 @@ Environments use the bucket like this (S3-native locking, no DynamoDB):
       use_lockfile = true
     }
 
+## Dev box
+
+One `t4g.small` server (2 vCPU, 2 GB memory plus 2 GB swap, Ubuntu 24.04, ARM) in a public subnet with a fixed
+address and **no inbound ports**. Docker Compose in `/opt/osprey` runs Postgres 17 and Valkey 8 (Redis-compatible);
+the API, trade router and engine join it later. Ubuntu installs security updates automatically.
+
+- **Get in:** AWS console, EC2, Instances, `osprey-dev`, Connect, Session Manager. No SSH keys.
+- **Database shell:** `sudo docker compose -f /opt/osprey/compose.yaml exec postgres psql -U osprey`
+- **Passwords:** generated on first boot into `/opt/osprey/.env` (root only). They never leave the box and are not
+  in code or Terraform state.
+- **Off switch:** EC2, Instances, Stop. Stopped, it costs about $5 a month (disk and fixed address). Data survives
+  a stop and start, but not a rebuild.
+- **Rebuild** (wipes dev data and re-runs `modules/devbox/cloud-init.sh`):
+  `terraform apply -replace=module.devbox.aws_instance.this`
+- Dev data is pretend, so there are no backups.
+
+Monthly cost, running: server ~$12.30, disk ~$1.60, fixed address ~$3.65, KMS key and two secrets ~$1.80;
+queue, network and state bucket ~$0. About **$19**.
+
 ## Network and the NAT gateway
 
 Dev has **no NAT gateway**, to save about $33 a month per zone (plus $0.045 per GB of traffic through it).
 Private subnets have no route to the internet; a free S3 gateway endpoint lets them reach S3.
 
 What that means in dev:
-- **Database and Redis** sit in private subnets. They never call out to the internet, so they need no NAT.
-- **App containers** (ECS) run in public subnets with a public IP, so they can pull images and call outside APIs.
-  Security groups allow inbound traffic only from the load balancer. Each public IP costs about $3.60 a month.
+- The dev box sits in a public subnet with a public address, so it can download updates and call Privy, the RPC
+  provider and 0x. It accepts no inbound connections.
+- The private subnets are empty in dev.
 
 **A NAT gateway (or VPC interface endpoints) becomes required when** any service must reach the internet from a
 private subnet. That happens in **prod**: the trade router, chain watcher and workers belong in private subnets

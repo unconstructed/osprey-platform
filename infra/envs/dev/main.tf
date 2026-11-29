@@ -5,30 +5,15 @@ module "network" {
   cidr_block = "10.10.0.0/16"
 }
 
-module "database" {
-  source = "../../modules/database"
+# The whole dev stack (Postgres, Valkey, later the API, trade router and engine)
+# runs on one small server to keep dev cheap. Prod uses the managed
+# modules/database and modules/redis instead; see infra/PROD.md.
+module "devbox" {
+  source = "../../modules/devbox"
 
-  name               = "osprey-dev"
-  vpc_id             = module.network.vpc_id
-  vpc_cidr           = module.network.vpc_cidr
-  private_subnet_ids = module.network.private_subnet_ids
-
-  # Dev: single zone, deletable, 1 day of backups (AWS free plan limit).
-  # Prod: multi_az and deletion_protection true, 7+ days of backups.
-  backup_retention_days = 1
-  multi_az              = false
-  deletion_protection   = false
-}
-
-module "redis" {
-  source = "../../modules/redis"
-
-  name               = "osprey-dev"
-  vpc_id             = module.network.vpc_id
-  vpc_cidr           = module.network.vpc_cidr
-  private_subnet_ids = module.network.private_subnet_ids
-
-  # Dev: one node, no snapshots. Prod: node_count = 2, snapshot_days = 7.
+  name      = "osprey-dev"
+  vpc_id    = module.network.vpc_id
+  subnet_id = module.network.public_subnet_ids[0]
 }
 
 module "queues" {
