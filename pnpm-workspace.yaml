@@ -7,3 +7,4 @@ nodeLinker: hoisted
 
 allowBuilds:
   '@parcel/watcher': false
+  '@reown/appkit': false

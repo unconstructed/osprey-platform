@@ -37,7 +37,8 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
 
 1. **Skeleton:** the workspace, the Expo app that opens to a home screen, `packages/shared`.
 2. **Login and wallet:** Privy login (email) with an embedded wallet on Base Sepolia; show the address and the
-   test-ETH and test-USDC balances. Needs the Privy App ID from the owner.
+   test-ETH and test-USDC balances. Web: done (Privy's React SDK, `src/wallet/WalletProvider.web.tsx`; the public
+   App ID is in `apps/mobile/src/config.ts`). Phone: waits for the development build (below).
 3. **"Hold this mix" screen:** pick a mix of BTC, ETH and USDC, see the current mix against the target, and a
    preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent.
 4. **Placeholder strategy signals:** a fake feed of signals in the schema of `docs/app/technical.md`, shown in
@@ -54,9 +55,12 @@ needs a Mac).
 
 - **Steps 1, 3 and 4:** `pnpm install`, then `cd apps/mobile && npx expo start --tunnel`, and scan the QR code with
   the free Expo Go app on the phone (the tunnel lets the phone reach the VPS).
-- **Step 2 on:** Privy's SDK uses native code, so it does not run in Expo Go or on the web. The app then needs a
+- **Web (login works here):** `cd apps/mobile && npx expo start --web`, then open http://localhost:8081. The
+  Privy dashboard must list that address under allowed domains. The first login window takes a few seconds in dev.
+- **Login on the phone:** Privy's phone SDK uses native code, so it does not run in Expo Go. It needs a
   development build (EAS Build, Expo's cloud builder; free plan) installed on the phone. Android: an APK, free.
-  iPhone: needs an Apple Developer account (99 USD a year); ask the owner before anything that costs money.
+  iPhone (the owner's phone): needs an Apple Developer account (99 USD a year); ask the owner before anything
+  that costs money. Until then the phone shows Demo, and Live says login comes with the phone build.
 
 ## Not here
 

@@ -13,15 +13,19 @@ import { RangeKeys } from '../components/RangeKeys';
 import { SignalCard, signalMeta, type SignalState } from '../components/SignalCard';
 import { StrategiesCard, strategiesMeta } from '../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../components/TabBar';
+import { WalletPrompt } from '../components/WalletPrompt';
 import { Led, Meta, Section, SECTION_HEAD } from '../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { useValueHistory } from '../hooks/useValueHistory';
-import { accountValue, holdingsOf, type Fill } from '../lib/paper';
+import { useWalletBalances } from '../hooks/useWalletBalances';
+import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
 import type { RangeKey } from '../lib/ranges';
-import { HOLDINGS, LIVE_PLACEHOLDER, SIGNAL, SIGNAL_CARD } from '../mock';
+import { SIGNAL, SIGNAL_CARD } from '../mock';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
 import { coinTints, color } from '../theme';
+import { useWallet } from '../wallet/WalletProvider';
+import type { Wallet } from '../wallet/types';
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the
 // coin's share, so a coin at 50% has radius 10.
@@ -39,6 +43,14 @@ function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): 
 
 const NO_FILLS: Fill[] = [];
 const LIVE_LATER = 'Live trades come later. Switch to Demo to try it with pretend money.';
+const YEAR = 365 * 86_400;
+
+function walletStatus(wallet: Wallet): string {
+  if (wallet.status === 'out') return 'Logged out';
+  if (wallet.status === 'creating') return 'Making your wallet';
+  if (wallet.status === 'unavailable') return 'Phone login comes later';
+  return 'Loading';
+}
 
 function toBox(e: LayoutChangeEvent): Box {
   const { x, y, width, height } = e.nativeEvent.layout;
@@ -72,9 +84,22 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     liveValue: demoValue,
   });
 
-  const balanceUsd = live ? LIVE_PLACEHOLDER.balanceUsd : demoValue;
-  const period = live ? LIVE_PLACEHOLDER.ranges[range] : demoPeriod;
-  const holdings = live ? HOLDINGS : demoHoldings;
+  // Live: the user's own wallet on Base Sepolia, its test coins valued at real prices.
+  const wallet = useWallet();
+  const { balances } = useWalletBalances(wallet.status === 'in' ? wallet.address : null);
+  const liveQty = useMemo<Amounts>(() => (balances && balances.eth > 0 ? { ETH: balances.eth } : {}), [balances]);
+  const liveCash = balances?.usdc ?? 0;
+  const liveValue = balances ? accountValue(liveCash, liveQty, prices) : null;
+  const liveHoldings = useMemo(() => (balances ? holdingsOf(liveCash, liveQty, prices) : []), [balances, liveCash, liveQty, prices]);
+  const liveStart = useMemo(() => ({ cash: liveCash, qty: liveQty }), [liveCash, liveQty]);
+  // The wallet's own history isn't read yet: "ALL" shows today's coins over the past year.
+  const [yearAgo] = useState(() => Math.floor(Date.now() / 1000) - YEAR);
+  const livePeriod = useValueHistory({ start: liveStart, fills: NO_FILLS, startedAt: yearAgo, range, liveValue });
+
+  const balanceUsd = live ? liveValue : demoValue;
+  const period = live ? (balances ? livePeriod : null) : demoPeriod;
+  const holdings = live ? liveHoldings : demoHoldings;
+  const status = live && !balances ? walletStatus(wallet) : undefined;
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
 
@@ -130,8 +155,13 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
           />
           <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
             <AppBar mode={mode} onModeChange={onModeChange} unread={waiting} />
-            <BalanceDisplay mode={mode} balanceUsd={balanceUsd} period={period} still={still} onLayout={(e) => setDisplay(toBox(e))} />
+            <BalanceDisplay mode={mode} balanceUsd={balanceUsd} period={period} status={status} still={still} onLayout={(e) => setDisplay(toBox(e))} />
             <RangeKeys value={range} onChange={setRange} />
+            {live && wallet.status !== 'in' ? (
+              <View style={styles.prompt}>
+                <WalletPrompt wallet={wallet} />
+              </View>
+            ) : null}
 
             <Section n="02" title="Signal" meta={<Meta led={<Led on={waiting && !paused} blink still={still} />}>{signalMeta(signal, paused)}</Meta>}>
               <SignalCard
@@ -174,5 +204,6 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  prompt: { marginTop: 32 },
   content: { paddingHorizontal: 16 },
 });
