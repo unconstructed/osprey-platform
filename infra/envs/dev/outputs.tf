@@ -10,16 +10,12 @@ output "private_subnet_ids" {
   value = module.network.private_subnet_ids
 }
 
-output "db_endpoint" {
-  value = module.database.endpoint
+output "devbox_instance_id" {
+  value = module.devbox.instance_id
 }
 
-output "db_secret_arn" {
-  value = module.database.secret_arn
-}
-
-output "redis_endpoint" {
-  value = module.redis.endpoint
+output "devbox_public_ip" {
+  value = module.devbox.public_ip
 }
 
 output "trades_queue_url" {
