@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# React Native and Expo expect a flat node_modules.
+nodeLinker: hoisted
+
+allowBuilds:
+  '@parcel/watcher': false
