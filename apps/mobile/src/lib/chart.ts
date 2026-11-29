@@ -11,10 +11,15 @@ export type ChartPaths = {
   last: { x: number; y: number };
 };
 
-/** Scales `values` into a `width` x `height` box, leaving margins at the top, bottom and right. */
-export function chartPaths(values: number[], width: number, height = 84, top = 14, bottom = 6, right = 14): ChartPaths {
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min || 1;
+/**
+ * Scales `values` into a `width` x `height` box, leaving margins at the top, bottom and right.
+ * The vertical scale covers at least `minSpan`, so cents of change don't look like a crash.
+ */
+export function chartPaths(values: number[], width: number, height = 84, top = 14, bottom = 6, right = 14, minSpan = 0): ChartPaths {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = Math.max(hi - lo, minSpan) || 1;
+  const min = (lo + hi) / 2 - span / 2;
   const xEnd = width - right;
   const points = values.map((v, i) => ({
     x: (i * xEnd) / Math.max(1, values.length - 1),

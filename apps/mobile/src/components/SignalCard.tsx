@@ -1,37 +1,35 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatCountdown, formatUsd } from '../lib/format';
+import { formatCountdown, formatPrice, formatQty, formatUsd } from '../lib/format';
+import type { Fill } from '../lib/paper';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
 import { color, font, text } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Button, Card } from './ui';
 
-// One signal waiting for the user's yes or no. Placeholder only: approving sends nothing.
+// One signal waiting for the user's yes or no. The signal is a sample; in Demo,
+// Approve fills it at the live price with pretend money.
 
 export type SignalState = 'waiting' | 'approved' | 'skipped' | 'expired';
 
 const amount = formatUsd(SIGNAL_CARD.amountUsd, 0);
 
-const CLOSED: Record<Exclude<SignalState, 'waiting'>, { icon: IconName; title: string; body: string; meta: string }> = {
-  approved: {
-    icon: 'check',
-    title: 'Order sent',
-    body: `Buying ${amount} of ${SIGNAL.coin} at market. It will appear in Activity.`,
-    meta: `Order ${SIGNAL_CARD.orderRef} · market · ${formatUsd(SIGNAL_CARD.amountUsd)}`,
-  },
-  skipped: {
-    icon: 'dash',
-    title: 'Skipped',
-    body: `${SIGNAL_CARD.strategyName} will wait for the next dip.`,
-    meta: 'Signal closed · nothing bought',
-  },
-  expired: {
-    icon: 'dash',
-    title: 'Expired',
-    body: 'Signals never run late, so nothing was bought.',
-    meta: 'Signal closed · timed out',
-  },
-};
+type Closed = { icon: IconName; title: string; body: string; meta: string };
+
+function closedView(state: Exclude<SignalState, 'waiting'>, fill: Fill | null): Closed {
+  if (state === 'approved' && fill) {
+    return {
+      icon: 'check',
+      title: 'Bought',
+      body: `${formatQty(fill.qty)} ${fill.coin} at ${formatPrice(fill.price)}, with pretend money. It's in Activity.`,
+      meta: `Order ${fill.id.slice(-6)} · market · ${formatUsd(fill.usd)} · fee ${formatUsd(fill.fee)}`,
+    };
+  }
+  if (state === 'skipped') {
+    return { icon: 'dash', title: 'Skipped', body: `${SIGNAL_CARD.strategyName} will wait for the next dip.`, meta: 'Signal closed · nothing bought' };
+  }
+  return { icon: 'dash', title: 'Expired', body: 'Signals never run late, so nothing was bought.', meta: 'Signal closed · timed out' };
+}
 
 export function signalMeta(state: SignalState, paused: boolean): string {
   if (state !== 'waiting') return '0 waiting';
@@ -42,6 +40,9 @@ export function SignalCard({
   state,
   secondsLeft,
   paused,
+  fill,
+  note,
+  blocked,
   onApprove,
   onSkip,
   onReset,
@@ -49,12 +50,18 @@ export function SignalCard({
   state: SignalState;
   secondsLeft: number;
   paused: boolean;
+  /** The trade an approval made. */
+  fill: Fill | null;
+  /** Why the last approval did nothing, or why Approve is off. */
+  note: string | null;
+  /** True when Approve can't trade here (Live, for now). */
+  blocked: boolean;
   onApprove: () => void;
   onSkip: () => void;
   onReset: () => void;
 }) {
   if (state !== 'waiting') {
-    const closed = CLOSED[state];
+    const closed = closedView(state, fill);
     return (
       <Card padded>
         <View style={styles.done}>
@@ -93,8 +100,9 @@ export function SignalCard({
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
         <Button label="Skip" variant="ghost" onPress={onSkip} disabled={paused} style={styles.skip} />
-        <Button label="Approve" icon="approve" variant="primary" onPress={onApprove} disabled={paused} style={styles.approve} />
+        <Button label="Approve" icon="approve" variant="primary" onPress={onApprove} disabled={paused || blocked} style={styles.approve} />
       </View>
+      {note ? <Text style={[text.fine, styles.note]}>{note}</Text> : null}
     </Card>
   );
 }
@@ -116,6 +124,7 @@ const styles = StyleSheet.create({
   doneTitle: { marginTop: 8 },
   doneBody: { marginTop: 4 },
   doneMeta: { marginTop: 8 },
+  note: { marginTop: 8 },
   textButton: { height: 44, marginTop: 8, marginBottom: -8, marginLeft: 56, alignSelf: 'flex-start', justifyContent: 'center' },
   textButtonText: {
     fontFamily: font.monoMedium,

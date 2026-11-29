@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { RANGES, type RangeKey } from '../mock';
+import { RANGES, type RangeKey } from '../lib/ranges';
 import { color, font, radius } from '../theme';
 
 /** Keyboard-style keys under the balance: 1D, 1W, 1M, 1Y, ALL. */

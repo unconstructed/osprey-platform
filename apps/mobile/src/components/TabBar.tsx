@@ -1,31 +1,51 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { color, font } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 export const TAB_BAR_HEIGHT = 56;
 
-const TABS: { label: string; icon: IconName }[] = [
-  { label: 'Home', icon: 'home' },
-  { label: 'Strategies', icon: 'strategies' },
-  { label: 'Trade', icon: 'trade' },
-  { label: 'Activity', icon: 'activity' },
-  { label: 'Account', icon: 'account' },
+export type Tab = 'home' | 'strategies' | 'trade' | 'activity' | 'account';
+
+const TABS: { tab: Tab; label: string; icon: IconName }[] = [
+  { tab: 'home', label: 'Home', icon: 'home' },
+  { tab: 'strategies', label: 'Strategies', icon: 'strategies' },
+  { tab: 'trade', label: 'Trade', icon: 'trade' },
+  { tab: 'activity', label: 'Activity', icon: 'activity' },
+  { tab: 'account', label: 'Account', icon: 'account' },
 ];
 
-/** Bottom tab bar. Only Home exists so far; the other tabs arrive with their screens. */
-export function TabBar({ bottomInset }: { bottomInset: number }) {
+/** Bottom tab bar. Tabs whose screens don't exist yet are dimmed. */
+export function TabBar({
+  bottomInset,
+  current,
+  ready,
+  onSelect,
+}: {
+  bottomInset: number;
+  current: Tab;
+  ready: readonly Tab[];
+  onSelect: (tab: Tab) => void;
+}) {
   return (
     <View accessibilityRole="tablist" style={[styles.bar, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}>
-      {TABS.map((tab, i) => {
-        const current = i === 0;
-        const tint = current ? color.ink : color.ink2;
+      {TABS.map(({ tab, label, icon }) => {
+        const selected = tab === current;
+        const enabled = ready.includes(tab);
+        const tint = selected ? color.ink : color.ink2;
         return (
-          <View key={tab.label} accessibilityRole="tab" accessibilityState={{ selected: current }} style={styles.tab}>
-            {current ? <View style={styles.dot} /> : null}
-            <Icon name={tab.icon} size={24} color={tint} />
-            <Text style={[styles.label, { color: tint }]}>{tab.label}</Text>
-          </View>
+          <Pressable
+            key={tab}
+            onPress={() => onSelect(tab)}
+            disabled={!enabled}
+            accessibilityRole="tab"
+            accessibilityState={{ selected, disabled: !enabled }}
+            style={[styles.tab, !enabled && styles.later]}
+          >
+            {selected ? <View style={styles.dot} /> : null}
+            <Icon name={icon} size={24} color={tint} />
+            <Text style={[styles.label, { color: tint }]}>{label}</Text>
+          </Pressable>
         );
       })}
     </View>
@@ -45,6 +65,7 @@ const styles = StyleSheet.create({
     borderTopColor: color.line,
   },
   tab: { flex: 1, height: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  later: { opacity: 0.35 },
   dot: { position: 'absolute', top: 2, width: 4, height: 4, borderRadius: 2, backgroundColor: color.accent },
   label: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
 });

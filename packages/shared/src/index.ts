@@ -1,8 +1,35 @@
 // Types shared by the app and, later, the services.
 
-/** Coins in the first version, all on Base (Base Sepolia testnet in dev). */
-export const COINS = ['BTC', 'ETH', 'USDC'] as const;
+/**
+ * Coins the app can show and pretend-trade, priced from Coinbase's public feed.
+ * USDC is cash. Real trading (later) is limited to the lab's allowlist of tokens
+ * with deep trading on Base; add a coin here and in COIN_NAMES to offer it.
+ */
+export const COINS = ['BTC', 'ETH', 'USDC', 'SOL', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'LTC', 'AAVE', 'UNI', 'AERO'] as const;
 export type Coin = (typeof COINS)[number];
+
+/** The cash coin: always worth one US dollar. */
+export const CASH = 'USDC' satisfies Coin;
+
+/** Coins that can be bought and sold for cash. */
+export type TradeCoin = Exclude<Coin, typeof CASH>;
+export const TRADE_COINS = COINS.filter((c): c is TradeCoin => c !== CASH);
+
+export const COIN_NAMES: Record<Coin, string> = {
+  BTC: 'Bitcoin',
+  ETH: 'Ethereum',
+  USDC: 'USD Coin',
+  SOL: 'Solana',
+  XRP: 'XRP',
+  DOGE: 'Dogecoin',
+  ADA: 'Cardano',
+  LINK: 'Chainlink',
+  AVAX: 'Avalanche',
+  LTC: 'Litecoin',
+  AAVE: 'Aave',
+  UNI: 'Uniswap',
+  AERO: 'Aerodrome',
+};
 
 /** Live: the user's own wallet. Demo: pretend money (paper trades at real prices). */
 export type AccountMode = 'live' | 'demo';
@@ -13,7 +40,7 @@ export type Signal = {
   id: string;
   /** Strategy slug, for example "dip-buy-btc". */
   strategy: string;
-  coin: Coin;
+  coin: TradeCoin;
   direction: 'buy' | 'sell';
   /** Target share of the strategy's allocation held in this coin, from 0 to 1. */
   targetShare: number;
