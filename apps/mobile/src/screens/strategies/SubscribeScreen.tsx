@@ -11,6 +11,7 @@ import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
+import { capsText } from '../account/logic';
 import { coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, listText, permissionNeed, startingEntries, startingText } from './logic';
 import { AboveLevelNote, MODE_NAMES, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
 
@@ -215,7 +216,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
             <View>
               <Text style={text.label}>Auto-trading permission (pretend)</Text>
               <Text style={[text.body, shared.gap4]}>
-                {`Lets Osprey swap coins for you, only in ${listText(grantCoins)}. Up to ${formatUsd(permission.data.maxPerTradeUsd)} a trade and ${formatUsd(permission.data.maxPerDayUsd)} a day. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
+                {`Lets Osprey swap coins for you, only in ${listText(grantCoins)}, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
               </Text>
             </View>
           ) : null}

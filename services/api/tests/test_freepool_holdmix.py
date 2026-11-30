@@ -44,12 +44,7 @@ def fills_of(user: TestClient) -> list[dict[str, Any]]:
     return [a["fill"] for a in user.get("/api/activity").json() if a["kind"] == "trade"][::-1]
 
 
-def big_limits(user: TestClient) -> None:
-    user.put("/api/me/limits", json={"maxPerTradeUsd": 100_000, "maxPerDayUsd": 1_000_000})
-
-
 def auto_user(user: TestClient) -> None:
-    big_limits(user)
     user.post("/api/permission/grant")
 
 
@@ -90,7 +85,6 @@ def test_preview_shows_current_target_trades_and_fees(env: Env, user: TestClient
                            {"coin": "ETH", "side": "buy", "usd": 1600, "feeUsd": 4.8}]
     assert p["defaults"] == {"bandPct": 50, "capPer30d": 1} and p["label"] == "steady"
     assert p["labelPlaceholder"] is True and p["worstFallPct"] is None
-    big_limits(user)
     buy(user, "BTC", 5000)  # 0.0997 BTC, worth $4,985 at 50,000
     p = preview(user, cryptoSharePct=40, btcSplitPct=60)
     assert p["current"] == {"BTC": 49.9, "ETH": 0, "USDC": 50.1}
@@ -102,7 +96,6 @@ def test_preview_shows_current_target_trades_and_fees(env: Env, user: TestClient
 
 
 def test_band_is_a_share_of_each_coins_target(env: Env, user: TestClient) -> None:
-    big_limits(user)
     buy(user, "BTC", 3000)  # BTC 29.9% of the pool; target 40% at band 30 trades outside 28% to 52%
     assert preview(user, cryptoSharePct=40, btcSplitPct=100, bandPct=30)["outsideBand"] is False
     buy(user, "BTC", 2500)  # 54.9%

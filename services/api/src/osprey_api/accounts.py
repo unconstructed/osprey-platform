@@ -230,7 +230,7 @@ def value_at_or_before(session: Session, account_id: str, t: datetime) -> int | 
 
 def account_json(session: Session, acc: Account, now: datetime) -> dict[str, Any]:
     """The API's Account. dayStartUsd is the base of today's change and of the daily loss limit (cash added or
-    taken out today is left out of both); tradedTodayUsd counts toward the user's most per day."""
+    taken out today is left out of both); tradedTodayUsd counts toward the user's most per day, if they set one."""
     from .trading.execute import traded_today_cents  # here: trading imports this module
     prices = get_prices().latest_prices()
     free: dict[str, Any] = {"cash": 0.0, "qty": {}}

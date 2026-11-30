@@ -5,12 +5,25 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, ConfirmSheet, Led, Loaded, Meta, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, PlaceholderBadge, Row, Section } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
-import { checkAmount, formatUsd } from '../../lib/format';
+import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { formatCap, formatDay, LIMIT_MAX_USD, LIMIT_MIN_USD, listCoins, permissionCapsProblem, permissionStatus, reminderText } from './logic';
+import {
+  capsText,
+  formatCap,
+  formatDay,
+  formatLimit,
+  LIMIT_MAX_USD,
+  LIMIT_MIN_USD,
+  listCoins,
+  optionalAmount,
+  permissionCapsProblem,
+  permissionStatus,
+  reminderText,
+  smallerCap,
+} from './logic';
 
 // The auto-trading permission (simulated for the alpha): what Auto-trade may do without asking each time.
 
@@ -39,17 +52,21 @@ function PermissionBody({ p }: { p: Permission }) {
   const reminder = reminderText(p);
   const active = p.status === 'active';
 
-  // The current caps when it is on; when none is on, the API's caps are your limits. Never above your limits:
-  // trades stop there anyway.
+  // The current caps when it is on; when none is on, the API's caps are your limits (none unless you set them).
+  // Never above your limits: trades stop there anyway. null is no cap.
   const { maxPerTradeUsd: tradeLimit, maxPerDayUsd: dayLimit } = me.limits;
-  const [perTrade, setPerTrade] = useState(() => String(Math.min(p.maxPerTradeUsd, tradeLimit)));
-  const [perDay, setPerDay] = useState(() => String(Math.min(p.maxPerDayUsd, dayLimit)));
-  const trade = checkAmount(perTrade, BOUNDS).usd;
-  const day = checkAmount(perDay, BOUNDS).usd;
+  const startTrade = smallerCap(p.maxPerTradeUsd, tradeLimit);
+  const startDay = smallerCap(p.maxPerDayUsd, dayLimit);
+  const [tradeOn, setTradeOn] = useState(startTrade !== null);
+  const [dayOn, setDayOn] = useState(startDay !== null);
+  const [perTrade, setPerTrade] = useState(startTrade === null ? '' : String(startTrade));
+  const [perDay, setPerDay] = useState(startDay === null ? '' : String(startDay));
+  const trade = optionalAmount(tradeOn, perTrade);
+  const day = optionalAmount(dayOn, perDay);
   const capsReason = permissionCapsProblem(trade, day, me.limits);
 
   async function grant() {
-    if (trade === null || day === null) return;
+    if (trade === undefined || day === undefined) return;
     if (!(await confirmWithBiometrics('Allow Osprey to auto-trade'))) {
       setSheet(null);
       return;
@@ -88,8 +105,8 @@ function PermissionBody({ p }: { p: Permission }) {
           {active ? (
             <>
               <Row label="Coins" detail={`Swaps only, in ${listCoins(p.allowedCoins)}`} />
-              <Row label="Most per trade" value={formatCap(p.maxPerTradeUsd)} />
-              <Row label="Most per day" value={formatCap(p.maxPerDayUsd)} />
+              <Row label="Most per trade" value={formatLimit(p.maxPerTradeUsd, 'No cap')} />
+              <Row label="Most per day" value={formatLimit(p.maxPerDayUsd, 'No cap')} />
               <Row label="Used today" detail="Auto-trade fills today" value={formatUsd(p.usedTodayUsd)} />
               {p.grantedAt ? <Row label="Granted" value={formatDay(p.grantedAt)} /> : null}
               <View style={styles.pad}>
@@ -104,7 +121,7 @@ function PermissionBody({ p }: { p: Permission }) {
         <Card padded>
           <Text style={text.name}>What it allows</Text>
           <Bullet>{`Swaps only, in ${listCoins(p.allowedCoins)}: your level's coins and those of your strategies.`}</Bullet>
-          <Bullet>Up to the caps below, a trade and a day.</Bullet>
+          <Bullet>Any amount, unless you set caps below.</Bullet>
           <Bullet>Money can never leave your wallet.</Bullet>
           <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
@@ -115,21 +132,29 @@ function PermissionBody({ p }: { p: Permission }) {
             </Text>
           ) : null}
           <View style={styles.gap16}>
-            <AmountField
+            <OptionalAmountField
               label="Most per trade"
+              on={tradeOn}
+              onToggle={setTradeOn}
               value={perTrade}
-              onChange={(t) => setPerTrade(t)}
+              onChange={setPerTrade}
+              offLabel="No cap"
+              onLabel="Set a cap"
               {...BOUNDS}
-              hint={`Up to your limit of ${formatCap(tradeLimit)}.`}
+              hint={tradeLimit !== null ? `Your own limit of ${formatCap(tradeLimit)} a trade still applies.` : undefined}
             />
           </View>
           <View style={styles.gap16}>
-            <AmountField
+            <OptionalAmountField
               label="Most per day"
+              on={dayOn}
+              onToggle={setDayOn}
               value={perDay}
-              onChange={(t) => setPerDay(t)}
+              onChange={setPerDay}
+              offLabel="No cap"
+              onLabel="Set a cap"
               {...BOUNDS}
-              hint={`Up to your limit of ${formatCap(dayLimit)}.`}
+              hint={dayLimit !== null ? `Your own limit of ${formatCap(dayLimit)} a day still applies.` : undefined}
             />
           </View>
           {me.pause.paused ? (
@@ -151,7 +176,7 @@ function PermissionBody({ p }: { p: Permission }) {
       <ConfirmSheet
         visible={sheet === 'grant'}
         title={active ? 'Grant it again?' : 'Allow auto-trading?'}
-        body={`Osprey may swap ${listCoins(p.allowedCoins)} for you, up to ${trade !== null ? formatCap(trade) : ''} a trade and ${day !== null ? formatCap(day) : ''} a day, for 90 days. Money can never leave your wallet. Simulated for the alpha.`}
+        body={`Osprey may swap ${listCoins(p.allowedCoins)} for you, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days. Money can never leave your wallet. Simulated for the alpha.`}
         confirmLabel={active ? 'Grant again' : 'Allow'}
         busy={busy}
         onConfirm={() => void grant()}

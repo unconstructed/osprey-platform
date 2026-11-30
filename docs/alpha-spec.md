@@ -125,11 +125,11 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
      is at most `maxCoinPct` and cash at least `minCashPct` (buys are cut down to fit, or blocked under 1 USD; sells
      always pass).
    - *User:* not paused (Pause everything, or a loss-limit pause) for anything but hand trades; the subscription or
-     rule isn't paused; `usd` within `maxPerTradeUsd` and today's total within `maxPerDayUsd` (all sources,
-     hand trades included).
+     rule isn't paused; `usd` within `maxPerTradeUsd` and today's total within `maxPerDayUsd` when the user set
+     them (all sources, hand trades included; `null` is no limit and skips the check).
    - *Wallet permission (Auto only):* an active, unexpired permission; for buys, the coin in its `allowedCoins`
-     (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps. Without
-     one, the trade is blocked and the inbox says how to turn it on.
+     (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps, if it
+     has any. Without one, the trade is blocked and the inbox says how to turn it on.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules, recurring buys and hold-this-mix). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
@@ -200,7 +200,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 
 ## 9. Customer controls
 
-- **Limits:** `maxPerTradeUsd` (default 2,500), `maxPerDayUsd` (default 10,000), `slippagePct` (default 2).
+- **Limits:** `maxPerTradeUsd` and `maxPerDayUsd` are the customer's own and optional: `null` is no limit, the
+  default for every new and reset account at every risk level (owner decision, 2026-11-30: "we should not limit the
+  amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
+  set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
   off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys,
   hold-this-mix), inbox + ledger; it doesn't sell. The user resumes by hand.
@@ -209,7 +212,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 - **Auto-trading permission** (pretend version of Privy's signer and policy): grant with a plain-English screen and
   Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins plus the coins of
   the strategies they subscribe to (set at grant: after subscribing to a strategy above the level, grant again; the
-  blocked message says so), per-trade and per-day caps (default from limits), money can never leave the wallet,
+  blocked message says so), optional per-trade and per-day caps (`null` is no cap, the default; never above the
+  user's own limits when they set any: a higher cap, or none, becomes the limit), money can never leave the wallet,
   expires in 90 days. Revoke any time. Inbox reminder 7 days before expiry.
 
 ## 10. Pretend bank, ledger, inbox, tax export
@@ -250,7 +254,7 @@ Types (`packages/shared/src/api.ts`; `Usd` = number of dollars, `Iso` = ISO stri
 ```ts
 type Me = { userKey: string; kind: 'privy' | 'device'; email: string | null; accountId: string;
   riskLevel: RiskLevelId; limits: Limits; pause: PauseState; devTools: boolean };
-type Limits = { maxPerTradeUsd: Usd; maxPerDayUsd: Usd; slippagePct: number;
+type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePct: number;  // null: no limit
   dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null };
 type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null; since: Iso | null };
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
@@ -290,7 +294,8 @@ type HoldMixPreview = { current: Record<'BTC' | 'ETH' | 'USDC', number>; target:
   totalFeeUsd: Usd; defaults: { bandPct: 30 | 50; capPer30d: number }; label: RiskLevelId;
   labelPlaceholder: true; worstFallPct: null };
 type Permission = { status: 'none' | 'active' | 'revoked' | 'expired'; allowedCoins: Coin[];
-  maxPerTradeUsd: Usd; maxPerDayUsd: Usd; grantedAt: Iso | null; expiresAt: Iso | null; usedTodayUsd: Usd };
+  maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null;  // null: no cap
+  grantedAt: Iso | null; expiresAt: Iso | null; usedTodayUsd: Usd };
 type Bank = { linked: { name: string; last4: string; linkedAt: Iso } | null; transfers: Transfer[] };
 type Transfer = { id: string; kind: 'deposit' | 'withdrawal' | 'card'; usd: Usd; status: 'pending' | 'completed';
   createdAt: Iso; completesAt: Iso; completedAt: Iso | null };
@@ -307,7 +312,7 @@ the last item you have):
 | `GET /health` | | `{ ok, pricesUpdatedAt }` |
 | `GET /me` | | `Me` |
 | `PUT /me/risk-level` | `{ level, confirmAbove? }` | `Me` (raising a level needs `confirmAbove`) |
-| `PUT /me/limits` | `Partial<Limits>` | `Me` |
+| `PUT /me/limits` | `Partial<Limits>` | `Me` (`null` removes a trade or day limit) |
 | `POST /me/pause` · `POST /me/resume` | | `Me` |
 | `GET /risk-levels` | | `RiskLevel[]` |
 | `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
@@ -326,7 +331,7 @@ the last item you have):
 | `GET /hold-mix` · `PUT /hold-mix` | `HoldMix` fields | `HoldMix` |
 | `POST /hold-mix/preview` | `{ cryptoSharePct, btcSplitPct, bandPct? }` | `HoldMixPreview` |
 | `POST /hold-mix/rebalance` | | `{ results: SubmitResult[] }` (one rebalance now, in its mode) |
-| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` | `Permission` |
+| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` (left out or `null`: no cap) | `Permission` |
 | `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
 | `POST /bank/deposit` · `/withdraw` · `/card` | `{ usd }` | `Bank` |
 | `GET /inbox` · `POST /inbox/{id}/read` · `POST /inbox/read-all` | | `InboxMessage[]` |

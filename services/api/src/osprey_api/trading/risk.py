@@ -86,7 +86,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
     if level is not None and intent.side == "buy":  # sells always pass this layer
         cents, note = _fit_level(session, intent, cents, price, level)
 
-    # User: pause, the subscription, rule or recurring buy's own pause, personal limits (hand trades too).
+    # User: pause, the subscription, rule or recurring buy's own pause, personal limits if set (hand trades too).
     if user.paused and intent.source != "manual":
         raise Stop("blocked", "paused", PAUSED.get(user.pause_reason or "user", PAUSED["user"]))
     if sub is not None and sub.status != "active":
@@ -97,13 +97,14 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
     if row is not None and row.status != "active":
         what = "rule" if intent.source == "rule" else "recurring buy"
         raise Stop("blocked", f"{intent.source}_paused", f"This {what} is paused.")
-    if cents > user.max_per_trade_cents:
+    if user.max_per_trade_cents is not None and cents > user.max_per_trade_cents:  # None: no limit
         raise Stop("blocked", "over_trade_limit", f"This trade is over your limit of {_m(user.max_per_trade_cents)} "
                                                   "per trade.")
-    today = traded_today_cents(session, user.key, now)
-    if today + cents > user.max_per_day_cents:
-        raise Stop("blocked", "over_day_limit", f"This trade would go past your limit of "
-                                                f"{_m(user.max_per_day_cents)} a day ({_m(today)} traded today).")
+    if user.max_per_day_cents is not None:
+        today = traded_today_cents(session, user.key, now)
+        if today + cents > user.max_per_day_cents:
+            raise Stop("blocked", "over_day_limit", f"This trade would go past your limit of "
+                                                    f"{_m(user.max_per_day_cents)} a day ({_m(today)} traded today).")
 
     # Wallet permission (Auto only).
     if intent.mode == "auto" and not skip_permission:
@@ -113,10 +114,11 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
         if intent.side == "buy" and intent.coin not in p.allowed_coins:  # sells back to cash pass (stop-losses)
             raise Stop("blocked", "permission_coin", f"Your auto-trading permission doesn't cover {intent.coin}. "
                                                      "Turn it on again in Account to include it.")
-        if cents > p.max_per_trade_cents:
+        if p.max_per_trade_cents is not None and cents > p.max_per_trade_cents:  # None: no cap
             raise Stop("blocked", "permission_trade_cap", "This trade is over your auto-trading permission's cap "
                                                           f"of {_m(p.max_per_trade_cents)} per trade.")
-        if traded_today_cents(session, user.key, now, mode="auto") + cents > p.max_per_day_cents:
+        if (p.max_per_day_cents is not None
+                and traded_today_cents(session, user.key, now, mode="auto") + cents > p.max_per_day_cents):
             raise Stop("blocked", "permission_day_cap", "This trade would go past your auto-trading permission's "
                                                         f"cap of {_m(p.max_per_day_cents)} a day.")
     return cents, note

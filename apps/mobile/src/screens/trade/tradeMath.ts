@@ -45,7 +45,8 @@ export function orderProblem(o: {
   stale: boolean;
   cash: number;
   heldQty: number;
-  maxPerTradeUsd?: number;
+  /** Your most per trade; null or left out: no limit. */
+  maxPerTradeUsd?: number | null;
 }): string | null {
   if (o.price === undefined) return `Waiting for the live price of ${o.coin}.`;
   if (o.stale) return 'Prices are out of date right now, so trading is paused until they are back.';
@@ -55,7 +56,7 @@ export function orderProblem(o: {
   if (o.usd < MIN_ORDER_USD) return `The smallest order is ${formatUsd(MIN_ORDER_USD, 0)}.`;
   if (o.side === 'buy' && o.usd > o.cash) return `You have ${formatUsd(o.cash)} of free cash.`;
   if (o.side === 'sell' && !o.all && o.usd > heldUsd) return `You hold ${formatUsd(heldUsd)} of ${o.coin}. Pick Sell all to sell it all.`;
-  if (o.maxPerTradeUsd !== undefined && o.usd > o.maxPerTradeUsd) {
+  if (typeof o.maxPerTradeUsd === 'number' && o.usd > o.maxPerTradeUsd) {
     return `That's over your limit of ${formatUsd(o.maxPerTradeUsd, 0)} a trade. You can change it in Account.`;
   }
   return null;

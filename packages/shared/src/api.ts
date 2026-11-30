@@ -23,9 +23,10 @@ export type Me = {
   pause: PauseState;
   devTools: boolean;
 };
+/** null is no limit: the default (owner decision, 2026-11-30). The customer may set either or both, and remove them. */
 export type Limits = {
-  maxPerTradeUsd: Usd;
-  maxPerDayUsd: Usd;
+  maxPerTradeUsd: Usd | null;
+  maxPerDayUsd: Usd | null;
   slippagePct: number;
   dailyLossLimitPct: number | null;
   weeklyLossLimitPct: number | null;
@@ -230,8 +231,9 @@ export type HoldMixPreview = {
 export type Permission = {
   status: 'none' | 'active' | 'revoked' | 'expired';
   allowedCoins: Coin[];
-  maxPerTradeUsd: Usd;
-  maxPerDayUsd: Usd;
+  /** null is no cap (the default). Never above your own limits, if you set any. */
+  maxPerTradeUsd: Usd | null;
+  maxPerDayUsd: Usd | null;
   grantedAt: Iso | null;
   expiresAt: Iso | null;
   usedTodayUsd: Usd;

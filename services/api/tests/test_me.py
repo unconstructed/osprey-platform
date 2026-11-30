@@ -11,7 +11,7 @@ from osprey_api.trading.router import submit
 def test_me_defaults(user: TestClient) -> None:
     me = user.get("/api/me").json()
     assert me["kind"] == "device" and me["riskLevel"] == "steady" and me["devTools"] is True
-    assert me["limits"] == {"maxPerTradeUsd": 2500, "maxPerDayUsd": 10_000, "slippagePct": 2,
+    assert me["limits"] == {"maxPerTradeUsd": None, "maxPerDayUsd": None, "slippagePct": 2,  # no limits at first
                             "dailyLossLimitPct": None, "weeklyLossLimitPct": None}
     assert me["pause"] == {"paused": False, "reason": None, "since": None}
     save_fixture("me", me)
@@ -31,9 +31,24 @@ def test_limits(user: TestClient) -> None:
     assert me["limits"]["maxPerTradeUsd"] == 500 and me["limits"]["dailyLossLimitPct"] == 5
     assert user.put("/api/me/limits", json={"dailyLossLimitPct": None}).json()["limits"]["dailyLossLimitPct"] is None
     assert user.put("/api/me/limits", json={"weeklyLossLimitPct": 7}).status_code == 400
-    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 20_000}).status_code == 400  # above the daily max
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 20_000}).status_code == 200  # no daily limit set
+    assert user.put("/api/me/limits", json={"maxPerDayUsd": 1000}).status_code == 400  # under the per-trade limit
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 500, "maxPerDayUsd": 1000}).status_code == 200
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 2000}).status_code == 400  # above the daily max
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 0.5}).status_code == 422
     assert user.put("/api/me/limits", json={"slippagePct": 50}).status_code == 422
+    assert user.put("/api/me/limits", json={"slippagePct": None}).status_code == 400
     assert user.get("/api/activity").json()[0]["kind"] == "limits_changed"
+
+
+def test_a_limit_can_be_removed_again(user: TestClient) -> None:
+    lim = user.put("/api/me/limits", json={"maxPerTradeUsd": 500, "maxPerDayUsd": 1000}).json()["limits"]
+    assert (lim["maxPerTradeUsd"], lim["maxPerDayUsd"]) == (500, 1000)
+    lim = user.put("/api/me/limits", json={"maxPerTradeUsd": None}).json()["limits"]
+    assert (lim["maxPerTradeUsd"], lim["maxPerDayUsd"]) == (None, 1000)
+    lim = user.put("/api/me/limits", json={"maxPerDayUsd": None}).json()["limits"]
+    assert (lim["maxPerTradeUsd"], lim["maxPerDayUsd"]) == (None, None)
+    assert user.get("/api/activity").json()[0]["detail"] == "No limit per day."
 
 
 def test_pause_cancels_approvals_and_revokes_permission(env: Env, user: TestClient) -> None:

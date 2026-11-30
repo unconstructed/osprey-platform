@@ -34,7 +34,8 @@ export function OrderPanel({
   cash: number;
   /** What the free pool holds of this coin. */
   heldQty: number;
-  maxPerTradeUsd?: number;
+  /** Your most per trade; null: no limit. */
+  maxPerTradeUsd?: number | null;
 }) {
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('100');

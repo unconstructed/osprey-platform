@@ -141,7 +141,6 @@ def test_approved_lot_and_sell_to_zero_sells_are_sized_at_todays_price(env: Env)
     # Hold this mix with ETH's target at 0 (Approve is the default): the sell sells all the ETH.
     mix = env.device_client()
     ok(mix.post("/api/trades", json={"coin": "ETH", "side": "buy", "usd": 1000}))
-    ok(mix.put("/api/me/limits", json={"maxPerTradeUsd": 100_000, "maxPerDayUsd": 1_000_000}))
     ok(mix.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 100}))
     scheduler.run_job("hold_mix", env.advance(minutes=5))
     [eth_sell] = [p for p in pending(mix) if p["coin"] == "ETH"]

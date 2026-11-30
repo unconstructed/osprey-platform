@@ -1,6 +1,6 @@
 import type { Limits, PauseState, Permission } from '@osprey/shared';
 
-import { formatPct, formatUsd, formatWhen } from '../../lib/format';
+import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
 
 // The Account tab's words and small sums, kept apart from the screens so they can be tested.
 
@@ -28,6 +28,34 @@ export function formatCap(usd: number): string {
   return formatUsd(usd, Number.isInteger(usd) ? 0 : 2);
 }
 
+/** A trade or day limit, or a permission cap: "$2,500", or `none` ("No limit") when there is none. */
+export function formatLimit(usd: number | null, none = 'No limit'): string {
+  return usd === null ? none : formatCap(usd);
+}
+
+/** A limit or cap from its form: null when it is off (no limit), the amount when set, undefined while the amount
+ * isn't valid yet. */
+export function optionalAmount(on: boolean, input: string): number | null | undefined {
+  if (!on) return null;
+  return checkAmount(input, { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD }).usd ?? undefined;
+}
+
+/** The smaller of two caps, where null (no cap) is above any amount. */
+export function smallerCap(a: number | null, b: number | null): number | null {
+  return a === null ? b : b === null ? a : Math.min(a, b);
+}
+
+/** ["$2,500 a trade", "$10,000 a day"]: only the amounts that are set. */
+function amountsSet(trade: number | null, day: number | null): string[] {
+  return [trade !== null ? `${formatCap(trade)} a trade` : '', day !== null ? `${formatCap(day)} a day` : ''].filter(Boolean);
+}
+
+/** "up to $50 a trade and $120 a day", "up to $120 a day", or "with no cap on the amount". */
+export function capsText(trade: number | null, day: number | null): string {
+  const set = amountsSet(trade, day);
+  return set.length ? `up to ${set.join(' and ')}` : 'with no cap on the amount';
+}
+
 /** Whether trading is on, said plainly, and what a pause means. */
 export function pauseText(pause: PauseState, now = new Date()): { title: string; detail: string } {
   if (!pause.paused) {
@@ -40,9 +68,10 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
   return { title: `Paused by you${since}`, detail: after };
 }
 
-/** "$2,500 a trade · $10,000 a day · 2% slippage". */
+/** "$2,500 a trade · $10,000 a day · 2% slippage", naming only the limits that are set ("No trade limits · 2% slippage"). */
 export function limitsSummary(limits: Limits): string {
-  return `${formatCap(limits.maxPerTradeUsd)} a trade · ${formatCap(limits.maxPerDayUsd)} a day · ${formatPct(limits.slippagePct, 1)} slippage`;
+  const set = amountsSet(limits.maxPerTradeUsd, limits.maxPerDayUsd);
+  return `${set.length ? set.join(' · ') : 'No trade limits'} · ${formatPct(limits.slippagePct, 1)} slippage`;
 }
 
 /** "Daily off · weekly 5%". */
@@ -51,12 +80,13 @@ export function lossLimitsSummary(limits: Pick<Limits, 'dailyLossLimitPct' | 'we
   return `Daily ${show(limits.dailyLossLimitPct)} · weekly ${show(limits.weeklyLossLimitPct)}`;
 }
 
-/** Only what the form changed, or null when nothing did (or a field isn't a valid amount yet). */
+/** Only what the form changed, or null when nothing did (or a limit isn't a valid amount yet: undefined). A limit of
+ * null is no limit. */
 export function limitsPatch(
   current: Limits,
-  form: { maxPerTradeUsd: number | null; maxPerDayUsd: number | null; slippagePct: number },
+  form: { maxPerTradeUsd: number | null | undefined; maxPerDayUsd: number | null | undefined; slippagePct: number },
 ): Partial<Limits> | null {
-  if (form.maxPerTradeUsd === null || form.maxPerDayUsd === null) return null;
+  if (form.maxPerTradeUsd === undefined || form.maxPerDayUsd === undefined) return null;
   const patch: Partial<Limits> = {};
   if (form.maxPerTradeUsd !== current.maxPerTradeUsd) patch.maxPerTradeUsd = form.maxPerTradeUsd;
   if (form.maxPerDayUsd !== current.maxPerDayUsd) patch.maxPerDayUsd = form.maxPerDayUsd;
@@ -132,11 +162,18 @@ export function countCsvRows(csv: string): number {
   return Math.max(0, records - notes - 1);
 }
 
-/** Why the permission's caps can't be granted yet: missing, the trade cap over the day cap, or over your own limits. */
-export function permissionCapsProblem(trade: number | null, day: number | null, limits: Pick<Limits, 'maxPerTradeUsd' | 'maxPerDayUsd'>): string | null {
-  if (trade === null || day === null) return 'Enter both caps first.';
-  if (trade > day) return "The most per trade can't be more than the most per day.";
-  if (trade > limits.maxPerTradeUsd) return `The most per trade can't be more than your own limit of ${formatCap(limits.maxPerTradeUsd)}. Change your limits first.`;
-  if (day > limits.maxPerDayUsd) return `The most per day can't be more than your own limit of ${formatCap(limits.maxPerDayUsd)}. Change your limits first.`;
+/** Why the permission's caps can't be granted yet: an amount not valid yet (undefined), the trade cap over the day
+ * cap, or over your own limits. A cap of null is no cap (your own limits, if any, still apply). */
+export function permissionCapsProblem(
+  trade: number | null | undefined,
+  day: number | null | undefined,
+  limits: Pick<Limits, 'maxPerTradeUsd' | 'maxPerDayUsd'>,
+): string | null {
+  if (trade === undefined || day === undefined) return 'Enter an amount, or pick No cap.';
+  const { maxPerTradeUsd: ownTrade, maxPerDayUsd: ownDay } = limits;
+  const [effTrade, effDay] = [smallerCap(trade, ownTrade), smallerCap(day, ownDay)];
+  if (effTrade !== null && effDay !== null && effTrade > effDay) return "The most per trade can't be more than the most per day.";
+  if (trade !== null && ownTrade !== null && trade > ownTrade) return `The most per trade can't be more than your own limit of ${formatCap(ownTrade)}. Change your limits first.`;
+  if (day !== null && ownDay !== null && day > ownDay) return `The most per day can't be more than your own limit of ${formatCap(ownDay)}. Change your limits first.`;
   return null;
 }

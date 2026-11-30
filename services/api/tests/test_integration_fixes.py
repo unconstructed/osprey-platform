@@ -16,6 +16,8 @@ from osprey_api.main import create_app
 def test_limits_changes_read_as_plain_words_in_activity(user: TestClient) -> None:
     ok(user.put("/api/me/limits", json={"maxPerTradeUsd": 3000, "maxPerDayUsd": 12_000.5}))
     assert ok(user.get("/api/activity"))[0]["detail"] == "Most per trade $3,000, most per day $12,000.50."
+    ok(user.put("/api/me/limits", json={"maxPerTradeUsd": None, "maxPerDayUsd": None}))
+    assert ok(user.get("/api/activity"))[0]["detail"] == "No limit per trade, no limit per day."
     ok(user.put("/api/me/limits", json={"dailyLossLimitPct": 5, "weeklyLossLimitPct": None, "slippagePct": 0.5}))
     assert ok(user.get("/api/activity"))[0]["detail"] == "Slippage 0.5%, daily loss limit 5%, weekly loss limit off."
 

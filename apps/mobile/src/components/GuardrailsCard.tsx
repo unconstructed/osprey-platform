@@ -11,7 +11,8 @@ import { color, font, text } from '../theme';
 import { Icon } from './Icon';
 import { Button, Card, ConfirmSheet } from './ui';
 
-// Your guardrails: the daily loss limit and what is lost today, the trade limits, and Pause everything / Resume.
+// Your guardrails: the daily loss limit and what is lost today, the trade limits you set (none by default), and
+// Pause everything / Resume.
 
 const AFTER_PAUSE: ApiKey[] = ['me', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'holdMix', 'activity', 'inbox'];
 
@@ -27,6 +28,7 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
   const { run, busy } = useRun();
   const [asking, setAsking] = useState(false);
   const { limits, pause } = me;
+  const { maxPerTradeUsd: perTrade, maxPerDayUsd: perDay } = limits;
   const loss = lossToday(account, limits);
   const lit = loss.used === null ? 0 : Math.round(loss.used * 10);
   const lost = loss.lostUsd === null ? '—' : formatUsd(loss.lostUsd);
@@ -57,13 +59,19 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
         {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct)} of today's starting value. `}
         Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct)}.
       </Text>
-      <Line label="Most per trade" value={formatUsd(limits.maxPerTradeUsd, 0)} onPress={() => push({ name: 'limits' })} gap />
-      <Line
-        label="Most per day"
-        value={account ? `${formatUsd(account.tradedTodayUsd)} / ${formatUsd(limits.maxPerDayUsd, 0)}` : formatUsd(limits.maxPerDayUsd, 0)}
-        onPress={() => push({ name: 'limits' })}
-      />
-      {account ? <Text style={[text.fine, styles.gap4]}>Traded today, every trade counted (by hand too). The day is UTC.</Text> : null}
+      {perTrade === null && perDay === null ? <Line label="Trade limits" value="None" onPress={() => push({ name: 'limits' })} gap /> : null}
+      {perTrade !== null ? <Line label="Most per trade" value={formatUsd(perTrade, 0)} onPress={() => push({ name: 'limits' })} gap /> : null}
+      {perDay !== null ? (
+        <>
+          <Line
+            label="Most per day"
+            value={account ? `${formatUsd(account.tradedTodayUsd)} / ${formatUsd(perDay, 0)}` : formatUsd(perDay, 0)}
+            onPress={() => push({ name: 'limits' })}
+            gap={perTrade === null}
+          />
+          {account ? <Text style={[text.fine, styles.gap4]}>Traded today, every trade counted (by hand too). The day is UTC.</Text> : null}
+        </>
+      ) : null}
       <Button
         label={pause.paused ? 'Resume trading' : 'Pause everything'}
         icon={pause.paused ? 'play' : 'pause'}

@@ -31,8 +31,8 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
     risk_level: Mapped[str] = mapped_column(String(20), default="steady")
-    max_per_trade_cents: Mapped[int] = mapped_column(Cents, default=250_000)
-    max_per_day_cents: Mapped[int] = mapped_column(Cents, default=1_000_000)
+    max_per_trade_cents: Mapped[int | None] = mapped_column(Cents, default=None)  # None: no limit (the default)
+    max_per_day_cents: Mapped[int | None] = mapped_column(Cents, default=None)
     slippage_pct: Mapped[float] = mapped_column(default=2.0)
     daily_loss_limit_pct: Mapped[float | None] = mapped_column(default=None)
     weekly_loss_limit_pct: Mapped[float | None] = mapped_column(default=None)
@@ -326,8 +326,8 @@ class Permission(Base):
     user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
     status: Mapped[str] = mapped_column(String(10), default="none")  # none | active | revoked | expired
     allowed_coins: Mapped[list[str]] = mapped_column(JSON, default=list)
-    max_per_trade_cents: Mapped[int] = mapped_column(Cents, default=0)
-    max_per_day_cents: Mapped[int] = mapped_column(Cents, default=0)
+    max_per_trade_cents: Mapped[int | None] = mapped_column(Cents, default=None)  # None: no cap
+    max_per_day_cents: Mapped[int | None] = mapped_column(Cents, default=None)
     granted_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

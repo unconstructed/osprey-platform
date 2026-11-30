@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from osprey_api import accounts, scheduler
-from osprey_api.models import Approval, InboxMessage, LedgerEntry, Subscription, User, ValueSnapshot
+from osprey_api.models import Approval, InboxMessage, LedgerEntry, Subscription, ValueSnapshot
 from osprey_api.trading.execute import traded_today_cents
 from osprey_api.trading.intent import TradeIntent
 from osprey_api.trading.router import submit
@@ -33,12 +33,7 @@ def test_hand_buy_and_sell(env: Env, user: TestClient) -> None:
     save_fixture("activity", acts)
 
 
-def test_refused_trades_say_why_and_are_ledgered(env: Env, user: TestClient) -> None:
-    with env.session() as s:  # limits above the cash, so the cash check is the one that refuses
-        u = s.get(User, user.get("/api/me").json()["userKey"])
-        assert u is not None
-        u.max_per_trade_cents = u.max_per_day_cents = 5_000_000
-        s.commit()
+def test_refused_trades_say_why_and_are_ledgered(env: Env, user: TestClient) -> None:  # no limits: cash refuses
     r = user.post("/api/trades", json={"coin": "ETH", "side": "buy", "usd": 20_000})
     assert r.status_code == 400 and r.json() == {"error": {"code": "not_enough_cash", "message": "Not enough cash."}}
     assert user.post("/api/trades", json={"coin": "USDC", "side": "buy", "usd": 5}).status_code == 400

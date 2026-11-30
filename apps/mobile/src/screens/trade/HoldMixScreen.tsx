@@ -243,7 +243,7 @@ function PreviewCard({ p, saved }: { p: HoldMixPreview; saved: HoldMix }) {
               </Text>
             ))}
             <Text style={[text.fine, styles.gap8]}>{`Fees in all: ${formatUsd(p.totalFeeUsd)} (0.3% a trade).`}</Text>
-            {p.trades.some((t) => t.usd > maxPerTradeUsd) ? (
+            {maxPerTradeUsd !== null && p.trades.some((t) => t.usd > maxPerTradeUsd) ? (
               <Text style={[text.fine, styles.gap8, styles.loss]}>
                 {`A trade over your limit of ${formatUsd(maxPerTradeUsd, 0)} a trade is blocked. You can change the limit in Account.`}
               </Text>

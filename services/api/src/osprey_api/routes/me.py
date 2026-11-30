@@ -19,6 +19,7 @@ router = APIRouter()
 LOSS_LIMIT_OPTIONS = (2, 3, 5, 10, 15, 20)
 LIMIT_NAMES = {"maxPerTradeUsd": "most per trade", "maxPerDayUsd": "most per day", "slippagePct": "slippage",
                "dailyLossLimitPct": "daily loss limit", "weeklyLossLimitPct": "weekly loss limit"}
+NO_LIMIT = {"maxPerTradeUsd": "no limit per trade", "maxPerDayUsd": "no limit per day"}
 
 
 def limits_json(u: User) -> dict[str, Any]:
@@ -28,10 +29,13 @@ def limits_json(u: User) -> dict[str, Any]:
 
 
 def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
-    """The changed limits in plain words, e.g. "Most per trade $3,000, daily loss limit 5%."."""
+    """The changed limits in plain words, e.g. "Most per trade $3,000, no limit per day, daily loss limit 5%."."""
     parts = []
     for k in keys:
         v = lim[k]
+        if v is None and k in NO_LIMIT:
+            parts.append(NO_LIMIT[k])
+            continue
         shown = "off" if v is None else f"${v:,.2f}".removesuffix(".00") if k.endswith("Usd") else f"{v:g}%"
         parts.append(f"{LIMIT_NAMES[k]} {shown}")
     text = ", ".join(parts)
@@ -89,20 +93,20 @@ def put_limits(body: LimitsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     for k in ("dailyLossLimitPct", "weeklyLossLimitPct"):
         if given.get(k) is not None and given[k] not in LOSS_LIMIT_OPTIONS:
             raise bad_request("bad_limit", "A loss limit can be off, 2, 3, 5, 10, 15 or 20 percent.")
-    for k in ("maxPerTradeUsd", "maxPerDayUsd", "slippagePct"):
-        if k in given and given[k] is None:
-            raise bad_request("bad_limit", "That limit can't be empty.")
-    if "maxPerTradeUsd" in given:
-        user.max_per_trade_cents = to_cents(given["maxPerTradeUsd"])
+    if "slippagePct" in given and given["slippagePct"] is None:
+        raise bad_request("bad_limit", "Slippage can't be empty.")
+    if "maxPerTradeUsd" in given:  # null: no limit
+        user.max_per_trade_cents = None if given["maxPerTradeUsd"] is None else to_cents(given["maxPerTradeUsd"])
     if "maxPerDayUsd" in given:
-        user.max_per_day_cents = to_cents(given["maxPerDayUsd"])
+        user.max_per_day_cents = None if given["maxPerDayUsd"] is None else to_cents(given["maxPerDayUsd"])
     if "slippagePct" in given:
         user.slippage_pct = given["slippagePct"]
     if "dailyLossLimitPct" in given:
         user.daily_loss_limit_pct = given["dailyLossLimitPct"]
     if "weeklyLossLimitPct" in given:
         user.weekly_loss_limit_pct = given["weeklyLossLimitPct"]
-    if user.max_per_trade_cents > user.max_per_day_cents:
+    trade, day = user.max_per_trade_cents, user.max_per_day_cents
+    if trade is not None and day is not None and trade > day:
         raise bad_request("bad_limit", "The most per trade can't be more than the most per day.")
     if given:
         lim = limits_json(user)

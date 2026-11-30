@@ -1,7 +1,7 @@
 """The pretend auto-trading permission (stands in for Privy's signer and policy): grant, view, expiry, reminder.
 
-Swaps only, the coins of the user's level and of the strategies they subscribe to (set at grant), per-trade and
-per-day caps, 90 days. Revoke is controls.revoke_permission.
+Swaps only, the coins of the user's level and of the strategies they subscribe to (set at grant), optional
+per-trade and per-day caps (none by default), 90 days. Revoke is controls.revoke_permission.
 """
 
 from datetime import datetime, timedelta
@@ -36,7 +36,8 @@ def grant_coins(session: Session, user: User, now: datetime) -> list[str]:
 
 
 def permission_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
-    """The API's Permission. When none is active, coins and caps show what a grant would give."""
+    """The API's Permission. When none is active, coins and caps show what a grant would give. A cap of None is
+    no cap."""
     p = session.get(Permission, user.key)
     status = "none" if p is None else p.status
     if p is not None and status == "active" and (p.expires_at is None or p.expires_at <= now):
@@ -50,13 +51,25 @@ def permission_json(session: Session, user: User, now: datetime) -> dict[str, An
             "usedTodayUsd": usd(traded_today_cents(session, user.key, now, mode="auto"))}
 
 
+def _cap(asked: int | None, limit: int | None) -> int | None:
+    """The smaller of a cap and the user's own limit; None (no cap, no limit) is above any amount."""
+    return limit if asked is None else asked if limit is None else min(asked, limit)
+
+
+def _caps_text(trade: int | None, day: int | None) -> str:
+    """The caps in plain words: "up to $50.00 a trade and $120.00 a day", or "no cap on the amount"."""
+    parts = [f"{_m(trade)} a trade" if trade is not None else "", f"{_m(day)} a day" if day is not None else ""]
+    shown = " and ".join(p for p in parts if p)
+    return f"up to {shown}" if shown else "no cap on the amount"
+
+
 def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int | None = None,
           max_per_day_cents: int | None = None) -> Permission:
-    """Turns the permission on for 90 days. The caps default to the user's limits and are never above them (trades
-    stop at the limits anyway). Does not commit."""
-    trade = min(max_per_trade_cents or user.max_per_trade_cents, user.max_per_trade_cents)
-    day = min(max_per_day_cents or user.max_per_day_cents, user.max_per_day_cents)
-    if trade < MIN_ORDER_CENTS or day < trade:
+    """Turns the permission on for 90 days. A cap left out (None) is no cap. Caps are never above the user's own
+    limits, if they set any (trades stop at the limits anyway). Does not commit."""
+    trade = _cap(max_per_trade_cents, user.max_per_trade_cents)
+    day = _cap(max_per_day_cents, user.max_per_day_cents)
+    if (trade is not None and trade < MIN_ORDER_CENTS) or (trade is not None and day is not None and day < trade):
         raise bad_request("bad_cap", "The most per trade must be at least $1 and no more than the most per day.")
     p = session.get(Permission, user.key)
     if p is None:
@@ -67,7 +80,7 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     p.granted_at, p.expires_at, p.revoked_at, p.reminded_at = now, now + timedelta(days=DAYS), None, None
     ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,
                      title="Auto-trading permission turned on",
-                     detail=f"Swaps only, in {', '.join(coins)}; up to {_m(trade)} a trade and {_m(day)} a day. "
+                     detail=f"Swaps only, in {', '.join(coins)}; {_caps_text(trade, day)}. "
                             f"Money can never leave your wallet. Ends on {p.expires_at.day} {p.expires_at:%b %Y}. "
                             "Pretend version.")
     return p

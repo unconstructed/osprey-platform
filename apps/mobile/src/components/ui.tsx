@@ -196,6 +196,7 @@ export function AmountField({
   hint,
   autoFocus = false,
   disabled = false,
+  hideLabel = false,
 }: {
   label: string;
   value: string;
@@ -206,11 +207,13 @@ export function AmountField({
   hint?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** The label is only read out (another control above shows it). */
+  hideLabel?: boolean;
 }) {
   const { error } = checkAmount(value, { min, max });
   return (
     <View>
-      <Text style={text.label}>{label}</Text>
+      {hideLabel ? null : <Text style={text.label}>{label}</Text>}
       <View style={[styles.amountBox, error ? styles.fieldError : null, disabled && styles.disabled]}>
         <Text style={styles.amountSign}>$</Text>
         <TextInput
@@ -227,6 +230,51 @@ export function AmountField({
         />
       </View>
       {error ? <Text style={[text.fine, styles.errorText]}>{error}</Text> : hint ? <Text style={[text.fine, styles.gap4]}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** An amount that may be left off: "No limit" or "Set a limit", then the amount. Off means none. */
+export function OptionalAmountField({
+  label,
+  on,
+  onToggle,
+  value,
+  onChange,
+  offLabel,
+  onLabel,
+  min,
+  max,
+  hint,
+}: {
+  label: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  value: string;
+  onChange: (text: string) => void;
+  /** "No limit". */
+  offLabel: string;
+  /** "Set a limit". */
+  onLabel: string;
+  min?: number;
+  max?: number;
+  hint?: string;
+}) {
+  return (
+    <View>
+      <Choice
+        label={label}
+        options={['off', 'on'] as const}
+        value={on ? 'on' : 'off'}
+        onChange={(v) => onToggle(v === 'on')}
+        format={(v) => (v === 'on' ? onLabel : offLabel)}
+      />
+      {on ? (
+        <View style={styles.gap8}>
+          <AmountField label={label} value={value} onChange={(t) => onChange(t)} min={min} max={max} hideLabel />
+        </View>
+      ) : null}
+      {hint ? <Text style={[text.fine, styles.gap4]}>{hint}</Text> : null}
     </View>
   );
 }

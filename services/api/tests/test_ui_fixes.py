@@ -8,7 +8,6 @@ from test_trading_risk import me, trade
 
 
 def test_a_buy_cut_down_by_the_levels_cash_rule_says_by_how_much_and_why(env: Env, user: TestClient) -> None:
-    ok(user.put("/api/me/limits", json={"maxPerTradeUsd": 10_000}))
     for coin in ("BTC", "ETH"):
         ok(user.post("/api/trades", json={"coin": coin, "side": "buy", "usd": 4000}))
     r = trade(env, user, coin="ETH", usd_cents=50_000, mode="approve", source_name="Recurring buy",
@@ -43,7 +42,9 @@ def test_an_approvals_inbox_message_stops_saying_it_waits_once_decided(env: Env,
 
 
 def test_the_permissions_caps_are_never_above_your_own_limits(user: TestClient) -> None:
-    ok(user.put("/api/me/limits", json={"maxPerTradeUsd": 3000}))
+    p = ok(user.post("/api/permission/grant", json={"maxPerTradeUsd": 5000, "maxPerDayUsd": 20_000}))
+    assert (p["maxPerTradeUsd"], p["maxPerDayUsd"]) == (5000, 20_000)  # no limits of your own
+    ok(user.put("/api/me/limits", json={"maxPerTradeUsd": 3000, "maxPerDayUsd": 10_000}))
     p = ok(user.post("/api/permission/grant", json={"maxPerTradeUsd": 5000, "maxPerDayUsd": 20_000}))
     assert (p["maxPerTradeUsd"], p["maxPerDayUsd"]) == (3000, 10_000)
     p = ok(user.post("/api/permission/grant", json={"maxPerTradeUsd": 1000, "maxPerDayUsd": 2000}))
@@ -76,4 +77,4 @@ def test_the_account_gives_the_days_base_without_todays_cash_and_whats_traded_to
     acc = ok(user.get("/api/account"))
     assert (acc["dayStartUsd"], acc["tradedTodayUsd"]) == (10_000, 100)
     assert acc["dayChangeUsd"] == -0.3  # the fee; the $5,000 added isn't a gain
-    assert me(user)["limits"]["maxPerDayUsd"] == 10_000
+    assert me(user)["limits"]["maxPerDayUsd"] is None  # no daily limit unless you set one

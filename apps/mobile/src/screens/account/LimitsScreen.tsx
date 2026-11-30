@@ -4,15 +4,16 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useAccount, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, Meta, Section } from '../../components/ui';
-import { checkAmount, formatUsd } from '../../lib/format';
+import { Button, Card, Choice, Meta, OptionalAmountField, Section } from '../../components/ui';
+import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
-import { formatCap, LIMIT_MAX_USD, LIMIT_MIN_USD, limitsPatch, limitsSummary, SLIPPAGE_OPTIONS, withCurrent } from './logic';
+import { formatCap, LIMIT_MAX_USD, LIMIT_MIN_USD, limitsPatch, limitsSummary, optionalAmount, SLIPPAGE_OPTIONS, withCurrent } from './logic';
 
-// The most per trade, the most per day and slippage (PUT /me/limits). The API checks them; its message shows as is.
+// The most per trade, the most per day and slippage (PUT /me/limits). The trade and day limits are optional: none
+// by default (owner decision). The API checks them; its message shows as is.
 
-const asText = (usd: number) => (Number.isInteger(usd) ? String(usd) : usd.toFixed(2));
+const asText = (usd: number | null) => (usd === null ? '' : Number.isInteger(usd) ? String(usd) : usd.toFixed(2));
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 
 export function LimitsScreen() {
@@ -20,15 +21,17 @@ export function LimitsScreen() {
   const { run, busy } = useRun();
   const account = useAccount();
   const limits = me.limits;
+  const [tradeOn, setTradeOn] = useState(limits.maxPerTradeUsd !== null);
+  const [dayOn, setDayOn] = useState(limits.maxPerDayUsd !== null);
   const [perTrade, setPerTrade] = useState(() => asText(limits.maxPerTradeUsd));
   const [perDay, setPerDay] = useState(() => asText(limits.maxPerDayUsd));
   const [slippage, setSlippage] = useState(limits.slippagePct);
 
-  const form = { maxPerTradeUsd: checkAmount(perTrade, BOUNDS).usd, maxPerDayUsd: checkAmount(perDay, BOUNDS).usd, slippagePct: slippage };
+  const form = { maxPerTradeUsd: optionalAmount(tradeOn, perTrade), maxPerDayUsd: optionalAmount(dayOn, perDay), slippagePct: slippage };
   const patch = limitsPatch(limits, form);
   const reason =
-    form.maxPerTradeUsd === null || form.maxPerDayUsd === null
-      ? 'Enter both amounts first.'
+    form.maxPerTradeUsd === undefined || form.maxPerDayUsd === undefined
+      ? 'Enter an amount, or pick No limit.'
       : patch === null
         ? 'Nothing changed yet.'
         : null;
@@ -42,24 +45,33 @@ export function LimitsScreen() {
       <Section n="01" title="Limits" meta={<Meta>Every trade</Meta>}>
         <Card padded>
           <Text style={text.body}>
-            Osprey checks every trade against these, by hand or automatic. A trade over a limit is refused, and Activity says why.
+            You can trade any amount: there is no limit unless you set one. Once set, Osprey checks every trade against it, by hand or
+            automatic. A trade over a limit is refused, and Activity says why.
           </Text>
           <View style={styles.gap16}>
-            <AmountField
+            <OptionalAmountField
               label="Most per trade"
+              on={tradeOn}
+              onToggle={setTradeOn}
               value={perTrade}
-              onChange={(t) => setPerTrade(t)}
+              onChange={setPerTrade}
+              offLabel="No limit"
+              onLabel="Set a limit"
               {...BOUNDS}
-              hint={`Any one trade. Default ${formatCap(2500)}.`}
+              hint="Any one trade."
             />
           </View>
           <View style={styles.gap16}>
-            <AmountField
+            <OptionalAmountField
               label="Most per day"
+              on={dayOn}
+              onToggle={setDayOn}
               value={perDay}
-              onChange={(t) => setPerDay(t)}
+              onChange={setPerDay}
+              offLabel="No limit"
+              onLabel="Set a limit"
               {...BOUNDS}
-              hint={`All your trades in one day (UTC) together. Default ${formatCap(10000)}.`}
+              hint="All your trades in one day (UTC) together."
             />
           </View>
           <View style={styles.gap16}>
@@ -91,10 +103,12 @@ export function LimitsScreen() {
           <Text style={text.name}>{limitsSummary(limits)}</Text>
           {account.data ? (
             <Text style={[text.body, styles.gap8]}>
-              {`Traded today: ${formatUsd(account.data.tradedTodayUsd)} of your ${formatCap(limits.maxPerDayUsd)} a day (every trade counts, by hand too; the day is UTC).`}
+              {limits.maxPerDayUsd !== null
+                ? `Traded today: ${formatUsd(account.data.tradedTodayUsd)} of your ${formatCap(limits.maxPerDayUsd)} a day (every trade counts, by hand too; the day is UTC).`
+                : `Traded today: ${formatUsd(account.data.tradedTodayUsd)} (the day is UTC).`}
             </Text>
           ) : null}
-          <Text style={[text.fine, styles.gap8]}>The auto-trading permission has its own caps, set when you grant it.</Text>
+          <Text style={[text.fine, styles.gap8]}>The auto-trading permission can have its own caps, set when you grant it.</Text>
         </Card>
       </Section>
     </ScreenFrame>

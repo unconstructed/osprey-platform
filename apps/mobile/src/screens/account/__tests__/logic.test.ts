@@ -1,6 +1,23 @@
 import type { Limits, Permission } from '@osprey/shared';
 
-import { countCsvRows, daysLeft, limitsPatch, limitsSummary, listCoins, lossLimitsPatch, lossLimitsSummary, pauseText, permissionCapsProblem, permissionStatus, reminderText, withCurrent } from '../logic';
+import {
+  capsText,
+  countCsvRows,
+  daysLeft,
+  formatLimit,
+  limitsPatch,
+  limitsSummary,
+  listCoins,
+  lossLimitsPatch,
+  lossLimitsSummary,
+  optionalAmount,
+  pauseText,
+  permissionCapsProblem,
+  permissionStatus,
+  reminderText,
+  smallerCap,
+  withCurrent,
+} from '../logic';
 
 const LIMITS: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: 5 };
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -22,13 +39,32 @@ describe('limits', () => {
     expect(lossLimitsSummary(LIMITS)).toBe('Daily off · weekly 5%');
   });
 
+  it('name only the limits that are set: none by default', () => {
+    expect(limitsSummary({ ...LIMITS, maxPerTradeUsd: null, maxPerDayUsd: null })).toBe('No trade limits · 2% slippage');
+    expect(limitsSummary({ ...LIMITS, maxPerTradeUsd: null })).toBe('$10,000 a day · 2% slippage');
+    expect(formatLimit(null)).toBe('No limit');
+    expect(formatLimit(null, 'No cap')).toBe('No cap');
+    expect(formatLimit(2500.5)).toBe('$2,500.50');
+  });
+
+  it('read a limit from its form: off is none, an amount not valid yet is undefined', () => {
+    expect(optionalAmount(false, '500')).toBeNull();
+    expect(optionalAmount(true, '500')).toBe(500);
+    expect(optionalAmount(true, '')).toBeUndefined();
+    expect(optionalAmount(true, '0.5')).toBeUndefined();
+  });
+
   it('sends only what changed', () => {
     expect(limitsPatch(LIMITS, { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2 })).toBeNull();
     expect(limitsPatch(LIMITS, { maxPerTradeUsd: 500, maxPerDayUsd: 10000, slippagePct: 1 })).toEqual({
       maxPerTradeUsd: 500,
       slippagePct: 1,
     });
-    expect(limitsPatch(LIMITS, { maxPerTradeUsd: null, maxPerDayUsd: 10000, slippagePct: 1 })).toBeNull();
+    expect(limitsPatch(LIMITS, { maxPerTradeUsd: undefined, maxPerDayUsd: 10000, slippagePct: 1 })).toBeNull();
+    expect(limitsPatch(LIMITS, { maxPerTradeUsd: null, maxPerDayUsd: 10000, slippagePct: 2 })).toEqual({ maxPerTradeUsd: null });
+    const none = { ...LIMITS, maxPerTradeUsd: null, maxPerDayUsd: null };
+    expect(limitsPatch(none, { maxPerTradeUsd: null, maxPerDayUsd: null, slippagePct: 2 })).toBeNull();
+    expect(limitsPatch(none, { maxPerTradeUsd: null, maxPerDayUsd: 800, slippagePct: 2 })).toEqual({ maxPerDayUsd: 800 });
     expect(lossLimitsPatch(LIMITS, { daily: null, weekly: 5 })).toBeNull();
     expect(lossLimitsPatch(LIMITS, { daily: 3, weekly: null })).toEqual({ dailyLossLimitPct: 3, weeklyLossLimitPct: null });
   });
@@ -94,6 +130,20 @@ describe('the auto-trading permission caps', () => {
     expect(permissionCapsProblem(5000, 10_000, limits)).toBe("The most per trade can't be more than your own limit of $3,000. Change your limits first.");
     expect(permissionCapsProblem(3000, 12_000, limits)).toMatch(/most per day can't be more than your own limit of \$10,000/);
     expect(permissionCapsProblem(2000, 1000, limits)).toBe("The most per trade can't be more than the most per day.");
-    expect(permissionCapsProblem(null, 1000, limits)).toBe('Enter both caps first.');
+    expect(permissionCapsProblem(undefined, 1000, limits)).toBe('Enter an amount, or pick No cap.');
+  });
+
+  it('may be left off: no cap, with your own limits still applying', () => {
+    const none = { maxPerTradeUsd: null, maxPerDayUsd: null };
+    expect(permissionCapsProblem(null, null, none)).toBeNull();
+    expect(permissionCapsProblem(50_000, null, none)).toBeNull();
+    expect(permissionCapsProblem(null, null, limits)).toBeNull();
+    expect(permissionCapsProblem(5000, null, { maxPerTradeUsd: null, maxPerDayUsd: 1000 })).toBe("The most per trade can't be more than the most per day.");
+    expect(smallerCap(null, 3000)).toBe(3000);
+    expect(smallerCap(null, null)).toBeNull();
+    expect(smallerCap(500, 3000)).toBe(500);
+    expect(capsText(null, null)).toBe('with no cap on the amount');
+    expect(capsText(50, 120)).toBe('up to $50 a trade and $120 a day');
+    expect(capsText(null, 120.5)).toBe('up to $120.50 a day');
   });
 });
