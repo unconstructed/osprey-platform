@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { RANGES, type RangeKey } from '../lib/ranges';
+import { RANGES, type RangeKey } from '../hooks/useValueHistory';
 import { color, font, radius } from '../theme';
 
-/** Keyboard-style keys under the balance: 1D, 1W, 1M, 1Y, ALL. */
+/** Keyboard-style keys under the balance: 1D, 1W, 1M, ALL. */
 export function RangeKeys({ value, onChange }: { value: RangeKey; onChange: (range: RangeKey) => void }) {
   return (
     <View style={styles.keys} accessibilityRole="radiogroup" accessibilityLabel="Chart range">

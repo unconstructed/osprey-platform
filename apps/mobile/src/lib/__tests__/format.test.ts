@@ -1,4 +1,4 @@
-import { formatCountdown, formatSignedPct, formatSignedUsd, formatUsd, splitUsd, formatPrice, formatQty } from '../format';
+import { formatCountdown, formatSignedPct, formatSignedUsd, formatUsd, formatWait, formatWhen, splitUsd, formatPrice, formatQty, zoneName, zoneNote } from '../format';
 
 describe('format', () => {
   it('formats dollars with thousands separators', () => {
@@ -34,5 +34,28 @@ describe('format', () => {
     expect(formatCountdown(840)).toBe('14:00');
     expect(formatCountdown(65)).toBe('01:05');
     expect(formatCountdown(-3)).toBe('00:00');
+  });
+});
+
+describe('times and waits', () => {
+  it('names the time zone by its offset from UTC', () => {
+    expect(zoneName(0)).toBe('UTC');
+    expect(zoneName(-480)).toBe('UTC−8');
+    expect(zoneName(330)).toBe('UTC+5:30');
+    expect(zoneNote(-300)).toBe('Times are in your time zone (UTC−5).');
+  });
+
+  it('writes a wait unlike a clock time', () => {
+    expect(formatWait(19)).toBe('19 s');
+    expect(formatWait(65)).toBe('1 min 5 s');
+    expect(formatWait(180)).toBe('3 min');
+    expect(formatWait(-2)).toBe('0 s');
+  });
+
+  it('says Today when asked, and the date on other days', () => {
+    const now = new Date(2026, 10, 30, 15, 0);
+    expect(formatWhen(new Date(2026, 10, 30, 9, 5).toISOString(), now, true)).toBe('Today 09:05');
+    expect(formatWhen(new Date(2026, 10, 30, 9, 5).toISOString(), now)).toBe('09:05');
+    expect(formatWhen(new Date(2026, 10, 28, 9, 5).toISOString(), now, true)).toBe('28 Nov 09:05');
   });
 });

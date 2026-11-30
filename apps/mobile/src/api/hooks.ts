@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+import { useToast } from '../state/toast';
+import { ApiError, getAccount, getApprovals, getInbox, toApiError } from './client';
+
+// Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
+// asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
+// After a change, call run(fn, { invalidates }) from useRun(): it shows a failure as a toast.
+
+/** What can be invalidated. A cache key is one of these, or one plus ':' and its parameters ('strategy:dip-buy-btc'). */
+export type ApiKey =
+  | 'me'
+  | 'account'
+  | 'history'
+  | 'activity'
+  | 'approvals'
+  | 'strategies'
+  | 'strategy'
+  | 'subscriptions'
+  | 'rules'
+  | 'ruleTemplates'
+  | 'recurring'
+  | 'holdMix'
+  | 'permission'
+  | 'bank'
+  | 'inbox'
+  | 'prices'
+  | 'riskLevels'
+  | 'health';
+export type CacheKey = ApiKey | `${ApiKey}:${string}`;
+
+export const POLL = { prices: 15_000, approvals: 20_000, inbox: 20_000, account: 30_000, me: 30_000 } as const;
+
+export type Snapshot = { data: unknown; error: ApiError | undefined; fetching: boolean };
+type Entry = {
+  snap: Snapshot;
+  fn: () => Promise<unknown>;
+  subs: Set<() => void>;
+  inflight: Promise<void> | null;
+  again: boolean;
+  gen: number;
+};
+
+const NOTHING: Snapshot = { data: undefined, error: undefined, fetching: false };
+const entries = new Map<string, Entry>();
+
+const baseOf = (key: string) => key.split(':', 1)[0];
+
+function entryFor(key: string): Entry {
+  let e = entries.get(key);
+  if (!e) {
+    e = { snap: NOTHING, fn: () => Promise.resolve(undefined), subs: new Set(), inflight: null, again: false, gen: 0 };
+    entries.set(key, e);
+  }
+  return e;
+}
+
+function update(e: Entry, patch: Partial<Snapshot>) {
+  e.snap = { ...e.snap, ...patch };
+  e.subs.forEach((notify) => notify());
+}
+
+/**
+ * Fetch `key` now. A fetch already running is reused; with `fresh` (after a change) it then runs once more, since
+ * it may have started before the change.
+ */
+function load(key: string, fresh = true): Promise<void> {
+  const e = entries.get(key);
+  if (!e) return Promise.resolve();
+  if (e.inflight) {
+    if (!fresh) return e.inflight;
+    e.again = true;
+    return e.inflight.then(() => entries.get(key)?.inflight ?? undefined);
+  }
+  const gen = e.gen;
+  update(e, { fetching: true });
+  e.inflight = e
+    .fn()
+    .then(
+      (data) => {
+        if (gen === e.gen) update(e, { data, error: undefined, fetching: false });
+      },
+      (err: unknown) => {
+        if (gen === e.gen) update(e, { error: toApiError(err), fetching: false });
+      },
+    )
+    .finally(() => {
+      e.inflight = null;
+      if (gen !== e.gen) update(e, { fetching: false });
+      if (e.again) {
+        e.again = false;
+        if (e.subs.size > 0) void load(key);
+      }
+    });
+  return e.inflight;
+}
+
+/** Refetch every shown hook whose key is one of `keys` ('strategy' also refetches 'strategy:<slug>'). */
+export function invalidate(...keys: ApiKey[]): Promise<void> {
+  const jobs: Promise<void>[] = [];
+  for (const [key, e] of entries) if (keys.includes(baseOf(key) as ApiKey) && e.subs.size > 0) jobs.push(load(key));
+  return Promise.all(jobs).then(() => undefined);
+}
+
+/** Refetch everything shown (after a Demo reset, say). */
+export function invalidateAll(): Promise<void> {
+  const jobs: Promise<void>[] = [];
+  for (const [key, e] of entries) if (e.subs.size > 0) jobs.push(load(key));
+  return Promise.all(jobs).then(() => undefined);
+}
+
+/** Forget every answer (the user changed: logged in or out) and refetch what is shown. `keep` keeps showing those
+ * keys' old answers until the new ones arrive. */
+export function resetApiCache(keep: CacheKey[] = []): void {
+  for (const [key, e] of entries) {
+    e.gen++;
+    e.again = false;
+    if (!keep.includes(key as CacheKey)) update(e, { data: undefined, error: undefined });
+    if (e.subs.size > 0) {
+      // A request for the old user may still be running: start over once it is done.
+      if (e.inflight) e.again = true;
+      else void load(key);
+    }
+  }
+}
+
+/** Show `key` somewhere: fetches it now, and `notify` hears every change until the returned stop is called. */
+export function watch(key: CacheKey, fn: () => Promise<unknown>, notify: () => void): () => void {
+  const e = entryFor(key);
+  e.subs.add(notify);
+  e.fn = fn;
+  void load(key, false);
+  return () => {
+    e.subs.delete(notify);
+  };
+}
+
+/** The current answer for `key` (the same object until it changes). */
+export function snapshotOf(key: CacheKey): Snapshot {
+  return entries.get(key)?.snap ?? NOTHING;
+}
+
+export type ApiQuery<T> = {
+  data: T | undefined;
+  /** The last request's failure (data, if any, is from before it). Show error.message. */
+  error: ApiError | undefined;
+  /** No data yet and it's being fetched: show Loading. */
+  loading: boolean;
+  /** Any request running, also a background refresh. */
+  refreshing: boolean;
+  refresh: () => Promise<void>;
+};
+
+/**
+ * One API read, shared by key. `key` must name everything `fn` depends on ('strategy:' + slug); null skips it.
+ * Fetches when first shown, on refresh(), on invalidate(<its base key>) and every `pollMs`.
+ */
+export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { pollMs?: number } = {}): ApiQuery<T> {
+  const { pollMs } = opts;
+  const fnRef = useRef(fn);
+  useEffect(() => {
+    fnRef.current = fn;
+  });
+
+  const subscribe = useCallback((notify: () => void) => (key ? watch(key, () => fnRef.current(), notify) : () => undefined), [key]);
+  const snap = useSyncExternalStore(subscribe, () => (key ? snapshotOf(key) : NOTHING));
+
+  useEffect(() => {
+    if (!key || !pollMs) return;
+    const id = setInterval(() => void load(key, false), pollMs);
+    return () => clearInterval(id);
+  }, [key, pollMs]);
+
+  const refresh = useCallback(() => (key ? load(key) : Promise.resolve()), [key]);
+  const data = snap.data as T | undefined;
+  return {
+    data,
+    error: snap.error,
+    loading: key !== null && data === undefined && (snap.fetching || snap.error === undefined),
+    refreshing: snap.fetching,
+    refresh,
+  };
+}
+
+/** The pretend account, refreshed every 30 seconds. */
+export const useAccount = () => useApi('account', getAccount, { pollMs: POLL.account });
+/** Approvals waiting for a yes or no, refreshed every 20 seconds. */
+export const usePendingApprovals = () => useApi('approvals:pending', () => getApprovals('pending'), { pollMs: POLL.approvals });
+/** The inbox (newest 50), refreshed every 20 seconds. */
+export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.inbox });
+
+/** What a message in the inbox may mean changed on the server while the app looked elsewhere: an Auto fill, a
+ * loss-limit pause, an expired approval, a finished transfer. */
+export const AFTER_INBOX_NEWS: ApiKey[] = [
+  'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'holdMix', 'permission', 'bank',
+];
+
+/** True when the newest inbox message is one not seen before (not on the first load). */
+export function isInboxNews(seenNewestId: string | null | undefined, newestId: string | null | undefined): boolean {
+  return seenNewestId !== undefined && newestId !== undefined && newestId !== seenNewestId;
+}
+
+/**
+ * Keeps the screens in step with what happens on the server on its own (Auto fills, loss-limit pauses, expiries,
+ * transfers): each one writes an inbox message, and the inbox is polled, so a new message refetches what is shown.
+ */
+export function useServerNews(): void {
+  const inbox = useInbox();
+  const newest = inbox.data ? (inbox.data[0]?.id ?? null) : undefined;
+  const seen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (newest === undefined) return;
+    if (isInboxNews(seen.current, newest)) void invalidate(...AFTER_INBOX_NEWS);
+    seen.current = newest;
+  }, [newest]);
+}
+
+export type RunOptions = {
+  /** Refetched after the call, whether it worked or not (a failed approve still changes the list). */
+  invalidates?: ApiKey[];
+  /** A toast to show when it worked. */
+  success?: string;
+};
+
+/**
+ * Changes through the API. `const { run, busy } = useRun();` then
+ * `const result = await run(() => api.trade(order), { invalidates: ['account', 'activity'] })`:
+ * the result, or undefined after showing the error as a toast.
+ */
+export function useRun() {
+  const toast = useToast();
+  const [pending, setPending] = useState(0);
+  const run = useCallback(
+    async <T>(fn: () => Promise<T>, opts: RunOptions = {}): Promise<T | undefined> => {
+      setPending((n) => n + 1);
+      try {
+        const result = await fn();
+        if (opts.success) toast.show(opts.success);
+        return result;
+      } catch (e) {
+        toast.show(toApiError(e).message, 'error');
+        return undefined;
+      } finally {
+        setPending((n) => n - 1);
+        if (opts.invalidates?.length) void invalidate(...opts.invalidates);
+      }
+    },
+    [toast],
+  );
+  return { run, busy: pending > 0 };
+}
+
+/** For tests: forget every key. */
+export function clearApiCacheForTests(): void {
+  entries.clear();
+}

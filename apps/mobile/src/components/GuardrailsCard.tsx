@@ -1,48 +1,119 @@
-import { StyleSheet, Text, View } from 'react-native';
+import type { Account, Me } from '@osprey/shared';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatUsd } from '../lib/format';
-import { GUARDRAILS } from '../mock';
+import * as api from '../api/client';
+import { useRun, type ApiKey } from '../api/hooks';
+import { formatPct, formatUsd, formatWhen } from '../lib/format';
+import { useNav } from '../nav/nav';
+import { lossToday, pauseText } from '../screens/home/summary';
 import { color, font, text } from '../theme';
-import { Button, Card } from './ui';
+import { Icon } from './Icon';
+import { Button, Card, ConfirmSheet } from './ui';
 
-export function GuardrailsCard({ paused, onTogglePause }: { paused: boolean; onTogglePause: () => void }) {
-  const used = GUARDRAILS.lostTodayUsd / GUARDRAILS.dailyLossLimitUsd;
-  const lit = Math.round(used * 10);
+// Your guardrails: the daily loss limit and what is lost today, the trade limits, and Pause everything / Resume.
+
+const AFTER_PAUSE: ApiKey[] = ['me', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'holdMix', 'activity', 'inbox'];
+
+const PAUSE_BODY =
+  'Every strategy, rule, recurring buy and the mix stop. Approvals waiting are cancelled and the auto-trading ' +
+  'permission is turned off. Nothing is sold. You can still trade by hand.';
+const RESUME_BODY =
+  'Strategies, rules, recurring buys and the mix start again. The auto-trading permission stays off: grant it ' +
+  'again under Account for Auto-trade to work.';
+
+export function GuardrailsCard({ me, account }: { me: Me; account: Account | undefined }) {
+  const { push } = useNav();
+  const { run, busy } = useRun();
+  const [asking, setAsking] = useState(false);
+  const { limits, pause } = me;
+  const loss = lossToday(account, limits);
+  const lit = loss.used === null ? 0 : Math.round(loss.used * 10);
+  const lost = loss.lostUsd === null ? '—' : formatUsd(loss.lostUsd);
+
+  const confirm = async () => {
+    const done = await run(pause.paused ? api.resumeTrading : api.pauseEverything, {
+      invalidates: AFTER_PAUSE,
+      success: pause.paused ? 'Trading is back on.' : 'Everything is paused.',
+    });
+    if (done) setAsking(false);
+  };
+
   return (
     <Card padded>
-      <View style={styles.row}>
-        <Text style={styles.key}>Daily loss limit</Text>
-        <Text style={styles.val}>
-          {formatUsd(GUARDRAILS.lostTodayUsd, 0)} / {formatUsd(GUARDRAILS.dailyLossLimitUsd, 0)}
-        </Text>
-      </View>
-      <View style={styles.meter} accessible accessibilityLabel={`Daily loss limit: ${Math.round(used * 100)} percent used`}>
-        {Array.from({ length: 10 }, (_, i) => (
-          <View key={i} style={[styles.segment, i < lit && styles.segmentLit]} />
-        ))}
-      </View>
-      <View style={[styles.row, styles.gap]}>
-        <Text style={styles.key}>Max per trade</Text>
-        <Text style={styles.val}>{formatUsd(GUARDRAILS.maxPerTradeUsd, 0)}</Text>
-      </View>
+      <Line
+        label="Daily loss limit"
+        value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? 'Off' : `${formatPct(limits.dailyLossLimitPct)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
+        onPress={() => push({ name: 'lossLimits' })}
+      />
+      {loss.limitUsd !== null ? (
+        <View style={styles.meter} accessible accessibilityLabel={`Daily loss limit: ${Math.round((loss.used ?? 0) * 100)} percent used`}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <View key={i} style={[styles.segment, i < lit && styles.segmentLit]} />
+          ))}
+        </View>
+      ) : null}
+      <Text style={[text.fine, styles.gap4]}>
+        {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct)} of today's starting value. `}
+        Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct)}.
+      </Text>
+      <Line label="Most per trade" value={formatUsd(limits.maxPerTradeUsd, 0)} onPress={() => push({ name: 'limits' })} gap />
+      <Line
+        label="Most per day"
+        value={account ? `${formatUsd(account.tradedTodayUsd)} / ${formatUsd(limits.maxPerDayUsd, 0)}` : formatUsd(limits.maxPerDayUsd, 0)}
+        onPress={() => push({ name: 'limits' })}
+      />
+      {account ? <Text style={[text.fine, styles.gap4]}>Traded today, every trade counted (by hand too). The day is UTC.</Text> : null}
       <Button
-        label={paused ? 'Resume trading' : 'Pause all trading'}
-        icon={paused ? 'play' : 'pause'}
+        label={pause.paused ? 'Resume trading' : 'Pause everything'}
+        icon={pause.paused ? 'play' : 'pause'}
         variant="ink"
-        toggledOn={paused}
-        onPress={onTogglePause}
-        style={styles.gap}
+        toggledOn={pause.paused}
+        onPress={() => setAsking(true)}
+        style={styles.gap16}
       />
       <Text style={[text.fine, styles.fine]}>
-        {paused ? 'Everything is paused. Holdings stay as they are.' : 'Stops every strategy and rule. Nothing is sold.'}
+        {pauseText(pause)}
+        {pause.paused && pause.since ? ` Since ${formatWhen(pause.since)}.` : ''}
       </Text>
+      <ConfirmSheet
+        visible={asking}
+        title={pause.paused ? 'Resume trading?' : 'Pause everything?'}
+        body={pause.paused ? RESUME_BODY : PAUSE_BODY}
+        confirmLabel={pause.paused ? 'Resume' : 'Pause everything'}
+        danger={!pause.paused}
+        busy={busy}
+        onConfirm={() => void confirm()}
+        onCancel={() => setAsking(false)}
+      />
     </Card>
   );
 }
 
+/** A guardrail and its value; tapping it opens where it is set. */
+function Line({ label, value, onPress, gap = false }: { label: string; value: string; onPress: () => void; gap?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}. Change it`}
+      style={({ pressed }) => [styles.row, gap && styles.gap16, pressed && styles.pressed]}
+    >
+      <Text style={styles.key}>{label}</Text>
+      <View style={styles.end}>
+        <Text style={styles.val}>{value}</Text>
+        <Icon name="chevron" color={color.ink2} size={16} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  row: { height: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  gap: { marginTop: 16 },
+  row: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pressed: { opacity: 0.6 },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  gap4: { marginTop: 4 },
+  gap16: { marginTop: 16 },
   key: { fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.ink },
   val: { fontFamily: font.mono, fontSize: 13, lineHeight: 24, color: color.ink2 },
   meter: { flexDirection: 'row', gap: 4, height: 8, marginTop: 8 },

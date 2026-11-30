@@ -1,8 +1,10 @@
 import { COIN_NAMES, type Coin, type Holding } from '@osprey/shared';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatUsd } from '../lib/format';
+import type { PoolLine } from '../screens/home/summary';
 import { color, font, text } from '../theme';
+import { Icon } from './Icon';
 import { Card } from './ui';
 
 /** Each holding with its share of the total, from 0 to 1. */
@@ -15,7 +17,21 @@ export const holdingsMeta = (holdings: Holding[]) => `${holdings.length} ${holdi
 
 const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 
-export function HoldingsCard({ holdings, tints }: { holdings: Holding[]; tints: Partial<Record<Coin, string>> }) {
+/** Cash is called cash everywhere (it is held as USDC). */
+export const holdingName = (coin: Coin) => (coin === 'USDC' ? 'Cash' : COIN_NAMES[coin]);
+
+/** Every pool combined (the bar and legend), then where it sits: the free pool and each strategy's share. */
+export function HoldingsCard({
+  holdings,
+  tints,
+  pools = [],
+  onOpenPool,
+}: {
+  holdings: Holding[];
+  tints: Partial<Record<Coin, string>>;
+  pools?: PoolLine[];
+  onOpenPool?: (subscriptionId: string) => void;
+}) {
   const shares = withShares(holdings);
   if (shares.length === 0) {
     return (
@@ -29,7 +45,7 @@ export function HoldingsCard({ holdings, tints }: { holdings: Holding[]; tints: 
       <View
         style={styles.bar}
         accessible
-        accessibilityLabel={`Allocation: ${shares.map((h) => `${COIN_NAMES[h.coin]} ${pct(h.share)}`).join(', ')}`}
+        accessibilityLabel={`Allocation: ${shares.map((h) => `${holdingName(h.coin)} ${pct(h.share)}`).join(', ')}`}
       >
         {shares.map((h, i) => (
           <View
@@ -48,7 +64,7 @@ export function HoldingsCard({ holdings, tints }: { holdings: Holding[]; tints: 
           <View key={h.coin} style={styles.item}>
             <View style={[styles.swatch, { backgroundColor: tints[h.coin] }]} />
             <Text style={styles.name} numberOfLines={1}>
-              {COIN_NAMES[h.coin]}
+              {holdingName(h.coin)}
               <Text style={styles.symbol}>{`  ${h.coin}`}</Text>
             </Text>
             <Text style={styles.pct}>{pct(h.share)}</Text>
@@ -56,6 +72,37 @@ export function HoldingsCard({ holdings, tints }: { holdings: Holding[]; tints: 
           </View>
         ))}
       </View>
+      {pools.length > 1 ? (
+        <View style={styles.pools}>
+          <Text style={text.label}>Where it sits</Text>
+          {pools.map((p) => {
+            const open = p.subscriptionId && onOpenPool ? () => onOpenPool(p.subscriptionId as string) : undefined;
+            const body = (
+              <>
+                <View style={styles.poolText}>
+                  <Text style={text.name} numberOfLines={1}>
+                    {p.label}
+                  </Text>
+                  <Text style={[text.fine, styles.gap2]} numberOfLines={2}>
+                    {p.detail}
+                  </Text>
+                </View>
+                <Text style={text.number}>{p.valueUsd === null ? '—' : formatUsd(p.valueUsd)}</Text>
+                {open ? <Icon name="chevron" color={color.ink2} size={16} /> : <View style={styles.noChevron} />}
+              </>
+            );
+            return open ? (
+              <Pressable key={p.key} onPress={open} accessibilityRole="button" style={({ pressed }) => [styles.pool, pressed && styles.pressed]}>
+                {body}
+              </Pressable>
+            ) : (
+              <View key={p.key} style={styles.pool}>
+                {body}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -72,4 +119,10 @@ const styles = StyleSheet.create({
   symbol: { fontFamily: font.mono, fontSize: 10, letterSpacing: 0.6, color: color.ink2 },
   pct: { width: 48, textAlign: 'right', fontFamily: font.mono, fontSize: 13, lineHeight: 16, color: color.ink2 },
   value: { width: 88, textAlign: 'right' },
+  pools: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  pool: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pressed: { opacity: 0.6 },
+  poolText: { flex: 1, minWidth: 0 },
+  gap2: { marginTop: 2 },
+  noChevron: { width: 16 },
 });

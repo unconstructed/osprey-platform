@@ -1,67 +1,72 @@
+import type { Approval } from '@osprey/shared';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatCountdown, formatPrice, formatQty, formatUsd } from '../lib/format';
-import type { Fill } from '../lib/paper';
-import { SIGNAL, SIGNAL_CARD } from '../mock';
+import { amountChange, approvalTitle, secondsLeft, type Outcome } from '../screens/home/approvalCards';
 import { color, font, text } from '../theme';
 import { Icon, type IconName } from './Icon';
-import { Button, Card } from './ui';
+import { Button, Card, PRETEND_TRADE } from './ui';
 
-// One signal waiting for the user's yes or no. The signal is a sample; in Demo,
-// Approve fills it at the live price with pretend money.
-
-export type SignalState = 'waiting' | 'approved' | 'skipped' | 'expired';
-
-const amount = formatUsd(SIGNAL_CARD.amountUsd, 0);
+// One suggested trade waiting for the person's yes or no (an approval from the API), with a countdown to its
+// expiry. After a decision it shows what happened: the fill, a skip, or why nothing was traded.
 
 type Closed = { icon: IconName; title: string; body: string; meta: string };
 
-function closedView(state: Exclude<SignalState, 'waiting'>, fill: Fill | null): Closed {
-  if (state === 'approved' && fill) {
+function closedView(approval: Approval, outcome: Outcome | null): Closed {
+  if (outcome?.kind === 'approved') {
+    const f = outcome.fill;
+    const changed = amountChange(approval, f);
     return {
       icon: 'check',
-      title: 'Bought',
-      body: `${formatQty(fill.qty)} ${fill.coin} at ${formatPrice(fill.price)}, with pretend money. It's in Activity.`,
-      meta: `Order ${fill.id.slice(-6)} · market · ${formatUsd(fill.usd)} · fee ${formatUsd(fill.fee)}`,
+      title: f.side === 'buy' ? 'Bought' : 'Sold',
+      body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}${PRETEND_TRADE}.`,
+      meta: `${formatUsd(f.usd)} · fee ${formatUsd(f.fee)} · in Activity`,
     };
   }
-  if (state === 'skipped') {
-    return { icon: 'dash', title: 'Skipped', body: `${SIGNAL_CARD.strategyName} will wait for the next dip.`, meta: 'Signal closed · nothing bought' };
-  }
-  return { icon: 'dash', title: 'Expired', body: 'Signals never run late, so nothing was bought.', meta: 'Signal closed · timed out' };
+  if (outcome?.kind === 'skipped') return { icon: 'dash', title: 'Skipped', body: 'Nothing was traded.', meta: approval.sourceName };
+  if (outcome?.kind === 'failed') return { icon: 'dash', title: 'Not traded', body: outcome.message, meta: approval.sourceName };
+  return { icon: 'dash', title: 'Expired', body: 'Suggestions never run late, so nothing was traded.', meta: approval.sourceName };
 }
 
-export function signalMeta(state: SignalState, paused: boolean): string {
-  if (state !== 'waiting') return '0 waiting';
-  return paused ? 'On hold' : '1 waiting';
+/** A clock that ticks every second while `on`. */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [on]);
+  return now;
 }
 
 export function SignalCard({
-  state,
-  secondsLeft,
+  approval,
+  outcome,
   paused,
-  fill,
+  busy,
   note,
-  blocked,
   onApprove,
   onSkip,
-  onReset,
+  onDismiss,
 }: {
-  state: SignalState;
-  secondsLeft: number;
+  approval: Approval;
+  /** Set once decided on this screen. */
+  outcome: Outcome | null;
+  /** Everything is paused: approving would be refused. */
   paused: boolean;
-  /** The trade an approval made. */
-  fill: Fill | null;
-  /** Why the last approval did nothing, or why Approve is off. */
-  note: string | null;
-  /** True when Approve can't trade here (Live, for now). */
-  blocked: boolean;
+  busy: boolean;
+  /** Why the last try did nothing; the card stays open. */
+  note?: string;
   onApprove: () => void;
   onSkip: () => void;
-  onReset: () => void;
+  onDismiss: () => void;
 }) {
-  if (state !== 'waiting') {
-    const closed = closedView(state, fill);
+  const now = useNow(outcome === null);
+  const left = secondsLeft(approval, now);
+
+  if (outcome !== null || left === 0) {
+    const closed = closedView(approval, outcome);
     return (
       <Card padded>
         <View style={styles.done}>
@@ -74,46 +79,63 @@ export function SignalCard({
             <Text style={[text.label, styles.doneMeta]}>{closed.meta}</Text>
           </View>
         </View>
-        <Pressable onPress={onReset} accessibilityRole="button" style={styles.textButton}>
-          <Text style={styles.textButtonText}>Show the signal again</Text>
-        </Pressable>
+        {outcome !== null ? (
+          <Pressable onPress={onDismiss} accessibilityRole="button" style={styles.textButton}>
+            <Text style={styles.textButtonText}>Done</Text>
+          </Pressable>
+        ) : null}
       </Card>
     );
   }
 
+  const approveReason = paused ? 'Trading is paused. Resume it under Guardrails to approve.' : null;
   return (
     <Card padded>
       <View style={styles.top}>
-        <Text style={text.label}>{SIGNAL_CARD.strategyName}</Text>
-        <View style={styles.timer}>
+        <Text style={[text.label, styles.source]} numberOfLines={2}>
+          {approval.sourceName}
+        </Text>
+        <View style={styles.timer} accessible accessibilityLabel={`Expires in ${Math.ceil(left / 60)} minutes`}>
           <Icon name="clock" size={12} strokeWidth={2} color={color.ink2} />
-          <Text style={text.label}>{paused ? 'Paused' : `Expires ${formatCountdown(secondsLeft)}`}</Text>
+          <Text style={text.label}>{`${formatCountdown(left)} left`}</Text>
         </View>
       </View>
-      <Text style={[text.title, styles.title]}>
-        {SIGNAL.direction === 'buy' ? 'Buy' : 'Sell'} {amount} of {SIGNAL.coin}
-      </Text>
+      <Text style={[text.title, styles.title]}>{approvalTitle(approval)}</Text>
       <View style={styles.why}>
         <Text style={styles.whyKey}>Why</Text>
-        <Text style={[text.body, styles.whyText]}>{SIGNAL.reason}</Text>
+        <Text style={[text.body, styles.whyText]}>{approval.why}</Text>
       </View>
+      <Text style={[text.fine, styles.fine]}>
+        {approval.priceAtDecision !== null ? `Suggested at ${formatPrice(approval.priceAtDecision)}. ` : ''}
+        Pretend money, filled at the live price once you approve.
+      </Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
-        <Button label="Skip" variant="ghost" onPress={onSkip} disabled={paused} style={styles.skip} />
-        <Button label="Approve" icon="approve" variant="primary" onPress={onApprove} disabled={paused || blocked} style={styles.approve} />
+        <Button label="Skip" variant="ghost" onPress={onSkip} disabled={busy} style={styles.skip} />
+        <Button
+          label="Approve"
+          icon="approve"
+          variant="primary"
+          onPress={onApprove}
+          loading={busy}
+          disabled={!!approveReason}
+          style={styles.approve}
+        />
       </View>
-      {note ? <Text style={[text.fine, styles.note]}>{note}</Text> : null}
+      {approveReason || note ? <Text style={[text.fine, styles.note]}>{note ?? approveReason}</Text> : null}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { height: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: { minHeight: 16, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  source: { flex: 1 },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },
   whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 10, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink },
   whyText: { flex: 1 },
+  fine: { marginTop: 8 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   // No side padding, so the widths follow the 1 : 1.618 ratio exactly.
   skip: { flex: 1, paddingHorizontal: 0 },

@@ -1,6 +1,9 @@
 import type { AccountMode } from '@osprey/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useInbox } from '../api/hooks';
+import { useNav } from '../nav/nav';
+import { useSession } from '../state/session';
 import { color, font } from '../theme';
 import { Icon } from './Icon';
 
@@ -9,7 +12,12 @@ const MODES: { mode: AccountMode; label: string }[] = [
   { mode: 'demo', label: 'Demo' },
 ];
 
-export function AppBar({ mode, onModeChange, unread }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void; unread: boolean }) {
+/** The top bar of every first screen: wordmark, Demo/Live, and the inbox bell with its unread light. */
+export function AppBar() {
+  const { mode, setMode } = useSession();
+  const { push } = useNav();
+  const inbox = useInbox();
+  const unread = inbox.data?.filter((m) => !m.read).length ?? 0;
   return (
     <View style={styles.bar}>
       <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Osprey">
@@ -23,7 +31,7 @@ export function AppBar({ mode, onModeChange, unread }: { mode: AccountMode; onMo
             return (
               <Pressable
                 key={m}
-                onPress={() => onModeChange(m)}
+                onPress={() => setMode(m)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
                 style={[styles.modeButton, selected && styles.modeSelected]}
@@ -33,9 +41,14 @@ export function AppBar({ mode, onModeChange, unread }: { mode: AccountMode; onMo
             );
           })}
         </View>
-        <Pressable style={styles.iconButton} accessibilityRole="button" accessibilityLabel={unread ? 'Notifications, 1 new' : 'Notifications'}>
+        <Pressable
+          onPress={() => push({ name: 'inbox' })}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel={unread > 0 ? `Inbox, ${unread} unread` : 'Inbox'}
+        >
           <Icon name="bell" color={color.ink} />
-          {unread ? <View style={styles.badge} /> : null}
+          {unread > 0 ? <View style={styles.badge} /> : null}
         </Pressable>
       </View>
     </View>

@@ -1,0 +1,142 @@
+import type { Limits, PauseState, Permission } from '@osprey/shared';
+
+import { formatPct, formatUsd, formatWhen } from '../../lib/format';
+
+// The Account tab's words and small sums, kept apart from the screens so they can be tested.
+
+/** The loss-limit choices the API accepts (docs/alpha-spec.md, section 9); null is off. */
+export const LOSS_LIMIT_OPTIONS = [null, 2, 3, 5, 10, 15, 20] as const;
+export type LossLimit = (typeof LOSS_LIMIT_OPTIONS)[number];
+
+/** Slippage steps offered on the limits screen (the API takes 0.1 to 10). */
+export const SLIPPAGE_OPTIONS = [0.5, 1, 2, 3, 5] as const;
+
+/** The API's bounds for a trade or day limit, in dollars. */
+export const LIMIT_MIN_USD = 1;
+export const LIMIT_MAX_USD = 1_000_000;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "28 Feb 2027". */
+export function formatDay(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** "$2,500" (whole dollars), else "$2,500.50". */
+export function formatCap(usd: number): string {
+  return formatUsd(usd, Number.isInteger(usd) ? 0 : 2);
+}
+
+/** Whether trading is on, said plainly, and what a pause means. */
+export function pauseText(pause: PauseState, now = new Date()): { title: string; detail: string } {
+  if (!pause.paused) {
+    return { title: 'Trading is on', detail: 'Strategies, rules, recurring buys and hold this mix can trade on their own.' };
+  }
+  const since = pause.since ? ` since ${formatWhen(pause.since, now)}` : '';
+  const after = 'No automatic trades run until you resume. Nothing was sold.';
+  if (pause.reason === 'daily_loss_limit') return { title: `Paused by your daily loss limit${since}`, detail: after };
+  if (pause.reason === 'weekly_loss_limit') return { title: `Paused by your weekly loss limit${since}`, detail: after };
+  return { title: `Paused by you${since}`, detail: after };
+}
+
+/** "$2,500 a trade · $10,000 a day · 2% slippage". */
+export function limitsSummary(limits: Limits): string {
+  return `${formatCap(limits.maxPerTradeUsd)} a trade · ${formatCap(limits.maxPerDayUsd)} a day · ${formatPct(limits.slippagePct, 1)} slippage`;
+}
+
+/** "Daily off · weekly 5%". */
+export function lossLimitsSummary(limits: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>): string {
+  const show = (v: number | null) => (v === null ? 'off' : formatPct(v));
+  return `Daily ${show(limits.dailyLossLimitPct)} · weekly ${show(limits.weeklyLossLimitPct)}`;
+}
+
+/** Only what the form changed, or null when nothing did (or a field isn't a valid amount yet). */
+export function limitsPatch(
+  current: Limits,
+  form: { maxPerTradeUsd: number | null; maxPerDayUsd: number | null; slippagePct: number },
+): Partial<Limits> | null {
+  if (form.maxPerTradeUsd === null || form.maxPerDayUsd === null) return null;
+  const patch: Partial<Limits> = {};
+  if (form.maxPerTradeUsd !== current.maxPerTradeUsd) patch.maxPerTradeUsd = form.maxPerTradeUsd;
+  if (form.maxPerDayUsd !== current.maxPerDayUsd) patch.maxPerDayUsd = form.maxPerDayUsd;
+  if (form.slippagePct !== current.slippagePct) patch.slippagePct = form.slippagePct;
+  return Object.keys(patch).length ? patch : null;
+}
+
+/** The loss limits the form changed, or null when neither did. */
+export function lossLimitsPatch(
+  current: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>,
+  form: { daily: LossLimit; weekly: LossLimit },
+): Partial<Limits> | null {
+  const patch: Partial<Limits> = {};
+  if (form.daily !== current.dailyLossLimitPct) patch.dailyLossLimitPct = form.daily;
+  if (form.weekly !== current.weeklyLossLimitPct) patch.weeklyLossLimitPct = form.weekly;
+  return Object.keys(patch).length ? patch : null;
+}
+
+/** A value the API sent, as one of the choices (a stored value outside them shows as its own choice). */
+export function withCurrent<T extends number | null>(options: readonly T[], current: T): T[] {
+  return options.includes(current) ? [...options] : [...options, current].sort((a, b) => (a ?? -1) - (b ?? -1));
+}
+
+const DAY_MS = 86_400_000;
+/** Days the permission has left, rounded up (0 once it's past). */
+export function daysLeft(expiresAt: string, now = new Date()): number {
+  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS));
+}
+
+/** The permission's state in a word, and a line about its dates. */
+export function permissionStatus(p: Permission, now = new Date()): { label: string; on: boolean; detail: string } {
+  if (p.status === 'active' && p.expiresAt) {
+    const left = daysLeft(p.expiresAt, now);
+    return { label: 'On', on: true, detail: `On until ${formatDay(p.expiresAt)} (${left} day${left === 1 ? '' : 's'} left)` };
+  }
+  if (p.status === 'expired') return { label: 'Ended', on: false, detail: p.expiresAt ? `Ended on ${formatDay(p.expiresAt)}` : 'Ended' };
+  if (p.status === 'revoked') return { label: 'Off', on: false, detail: 'Off (turned off)' };
+  return { label: 'Off', on: false, detail: 'Off (not granted yet)' };
+}
+
+/** The 7-day reminder: when it comes, or that it's due now. Null unless the permission is on. */
+export function reminderText(p: Permission, now = new Date()): string | null {
+  if (p.status !== 'active' || !p.expiresAt) return null;
+  const left = daysLeft(p.expiresAt, now);
+  if (left <= 7) return `It ends in ${left} day${left === 1 ? '' : 's'}. Grant it again to keep Auto-trade running for another 90 days.`;
+  const remind = new Date(new Date(p.expiresAt).getTime() - 7 * DAY_MS).toISOString();
+  return `Your inbox reminds you on ${formatDay(remind)}, 7 days before it ends.`;
+}
+
+/** "BTC, ETH and USDC". */
+export function listCoins(coins: readonly string[]): string {
+  if (coins.length <= 1) return coins.join('');
+  return `${coins.slice(0, -1).join(', ')} and ${coins[coins.length - 1]}`;
+}
+
+/** How many trades a tax-export CSV holds: its records, less the pretend-money line and the header. */
+export function countCsvRows(csv: string): number {
+  let records = 0;
+  let inQuotes = false;
+  let lineHasText = false;
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (lineHasText) records++;
+      lineHasText = false;
+      continue;
+    }
+    lineHasText = true;
+  }
+  if (lineHasText) records++;
+  const notes = csv.startsWith('#') ? 1 : 0;
+  return Math.max(0, records - notes - 1);
+}
+
+/** Why the permission's caps can't be granted yet: missing, the trade cap over the day cap, or over your own limits. */
+export function permissionCapsProblem(trade: number | null, day: number | null, limits: Pick<Limits, 'maxPerTradeUsd' | 'maxPerDayUsd'>): string | null {
+  if (trade === null || day === null) return 'Enter both caps first.';
+  if (trade > day) return "The most per trade can't be more than the most per day.";
+  if (trade > limits.maxPerTradeUsd) return `The most per trade can't be more than your own limit of ${formatCap(limits.maxPerTradeUsd)}. Change your limits first.`;
+  if (day > limits.maxPerDayUsd) return `The most per day can't be more than your own limit of ${formatCap(limits.maxPerDayUsd)}. Change your limits first.`;
+  return null;
+}

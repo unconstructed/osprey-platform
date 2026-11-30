@@ -20,6 +20,9 @@ const PATHS = {
   trade: ['M7 7h11l-3-3M17 17H6l3 3'],
   activity: ['M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'],
   account: [circle(12, 8, 4), 'M4 20c1.6-3.8 4.6-5.8 8-5.8s6.4 2 8 5.8'],
+  back: ['M14.5 5.5 8 12l6.5 6.5'],
+  chevron: ['M9.5 5.5 16 12l-6.5 6.5'],
+  close: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof PATHS;

@@ -1,55 +1,48 @@
-import { TRADE_COINS, type TradeCoin } from '@osprey/shared';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Quote, TradeCoin } from '@osprey/shared';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
-import { fetchQuote, type Quote } from '../lib/coinbase';
-import type { Prices } from '../lib/paper';
+import { getPrices, type ApiError } from '../api/client';
+import { POLL, useApi } from '../api/hooks';
 
-// Live prices for every coin, refreshed every 20 seconds and shared by all screens.
+// Live prices for every coin, from the API (GET /prices: Coinbase's feed, as the server trades on it), refreshed
+// every 15 seconds and shared by all screens.
 
-const REFRESH_MS = 20_000;
-/** Older than this, prices are too stale to trade on. */
+/** Older than this, prices are too stale to trade on (the server refuses). */
 export const STALE_MS = 90_000;
 
 export type Quotes = Partial<Record<TradeCoin, Quote>>;
-type PriceState = { quotes: Quotes; updatedAt: number | null; offline: boolean };
+type PriceState = {
+  quotes: Quotes;
+  /** When the server last got prices (ms since 1970), or null if never. */
+  updatedAt: number | null;
+  /** The last request failed, or the server has no prices at all. */
+  offline: boolean;
+  /** Too old to trade on (the server says so, or they couldn't be fetched): trades will be refused. */
+  stale: boolean;
+  error: ApiError | undefined;
+};
 
-const PricesContext = createContext<PriceState>({ quotes: {}, updatedAt: null, offline: false });
+const NONE: PriceState = { quotes: {}, updatedAt: null, offline: false, stale: true, error: undefined };
+const PricesContext = createContext<PriceState>(NONE);
 
 export function PricesProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<PriceState>({ quotes: {}, updatedAt: null, offline: false });
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      const results = await Promise.allSettled(TRADE_COINS.map(fetchQuote));
-      if (!alive) return;
-      setState((prev) => {
-        const quotes = { ...prev.quotes };
-        let got = 0;
-        results.forEach((r, i) => {
-          if (r.status === 'fulfilled') {
-            quotes[TRADE_COINS[i]] = r.value;
-            got++;
-          }
-        });
-        return { quotes, updatedAt: got > 0 ? Date.now() : prev.updatedAt, offline: got === 0 };
-      });
-    };
-    load();
-    const id = setInterval(load, REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
-
-  return <PricesContext.Provider value={state}>{children}</PricesContext.Provider>;
+  const { data, error } = useApi('prices', getPrices, { pollMs: POLL.prices });
+  const value = useMemo<PriceState>(() => {
+    const quotes = data?.quotes ?? {};
+    const updatedAt = data?.updatedAt ? Date.parse(data.updatedAt) : null;
+    const offline = !!error || Object.keys(quotes).length === 0;
+    return { quotes, updatedAt, offline, stale: !data || data.stale || offline, error };
+  }, [data, error]);
+  return <PricesContext.Provider value={value}>{children}</PricesContext.Provider>;
 }
 
 export const usePrices = () => useContext(PricesContext);
 
-export function pricesOf(quotes: Quotes): Prices {
-  const out: Prices = {};
+/** Just the price of each coin. */
+export type PriceMap = Partial<Record<TradeCoin, number>>;
+
+export function pricesOf(quotes: Quotes): PriceMap {
+  const out: PriceMap = {};
   for (const [coin, q] of Object.entries(quotes) as [TradeCoin, Quote][]) out[coin] = q.price;
   return out;
 }

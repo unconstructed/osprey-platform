@@ -1,51 +1,99 @@
+import type { Permission, Strategy, Subscription } from '@osprey/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatSignedPct } from '../lib/format';
-import { STRATEGIES } from '../mock';
+import { formatUsd } from '../lib/format';
+import { runState, runText, type Runnable } from '../lib/runState';
+import { strategyName } from '../screens/home/summary';
 import { color, text } from '../theme';
-import { Card, Led } from './ui';
+import { Icon } from './Icon';
+import { Card, Led, ModeBadge, NO_BACKTEST, PLACEHOLDER_NOTE, PlaceholderBadge } from './ui';
 
-export function strategiesMeta(paused: boolean): string {
-  return paused ? 'All paused' : `${STRATEGIES.filter((s) => s.on).length} of ${STRATEGIES.length} running`;
+// The strategies you subscribe to: each one's mode, state and the value of its share. Tap one to manage it.
+
+type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
+
+/** A subscription as something that trades on its own: its status, mode and its strategy's coins. */
+export function runnableOf(s: Subscription, strategies: readonly Strategy[] | undefined): Runnable {
+  return { status: s.status, mode: s.mode, coins: strategies?.find((x) => x.slug === s.strategy)?.coins };
 }
 
-export function StrategiesCard({ paused }: { paused: boolean }) {
+export function strategiesMeta(subscriptions: readonly Subscription[], paused: boolean, strategies?: readonly Strategy[], permission?: PermissionView): string {
+  if (paused) return 'All paused';
+  const running = subscriptions.filter((s) => runState(runnableOf(s, strategies), paused, permission) === 'running').length;
+  return `${running} of ${subscriptions.length} running`;
+}
+
+/** "Running", "Paused with everything", "Blocked: Auto-trade needs the auto-trading permission", or why it paused. */
+export function subscriptionStatus(s: Subscription, paused: boolean, strategies: readonly Strategy[] | undefined, permission: PermissionView): string {
+  return runText(runnableOf(s, strategies), paused, permission, s.pausedReason ?? 'Paused');
+}
+
+export function StrategiesCard({
+  subscriptions,
+  strategies,
+  paused,
+  permission,
+  values,
+  onOpen,
+}: {
+  subscriptions: readonly Subscription[];
+  /** For names; slugs show while they load. */
+  strategies: readonly Strategy[] | undefined;
+  paused: boolean;
+  /** The auto-trading permission (undefined while it loads). */
+  permission?: PermissionView;
+  /** Each sleeve's value from GET /account, so it matches the holdings on the same screen. */
+  values?: Readonly<Record<string, number | null>>;
+  onOpen: (id: string) => void;
+}) {
   return (
     <Card style={styles.list}>
-      {STRATEGIES.map((s, i) => {
-        const status = s.on ? (paused ? 'Paused' : 'Running') : 'Paused by you';
+      {subscriptions.map((s, i) => {
+        const on = runState(runnableOf(s, strategies), paused, permission) === 'running';
+        const status = subscriptionStatus(s, paused, strategies, permission);
+        const name = strategyName(s.strategy, strategies);
+        const value = values && s.id in values ? values[s.id] : s.sleeve.valueUsd;
         return (
           <Pressable
-            key={s.name}
+            key={s.id}
+            onPress={() => onOpen(s.id)}
             accessibilityRole="button"
+            accessibilityLabel={`${name}, ${status}, ${s.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
             style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && styles.rowPressed]}
           >
-            <Led on={s.on && !paused} size={8} />
+            <Led on={on} size={8} />
             <View style={styles.main}>
               <Text style={text.name} numberOfLines={1}>
-                {s.name}
+                {name}
               </Text>
-              <Text style={text.small} numberOfLines={1}>
-                {status} · max drop {formatSignedPct(s.maxDropPct)}
+              <View style={styles.badges}>
+                <ModeBadge mode={s.mode} />
+                <PlaceholderBadge />
+              </View>
+              <Text style={text.small} numberOfLines={2}>
+                {status}
               </Text>
             </View>
             <View style={styles.value}>
-              <Text style={[text.number, s.return30dPct < 0 && styles.loss]}>{formatSignedPct(s.return30dPct)}</Text>
-              <Text style={text.small}>30D</Text>
+              <Text style={text.number}>{value === null ? '—' : formatUsd(value)}</Text>
+              <Text style={text.small}>{`of ${formatUsd(s.allocationUsd, 0)}`}</Text>
             </View>
+            <Icon name="chevron" color={color.ink2} size={20} />
           </Pressable>
         );
       })}
+      <Text style={[text.fine, styles.note]}>{`${PLACEHOLDER_NOTE}. ${NO_BACKTEST}.`}</Text>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   list: { overflow: 'hidden' },
-  row: { height: 64, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  row: { minHeight: 80, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   divider: { borderTopWidth: 1, borderTopColor: color.line },
   rowPressed: { backgroundColor: color.sunk },
-  main: { flex: 1, minWidth: 0, gap: 4 },
+  main: { flex: 1, minWidth: 0, gap: 6 },
+  badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   value: { alignItems: 'flex-end', gap: 4 },
-  loss: { color: color.loss },
+  note: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: color.line },
 });

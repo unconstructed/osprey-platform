@@ -56,7 +56,7 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
   `pnpm typecheck`, `pnpm test` from the repo root. Add Expo packages with `npx expo install` (SDK 58).
 - **Money:** stored as integers: USD in cents, coin quantities in units of 1e-12 (`qty_e12`). Compute with
   `Decimal`; convert at the edges. JSON carries plain numbers: USD with 2 decimals, quantities as floats.
-- **Fills** (same as today's `apps/mobile/src/lib/paper.ts`): fee 0.3% of the gross (placeholder for Base swap
+- **Fills** (same as the first on-device Demo): fee 0.3% of the gross (placeholder for Base swap
   costs), rounded half-up to the cent; minimum order 1 USD; a buy spends `usd` and receives
   `(usd - fee) / price` coins (rounded down to 1e-12); a sell of `usd` sells `usd / price` coins, or everything when
   less than 1 cent would be left, and receives `gross - fee`. Price = latest Coinbase price, refused if older than

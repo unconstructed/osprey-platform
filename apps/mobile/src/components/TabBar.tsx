@@ -1,11 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { TABS as ALL_TABS, type Tab } from '../nav/stack';
 import { color, font } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 export const TAB_BAR_HEIGHT = 56;
 
-export type Tab = 'home' | 'strategies' | 'trade' | 'activity' | 'account';
+export type { Tab };
 
 const TABS: { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'home', label: 'Home', icon: 'home' },
@@ -15,16 +16,16 @@ const TABS: { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'account', label: 'Account', icon: 'account' },
 ];
 
-/** Bottom tab bar. Tabs whose screens don't exist yet are dimmed. */
+/** Bottom tab bar. Tabs not in `ready` are dimmed and can't be tapped (all are ready by default). */
 export function TabBar({
   bottomInset,
   current,
-  ready,
+  ready = ALL_TABS,
   onSelect,
 }: {
   bottomInset: number;
   current: Tab;
-  ready: readonly Tab[];
+  ready?: readonly Tab[];
   onSelect: (tab: Tab) => void;
 }) {
   return (

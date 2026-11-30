@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
+import { useSession } from '../state/session';
 import { color, font } from '../theme';
 
 // Decorative barcode: bar and gap widths, alternating.
@@ -16,10 +17,17 @@ const RECTS = (() => {
   return rects;
 })();
 
+/** What the money on screen is: Demo's pretend money kept by Osprey, or Live's own test wallet. */
+export const FOOTER_NOTE = {
+  demo: 'Demo: pretend money at live prices, kept by Osprey. No real money. Prices can fall as well as rise.',
+  live: 'Live: your own test wallet on Base Sepolia; your crypto stays in it. Test money only, not FDIC insured.',
+} as const;
+
 export function Footer({ screen }: { screen: string }) {
+  const { mode } = useSession();
   return (
     <View style={styles.foot}>
-      <Text style={styles.note}>Your crypto stays in your own wallet. Not FDIC insured. Prices can fall as well as rise.</Text>
+      <Text style={styles.note}>{FOOTER_NOTE[mode]}</Text>
       <View style={styles.tag} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <Svg width={112} height={24} viewBox="0 0 112 24">
           {RECTS.map((r) => (

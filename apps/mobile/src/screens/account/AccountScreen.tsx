@@ -1,0 +1,199 @@
+import type { AccountMode } from '@osprey/shared';
+import { useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+
+import * as api from '../../api/client';
+import { invalidateAll, useAccount, useApi, useInbox, useRun } from '../../api/hooks';
+import { ScreenFrame } from '../../components/ScreenFrame';
+import { Button, Card, Choice, ConfirmSheet, Led, Meta, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { formatUsd } from '../../lib/format';
+import { useNav } from '../../nav/nav';
+import { useSession } from '../../state/session';
+import { color, text } from '../../theme';
+import { useWallet } from '../../wallet/WalletProvider';
+import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus } from './logic';
+
+// The Account tab: login and Demo/Live, Pause everything, your settings, money, the Demo reset, developer tools.
+
+const MODES: AccountMode[] = ['demo', 'live'];
+const MODE_NAME: Record<AccountMode, string> = { demo: 'Demo', live: 'Live' };
+
+export function AccountScreen() {
+  const { me, mode, setMode, loggedIn } = useSession();
+  const nav = useNav();
+  const wallet = useWallet();
+  const levels = useApi('riskLevels', api.getRiskLevels);
+  const permission = useApi('permission', api.getPermission);
+  const bank = useApi('bank', api.getBank);
+  const inbox = useInbox();
+  const account = useAccount();
+  const { run, busy } = useRun();
+  const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
+
+  const level = levels.data?.find((l) => l.id === me.riskLevel);
+  const unread = inbox.data?.filter((m) => !m.read).length;
+  const pause = pauseText(me.pause);
+  const perm = permission.data ? permissionStatus(permission.data) : null;
+  const linked = bank.data?.linked;
+
+  const loginDetail =
+    Platform.OS !== 'web'
+      ? 'Login comes with the phone build'
+      : loggedIn
+        ? `Logged in${me.email ? ` as ${me.email}` : ''}`
+        : wallet.status === 'unavailable'
+          ? "Login isn't available right now"
+          : 'Log in with email to see your own test wallet';
+
+  async function confirm() {
+    const which = sheet;
+    if (which === 'pause') {
+      await run(api.pauseEverything, { success: 'Everything is paused.' });
+    } else if (which === 'resume') {
+      await run(api.resumeTrading, { success: 'Trading is back on.' });
+    } else if (which === 'reset') {
+      await run(api.resetAccount, { success: 'A new pretend account is open with $10,000.' });
+    }
+    setSheet(null);
+    // These touch nearly everything: strategies, rules, approvals, the permission, the account.
+    void invalidateAll();
+  }
+
+  return (
+    <ScreenFrame title="Account">
+      <Section n="01" title="You" meta={<Meta led={<Led on={loggedIn} />}>{loggedIn ? 'Logged in' : 'This device'}</Meta>}>
+        <Card>
+          <Row first label="Login and wallet" detail={loginDetail} onPress={() => nav.push({ name: 'wallet' })} />
+          <View style={styles.inset}>
+            <Choice label="Mode" options={MODES} value={mode} onChange={setMode} format={(m) => MODE_NAME[m]} />
+            <Text style={[text.fine, styles.gap8]}>
+              Demo: pretend money at live prices, kept by Osprey. Live: your own test wallet on Base Sepolia (web only for now).
+            </Text>
+          </View>
+        </Card>
+      </Section>
+
+      <Section
+        n="02"
+        title="Trading"
+        meta={
+          <Meta led={<Led on={!me.pause.paused} tint={me.pause.paused ? color.loss : color.accent} />}>
+            {me.pause.paused ? 'Paused' : 'On'}
+          </Meta>
+        }
+      >
+        <Card padded>
+          <Text style={text.heading}>{pause.title}</Text>
+          <Text style={[text.body, styles.gap8]}>{pause.detail}</Text>
+          {me.pause.paused ? (
+            <Button label="Resume trading" variant="primary" icon="play" onPress={() => setSheet('resume')} style={styles.gap16} />
+          ) : (
+            <Button label="Pause everything" variant="danger" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
+          )}
+        </Card>
+      </Section>
+
+      <Section n="03" title="Your settings">
+        <Card>
+          <Row
+            first
+            label="Risk level"
+            detail={level ? `${level.name}. ${PLACEHOLDER_NOTE}.` : levels.error ? levels.error.message : 'Loading'}
+            right={<PlaceholderBadge />}
+            onPress={() => nav.push({ name: 'level' })}
+          />
+          <Row label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />
+          <Row label="Loss limits" detail={lossLimitsSummary(me.limits)} onPress={() => nav.push({ name: 'lossLimits' })} />
+          <Row
+            label="Auto-trading permission"
+            detail={perm ? perm.detail : permission.error ? permission.error.message : 'Loading'}
+            onPress={() => nav.push({ name: 'permission' })}
+          />
+        </Card>
+      </Section>
+
+      <Section n="04" title="Money and messages">
+        <Card>
+          <Row
+            first
+            label="Linked bank"
+            detail={
+              bank.data
+                ? linked
+                  ? `${linked.name} ··${linked.last4} (pretend bank)`
+                  : 'No pretend bank linked yet'
+                : bank.error
+                  ? bank.error.message
+                  : 'Loading'
+            }
+            onPress={() => nav.push({ name: 'bank' })}
+          />
+          <Row label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
+          <Row label="Tax export" detail="Every pretend trade, as a CSV file" onPress={() => nav.push({ name: 'taxExport' })} />
+        </Card>
+      </Section>
+
+      <Section n="05" title="Demo account" meta={<Meta>Pretend money</Meta>}>
+        <Card padded>
+          <Text style={text.body}>
+            {account.data
+              ? `Opened ${formatDay(account.data.startedAt)} with ${formatUsd(account.data.startUsd)} of pretend money.`
+              : account.error
+                ? account.error.message
+                : 'Your pretend account.'}
+          </Text>
+          <Button label="Reset Demo" variant="secondary" onPress={() => setSheet('reset')} style={styles.gap16} />
+        </Card>
+      </Section>
+
+      {me.devTools ? (
+        <Section n="06" title="Developer tools" meta={<Meta>Testing</Meta>}>
+          <Card>
+            <Row
+              first
+              label="Developer tools"
+              detail="Test signals, finish pretend transfers, app details"
+              onPress={() => nav.push({ name: 'devTools' })}
+            />
+          </Card>
+        </Section>
+      ) : null}
+
+      <ConfirmSheet
+        visible={sheet === 'pause'}
+        title="Pause everything?"
+        body="This stops every automatic trade: strategies, rules, recurring buys and hold this mix. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold. You can still trade by hand. Resume any time; then grant the permission again."
+        confirmLabel="Pause everything"
+        danger
+        busy={busy}
+        onConfirm={() => void confirm()}
+        onCancel={() => setSheet(null)}
+      />
+      <ConfirmSheet
+        visible={sheet === 'resume'}
+        title="Resume trading?"
+        body="Strategies, rules, recurring buys and hold this mix can trade on their own again. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
+        confirmLabel="Resume"
+        busy={busy}
+        onConfirm={() => void confirm()}
+        onCancel={() => setSheet(null)}
+      />
+      <ConfirmSheet
+        visible={sheet === 'reset'}
+        title="Reset Demo?"
+        body="This closes your pretend account and opens a new one with $10,000 of pretend cash. Your strategies stop, your rules and recurring buys are removed, hold this mix turns off and trades waiting for approval are cancelled. Activity keeps the record of the old account. Pretend money only."
+        confirmLabel="Reset Demo"
+        danger
+        busy={busy}
+        onConfirm={() => void confirm()}
+        onCancel={() => setSheet(null)}
+      />
+    </ScreenFrame>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap8: { marginTop: 8 },
+  gap16: { marginTop: 16 },
+  inset: { padding: 16, borderTopWidth: 1, borderTopColor: color.line },
+});

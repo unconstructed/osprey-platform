@@ -1,35 +1,43 @@
-import type { AccountMode } from '@osprey/shared';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useNav } from '../nav/nav';
+import { ScreenHeader } from '../nav/ScreenHeader';
 import { AppBar } from './AppBar';
 import { Footer } from './Footer';
+import { OfflineNote } from './OfflineNote';
 import { TAB_BAR_HEIGHT } from './TabBar';
 
-/** A plain screen: the app bar, its sections, the footer. Home has its own, with the orrery. */
+/**
+ * A plain screen that scrolls: the app bar on a tab's first screen, a back arrow and `title` on a pushed one,
+ * then its sections and the footer. Home has its own frame, with the orrery.
+ */
 export function ScreenFrame({
-  name,
-  mode,
-  onModeChange,
+  title,
   children,
+  headerRight,
+  footer = true,
 }: {
-  name: string;
-  mode: AccountMode;
-  onModeChange: (mode: AccountMode) => void;
+  title: string;
   children: ReactNode;
+  /** Something on the right of a pushed screen's header. */
+  headerRight?: ReactNode;
+  footer?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { canGoBack } = useNav();
   return (
     <ScrollView
       style={styles.fill}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 16 }]}
     >
-      <AppBar mode={mode} onModeChange={onModeChange} unread={false} />
+      {canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar />}
+      <OfflineNote />
       {children}
-      <Footer screen={name} />
+      {footer ? <Footer screen={title} /> : null}
     </ScrollView>
   );
 }

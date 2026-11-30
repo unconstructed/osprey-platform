@@ -23,8 +23,16 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
           <Text style={[text.body, styles.gap8]}>This takes a few seconds.</Text>
           <Button label="Log out" variant="ghost" onPress={wallet.logout} style={styles.gap16} />
         </>
+      ) : wallet.status === 'loading' ? (
+        <>
+          <Text style={text.heading}>Checking your login</Text>
+          <Text style={[text.body, styles.gap8]}>This takes a few seconds.</Text>
+        </>
       ) : (
-        <Text style={text.body}>{wallet.status === 'loading' ? 'Checking your login.' : wallet.reason}</Text>
+        <>
+          <Text style={text.heading}>{"Login isn't available"}</Text>
+          <Text style={[text.body, styles.gap8]}>{wallet.reason}</Text>
+        </>
       )}
     </Card>
   );

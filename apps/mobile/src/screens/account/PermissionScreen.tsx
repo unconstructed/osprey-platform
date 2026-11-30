@@ -1,0 +1,191 @@
+import type { Permission } from '@osprey/shared';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import * as api from '../../api/client';
+import { useApi, useRun, type ApiKey } from '../../api/hooks';
+import { ScreenFrame } from '../../components/ScreenFrame';
+import { AmountField, Button, Card, ConfirmSheet, Led, Loaded, Meta, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { confirmWithBiometrics } from '../../lib/biometric';
+import { checkAmount, formatUsd } from '../../lib/format';
+import { useSession } from '../../state/session';
+import { color, text } from '../../theme';
+import { formatCap, formatDay, LIMIT_MAX_USD, LIMIT_MIN_USD, listCoins, permissionCapsProblem, permissionStatus, reminderText } from './logic';
+
+// The auto-trading permission (simulated for the alpha): what Auto-trade may do without asking each time.
+
+const CHANGES: ApiKey[] = ['permission', 'activity', 'inbox'];
+const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
+const SIMULATED =
+  'Simulated for the alpha: a pretend version of the permission your Privy wallet will give Osprey later. No real wallet permission is set, and it only covers pretend money.';
+
+export function PermissionScreen() {
+  const q = useApi('permission', api.getPermission);
+  return (
+    <ScreenFrame title="Auto-trading permission">
+      <Loaded q={q} label="Loading the permission">
+        {/* A new answer (granted, revoked, new caps) starts the form again from it. */}
+        {(p) => <PermissionBody key={`${p.status}:${p.grantedAt}:${p.maxPerTradeUsd}:${p.maxPerDayUsd}`} p={p} />}
+      </Loaded>
+    </ScreenFrame>
+  );
+}
+
+function PermissionBody({ p }: { p: Permission }) {
+  const { me } = useSession();
+  const { run, busy } = useRun();
+  const [sheet, setSheet] = useState<'grant' | 'revoke' | null>(null);
+  const status = permissionStatus(p);
+  const reminder = reminderText(p);
+  const active = p.status === 'active';
+
+  // The current caps when it is on; when none is on, the API's caps are your limits. Never above your limits:
+  // trades stop there anyway.
+  const { maxPerTradeUsd: tradeLimit, maxPerDayUsd: dayLimit } = me.limits;
+  const [perTrade, setPerTrade] = useState(() => String(Math.min(p.maxPerTradeUsd, tradeLimit)));
+  const [perDay, setPerDay] = useState(() => String(Math.min(p.maxPerDayUsd, dayLimit)));
+  const trade = checkAmount(perTrade, BOUNDS).usd;
+  const day = checkAmount(perDay, BOUNDS).usd;
+  const capsReason = permissionCapsProblem(trade, day, me.limits);
+
+  async function grant() {
+    if (trade === null || day === null) return;
+    if (!(await confirmWithBiometrics('Allow Osprey to auto-trade'))) {
+      setSheet(null);
+      return;
+    }
+    await run(() => api.grantPermission({ maxPerTradeUsd: trade, maxPerDayUsd: day }), {
+      invalidates: CHANGES,
+      success: active ? 'Permission renewed for 90 days.' : 'Auto-trading permission is on.',
+    });
+    setSheet(null);
+  }
+  async function revoke() {
+    await run(api.revokePermission, { invalidates: CHANGES, success: 'Auto-trading permission is off.' });
+    setSheet(null);
+  }
+
+  return (
+    <>
+      <Section n="01" title="Permission" meta={<Meta led={<Led on={status.on} />}>{status.label}</Meta>}>
+        <Card>
+          <View style={styles.pad}>
+            <View style={styles.head}>
+              <Text style={[text.heading, styles.grow]}>
+                {active ? 'Auto-trade can trade for you' : 'Auto-trade is waiting for your yes'}
+              </Text>
+              <PlaceholderBadge label="Simulated" />
+            </View>
+            <Text style={[text.body, styles.gap8]}>
+              {active
+                ? `${status.detail}.`
+                : p.status === 'expired'
+                  ? `${status.detail}. Auto-trade strategies, rules and buys are blocked until you grant it again.`
+                  : 'Without it, Auto-trade strategies, rules and buys are blocked. Approve-each-trade works without it.'}
+            </Text>
+            {reminder ? <Text style={[text.fine, styles.gap8]}>{reminder}</Text> : null}
+          </View>
+          {active ? (
+            <>
+              <Row label="Coins" detail={`Swaps only, in ${listCoins(p.allowedCoins)}`} />
+              <Row label="Most per trade" value={formatCap(p.maxPerTradeUsd)} />
+              <Row label="Most per day" value={formatCap(p.maxPerDayUsd)} />
+              <Row label="Used today" detail="Auto-trade fills today" value={formatUsd(p.usedTodayUsd)} />
+              {p.grantedAt ? <Row label="Granted" value={formatDay(p.grantedAt)} /> : null}
+              <View style={styles.pad}>
+                <Button label="Revoke" variant="danger" onPress={() => setSheet('revoke')} />
+              </View>
+            </>
+          ) : null}
+        </Card>
+      </Section>
+
+      <Section n="02" title={active ? 'Grant again' : 'Grant it'}>
+        <Card padded>
+          <Text style={text.name}>What it allows</Text>
+          <Bullet>{`Swaps only, in ${listCoins(p.allowedCoins)}: your level's coins and those of your strategies.`}</Bullet>
+          <Bullet>Up to the caps below, a trade and a day.</Bullet>
+          <Bullet>Money can never leave your wallet.</Bullet>
+          <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
+          <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
+          {active ? (
+            <Text style={[text.fine, styles.gap8]}>
+              Subscribed to a strategy above your level since you granted it? Grant again to add its coins. Granting again starts a new 90
+              days.
+            </Text>
+          ) : null}
+          <View style={styles.gap16}>
+            <AmountField
+              label="Most per trade"
+              value={perTrade}
+              onChange={(t) => setPerTrade(t)}
+              {...BOUNDS}
+              hint={`Up to your limit of ${formatCap(tradeLimit)}.`}
+            />
+          </View>
+          <View style={styles.gap16}>
+            <AmountField
+              label="Most per day"
+              value={perDay}
+              onChange={(t) => setPerDay(t)}
+              {...BOUNDS}
+              hint={`Up to your limit of ${formatCap(dayLimit)}.`}
+            />
+          </View>
+          {me.pause.paused ? (
+            <Text style={[text.fine, styles.gap8, { color: color.loss }]}>
+              Trading is paused. The permission only works once you resume.
+            </Text>
+          ) : null}
+          <Button
+            label={active ? 'Grant again for 90 days' : 'Grant permission'}
+            variant="primary"
+            onPress={() => setSheet('grant')}
+            disabledReason={capsReason}
+            style={styles.gap24}
+          />
+          <Text style={[text.fine, styles.gap8]}>{SIMULATED}</Text>
+        </Card>
+      </Section>
+
+      <ConfirmSheet
+        visible={sheet === 'grant'}
+        title={active ? 'Grant it again?' : 'Allow auto-trading?'}
+        body={`Osprey may swap ${listCoins(p.allowedCoins)} for you, up to ${trade !== null ? formatCap(trade) : ''} a trade and ${day !== null ? formatCap(day) : ''} a day, for 90 days. Money can never leave your wallet. Simulated for the alpha.`}
+        confirmLabel={active ? 'Grant again' : 'Allow'}
+        busy={busy}
+        onConfirm={() => void grant()}
+        onCancel={() => setSheet(null)}
+      />
+      <ConfirmSheet
+        visible={sheet === 'revoke'}
+        title="Revoke the permission?"
+        body="Auto-trade strategies, rules and buys stop trading until you grant it again. Approve-each-trade keeps working, and nothing is sold."
+        confirmLabel="Revoke"
+        danger
+        busy={busy}
+        onConfirm={() => void revoke()}
+        onCancel={() => setSheet(null)}
+      />
+    </>
+  );
+}
+
+function Bullet({ children }: { children: string }) {
+  return (
+    <View style={styles.bullet}>
+      <Text style={text.body}>·</Text>
+      <Text style={[text.body, styles.grow]}>{children}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pad: { padding: 16 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  grow: { flex: 1 },
+  bullet: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  gap8: { marginTop: 8 },
+  gap16: { marginTop: 16 },
+  gap24: { marginTop: 24 },
+});
