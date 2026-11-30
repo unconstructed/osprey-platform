@@ -26,7 +26,14 @@ the data and tokens are kept. Another branch: `... | sudo bash -s -- <branch>`.
 A port forward connects `localhost:8000` on your computer to the box. Privy login works there
 (`http://localhost:8000` is in Privy's allowed domains).
 
-Once: the AWS CLI with the `osprey-dev` profile (you have it if you run Terraform), plus the Session Manager plugin:
+Once, on your computer:
+
+1. **The AWS CLI with the `osprey-dev` profile** (the computer you run Terraform from has both already). Windows:
+   download and run `https://awscli.amazonaws.com/AWSCLIV2.msi`, then open a new terminal. Linux:
+   `https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html`. Then run
+   `aws configure --profile osprey-dev`, paste the access key you use for Terraform when it asks, and answer
+   `us-east-1` for the region. The key stays on that computer: never in chat or in a file in the repo.
+2. **The Session Manager plugin.**
 
 - **Windows:** download and run
   `https://s3.amazonaws.com/session-manager-downloads/plugin/latest/windows/SessionManagerPluginSetup.exe`, then open
@@ -60,8 +67,9 @@ sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh stop   # the address stops wor
 
 It is a free Cloudflare quick tunnel (no account). Open the address on the phone: Demo works straight away. Live
 login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
-time the tunnel starts, including after the box restarts. Anyone with the address can use the app (pretend money,
-dev tools on), so stop it when you are done. Expo Go can use it too: start Expo with
+time the tunnel starts, including after the box restarts (it starts again by itself until you stop it). Anyone
+with the address can use the app and make as many pretend accounts as they like (pretend money, dev tools on), so
+stop it when you are done. Expo Go can use it too: start Expo with
 `EXPO_PUBLIC_API_URL=<the address>`.
 
 ## Everyday commands
@@ -74,7 +82,7 @@ sudo docker compose ps                                 # what runs, and whether 
 sudo docker compose logs -f api                        # the API's log; Ctrl-C to leave
 sudo docker compose logs --tail 50 engine-steady-mix   # an engine's latest lines
 sudo docker compose restart api                        # restart one part
-sudo docker compose stop                               # stop the app (the box still runs and costs money)
+sudo docker compose --profile tunnel stop              # stop the app and the tunnel (the box still runs and costs money)
 sudo docker compose up -d                              # start it again
 sudo docker compose exec postgres psql -U osprey       # database shell
 ```

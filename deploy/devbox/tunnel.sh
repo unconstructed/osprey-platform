@@ -15,9 +15,11 @@ fi
 
 docker compose --profile tunnel up -d tunnel
 for _ in $(seq 1 30); do
-  # The newest address in the tunnel's log (api.trycloudflare.com is where it asks for one, not the address).
-  url=$(docker compose --profile tunnel logs tunnel 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' |
-    grep -v '^https://api\.' | tail -n 1 || true)
+  # The address in the tunnel's log since it last started: an address from before a restart no longer works
+  # (api.trycloudflare.com is where it asks for one, not the address).
+  started=$(docker inspect -f '{{.State.StartedAt}}' "$(docker compose --profile tunnel ps -q tunnel)" 2>/dev/null || true)
+  url=$(docker compose --profile tunnel logs --since "${started:-1m}" tunnel 2>/dev/null |
+    grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | grep -v '^https://api\.' | tail -n 1 || true)
   if [ -n "$url" ]; then
     cat <<MSG
 
