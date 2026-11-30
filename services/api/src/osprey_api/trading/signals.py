@@ -70,11 +70,15 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
 
 
 def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime) -> SubmitResult | None:
-    """Brings the sleeve's coin to the signal's target share and submits the difference (None when under $1).
-    Commits."""
-    sub.targets = {**(sub.targets or {}), sig.coin: sig.target_share}
+    """Brings the sleeve's coin to the signal's target share and submits the difference (None when under $1, or
+    when the subscription is no longer active). Commits."""
     price = get_prices().price(sig.coin, now) or sig.price_at_decision  # a stale price is refused by the router
     with accounts.account_lock(sub.account_id):
+        session.get(Subscription, sub.id, populate_existing=True)  # its status and mode now, not when it was listed
+        if sub.status != "active":
+            session.commit()
+            return None
+        sub.targets = {**(sub.targets or {}), sig.coin: sig.target_share}
         sized = size_to_target(session, sub.account_id, sub.id, sig.coin, sig.target_share, price)
         if sized is None:
             session.commit()

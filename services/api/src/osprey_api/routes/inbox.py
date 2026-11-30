@@ -1,8 +1,7 @@
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 
 from ..auth import CurrentUser, Db
 from ..errors import not_found
@@ -11,17 +10,20 @@ from ..models import InboxMessage
 router = APIRouter()
 
 
-def _list(db: Db, user_key: str, limit: int = 50, before: datetime | None = None) -> list[dict[str, Any]]:
+def _list(db: Db, user_key: str, limit: int = 50, before: str | None = None) -> list[dict[str, Any]]:
+    """Newest first; `before` (the id of the last message you have) pages back."""
     q = select(InboxMessage).where(InboxMessage.user_key == user_key)
     if before is not None:
-        before = before if before.tzinfo else before.replace(tzinfo=UTC)
-        q = q.where(InboxMessage.at < before)
+        last = db.scalars(q.where(InboxMessage.id == before)).first()
+        if last is None:
+            raise not_found("We couldn't find where that list left off.")
+        q = q.where(or_(InboxMessage.at < last.at, and_(InboxMessage.at == last.at, InboxMessage.seq < last.seq)))
     return [m.to_json() for m in db.scalars(q.order_by(InboxMessage.at.desc(), InboxMessage.seq.desc()).limit(limit))]
 
 
 @router.get("/inbox")
 def inbox(db: Db, user: CurrentUser, limit: int = Query(50, ge=1, le=200),
-          before: datetime | None = None) -> list[dict[str, Any]]:
+          before: str | None = None) -> list[dict[str, Any]]:
     return _list(db, user.key, limit, before)
 
 

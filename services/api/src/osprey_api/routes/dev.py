@@ -46,6 +46,5 @@ def test_signal(body: TestSignalBody, db: Db) -> dict[str, int]:
 
 @router.post("/dev/finish-transfers")
 def finish_transfers(db: Db, user: CurrentUser) -> dict[str, Any]:
-    bank.finish_pending(db, get_clock().now(), force=True, user_key=user.key)
-    db.commit()
+    bank.finish_pending(db, get_clock().now(), force=True, user_key=user.key)  # commits each transfer
     return bank.bank_json(db, user.key)

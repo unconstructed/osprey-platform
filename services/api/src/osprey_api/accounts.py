@@ -95,8 +95,8 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
         for a in session.scalars(select(Approval).where(Approval.account_id == old.id, Approval.status == "pending")):
             a.status, a.decided_at, a.status_reason = "skipped", now, "Cancelled when you reset your account."
         hm = session.get(HoldMix, user.key)
-        if hm is not None:
-            hm.enabled = False
+        if hm is not None:  # off, and its wait and reset clock start again with the new account
+            hm.enabled, hm.last_rebalance_at, hm.last_reset_at = False, None, None
         session.flush()
         new = open_account(session, user.key, now)
         ledger.add_entry(session, user_key=user.key, account_id=new.id, kind="account_reset", now=now,
@@ -206,7 +206,9 @@ def snapshot(session: Session, account_id: str, now: datetime) -> int | None:
 
 def snapshot_all(session: Session, now: datetime) -> None:
     for acc_id in session.scalars(select(Account.id).where(Account.status == "open")).all():
-        snapshot(session, acc_id, now)
+        with account_lock(acc_id):  # no trade between reading the cash and the coins
+            snapshot(session, acc_id, now)
+            session.commit()
 
 
 def net_cash_in_cents(session: Session, account_id: str, since: datetime | None = None) -> int:

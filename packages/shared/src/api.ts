@@ -67,6 +67,8 @@ export type Fill = {
   subscriptionId: string | null;
   ruleId: string | null;
 };
+/** POST /trades. `all: true` (sells only) sells everything held, valued at the server's price. */
+export type TradeRequest = { coin: TradeCoin; side: Side; usd: Usd; all?: boolean };
 export type TradeResponse = { fill: Fill; account: Account };
 
 export type ActivityKind =
@@ -149,6 +151,8 @@ export type Approval = {
   subscriptionId: string | null;
   ruleId: string | null;
 };
+/** Approve and skip. An approve that fails or is late is a 400 ApiError instead (the approval is saved as failed or
+ * expired, so fetch the list again). */
 export type ApprovalResult = { approval: Approval; fill: Fill | null };
 /** What one trade through the router became. */
 export type SubmitResult = {

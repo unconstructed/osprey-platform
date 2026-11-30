@@ -182,37 +182,43 @@ def create(session: Session, user: User, now: datetime, *, template: str, name: 
 def update(session: Session, user: User, rule: Rule, now: datetime, *, template: str | None = None,
            name: str | None = None, params: dict[str, Any] | None = None, mode: str | None = None,
            status: str | None = None) -> Rule:
-    """Changes the name, params (merged into the old ones), mode or status. New params restart the dip. Commits."""
+    """Changes the name, params (merged into the old ones), mode or status. New params restart the dip. Commits.
+    Holds the account lock, so the job's state (lots being sold) isn't overwritten."""
     if template is not None and template != rule.template:
         raise bad_request("template_fixed", "A rule's type can't be changed. Please make a new rule instead.")
     if status is not None and status not in ("active", "paused"):
         raise bad_request("bad_status", "A rule can be active or paused.")
-    if mode is not None:
-        _check_mode(mode)
-        rule.mode = mode
-    if params is not None:
-        merged = {k: v for k, v in (rule.params | params).items() if v is not None}
-        clean = validate(user, rule.template, merged)
-        if clean != rule.params:
-            rule.params = clean
-            rule.state = {k: v for k, v in (rule.state or {}).items() if k != "dip"}
-    if name is not None:
-        rule.name = _name(name, rule.template, rule.params)
-    if status is not None:
-        rule.status = status
-    if rule.status == "paused":
-        cancel_pending(session, user.key, "rule", rule.id, now, "Cancelled when you paused this rule.")
-    _ledger(session, rule, now, "Rule paused" if status == "paused" else "Rule changed")
-    session.commit()
+    with accounts.account_lock(rule.account_id):
+        session.refresh(rule)
+        if rule.status == "deleted":
+            raise not_found("We couldn't find that rule.")
+        if mode is not None:
+            _check_mode(mode)
+            rule.mode = mode
+        if params is not None:
+            merged = {k: v for k, v in (rule.params | params).items() if v is not None}
+            clean = validate(user, rule.template, merged)
+            if clean != rule.params:
+                rule.params = clean
+                rule.state = {k: v for k, v in (rule.state or {}).items() if k != "dip"}
+        if name is not None:
+            rule.name = _name(name, rule.template, rule.params)
+        if status is not None:
+            rule.status = status
+        if rule.status == "paused":
+            cancel_pending(session, user.key, "rule", rule.id, now, "Cancelled when you paused this rule.")
+        _ledger(session, rule, now, "Rule paused" if status == "paused" else "Rule changed")
+        session.commit()
     return rule
 
 
 def delete(session: Session, user: User, rule: Rule, now: datetime) -> None:
     """Stops the rule for good; its coins stay in the free pool (nothing is sold). Commits."""
-    rule.status = "deleted"
-    cancel_pending(session, user.key, "rule", rule.id, now, "Cancelled when you deleted this rule.")
-    _ledger(session, rule, now, "Rule deleted")
-    session.commit()
+    with accounts.account_lock(rule.account_id):
+        rule.status = "deleted"
+        cancel_pending(session, user.key, "rule", rule.id, now, "Cancelled when you deleted this rule.")
+        _ledger(session, rule, now, "Rule deleted")
+        session.commit()
 
 
 def _ledger(session: Session, rule: Rule, now: datetime, title: str) -> None:
@@ -270,7 +276,7 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
                     account_id=acc.id, pool="free", coin=action.coin, side=action.side, usd_cents=action.cents,
                     source="rule", why=action.why, mode=rule.mode,  # type: ignore[arg-type]
                     source_id=rule.id, source_name=rule.name, decision_key=action.key), now)
-                if action.lot is not None and not res.duplicate:
+                if action.lot is not None:  # a repeat too: a crash may have lost what the first run wrote here
                     if res.status == "filled":
                         action.lot.closed_at, rule.last_run_at = now, now
                     elif res.status == "pending" and res.approval is not None:

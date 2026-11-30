@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
+from ..errors import bad_request
 from ..freepool import recurring
 from ..money import to_cents
 
@@ -49,6 +50,8 @@ def change(rb_id: str, body: RecurringPatch, db: Db, user: CurrentUser) -> dict[
     names = {"usd": "cents", "hourUtc": "hour_utc"}
     changes = {names.get(k, k): getattr(body, k) for k in body.model_fields_set}
     if "cents" in changes:
+        if changes["cents"] is None:
+            raise bad_request("missing_amount", "Pick an amount for this recurring buy.")
         changes["cents"] = to_cents(changes["cents"])
     rb = recurring.update(db, user, recurring.get_own(db, user, rb_id), get_clock().now(), changes)
     return recurring.to_json(rb)

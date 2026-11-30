@@ -29,6 +29,7 @@ class TradeIntent:
     decision_key: str | None = None  # with source and source_id: one trade per decision
     price_at_decision: Decimal | None = None
     expires_at: datetime | None = None  # approvals; default 30 minutes
+    sell_all: bool = False  # a sell of all the pool holds of the coin: usd_cents is set at the price when it fills
 
     @property
     def subscription_id(self) -> str | None:

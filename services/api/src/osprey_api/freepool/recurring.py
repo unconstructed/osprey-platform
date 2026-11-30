@@ -70,12 +70,13 @@ def get_own(session: Session, user: User, rb_id: str) -> RecurringBuy:
 
 
 def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None, hour_utc: int | None,
-              mode: str) -> tuple[int | None, int | None]:
-    """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None)."""
+              mode: str, new_coin: bool = True) -> tuple[int | None, int | None]:
+    """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None). The coin must be in the
+    user's level when it is new (an unchanged one stays, so a buy can still be paused after the level drops)."""
     if coin not in risklevels.TRADE_COINS:
         raise bad_request("unknown_coin", "That coin can't be bought here.")
     level = risklevels.get_level(user.risk_level)
-    if coin not in level["coins"]:
+    if new_coin and coin not in level["coins"]:
         raise bad_request("coin_not_allowed", f"{coin} isn't part of your risk level ({level['name']}), so it "
                                               "can't be bought automatically.")
     if cents < MIN_ORDER_CENTS:
@@ -117,10 +118,10 @@ def update(session: Session, user: User, rb: RecurringBuy, now: datetime, change
     status = changes.get("status", rb.status)
     if status not in ("active", "paused"):
         raise bad_request("bad_status", "A recurring buy can be active or paused.")
-    every = changes.get("every", rb.every)
+    every, coin = changes.get("every", rb.every), changes.get("coin", rb.coin)
     weekday, hour_utc = _validate(
-        user, changes.get("coin", rb.coin), changes.get("cents", rb.usd_cents), every,
-        changes.get("weekday", rb.weekday), changes.get("hour_utc", rb.hour_utc), changes.get("mode", rb.mode))
+        user, coin, changes.get("cents", rb.usd_cents), every, changes.get("weekday", rb.weekday),
+        changes.get("hour_utc", rb.hour_utc), changes.get("mode", rb.mode), new_coin=coin != rb.coin)
     schedule_changed = (every, weekday, hour_utc) != (rb.every, rb.weekday, rb.hour_utc)
     resumed = rb.status == "paused" and status == "active"
     rb.coin, rb.usd_cents = changes.get("coin", rb.coin), changes.get("cents", rb.usd_cents)

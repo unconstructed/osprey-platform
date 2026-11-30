@@ -56,7 +56,7 @@ def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
 
 def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal, skip_permission: bool) -> int:
     acc = session.get(Account, intent.account_id)
-    user = session.get(User, acc.user_key) if acc else None
+    user = session.get(User, acc.user_key, populate_existing=True) if acc else None  # fresh: jobs run long
     if acc is None or user is None:
         raise LookupError(f"no account or user for {intent.account_id}")
     cents = intent.usd_cents
@@ -74,7 +74,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
     # Strategy and risk level.
     sub = None
     if intent.pool != "free":
-        sub = session.get(Subscription, intent.pool)
+        sub = session.get(Subscription, intent.pool, populate_existing=True)
         if sub is None or sub.status == "stopped":
             raise Stop("blocked", "subscription_stopped", "This strategy has been stopped.")
         if strategy_halted(session, sub.strategy):
@@ -88,8 +88,9 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
         raise Stop("blocked", "paused", PAUSED.get(user.pause_reason or "user", PAUSED["user"]))
     if sub is not None and sub.status != "active":
         raise Stop("blocked", "subscription_paused", "This strategy is paused.")
-    row = (session.get(Rule, intent.source_id) if intent.source == "rule" and intent.source_id else
-           session.get(RecurringBuy, intent.source_id) if intent.source == "recurring" and intent.source_id else None)
+    sid = intent.source_id
+    row = (session.get(Rule, sid, populate_existing=True) if intent.source == "rule" and sid else
+           session.get(RecurringBuy, sid, populate_existing=True) if intent.source == "recurring" and sid else None)
     if row is not None and row.status != "active":
         what = "rule" if intent.source == "rule" else "recurring buy"
         raise Stop("blocked", f"{intent.source}_paused", f"This {what} is paused.")
@@ -103,11 +104,12 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
 
     # Wallet permission (Auto only).
     if intent.mode == "auto" and not skip_permission:
-        p = session.get(Permission, user.key)
+        p = session.get(Permission, user.key, populate_existing=True)
         if p is None or p.status != "active" or p.expires_at is None or p.expires_at <= now:
             raise Stop("blocked", "no_permission", f"Auto-trade needs the auto-trading permission. {PERMISSION_HOW}")
-        if intent.coin not in p.allowed_coins:
-            raise Stop("blocked", "permission_coin", f"Your auto-trading permission doesn't cover {intent.coin}.")
+        if intent.side == "buy" and intent.coin not in p.allowed_coins:  # sells back to cash pass (stop-losses)
+            raise Stop("blocked", "permission_coin", f"Your auto-trading permission doesn't cover {intent.coin}. "
+                                                     "Turn it on again in Account to include it.")
         if cents > p.max_per_trade_cents:
             raise Stop("blocked", "permission_trade_cap", "This trade is over your auto-trading permission's cap "
                                                           f"of {_m(p.max_per_trade_cents)} per trade.")

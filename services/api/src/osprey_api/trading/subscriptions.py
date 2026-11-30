@@ -155,31 +155,33 @@ def starting_position(session: Session, sub: Subscription, now: datetime) -> lis
 def emit(session: Session, sub: Subscription, targets: dict[str, float], why: str, now: datetime,
          tag: str) -> list[SubmitResult]:
     """Trades the sleeve to a decision's targets through per-subscription signals (each stored once), sells first
-    so their cash can fund the buys. Commits."""
+    so their cash can fund the buys. Holds the account lock from the first write to the commit. Commits."""
     wanted = {c: float(t) for c, t in targets.items() if c in TRADE_COINS}
-    sub.targets = {**(sub.targets or {}), **wanted}
-    prices, plan = get_prices(), []
-    for coin, target in wanted.items():
-        quote = prices.quote(coin)
-        if quote is None:
-            continue
-        sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
-        if sized is not None:
-            plan.append((sized[0] == "buy", coin, sized[0], quote.price))
     results: list[SubmitResult] = []
-    for _, coin, side, price in sorted(plan):
-        sig_id = f"{tag}-{sub.id}-{int(now.timestamp())}-{coin}"
-        if session.get(SignalReceived, sig_id) is not None:
-            continue
-        sig = SignalReceived(id=sig_id, strategy=sub.strategy, coin=coin, direction=side, target_share=wanted[coin],
-                             reason=why, price_at_decision=price, created_at=now, received_at=now, origin="api",
-                             expires_at=now + timedelta(minutes=SIGNAL_MINUTES), subscription_id=sub.id)
-        session.add(sig)
-        session.flush()
-        r = signals.act(session, sub, sig, now)
-        if r is not None:
-            results.append(r)
-    session.commit()
+    with accounts.account_lock(sub.account_id):
+        sub.targets = {**(sub.targets or {}), **wanted}
+        prices, plan = get_prices(), []
+        for coin, target in wanted.items():
+            quote = prices.quote(coin)
+            if quote is None:
+                continue
+            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
+            if sized is not None:
+                plan.append((sized[0] == "buy", coin, sized[0], quote.price))
+        for _, coin, side, price in sorted(plan):
+            sig_id = f"{tag}-{sub.id}-{int(now.timestamp())}-{coin}"
+            if session.get(SignalReceived, sig_id) is not None:
+                continue
+            sig = SignalReceived(id=sig_id, strategy=sub.strategy, coin=coin, direction=side,
+                                 target_share=wanted[coin], reason=why, price_at_decision=price, created_at=now,
+                                 received_at=now, origin="api", expires_at=now + timedelta(minutes=SIGNAL_MINUTES),
+                                 subscription_id=sub.id)
+            session.add(sig)
+            session.flush()
+            r = signals.act(session, sub, sig, now)
+            if r is not None:
+                results.append(r)
+        session.commit()
     return results
 
 
@@ -258,26 +260,33 @@ def stop(session: Session, user: User, sub: Subscription, now: datetime) -> None
 
 
 def check_loss_limits(session: Session, now: datetime) -> None:
-    """Job: pauses a subscription whose sleeve fell `lossLimitPct` below its own peak (nothing is sold)."""
+    """Job: pauses a subscription whose sleeve fell `lossLimitPct` below its own peak (nothing is sold). Each one is
+    valued and changed inside its account lock (no trade between reading the cash and the coins)."""
     prices = get_prices().latest_prices()
     for sub in list(session.scalars(select(Subscription).where(Subscription.status == "active"))):
-        pool = accounts.get_pool(session, sub.account_id, sub.id)
-        v = accounts.pool_value_cents(session, pool, prices) if pool else None
-        if v is None:
-            continue
-        peak = sub.peak_cents = max(sub.peak_cents or v, v)
-        fell = Decimal(peak - v) / peak * 100 if peak > 0 else Decimal(0)
-        if fell < Decimal(str(sub.loss_limit_pct)):
-            continue
-        name = spec_of(sub.strategy).name
-        sub.status = "paused"
-        sub.paused_reason = (f"Paused: it fell {fell:.1f}% below its peak, past your loss limit of "
-                             f"{sub.loss_limit_pct:g}%. Nothing was sold.")
-        ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
-                         now=now, title=f"{name} paused: loss limit reached", detail=sub.paused_reason, ref_id=sub.id)
-        ledger.add_inbox(session, user_key=sub.user_key, kind="loss_limit", now=now,
-                         title=f"{name} paused: loss limit reached",
-                         body=f"{sub.paused_reason} Turn it back on in Strategies when you're ready.")
+        with accounts.account_lock(sub.account_id):
+            session.refresh(sub)  # the user may have changed it since the job started
+            pool = accounts.get_pool(session, sub.account_id, sub.id)
+            v = accounts.pool_value_cents(session, pool, prices) if pool and sub.status == "active" else None
+            if v is not None:
+                _check_loss_limit(session, sub, v, now)
+            session.commit()
+
+
+def _check_loss_limit(session: Session, sub: Subscription, v: int, now: datetime) -> None:
+    peak = sub.peak_cents = max(sub.peak_cents or v, v)
+    fell = Decimal(peak - v) / peak * 100 if peak > 0 else Decimal(0)
+    if fell < Decimal(str(sub.loss_limit_pct)):
+        return
+    name = spec_of(sub.strategy).name
+    sub.status = "paused"
+    sub.paused_reason = (f"Paused: it fell {fell:.1f}% below its peak, past your loss limit of "
+                         f"{sub.loss_limit_pct:g}%. Nothing was sold.")
+    ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
+                     now=now, title=f"{name} paused: loss limit reached", detail=sub.paused_reason, ref_id=sub.id)
+    ledger.add_inbox(session, user_key=sub.user_key, kind="loss_limit", now=now,
+                     title=f"{name} paused: loss limit reached",
+                     body=f"{sub.paused_reason} Turn it back on in Strategies when you're ready.")
 
 
 scheduler.register("subscription_loss_limits", 300, check_loss_limits)

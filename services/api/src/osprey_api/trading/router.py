@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger
 from ..models import Account, Approval, Fill, TradeIntentRecord
-from ..money import FillError, qty
+from ..money import FillError, qty, value_cents_of
 from ..prices import OFFLINE, get_prices
 from . import approvals, risk
 from .execute import execute_fill
@@ -62,6 +62,10 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
     price = get_prices().price(intent.coin, now)
     if price is None:
         return not_traded(session, acc.user_key, intent, now, "blocked", "prices_offline", OFFLINE)
+    if intent.sell_all:
+        pool = accounts.get_pool(session, acc.id, intent.pool)
+        held = accounts.holdings(session, pool.id).get(intent.coin, 0) if pool else 0
+        intent = replace(intent, usd_cents=int(value_cents_of(held, price)))  # less than a cent short: sells it all
     try:
         v = risk.check(session, intent, now, price)
     except Exception:  # fail closed

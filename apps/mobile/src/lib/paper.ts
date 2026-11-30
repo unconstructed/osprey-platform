@@ -40,6 +40,10 @@ export type PaperAccount = {
 export type OrderResult = { ok: true; account: PaperAccount; fill: Fill } | { ok: false; reason: string };
 
 const cents = (x: number) => Math.round(x * 100) / 100;
+/** FEE_RATE of `gross` dollars, rounded half-up to the cent in whole numbers, as the API does (in floats,
+ * 345 * 0.003 = 1.0349999... would round down). */
+const feeOf = (gross: number) =>
+  Math.floor((Math.round(gross * 100) * Math.round(FEE_RATE * 100_000) + 50_000) / 100_000) / 100;
 
 export function newPaperAccount(now: Date, startUsd = DEMO_START_USD): PaperAccount {
   return { startedAt: now.toISOString(), startUsd, cash: startUsd, qty: {}, fills: [] };
@@ -66,7 +70,7 @@ export function placeOrder(
   if (side === 'buy') {
     if (usd > account.cash) return { ok: false, reason: 'Not enough cash.' };
     gross = usd;
-    fee = cents(gross * FEE_RATE);
+    fee = feeOf(gross);
     qty = (gross - fee) / price;
     cash = cents(account.cash - gross);
   } else {
@@ -76,7 +80,7 @@ export function placeOrder(
     const all = heldUsd - usd < DUST_USD;
     qty = all ? held : usd / price;
     gross = all ? cents(heldUsd) : usd;
-    fee = cents(gross * FEE_RATE);
+    fee = feeOf(gross);
     cash = cents(account.cash + gross - fee);
   }
 

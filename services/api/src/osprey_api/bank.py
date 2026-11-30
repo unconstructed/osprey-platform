@@ -90,6 +90,7 @@ def _complete(session: Session, t: Transfer, now: datetime) -> None:
                          body=f"Sent to {bank}. Pretend money: no real bank was involved.")
         return
     acc = accounts.current_account(session, t.user_key, now)  # the open one, if the user reset meanwhile
+    t.account_id = acc.id  # counted as cash in where it landed (P&L and loss limits)
     accounts.free_pool(session, acc.id).cash_cents += t.usd_cents
     how = "with a card (pretend)" if t.kind == "card" else f"from {bank}"
     ledger.add_entry(session, user_key=t.user_key, account_id=acc.id, kind="cash_in", now=now,
@@ -102,7 +103,7 @@ def _complete(session: Session, t: Transfer, now: datetime) -> None:
 
 def finish_pending(session: Session, now: datetime, *, force: bool = False, user_key: str | None = None) -> int:
     """Completes pending transfers that are due (all of them with force=True, for /dev/finish-transfers).
-    Returns how many. Does not commit (the scheduler and routes commit)."""
+    Returns how many. Commits each one inside its account lock."""
     q = select(Transfer).where(Transfer.status == "pending")
     if not force:
         q = q.where(Transfer.completes_at <= now)
@@ -112,8 +113,12 @@ def finish_pending(session: Session, now: datetime, *, force: bool = False, user
     for t in list(session.scalars(q.order_by(Transfer.created_at))):
         acc = accounts.current_account(session, t.user_key, now)
         with accounts.account_lock(acc.id):
+            session.refresh(t)
+            session.refresh(acc)
+            if t.status != "pending" or acc.status != "open":  # done by another run, or reset meanwhile (next run)
+                continue
             _complete(session, t, now)
-            session.flush()
+            session.commit()
         done += 1
     return done
 

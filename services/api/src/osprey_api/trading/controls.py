@@ -81,19 +81,26 @@ def check_loss_limits(session: Session, now: datetime) -> None:
     users = session.scalars(select(User).where(User.paused.is_(False), or_(
         User.daily_loss_limit_pct.is_not(None), User.weekly_loss_limit_pct.is_not(None))))
     for user in list(users):
-        for reason, pct, since, when in (("daily_loss_limit", user.daily_loss_limit_pct, day, "today"),
-                                         ("weekly_loss_limit", user.weekly_loss_limit_pct, week, "this week")):
-            if pct is None or user.paused:
-                continue
-            fell = loss_pct(session, user.key, since, now)
-            if fell is None or fell < pct or session.scalars(select(LedgerEntry.seq).where(
-                    LedgerEntry.user_key == user.key, LedgerEntry.kind == "paused", LedgerEntry.at >= since,
-                    LedgerEntry.title == TITLES[reason]).limit(1)).first() is not None:
-                continue
-            word = "daily" if reason == "daily_loss_limit" else "weekly"
-            pause_everything(session, user, now, reason, detail=(
-                f"Your account fell {fell:.1f}% {when}, past your {word} loss limit of {pct:g}%. Automatic "
-                "trading is paused and nothing was sold. Resume in Account when you're ready."))
+        with accounts.account_lock(accounts.current_account(session, user.key, now).id):  # no trade mid-valuation
+            session.refresh(user)
+            _check_user(session, user, day, week, now)
+            session.commit()
+
+
+def _check_user(session: Session, user: User, day: datetime, week: datetime, now: datetime) -> None:
+    for reason, pct, since, when in (("daily_loss_limit", user.daily_loss_limit_pct, day, "today"),
+                                     ("weekly_loss_limit", user.weekly_loss_limit_pct, week, "this week")):
+        if pct is None or user.paused:
+            continue
+        fell = loss_pct(session, user.key, since, now)
+        if fell is None or fell < pct or session.scalars(select(LedgerEntry.seq).where(
+                LedgerEntry.user_key == user.key, LedgerEntry.kind == "paused", LedgerEntry.at >= since,
+                LedgerEntry.title == TITLES[reason]).limit(1)).first() is not None:
+            continue
+        word = "daily" if reason == "daily_loss_limit" else "weekly"
+        pause_everything(session, user, now, reason, detail=(
+            f"Your account fell {fell:.1f}% {when}, past your {word} loss limit of {pct:g}%. Automatic "
+            "trading is paused and nothing was sold. Resume in Account when you're ready."))
 
 
 scheduler.register("loss_limits", 300, check_loss_limits)

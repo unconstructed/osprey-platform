@@ -127,8 +127,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    - *User:* not paused (Pause everything, or a loss-limit pause) for anything but hand trades; the subscription or
      rule isn't paused; `usd` within `maxPerTradeUsd` and today's total within `maxPerDayUsd` (all sources,
      hand trades included).
-   - *Wallet permission (Auto only):* an active, unexpired permission; the coin in its `allowedCoins`; `usd` within
-     its per-trade and per-day caps. Without one, the trade is blocked and the inbox says how to turn it on.
+   - *Wallet permission (Auto only):* an active, unexpired permission; for buys, the coin in its `allowedCoins`
+     (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps. Without
+     one, the trade is blocked and the inbox says how to turn it on.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules, recurring buys and hold-this-mix). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
@@ -206,9 +207,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again.
 - **Auto-trading permission** (pretend version of Privy's signer and policy): grant with a plain-English screen and
-  Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins, per-trade and
-  per-day caps (default from limits), money can never leave the wallet, expires in 90 days. Revoke any time.
-  Inbox reminder 7 days before expiry.
+  Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins plus the coins of
+  the strategies they subscribe to (set at grant: after subscribing to a strategy above the level, grant again; the
+  blocked message says so), per-trade and per-day caps (default from limits), money can never leave the wallet,
+  expires in 90 days. Revoke any time. Inbox reminder 7 days before expiry.
 
 ## 10. Pretend bank, ledger, inbox, tax export
 
@@ -296,7 +298,8 @@ type RiskLevel = { id: RiskLevelId; name: string; forWho: string; coins: Coin[];
   maxCoinPct: number; drawdownBudgetPct: number; stopLossRequired: boolean; placeholderFields: string[] };
 ```
 
-Endpoints (all under `/api`, JSON; lists newest first, `?limit=&before=` paging where long):
+Endpoints (all under `/api`, JSON; lists newest first, `?limit=&before=` paging where long, `before` = the `id` of
+the last item you have):
 
 | Method and path | Body | Returns |
 |---|---|---|
@@ -309,14 +312,14 @@ Endpoints (all under `/api`, JSON; lists newest first, `?limit=&before=` paging 
 | `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
 | `GET /account` · `POST /account/reset` | | `Account` |
 | `GET /account/history?range=1d\|1w\|1m\|all` | | `{ t: number, v: Usd }[]` |
-| `POST /trades` | `{ coin, side, usd }` | `{ fill, account }` (hand trade, free pool) |
+| `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
 | `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, confirmAboveLevel? }` | `Subscription[]` · `Subscription` |
 | `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
-| `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` |
+| `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
 | `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, params, mode }` | `Rule[]` · `Rule` |
 | `GET /recurring` · `POST` · `PATCH /recurring/{id}` · `DELETE` | `{ coin, usd, every, weekday?, hourUtc?, mode }` | `RecurringBuy[]` · `RecurringBuy` |
 | `GET /hold-mix` · `PUT /hold-mix` | `HoldMix` fields | `HoldMix` |

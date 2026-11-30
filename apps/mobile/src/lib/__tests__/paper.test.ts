@@ -19,6 +19,15 @@ describe('placeOrder', () => {
     expect(r.account.fills[0].id).toBe('A');
   });
 
+  it('rounds the fee half-up to the cent, as the API does', () => {
+    // 0.3% of $345 is $1.035: floats give 1.0349999..., which would round down to $1.03.
+    for (const [usd, fee] of [[345, 1.04], [815, 2.45], [1_505, 4.52], [2_775, 8.33]]) {
+      const r = placeOrder(newPaperAccount(T0), { coin: 'BTC', side: 'buy', usd }, 50_000, later(1), 'A');
+      if (!r.ok) throw new Error(r.reason);
+      expect(r.fill.fee).toBe(fee);
+    }
+  });
+
   it('sells part of a holding and pays out less the fee', () => {
     const a = mustFill(placeOrder(newPaperAccount(T0), { coin: 'ETH', side: 'buy', usd: 1_000 }, 2_000, later(1), 'A'));
     const r = placeOrder(a, { coin: 'ETH', side: 'sell', usd: 500 }, 2_000, later(2), 'B');
