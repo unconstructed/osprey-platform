@@ -31,7 +31,7 @@ SPEC = StrategySpec(
                 (50, 60, 70, 80), 60),
         Setting("bandPct", "Drift band",
                 "How far a coin may drift from its share, as a percent of that share, before it rebalances.", "%",
-                (30, 50), 30),
+                (10, 20, 30, 50), 30),
     ),
     history_hours=1,
 )

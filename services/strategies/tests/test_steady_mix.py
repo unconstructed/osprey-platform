@@ -43,6 +43,17 @@ def test_falling_coin_triggers_rebalance_and_wider_band_waits():
     assert run([100.0] * (FLAT + 1), [100.0] * FLAT + [50.0], state, {"bandPct": 50}) is None
 
 
+def test_tight_band_rebalances_on_a_move_the_default_band_ignores():
+    up = [100.0] * FLAT + [115.0]  # BTC share 26.6%: outside 24% +- 10%, inside +- 30%
+    for band, rebalances in ((10, True), (20, False), (30, False)):
+        state: dict = {}
+        run([100.0] * FLAT, [100.0] * FLAT, state, {"bandPct": band})
+        d = run(up, [100.0] * (FLAT + 1), state, {"bandPct": band})
+        assert (d is not None) == rebalances, band
+        if d is not None:
+            assert d.reason.startswith("BTC drifted to 26.6% of the mix (target 24%)")
+
+
 def test_settings_change_moves_to_the_new_mix():
     state: dict = {}
     run([100.0] * FLAT, [100.0] * FLAT, state)

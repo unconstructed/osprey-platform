@@ -53,6 +53,8 @@
         "help": "How far a coin may drift from its share, as a percent of that share, before it rebalances.",
         "unit": "%",
         "options": [
+          10,
+          20,
           30,
           50
         ],

@@ -150,7 +150,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 
 | slug | level | idea | settings (default) |
 |---|---|---|---|
-| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 20-60 (40), btcSplitPct 50-80 (60), bandPct 30/50 (30) |
+| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 20-60 (40), btcSplitPct 50-80 (60), bandPct 10/20/30/50 (30) |
 | `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells on a bounce or a stop-loss | dropPct 2/3/5/8 (3), buySharePct 25/50/75 (50), takeProfitPct 2/3/5/8 (3), stopLossPct 2/3/5/8 (3), lookbackHours 6/24/72 (24) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 2/3/4 (3), lookbackHours 24/72/168 (72), rotateHours 6/24/168 (24) |
 
