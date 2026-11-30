@@ -166,6 +166,7 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
         prices, plan = get_prices(), []
         for coin, target in wanted.items():
             reason = why if isinstance(why, str) else why[coin]
+            approvals.replace_older(session, sub.id, coin, now)  # this decision replaces any older one still waiting
             quote = prices.quote(coin)
             if quote is None or (coin in quiet and prices.price(coin, now) is None):  # owed till prices are back
                 catchup.note(session, sub, coin, target, reason, "prices_offline", now, coin in quiet)

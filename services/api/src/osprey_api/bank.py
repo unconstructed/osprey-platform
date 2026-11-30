@@ -10,9 +10,7 @@ from . import accounts, ledger, scheduler
 from .config import get_settings
 from .errors import bad_request
 from .models import BankLink, Transfer, User, iso
-from .money import MIN_ORDER_CENTS
-
-MAX_TRANSFER_CENTS = 2_500_000
+from .money import MAX_AMOUNT_CENTS, MIN_ORDER_CENTS
 
 
 def money(cents: int) -> str:
@@ -48,8 +46,8 @@ def unlink(session: Session, user: User) -> None:
 def _check_amount(cents: int) -> None:
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest transfer is $1.")
-    if cents > MAX_TRANSFER_CENTS:
-        raise bad_request("too_big", "The most you can move at once is $25,000.")
+    if cents > MAX_AMOUNT_CENTS:
+        raise bad_request("too_big", "The most you can move at once is $10,000,000.")
 
 
 def transfer(session: Session, user: User, kind: str, cents: int, now: datetime) -> Transfer:

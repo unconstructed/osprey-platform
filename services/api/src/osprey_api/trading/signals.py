@@ -16,7 +16,7 @@ from .. import accounts
 from ..models import Account, ModelAccount, ModelAccountPoint, SignalReceived, Subscription, iso
 from ..money import MIN_ORDER_CENTS, qty_dec, to_cents, usd
 from ..prices import get_prices
-from . import catchup, router
+from . import approvals, catchup, router  # (approvals imports this module: used at call time only)
 from .intent import Side, SubmitResult, TradeIntent
 
 log = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
             session.commit()
             return None
         sub.targets = {**(sub.targets or {}), sig.coin: sig.target_share}
+        approvals.replace_older(session, sub.id, sig.coin, now, keep_signal_id=sig.id)
         if sub.status != "active":  # paused: owed until it is turned back on
             catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, "subscription_paused", now, retry)
             session.commit()

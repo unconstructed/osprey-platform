@@ -1,11 +1,12 @@
 """Catch-up (spec section 7): a strategy's money follows its latest targets, even when something stopped a trade.
 
 A trade toward a sleeve's latest target that the system stopped (a pause, the auto-trading permission, live prices,
-slippage, a failed check) is owed: one CatchUp row per sleeve and coin, replaced by the strategy's next decision for
-that coin. It is made at today's price, through subscriptions.emit (the sizing every strategy trade uses), once the
-cause clears: on Resume, a permission grant, a subscription's resume or mode change. Passing causes are also retried
-every 5 minutes, for at most 24 hours (then one inbox note). Nothing the customer declined is owed: a skipped or
-expired approval, a stopped subscription. A retry stopped again for the same reason writes nothing new.
+slippage, a failed check, the platform's emergency stop, the strategy on hold) is owed: one CatchUp row per sleeve and
+coin, replaced by the strategy's next decision for that coin. It is made at today's price, through subscriptions.emit
+(the sizing every strategy trade uses), once the cause clears: on Resume, a permission grant, a subscription's resume
+or mode change. Passing causes (all but a pause or the permission) are also retried every 5 minutes, for at most 24
+hours (then one inbox note). Nothing the customer declined is owed: a skipped or expired approval, a stopped
+subscription. A retry stopped again for the same reason writes nothing new.
 Recurring buys keep their own retries (freepool/recurring.py) in the same table.
 """
 
@@ -32,12 +33,17 @@ WAITING = {"paused": "The strategy catches up when you resume.",
            "permission_day_cap": "The strategy catches up if you turn it on again with a higher cap, or none."}
 PASSING = {"prices_offline": "The strategy tries again every 5 minutes.",
            "price_moved": "The strategy tries again at the new price within 5 minutes.",
-           "check_failed": "The strategy tries again every 5 minutes."}
+           "check_failed": "The strategy tries again every 5 minutes.",
+           # owner decision, 2026-11-30: the emergency stop and a strategy on hold are retried too
+           "kill_switch": "The strategy tries again every 5 minutes until trading is back on.",
+           "strategy_halted": "It tries again every 5 minutes until the strategy is back on."}
 LATER = WAITING | PASSING
 # The why line of a trade a retry makes, by the cause it got past.
 RETRIED = {"prices_offline": "Retried: live prices are back.",
            "price_moved": "Retried at today's price (it had moved too far before).",
-           "check_failed": "Retried: our check failed the first time."}
+           "check_failed": "Retried: our check failed the first time.",
+           "kill_switch": "Retried: trading is back on.",
+           "strategy_halted": "Retried: the strategy is back on."}
 AFTER = {"resume": "Made after you resumed trading.",
          "grant": "Made after you turned on the auto-trading permission.",
          "subscription": "Made after you turned this strategy back on."}
@@ -45,7 +51,8 @@ AFTER = {"resume": "Made after you resumed trading.",
 # twice at once trades once; another trigger right after a blocked one still tries.
 TAGS = {"resume": "resume", "grant": "grant", "subscription": "sub-on", "mode": "mode", "retry": "retry"}
 GAVE_UP = {"prices_offline": "live prices were offline", "price_moved": "the price kept moving too far",
-           "check_failed": "our check kept failing"}
+           "check_failed": "our check kept failing", "kill_switch": "trading stayed on hold for everyone",
+           "strategy_halted": "the strategy stayed on hold"}
 
 
 def key_of(sub_id: str, coin: str) -> str:
@@ -161,8 +168,9 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
 
 
 def retry_due(session: Session, now: datetime) -> None:
-    """Job: retries every sleeve's trades owed for a passing cause (live prices, slippage, a failed check); after 24
-    hours, gives up with one inbox note (the strategy's next decision trades as usual)."""
+    """Job: retries every sleeve's trades owed for a passing cause (live prices, slippage, a failed check, the emergency
+    stop, the strategy on hold); after 24 hours, gives up with one inbox note (the strategy's next decision trades as
+    usual)."""
     sids = session.scalars(select(CatchUp.subscription_id).where(CatchUp.subscription_id.is_not(None),
                                                                 CatchUp.cause.in_(PASSING)))
     for sid in sorted({s for s in sids if s}):

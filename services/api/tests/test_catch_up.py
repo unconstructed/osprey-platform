@@ -7,7 +7,7 @@ import threading
 from datetime import timedelta
 from typing import Any
 
-from conftest import Env
+from conftest import ADMIN_TOKEN, Env
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_trading_risk import kinds, post_signals, signal
@@ -15,7 +15,9 @@ from test_trading_subscriptions import model_account, subscribe
 
 from osprey_api import db, scheduler
 from osprey_api.models import CatchUp, Fill, InboxMessage, LedgerEntry, Subscription, User
-from osprey_api.trading import catchup, controls
+from osprey_api.trading import approvals, catchup, controls, subscriptions
+
+ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 
 
 def ok(r: Any) -> Any:
@@ -197,6 +199,32 @@ def test_a_newer_signal_replaces_what_is_owed(env: Env, user: TestClient) -> Non
     assert [a["usd"] for a in pending(user)] == [200]
 
 
+def test_the_emergency_stop_and_a_strategy_on_hold_are_retried_once_lifted(env: Env, user: TestClient) -> None:
+    ok(user.post("/api/permission/grant"))
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    ok(env.client.post("/api/admin/kill-switch", headers=ADMIN, json={"on": True}))
+    post_signals(env, signal(env, "sig-1", 0.5))
+    blocked = activity(user)[0]
+    assert blocked["kind"] == "blocked" and "until trading is back on" in blocked["detail"]
+    assert owed(env) == {"BTC": "kill_switch"}
+    n = counts(env)
+    scheduler.run_job("catch_up_retries", env.advance(minutes=5))  # still on: tried quietly, nothing new
+    assert counts(env) == n
+    ok(env.client.post("/api/admin/kill-switch", headers=ADMIN, json={"on": False}))
+    scheduler.run_job("catch_up_retries", env.advance(minutes=5))
+    fill = activity(user)[0]
+    assert fill["kind"] == "trade" and fill["why"].startswith("Retried: trading is back on.") and owed(env) == {}
+
+    ok(env.client.post("/api/admin/strategies/dip-buy-btc/halt", headers=ADMIN, json={"halted": True}))
+    post_signals(env, signal(env, "sig-2", 0.0))  # sell all, while the strategy is on hold
+    assert owed(env) == {"BTC": "strategy_halted"}
+    ok(env.client.post("/api/admin/strategies/dip-buy-btc/halt", headers=ADMIN, json={"halted": False}))
+    assert "made within 5 minutes" in ok(user.get("/api/inbox"))[0]["body"]
+    scheduler.run_job("catch_up_retries", env.advance(minutes=5))
+    assert activity(user)[0]["why"].startswith("Retried: the strategy is back on.") and owed(env) == {}
+    assert 990 < sleeve(user, sub["id"])["cash"] < 1000
+
+
 # --- never what the customer declined ---
 
 def test_skipped_and_expired_approvals_are_never_retried(env: Env, user: TestClient) -> None:
@@ -296,11 +324,19 @@ def _half_btc_then_approve(env: Env, user: TestClient) -> dict[str, Any]:
     return sub
 
 
-def test_pause_everything_owes_the_newest_of_two_waiting_trades(env: Env, user: TestClient) -> None:
+def test_a_newer_decision_replaces_the_older_waiting_trade(env: Env, user: TestClient) -> None:
     _half_btc_then_approve(env, user)
+    old = pending(user)[0]
     env.advance(minutes=1)
-    post_signals(env, signal(env, "sig-3", 0.6))  # the strategy changed its mind: 60% BTC, also waits
-    assert sorted(a["side"] for a in pending(user)) == ["buy", "sell"]
+    post_signals(env, signal(env, "sig-3", 0.6))  # the strategy changed its mind: 60% BTC
+    assert [a["side"] for a in pending(user)] == ["buy"]  # one waiting trade per coin: the newest
+    replaced = next(e for e in ok(user.get("/api/activity")) if e["title"].startswith("Replaced"))
+    assert replaced["title"] == f"Replaced: sell ${old['usd']:,.2f} of BTC"
+    assert "Nothing was traded." in replaced["detail"]
+    r = user.post(f"/api/approvals/{old['id']}/approve")  # it can't be approved any more, and says why
+    assert r.status_code == 400 and r.json()["error"]["message"] == approvals.REPLACED
+    inbox = [m["kind"] for m in ok(user.get("/api/inbox"))]
+    assert inbox.count("approval_waiting") == 1  # the newer trade's: the older one's message is closed
     ok(user.post("/api/me/pause"))
     with env.session() as s:
         assert s.scalars(select(CatchUp)).one().target_share == 0.6
@@ -325,22 +361,36 @@ def test_an_older_waiting_trade_never_replaces_a_newer_owed_one(env: Env, user: 
     assert [a["side"] for a in pending(user)] == ["buy"]
 
 
-def test_approving_an_older_trade_keeps_the_newer_one_owed(env: Env, user: TestClient) -> None:
+def test_a_newer_decision_owed_for_stale_prices_cancels_the_older_waiting_trade(env: Env, user: TestClient) -> None:
     sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
     post_signals(env, signal(env, "sig-1", 0.3))
     old = pending(user)[0]
     env.clock.advance(minutes=5)  # live prices go stale
-    post_signals(env, signal(env, "sig-2", 0.6))
-    assert owed(env) == {"BTC": "prices_offline"}
-    scheduler.run_job("catch_up_retries", env.advance(minutes=1))  # prices back, but BTC's older trade still waits
-    assert owed(env) == {"BTC": "prices_offline"} and len(pending(user)) == 1
-    ok(user.post(f"/api/approvals/{old['id']}/approve"))  # fills the older 30%
-    assert owed(env) == {"BTC": "prices_offline"}
-    scheduler.run_job("catch_up_retries", env.advance(minutes=5))
+    post_signals(env, signal(env, "sig-2", 0.6))  # the newer decision cancels the older 30% trade
+    assert owed(env) == {"BTC": "prices_offline"} and pending(user) == []
+    assert user.post(f"/api/approvals/{old['id']}/approve").status_code == 400
+    scheduler.run_job("catch_up_retries", env.advance(minutes=1))  # prices back
     again = pending(user)
     assert [a["side"] for a in again] == ["buy"] and again[0]["why"].startswith("Retried: live prices are back.")
     ok(user.post(f"/api/approvals/{again[0]['id']}/approve"))
     assert 399 < sleeve(user, sub["id"])["cash"] < 401 and owed(env) == {}
+
+
+def test_a_custom_run_replaces_the_older_waiting_trade_too(env: Env, user: TestClient) -> None:
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    post_signals(env, signal(env, "sig-1", 0.3))
+    assert [a["usd"] for a in pending(user)] == [300]
+    with env.session() as s:  # a decision through subscriptions.emit (custom settings, a catch-up)
+        row = s.get(Subscription, sub["id"])
+        assert row is not None
+        subscriptions.emit(s, row, {"BTC": 0.6}, "A newer decision (placeholder).", env.clock.now(), "run")
+    assert [a["usd"] for a in pending(user)] == [600]
+    env.clock.advance(minutes=5)  # prices go stale: the next decision is owed, and still replaces the waiting one
+    with env.session() as s:
+        row = s.get(Subscription, sub["id"])
+        assert row is not None
+        subscriptions.emit(s, row, {"BTC": 0.2}, "Another decision (placeholder).", env.clock.now(), "run")
+    assert pending(user) == [] and owed(env) == {"BTC": "prices_offline"}
 
 
 def test_new_settings_drop_what_the_old_settings_owed(env: Env, user: TestClient) -> None:

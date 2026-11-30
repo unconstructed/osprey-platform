@@ -7,15 +7,15 @@ from pydantic import BaseModel, Field
 
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
-from ..money import to_cents
+from ..money import MAX_AMOUNT_USD, to_cents
 from ..trading import catchup, controls, permission
 
 router = APIRouter()
 
 
 class GrantBody(BaseModel):
-    maxPerTradeUsd: float | None = Field(default=None, ge=1, le=1_000_000)
-    maxPerDayUsd: float | None = Field(default=None, ge=1, le=1_000_000)
+    maxPerTradeUsd: float | None = Field(default=None, ge=1, le=MAX_AMOUNT_USD)
+    maxPerDayUsd: float | None = Field(default=None, ge=1, le=MAX_AMOUNT_USD)
     strategy: str | None = None  # also cover this strategy's coins: the user is subscribing to it now
 
 

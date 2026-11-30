@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
-from ..money import to_cents
+from ..money import MAX_AMOUNT_USD, to_cents
 from ..trading import subscriptions as subs
 
 router = APIRouter()
@@ -15,7 +15,7 @@ router = APIRouter()
 
 class SubscribeBody(BaseModel):
     strategy: str
-    allocationUsd: float = Field(gt=0, le=10_000_000)
+    allocationUsd: float = Field(gt=0, le=MAX_AMOUNT_USD)
     mode: Literal["auto", "approve"]
     settings: dict[str, Any] | None = None
     lossLimitPct: float | None = None
@@ -25,7 +25,7 @@ class SubscribeBody(BaseModel):
 class PatchBody(BaseModel):
     mode: Literal["auto", "approve"] | None = None
     settings: dict[str, Any] | None = None
-    allocationUsd: float | None = Field(None, gt=0, le=10_000_000)
+    allocationUsd: float | None = Field(None, gt=0, le=MAX_AMOUNT_USD)
     lossLimitPct: float | None = None
     status: Literal["active", "paused"] | None = None
 

@@ -18,6 +18,7 @@ from .intent import SubmitResult, TradeIntent
 DEFAULT_MINUTES = 30  # rules, recurring buys and hold-this-mix; signals use their own expiresAt
 EXPIRED = "This suggestion expired, so nothing was traded."
 NOT_NEEDED = "Your strategy no longer needs this trade, so nothing was traded."
+REPLACED = "The strategy made a newer decision for this coin, so this older trade was cancelled."
 DONE = {"approved": "You already approved this trade.", "skipped": "This trade was skipped.",
         "expired": EXPIRED, "failed": "This trade couldn't be made."}
 
@@ -57,6 +58,21 @@ def cancel_pending(session: Session, user_key: str, now: datetime, reason: str,
     return pending
 
 
+def replace_older(session: Session, pool_key: str, coin: str, now: datetime, keep_signal_id: str | None = None) -> None:
+    """A strategy's newer decision for `coin` cancels the sleeve's trade still waiting for an OK for that coin (owner
+    decision, 2026-11-30): approving it would trade toward a target the strategy has dropped. One waiting trade per
+    strategy and coin, the newest. Does not commit."""
+    for a in list(session.scalars(select(Approval).where(Approval.pool_key == pool_key, Approval.coin == coin,
+                                                         Approval.status == "pending"))):
+        if keep_signal_id is not None and a.signal_id == keep_signal_id:
+            continue
+        a.status, a.decided_at, a.status_reason = "skipped", now, REPLACED
+        _close_inbox(session, a)
+        ledger.add_entry(session, user_key=a.user_key, account_id=a.account_id, kind="approval_skipped", now=now,
+                         title=f"Replaced: {router.label(intent_from_approval(a), lower=True)}", why=a.why,
+                         ref_id=a.id, amount_cents=a.usd_cents, detail=f"{REPLACED} Nothing was traded.")
+
+
 def intent_from_approval(a: Approval) -> TradeIntent:
     """The trade to fill when the user approves (mode stays "approve")."""
     return TradeIntent(account_id=a.account_id, pool=a.pool_key, coin=a.coin, side=a.side,  # type: ignore[arg-type]
@@ -70,7 +86,8 @@ def _own_pending(session: Session, user_key: str, approval_id: str) -> Approval:
     if a is None or a.user_key != user_key:
         raise not_found("We couldn't find that trade.")
     if a.status != "pending":
-        raise bad_request(f"already_{a.status}", DONE.get(a.status, "This trade was already handled."))
+        said = a.status_reason if a.status == "skipped" and a.status_reason else None
+        raise bad_request(f"already_{a.status}", said or DONE.get(a.status, "This trade was already handled."))
     return a
 
 

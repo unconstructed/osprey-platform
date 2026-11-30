@@ -13,6 +13,8 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 FEE_RATE = Decimal("0.003")  # placeholder for Base swap fees and slippage
 MIN_ORDER_CENTS = 100
 START_CENTS = 1_000_000  # 10,000 USD of pretend money
+MAX_AMOUNT_USD = 10_000_000  # the most any one amount can be: only catches typos, never a limit (owner, 2026-11-30)
+MAX_AMOUNT_CENTS = MAX_AMOUNT_USD * 100
 QTY_SCALE = 10**12
 DUST = Decimal("0.01")  # less than a cent of a coin counts as none
 

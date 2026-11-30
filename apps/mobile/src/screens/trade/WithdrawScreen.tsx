@@ -12,7 +12,7 @@ import { color, text } from '../../theme';
 import { MAX_TRANSFER_USD, MIN_TRANSFER_USD, PRETEND_BANK_NOTE } from './bank';
 import { CASH_CHANGES, TransferList, useBank } from './BankParts';
 
-/** Cash out to the pretend bank: at most the free cash (and $25,000 at a time). */
+/** Cash out to the pretend bank: at most the free cash. */
 export function WithdrawScreen() {
   const bank = useBank();
   const account = useAccount();

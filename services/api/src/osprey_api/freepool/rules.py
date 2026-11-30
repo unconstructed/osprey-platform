@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
 from ..models import Account, Approval, Fill, Rule, RuleLot, User, iso
-from ..money import MIN_ORDER_CENTS, qty, to_cents, value_cents_of
+from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, qty, to_cents, value_cents_of
 from ..prices import get_prices
 from ..trading.intent import Side, TradeIntent
 from ..trading.router import fmt_price, submit
@@ -61,7 +61,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "stopLossPct": STOP_LOSS, "takeProfitPct": TAKE_PROFIT}},
     "price_drop": {"name": "Price drop", "summary": "Buys a set amount when a coin falls fast, a limited number of "
                                                     "times a month.", "params": {
-        "usd": Param("the amount to buy", "Amount", 1, 100_000, "usd", 100),
+        "usd": Param("the amount to buy", "Amount", 1, MAX_AMOUNT_USD, "usd", 100),
         "dropPct": Param("how far it must fall", "Fall", 1, 50, "%", 5),
         "windowHours": Param("the time window", "Within", 1, 168, "hours", 24, whole=True),
         "maxRunsPer30d": Param("how many times it may buy in 30 days", "At most, per 30 days", 1, 30, "", 4,
@@ -72,7 +72,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
 
 def _fmt(n: float, unit: str) -> str:
     if unit == "usd":
-        return f"${n:,g}"
+        return f"${n:,.0f}" if float(n).is_integer() else f"${n:,.2f}"
     return f"{n:g}%" if unit == "%" else f"{n:g} {unit}".strip()
 
 

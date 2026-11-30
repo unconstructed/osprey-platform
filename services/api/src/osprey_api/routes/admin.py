@@ -39,6 +39,8 @@ def halt(slug: str, body: HaltBody, db: Db) -> dict[str, bool]:
         ledger.add_inbox(db, user_key=key, kind="strategy_halted", now=now,
                          title=f"A strategy you follow is {'on hold' if body.halted else 'running again'}",
                          body=(f"{slug} is on hold for everyone while we check it. It won't trade until then; "
-                               "nothing was sold." if body.halted else f"{slug} can trade again."))
+                               "nothing was sold." if body.halted else
+                               f"{slug} can trade again. Trades it missed in the last 24 hours are made within 5 "
+                               "minutes."))
     db.commit()
     return {"ok": True}

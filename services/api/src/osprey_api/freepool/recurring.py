@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
 from ..models import Account, CatchUp, RecurringBuy, User, iso
-from ..money import MIN_ORDER_CENTS, usd
+from ..money import MAX_AMOUNT_CENTS, MIN_ORDER_CENTS, usd
 from ..trading.catchup import PASSING, RETRIED
 from ..trading.intent import SubmitResult, TradeIntent
 from ..trading.router import submit
@@ -25,7 +25,6 @@ from . import MODES, cancel_pending, dollars
 log = logging.getLogger(__name__)
 EVERY = ("hour", "day", "week", "month")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-MAX_CENTS = 10_000_000
 
 
 def next_run(every: str, weekday: int | None, hour_utc: int | None, after: datetime) -> datetime:
@@ -84,8 +83,8 @@ def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None
                                               "can't be bought automatically.")
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest recurring buy is $1.")
-    if cents > MAX_CENTS:
-        raise bad_request("too_big", "The largest recurring buy is $100,000.")
+    if cents > MAX_AMOUNT_CENTS:
+        raise bad_request("too_big", "The largest recurring buy is $10,000,000.")
     if every not in EVERY:
         raise bad_request("bad_schedule", "Pick every hour, day, week or month.")
     if mode not in MODES:

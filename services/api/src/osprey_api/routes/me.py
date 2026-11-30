@@ -12,7 +12,7 @@ from ..clock import get_clock
 from ..config import get_settings
 from ..errors import bad_request
 from ..models import User, iso
-from ..money import to_cents, usd
+from ..money import MAX_AMOUNT_USD, to_cents, usd
 from ..trading import controls
 
 router = APIRouter()
@@ -80,8 +80,8 @@ def put_level(body: LevelBody, db: Db, user: CurrentUser) -> dict[str, Any]:
 
 
 class LimitsBody(BaseModel):
-    maxPerTradeUsd: float | None = Field(None, ge=1, le=1_000_000)
-    maxPerDayUsd: float | None = Field(None, ge=1, le=1_000_000)
+    maxPerTradeUsd: float | None = Field(None, ge=1, le=MAX_AMOUNT_USD)
+    maxPerDayUsd: float | None = Field(None, ge=1, le=MAX_AMOUNT_USD)
     slippagePct: float | None = Field(None, ge=0.1, le=10)
     dailyLossLimitPct: float | None = None
     weeklyLossLimitPct: float | None = None

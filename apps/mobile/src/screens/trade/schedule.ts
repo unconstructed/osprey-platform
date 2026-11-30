@@ -1,4 +1,4 @@
-import type { RecurringBuy, TradeCoin } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type RecurringBuy, type TradeCoin } from '@osprey/shared';
 
 import type { RecurringRequest } from '../../api/client';
 import { checkAmount, formatUsd } from '../../lib/format';
@@ -13,7 +13,7 @@ export const EVERY_LABEL: Record<Every, string> = { hour: 'Hour', day: 'Day', we
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 export const MIN_RECURRING_USD = 1;
-export const MAX_RECURRING_USD = 100_000;
+export const MAX_RECURRING_USD = MAX_AMOUNT_USD;
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 

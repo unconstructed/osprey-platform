@@ -1,11 +1,11 @@
-import type { Transfer } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type Transfer } from '@osprey/shared';
 
 import { formatSignedUsd, formatWait, formatWhen } from '../../lib/format';
 
 // The pretend bank: transfers in words. No real money moves; real ones come later through Coinbase or MoonPay.
 
 export const PRETEND_BANK_NOTE = 'A pretend bank: no real money moves. Real banks come later, through Coinbase or MoonPay.';
-export const MAX_TRANSFER_USD = 25_000;
+export const MAX_TRANSFER_USD = MAX_AMOUNT_USD;
 export const MIN_TRANSFER_USD = 1;
 
 const KIND: Record<Transfer['kind'], string> = { deposit: 'Added from bank', withdrawal: 'Cash out to bank', card: 'Added with a card' };

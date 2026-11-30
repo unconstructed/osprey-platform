@@ -73,7 +73,7 @@ function DepositForm({ bank }: { bank: Bank }) {
             }}
             min={MIN_TRANSFER_USD}
             max={MAX_TRANSFER_USD}
-            hint="From $1 to $25,000 at a time."
+            hint="At least $1."
           />
           <Button
             label={usd !== null ? `Add ${formatUsd(usd)}` : 'Add cash'}

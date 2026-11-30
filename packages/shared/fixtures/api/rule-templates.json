@@ -82,7 +82,7 @@
         "key": "usd",
         "label": "Amount",
         "min": 1,
-        "max": 100000,
+        "max": 10000000,
         "unit": "usd",
         "default": 100,
         "optional": false

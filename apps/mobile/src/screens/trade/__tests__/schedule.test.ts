@@ -24,6 +24,7 @@ describe('recurring buy schedules', () => {
     expect(toRequest({ ...d, every: 'day' })).toMatchObject({ weekday: null, hourUtc: 14 });
     expect(toRequest({ ...d, every: 'hour' })).toMatchObject({ weekday: null, hourUtc: null });
     expect(toRequest({ ...d, amount: '0.50' })).toBeNull();
-    expect(toRequest({ ...d, amount: '200000' })).toBeNull();
+    expect(toRequest({ ...d, amount: '200000' })).toMatchObject({ usd: 200_000 }); // no limit on amounts (owner, 2026-11-30)
+    expect(toRequest({ ...d, amount: '10000001' })).toBeNull(); // over $10,000,000: a typo
   });
 });

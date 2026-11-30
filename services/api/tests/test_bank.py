@@ -4,6 +4,19 @@ from fastapi.testclient import TestClient
 from osprey_api import bank, scheduler
 
 
+def test_amounts_are_only_checked_for_typos(user: TestClient) -> None:
+    """Owner, 2026-11-30: no limits on amounts; $10,000,000 only catches a typo."""
+    user.post("/api/bank/link", json={"name": "Pretend Bank", "last4": "1234"})
+    assert user.post("/api/bank/card", json={"usd": 30_000}).status_code == 200
+    assert user.post("/api/bank/card", json={"usd": 10_000_001}).json()["error"]["code"] == "too_big"
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 2_000_000}).status_code == 200
+    assert user.put("/api/me/limits", json={"maxPerTradeUsd": 10_000_001}).status_code != 200
+    rb = {"coin": "BTC", "usd": 200_000, "every": "hour", "mode": "auto"}
+    assert user.post("/api/recurring", json=rb).status_code == 200
+    rule = {"coin": "ETH", "usd": 200_000, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2, "stopLossPct": 30}
+    assert user.post("/api/rules", json={"template": "price_drop", "params": rule, "mode": "auto"}).status_code == 200
+
+
 def test_link_deposit_withdraw_and_card(env: Env, user: TestClient) -> None:
     assert user.post("/api/bank/deposit", json={"usd": 100}).json()["error"]["code"] == "no_bank"
     b = user.post("/api/bank/link", json={"name": "Pretend Bank", "last4": "1234"}).json()
@@ -18,7 +31,7 @@ def test_link_deposit_withdraw_and_card(env: Env, user: TestClient) -> None:
     assert user.get("/api/inbox").json()[0]["title"] == "Your $500.00 deposit arrived"
 
     assert user.post("/api/bank/withdraw", json={"usd": 20_000}).json()["error"]["code"] == "not_enough_cash"
-    assert user.post("/api/bank/withdraw", json={"usd": 26_000}).json()["error"]["code"] == "too_big"
+    assert user.post("/api/bank/withdraw", json={"usd": 10_000_001}).json()["error"]["code"] == "too_big"
     user.post("/api/bank/withdraw", json={"usd": 300})
     acc = user.get("/api/account").json()
     assert acc["free"]["cash"] == 10_200 and acc["pendingCashOutUsd"] == 300  # taken out at request

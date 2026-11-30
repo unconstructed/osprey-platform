@@ -15,6 +15,10 @@ export const CASH = 'USDC' satisfies Coin;
 export type TradeCoin = Exclude<Coin, typeof CASH>;
 export const TRADE_COINS = COINS.filter((c): c is TradeCoin => c !== CASH);
 
+/** The most any one amount can be, in dollars (trade, transfer, recurring buy, rule, limit): only catches typos,
+ * never a limit on how much anyone trades. The API's bound too (services/api money.py). */
+export const MAX_AMOUNT_USD = 10_000_000;
+
 export const COIN_NAMES: Record<Coin, string> = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',

@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 from conftest import Env
@@ -25,18 +26,18 @@ def test_limits_changes_read_as_plain_words_in_activity(user: TestClient) -> Non
 def test_an_approval_no_longer_needed_keeps_its_amount_in_activity_and_inbox(env: Env, user: TestClient) -> None:
     model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
     sub = subscribe(user, strategy="steady-mix", allocationUsd=2000, mode="approve")
-    start_btc = next(a for a in pending(user) if a["coin"] == "BTC")
-    # A newer signal takes BTC to half, and its approval fills first: the starting buy is no longer needed.
-    ok(user.post("/api/dev/test-signal", json={"strategy": "steady-mix", "coin": "BTC", "targetShare": 0.5}))
-    newer = next(a for a in pending(user) if a["coin"] == "BTC" and a["id"] != start_btc["id"])
-    ok(user.post(f"/api/approvals/{newer['id']}/approve"))
-    r = user.post(f"/api/approvals/{start_btc['id']}/approve")
+    ok(user.post(f"/api/approvals/{next(a for a in pending(user) if a['coin'] == 'BTC')['id']}/approve"))  # 24% BTC
+    # The strategy asks for 30% BTC; before it is approved, BTC rises 40%, which takes the sleeve past 30% by itself.
+    ok(user.post("/api/dev/test-signal", json={"strategy": "steady-mix", "coin": "BTC", "targetShare": 0.3}))
+    more = next(a for a in pending(user) if a["coin"] == "BTC")
+    env.set_price("BTC", str(env.feed.prices["BTC"] * Decimal("1.4")))
+    r = user.post(f"/api/approvals/{more['id']}/approve")
     assert r.status_code == 400 and r.json()["error"]["code"] == "not_needed"
-    assert next(a for a in ok(user.get("/api/approvals")) if a["id"] == start_btc["id"])["subscriptionId"] == sub["id"]
+    assert next(a for a in ok(user.get("/api/approvals")) if a["id"] == more["id"])["subscriptionId"] == sub["id"]
     entry = ok(user.get("/api/activity"))[0]
-    assert entry["title"] == f"Not traded: buy ${start_btc['usd']:,.2f} of BTC"
-    assert entry["amountUsd"] == start_btc["usd"]
-    assert ok(user.get("/api/inbox"))[0]["body"].startswith(f"Buy ${start_btc['usd']:,.2f} of BTC: ")
+    assert entry["title"] == f"Not traded: buy ${more['usd']:,.2f} of BTC"
+    assert entry["amountUsd"] == more["usd"]
+    assert ok(user.get("/api/inbox"))[0]["body"].startswith(f"Buy ${more['usd']:,.2f} of BTC: ")
 
 
 def test_the_web_apps_pages_are_not_cached_but_its_scripts_are(tmp_path: Path, env: Env) -> None:

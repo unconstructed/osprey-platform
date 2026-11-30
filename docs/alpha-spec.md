@@ -178,20 +178,23 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
   starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
   the strategy's next decision for that coin (an older decision's waiting approval never replaces or clears it) and
-  dropped when the subscription's settings change. Causes: Pause everything or a loss-limit pause (also a strategy's
+  dropped when the subscription's settings change. A newer decision for a coin also cancels the sleeve's older trade
+  still waiting for an OK for that coin (owner decision, 2026-11-30), so approving can never trade toward a target
+  the strategy has dropped: one waiting trade per strategy and coin, the newest ("Replaced: ..." in Activity). Causes: Pause everything or a loss-limit pause (also a strategy's
   approval that Pause everything cancelled), the subscription's own pause (it still records new targets, without
   trading or Activity), a missing, expired or too-narrow auto-trading permission (coin or cap), live prices offline
-  or stale, slippage, a failed check. It is made at today's prices, through the same sizing as every strategy trade
+  or stale, slippage, a failed check, the platform's kill switch, the strategy halted. It is made at today's prices, through the same sizing as every strategy trade
   (`subscriptions.emit`), in the subscription's mode, once the cause clears: on Resume, a permission grant (or grant
-  again), the subscription's resume, and a mode change. Passing causes (prices, slippage, a failed check) are also
-  retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
+  again), the subscription's resume, and a mode change. Passing causes (prices, slippage, a failed check, the kill
+  switch, a halted strategy; owner decision, 2026-11-30) are also retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
   strategy's next change). Never retried: a skipped or expired approval, a stopped subscription, any other block
-  (level limits, the customer's own limits, kill switch, halted strategy). In Approve mode a catch-up asks only for
+  (level limits, the customer's own limits). In Approve mode a catch-up asks only for
   coins with no approval already waiting (the others stay owed). Two triggers at once trade once (the account lock, each trigger's own
   signal ids, and sizing to the target, never adding to it). The trade's why line says why it was made then: "Made
   after you resumed trading.", "Made after you turned on the auto-trading permission.", "Made after you turned this
   strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
-  today's price (it had moved too far before).", "Retried: our check failed the first time.", then its own reason.
+  today's price (it had moved too far before).", "Retried: our check failed the first time.", "Retried: trading is back on.", "Retried: the
+  strategy is back on.", then its own reason.
 - A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
 
 ## 8. Rules, recurring buys and hold this mix (the free pool)
@@ -199,7 +202,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 - **Recurring buys:** coin, usd, every `hour | day | week | month` (week: weekday; day/week/month: hour UTC).
   Runs when due, in its mode. "Your recurring buy: $25 of BTC every Friday." A run due while trading is paused is
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
-  check) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
+  check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
 - **Rule templates** (simple mode; a stop-loss is required on both):
   - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
@@ -247,7 +250,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 
 - **Bank:** link a pretend bank (pick a name, last 4 digits made up), unlink. Deposit and withdraw by "ACH": a
   transfer is pending for `PRETEND_ACH_SECONDS` (default 20), then completes (cash added, or already taken out at
-  request). Also "Add cash with a card (pretend)": instant. Limit 25,000 USD per transfer. Withdrawals need free
+  request). Also "Add cash with a card (pretend)": instant. At most 10,000,000 USD per transfer, a typo check like every amount (owner,
+  2026-11-30: no limits on amounts). Withdrawals need free
   cash. The screens say plainly that real ones come later through Coinbase or MoonPay.
 - **Ledger (Activity):** append-only (no update or delete code path; a test proves it). Kinds: `trade`, `blocked`,
   `dropped`, `approval_created`, `approval_approved`, `approval_skipped`, `approval_expired`, `cash_in`, `cash_out`,

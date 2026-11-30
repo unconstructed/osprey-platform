@@ -1,4 +1,4 @@
-import type { Limits, PauseState, Permission } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type Limits, type PauseState, type Permission } from '@osprey/shared';
 
 import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
 
@@ -13,7 +13,7 @@ export const SLIPPAGE_OPTIONS = [0.5, 1, 2, 3, 5] as const;
 
 /** The API's bounds for a trade or day limit, in dollars. */
 export const LIMIT_MIN_USD = 1;
-export const LIMIT_MAX_USD = 1_000_000;
+export const LIMIT_MAX_USD = MAX_AMOUNT_USD;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

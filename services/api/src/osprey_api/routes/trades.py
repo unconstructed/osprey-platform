@@ -9,7 +9,7 @@ from .. import accounts
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..errors import bad_request
-from ..money import MIN_ORDER_CENTS, to_cents
+from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, to_cents
 from ..risklevels import TRADE_COINS
 from ..trading.intent import TradeIntent
 from ..trading.router import submit
@@ -20,7 +20,7 @@ router = APIRouter()
 class TradeBody(BaseModel):
     coin: str
     side: Literal["buy", "sell"]
-    usd: float = Field(gt=0, le=10_000_000)
+    usd: float = Field(gt=0, le=MAX_AMOUNT_USD)
     all: bool = False  # sells only: sell everything held, valued at the server's price (usd is what the app showed)
 
 
