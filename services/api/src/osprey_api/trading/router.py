@@ -12,7 +12,7 @@ from .. import accounts, ledger
 from ..models import Account, Approval, Fill, TradeIntentRecord
 from ..money import FillError, qty, value_cents_of
 from ..prices import OFFLINE, get_prices
-from . import approvals, risk
+from . import approvals, catchup, risk
 from .execute import execute_fill
 from .intent import Status, SubmitResult, TradeIntent
 
@@ -114,7 +114,12 @@ def fill_checked(session: Session, intent: TradeIntent, now: datetime, price: De
 
 def not_traded(session: Session, user_key: str, intent: TradeIntent, now: datetime, status: Status, code: str,
                reason: str) -> SubmitResult:
-    """Records a blocked or dropped trade (ledger; inbox for blocked automatic trades)."""
+    """Records a blocked or dropped trade (ledger; inbox for blocked automatic trades). A retry stopped again for the
+    same reason (intent.quiet_code) writes nothing new. A strategy's trade says when it catches up."""
+    if code == intent.quiet_code:
+        return SubmitResult(status, reason=reason, code=code)
+    if intent.pool != "free" and code in catchup.LATER:
+        reason = f"{reason} {catchup.LATER[code]}"
     title = f"{'Not traded' if status == 'blocked' else 'Skipped'}: {label(intent, lower=True)}"
     ledger.add_entry(session, user_key=user_key, account_id=intent.account_id, kind=status, now=now, title=title,
                      detail=reason, why=intent.why, amount_cents=intent.usd_cents)

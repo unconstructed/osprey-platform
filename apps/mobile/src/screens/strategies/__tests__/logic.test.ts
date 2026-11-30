@@ -17,6 +17,7 @@ import {
   ruleProblem,
   ruleSummary,
   startingEntries,
+  startingText,
   stopPrice,
 } from '../logic';
 
@@ -82,6 +83,9 @@ describe('the model account', () => {
   it('says its mix with the cash left over', () => {
     expect(mixText({ BTC: 0.24, ETH: 0.16 })).toBe('24% BTC, 16% ETH, 60% cash');
     expect(mixText({})).toBe('All cash');
+  });
+  it('says the starting position is taken on resume when everything is paused', () => {
+    expect(startingText({ modelAccount: null }, false, true)).toMatch(/takes its starting position at today's prices when you resume/);
   });
 });
 

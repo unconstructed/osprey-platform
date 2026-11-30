@@ -1,4 +1,4 @@
-import type { ActivityEntry, Strategy, Subscription, TradeCoin } from '@osprey/shared';
+import type { ActivityEntry, Strategy, Subscription } from '@osprey/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -31,7 +31,7 @@ export function SubscribeScreen({ slug }: { slug: string }) {
   );
 }
 
-type Done = { sub: Subscription; entries: ActivityEntry[] | null; addedCoins: TradeCoin[] };
+type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
 function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r: Done) => void }) {
   const { me } = useSession();
@@ -68,15 +68,14 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
     if (usd === null || !permission.data) return;
     setWorking(true);
     try {
-      const caps = { maxPerTradeUsd: permission.data.maxPerTradeUsd, maxPerDayUsd: permission.data.maxPerDayUsd };
-      let granted = null;
       if (grant) {
         if (!(await confirmWithBiometrics('Turn on the auto-trading permission'))) {
           toast.show('Not confirmed, so nothing changed.', 'error');
           return;
         }
-        // Granted first, so the starting position's trades are covered.
-        granted = await run(() => api.grantPermission(caps), { invalidates: ['permission', 'activity'] });
+        // One grant, first, naming this strategy: it covers its coins, so the starting position fills at once.
+        const caps = { maxPerTradeUsd: permission.data.maxPerTradeUsd, maxPerDayUsd: permission.data.maxPerDayUsd };
+        const granted = await run(() => api.grantPermission({ ...caps, strategy: s.slug }), { invalidates: ['permission', 'activity'] });
         if (!granted) return;
       }
       const sub = await run(
@@ -84,14 +83,11 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
         { invalidates: AFTER_SUBSCRIBE },
       );
       if (!sub) return;
-      // A grant covers the strategies you run when you grant it: once more, so this one's coins are in too.
-      const missing = granted ? s.coins.filter((c) => !granted.allowedCoins.includes(c)) : [];
-      const regranted = missing.length ? await run(() => api.grantPermission(caps), { invalidates: ['permission', 'activity'] }) : undefined;
       const entries = await api.getActivity({ limit: 30 }).then(
         (list) => startingEntries(list, sub),
         () => null,
       );
-      onDone({ sub, entries, addedCoins: regranted ? missing : [] });
+      onDone({ sub, entries });
     } finally {
       setWorking(false);
       setSheet(false);
@@ -228,7 +224,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
 }
 
 /** After subscribing: what the starting position became, and where the money is. */
-function Started({ strategy: s, sub, entries, addedCoins }: Done & { strategy: Strategy }) {
+function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
   const nav = useNav();
   const { me } = useSession();
   const paused = me.pause.paused;
@@ -247,12 +243,7 @@ function Started({ strategy: s, sub, entries, addedCoins }: Done & { strategy: S
           {why ? <Text style={[text.body, shared.gap8]}>{why}</Text> : null}
           {paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>
-              Everything is paused, so no starting trades were made and none will be made later: it holds cash. After you resume in Account, it trades when the strategy’s targets next change.
-            </Text>
-          ) : null}
-          {addedCoins.length ? (
-            <Text style={[text.body, shared.gap8, shared.ink]}>
-              {`Your auto-trading permission now covers ${listText(addedCoins)} too. A starting trade it blocked in ${addedCoins.length === 1 ? 'that coin' : 'those coins'} waits for the strategy's next change.`}
+              {`Everything is paused, so no starting trades were made yet: it holds cash. When you resume in Account, it takes its starting position at today’s prices${sub.mode === 'auto' ? ' (Auto-trade also needs the auto-trading permission)' : ''}.`}
             </Text>
           ) : null}
         </Card>

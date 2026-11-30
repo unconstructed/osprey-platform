@@ -187,9 +187,8 @@ def test_a_grant_covers_the_coins_of_an_above_level_strategy(env: Env, user: Tes
     assert len(blocked) == 2 and all("Turn it on again in Account to include it." in b for b in blocked)
     coins = ok(user.post("/api/permission/grant"))["allowedCoins"]  # granting again covers the strategy's coins
     assert coins == ["BTC", "ETH", "USDC", "SOL", "LINK", "AAVE", "UNI", "AERO", "AVAX"]
-    env.advance(minutes=1)
-    ok(env.client.post("/api/dev/test-signal", json={"strategy": "momentum-bold", "coin": "SOL", "targetShare": 0.3}))
-    assert next(s for s in ok(user.get("/api/subscriptions")) if s["id"] == sub["id"])["sleeve"]["qty"]["SOL"] > 0
+    qty = next(s for s in ok(user.get("/api/subscriptions")) if s["id"] == sub["id"])["sleeve"]["qty"]
+    assert qty["SOL"] > 0 and qty["LINK"] > 0  # and the blocked buys caught up at once (test_catch_up.py)
 
 
 def test_an_auto_stop_loss_sells_a_coin_the_permission_no_longer_covers(env: Env, user: TestClient) -> None:

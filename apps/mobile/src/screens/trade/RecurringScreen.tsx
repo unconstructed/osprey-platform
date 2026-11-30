@@ -46,7 +46,7 @@ export function RecurringScreen() {
     <ScreenFrame title="Recurring buys">
       <Section n="01" title="Your recurring buys">
         {me.pause.paused ? (
-          <Text style={[text.fine, styles.warn]}>Pause everything is on, so no recurring buy runs until you resume trading in Account.</Text>
+          <Text style={[text.fine, styles.warn]}>Pause everything is on, so no recurring buy runs until you resume trading in Account. A buy that falls due while paused is skipped, not made up later.</Text>
         ) : null}
         <Loaded q={q}>
           {(list) =>

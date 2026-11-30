@@ -16,7 +16,7 @@ from .. import accounts
 from ..models import Account, ModelAccount, ModelAccountPoint, SignalReceived, Subscription, iso
 from ..money import MIN_ORDER_CENTS, qty_dec, to_cents, usd
 from ..prices import get_prices
-from . import router
+from . import catchup, router
 from .intent import Side, SubmitResult, TradeIntent
 
 log = logging.getLogger(__name__)
@@ -37,8 +37,9 @@ class SignalIn:
 
 
 def take(session: Session, signals: list[SignalIn], now: datetime, origin: str = "engine") -> tuple[int, int]:
-    """Stores each new signal and trades every active default-settings subscription to it. Returns
-    (accepted, duplicates). A signal past its expiresAt is stored but not traded. Commits."""
+    """Stores each new signal and trades every active default-settings subscription to it (a paused one only
+    records its new target, to catch up when it is turned back on). Returns (accepted, duplicates). A signal past
+    its expiresAt is stored but not traded. Commits."""
     accepted = duplicates = 0
     for s in signals:
         if session.get(SignalReceived, s.id) is not None:
@@ -58,7 +59,7 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
         if now >= s.expires_at:
             continue
         subs = session.scalars(select(Subscription).join(Account, Account.id == Subscription.account_id).where(
-            Subscription.strategy == s.strategy, Subscription.status == "active",
+            Subscription.strategy == s.strategy, Subscription.status.in_(("active", "paused")),
             Subscription.custom_settings.is_(False), Account.status == "open").order_by(Subscription.created_at))
         for sub in list(subs):
             try:
@@ -69,28 +70,41 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
     return accepted, duplicates
 
 
-def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime) -> SubmitResult | None:
+def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
+        quiet_code: str | None = None) -> SubmitResult | None:
     """Brings the sleeve's coin to the signal's target share and submits the difference (None when under $1, or
-    when the subscription is no longer active). Commits."""
+    when the subscription is paused or stopped). What became of it is noted for catch-up (catchup.py); a catch-up
+    passes the reason it was stopped before as `quiet_code`. Commits."""
     price = get_prices().price(sig.coin, now) or sig.price_at_decision  # a stale price is refused by the router
+    retry = quiet_code is not None
     with accounts.account_lock(sub.account_id):
         session.get(Subscription, sub.id, populate_existing=True)  # its status and mode now, not when it was listed
-        if sub.status != "active":
+        if sub.status == "stopped":
             session.commit()
             return None
         sub.targets = {**(sub.targets or {}), sig.coin: sig.target_share}
+        if sub.status != "active":  # paused: owed until it is turned back on
+            catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, "subscription_paused", now, retry)
+            session.commit()
+            return None
         sized = size_to_target(session, sub.account_id, sub.id, sig.coin, sig.target_share, price)
         if sized is None:
+            catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, None, now, retry)
             session.commit()
             return None
         side, cents = sized
         name = by_slug(sub.strategy).spec.name
-        return router.submit(session, TradeIntent(
+        r = router.submit(session, TradeIntent(
             account_id=sub.account_id, pool=sub.id, coin=sig.coin, side=side, usd_cents=cents,
             source="dev" if sig.origin == "dev" else "strategy", source_id=sub.id,
             source_name=f"{name} (placeholder strategy)", mode="approve" if sub.mode == "approve" else "auto",
-            signal_id=sig.id, price_at_decision=sig.price_at_decision, expires_at=sig.expires_at, why=sig.reason),
-            now)
+            signal_id=sig.id, price_at_decision=sig.price_at_decision, expires_at=sig.expires_at, why=sig.reason,
+            quiet_code=quiet_code), now)
+        if not r.duplicate:
+            code = None if r.status in ("filled", "pending") else r.code
+            catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, code, now, retry)
+            session.commit()
+        return r
 
 
 def size_to_target(session: Session, account_id: str, pool_key: str, coin: str, target: float,

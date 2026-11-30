@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, scheduler
 from ..models import LedgerEntry, Permission, User
-from . import approvals
+from . import approvals, catchup
 
 TITLES = {"user": "You paused everything", "daily_loss_limit": "Paused: daily loss limit reached",
           "weekly_loss_limit": "Paused: weekly loss limit reached"}
@@ -33,7 +33,10 @@ def pause_everything(session: Session, user: User, now: datetime, reason: str = 
         return
     user.paused, user.pause_reason, user.paused_at = True, reason, now
     if reason == "user":
-        n = approvals.cancel_pending(session, user.key, now, "Cancelled when you paused everything.")
+        cancelled = approvals.cancel_pending(session, user.key, now, "Cancelled when you paused everything.")
+        for a in cancelled:  # a strategy's waiting trade is asked again after Resume
+            catchup.note_cancelled(session, a, now)
+        n = len(cancelled)
         revoked = revoke_permission(session, user.key, now, "Turned off when you paused everything.")
         parts = ["No automatic trades will run until you resume."]
         if n:
@@ -49,12 +52,16 @@ def pause_everything(session: Session, user: User, now: datetime, reason: str = 
 
 
 def resume(session: Session, user: User, now: datetime) -> None:
-    """Turns automatic trading back on (the permission must be granted again). Does not commit."""
+    """Turns automatic trading back on (the permission must be granted again), then strategies catch up on the
+    trades they are owed, at today's prices. Recurring buys missed while paused are not made up. Commits."""
     if not user.paused:
         return
     user.paused, user.pause_reason, user.paused_at = False, None, None
     ledger.add_entry(session, user_key=user.key, kind="resumed", now=now, title="Trading is back on",
-                     detail="Automatic trading can run again. Auto-trade needs the auto-trading permission.")
+                     detail="Automatic trading can run again. Strategies catch up to their latest targets at "
+                            "today's prices. Auto-trade needs the auto-trading permission.")
+    session.commit()
+    catchup.catch_up(session, user.key, now, "resume")
 
 
 def loss_pct(session: Session, user_key: str, since: datetime, now: datetime) -> float | None:

@@ -4,6 +4,7 @@ Default settings follow the engine's signals; custom settings are decided by the
 """
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -19,7 +20,7 @@ from ..models import ModelAccount, SignalReceived, Subscription, User, iso, stra
 from ..money import qty, usd, value_cents
 from ..prices import get_prices
 from ..risklevels import TRADE_COINS
-from . import approvals, signals
+from . import approvals, catchup, signals
 from .intent import SubmitResult
 
 log = logging.getLogger(__name__)
@@ -152,33 +153,39 @@ def starting_position(session: Session, sub: Subscription, now: datetime) -> lis
     return emit(session, sub, targets, why, now, "start")
 
 
-def emit(session: Session, sub: Subscription, targets: dict[str, float], why: str, now: datetime,
-         tag: str) -> list[SubmitResult]:
+def emit(session: Session, sub: Subscription, targets: dict[str, float], why: str | Mapping[str, str],
+         now: datetime, tag: str, quiet: Mapping[str, str] | None = None) -> list[SubmitResult]:
     """Trades the sleeve to a decision's targets through per-subscription signals (each stored once), sells first
-    so their cash can fund the buys. Holds the account lock from the first write to the commit. Commits."""
+    so their cash can fund the buys. `why` is one line, or one per coin. A catch-up passes, per coin, the reason it
+    was stopped before (`quiet`). Holds the account lock from the first write to the commit. Commits."""
     wanted = {c: float(t) for c, t in targets.items() if c in TRADE_COINS}
+    quiet = quiet or {}
     results: list[SubmitResult] = []
     with accounts.account_lock(sub.account_id):
         sub.targets = {**(sub.targets or {}), **wanted}
         prices, plan = get_prices(), []
         for coin, target in wanted.items():
+            reason = why if isinstance(why, str) else why[coin]
             quote = prices.quote(coin)
-            if quote is None:
+            if quote is None or (coin in quiet and prices.price(coin, now) is None):  # owed till prices are back
+                catchup.note(session, sub, coin, target, reason, "prices_offline", now, coin in quiet)
                 continue
             sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
-            if sized is not None:
-                plan.append((sized[0] == "buy", coin, sized[0], quote.price))
-        for _, coin, side, price in sorted(plan):
+            if sized is None:  # nothing to trade: nothing owed
+                catchup.note(session, sub, coin, target, reason, None, now, coin in quiet)
+            else:
+                plan.append((sized[0] == "buy", coin, sized[0], quote.price, reason))
+        for _, coin, side, price, reason in sorted(plan):
             sig_id = f"{tag}-{sub.id}-{int(now.timestamp())}-{coin}"
             if session.get(SignalReceived, sig_id) is not None:
                 continue
             sig = SignalReceived(id=sig_id, strategy=sub.strategy, coin=coin, direction=side,
-                                 target_share=wanted[coin], reason=why, price_at_decision=price, created_at=now,
+                                 target_share=wanted[coin], reason=reason, price_at_decision=price, created_at=now,
                                  received_at=now, origin="api", expires_at=now + timedelta(minutes=SIGNAL_MINUTES),
                                  subscription_id=sub.id)
             session.add(sig)
             session.flush()
-            r = signals.act(session, sub, sig, now)
+            r = signals.act(session, sub, sig, now, quiet.get(coin))
             if r is not None:
                 results.append(r)
         session.commit()
@@ -189,11 +196,14 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
            loss_limit_pct: float | None = None, status: str | None = None) -> None:
     """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
-    or status (active | paused). Commits."""
+    or status (active | paused). Turned back on, or switched to another mode, it catches up on the trades it is
+    owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
+    trigger = None
     with accounts.account_lock(sub.account_id):
         if mode is not None and mode != sub.mode:
+            trigger = "mode"
             sub.mode = mode
             changes.append(MODES[mode])
         if settings is not None:
@@ -213,12 +223,15 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                 sub.status, sub.paused_reason = "paused", "You paused it."
             else:
                 sub.status, sub.paused_reason, sub.peak_cents = "active", None, _sleeve_value(session, sub)
+                trigger = "subscription"
             changes.append("paused" if status == "paused" else "running again")
         if changes:
             ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed",
                              now=now, title=f"Changed {spec.name}", detail="; ".join(changes).capitalize() + ".",
                              ref_id=sub.id)
         session.commit()
+        if trigger is not None and sub.status == "active":
+            catchup.catch_up(session, user.key, now, trigger, sub.id)
 
 
 def _sleeve_value(session: Session, sub: Subscription) -> int | None:
@@ -253,6 +266,7 @@ def stop(session: Session, user: User, sub: Subscription, now: datetime) -> None
         accounts.close_sleeve(session, sub.account_id, sub.id, now)
         sub.status, sub.stopped_at = "stopped", now
         approvals.cancel_pending(session, user.key, now, "Cancelled when you stopped the strategy.", sub.id)
+        catchup.forget(session, sub.id)
         ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_stopped",
                          now=now, title=f"Stopped {name}", ref_id=sub.id,
                          detail="Its cash and coins moved back to your free pool. Nothing was sold.")

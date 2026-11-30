@@ -14,14 +14,15 @@ import { Button, Card, ConfirmSheet } from './ui';
 // Your guardrails: the daily loss limit and what is lost today, the trade limits you set (none by default), and
 // Pause everything / Resume.
 
-const AFTER_PAUSE: ApiKey[] = ['me', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'holdMix', 'activity', 'inbox'];
+const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'holdMix', 'activity', 'inbox'];
 
 const PAUSE_BODY =
   'Every strategy, rule, recurring buy and the mix stop. Approvals waiting are cancelled and the auto-trading ' +
   'permission is turned off. Nothing is sold. You can still trade by hand.';
 const RESUME_BODY =
-  'Strategies, rules, recurring buys and the mix start again. The auto-trading permission stays off: grant it ' +
-  'again under Account for Auto-trade to work.';
+  'Strategies, rules, recurring buys and the mix start again. Strategies catch up to their latest targets at ' +
+  'today’s prices; recurring buys that fell due while paused are not made up. The auto-trading permission stays ' +
+  'off: grant it again under Account for Auto-trade to work (Auto strategies catch up then).';
 
 export function GuardrailsCard({ me, account }: { me: Me; account: Account | undefined }) {
   const { push } = useNav();

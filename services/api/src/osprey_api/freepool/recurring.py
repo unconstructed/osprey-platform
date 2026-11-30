@@ -1,7 +1,9 @@
 """Recurring buys (spec section 8): a coin, an amount and a schedule (hour, day, week or month), run in its mode.
 
 Schedule: `hour` runs at the top of every hour; `day` at hourUtc; `week` on `weekday` (0 = Monday ... 6 = Sunday)
-at hourUtc; `month` on the 1st at hourUtc. A missed run happens once, then the schedule carries on from now.
+at hourUtc; `month` on the 1st at hourUtc. A missed run happens once, then the schedule carries on from now. A run
+due while trading is paused is skipped, not made up (a pause means stop). A run that a passing cause stopped (live
+prices, a failed check) is retried every 5 minutes until it is made or the next run is due.
 """
 
 import logging
@@ -13,9 +15,10 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
-from ..models import Account, RecurringBuy, User, iso
+from ..models import Account, CatchUp, RecurringBuy, User, iso
 from ..money import MIN_ORDER_CENTS, usd
-from ..trading.intent import TradeIntent
+from ..trading.catchup import PASSING, RETRIED
+from ..trading.intent import SubmitResult, TradeIntent
 from ..trading.router import submit
 from . import MODES, cancel_pending, dollars
 
@@ -178,11 +181,75 @@ def _run_one(session: Session, rb: RecurringBuy, now: datetime) -> None:
     scheduled = rb.next_run_at
     rb.next_run_at = next_run(rb.every, rb.weekday, rb.hour_utc, now)
     if acc is None or acc.status != "open" or user is None or user.paused:  # paused: this run is skipped
+        _forget(session, rb.id)
         session.commit()
         return
-    submit(session, TradeIntent(account_id=acc.id, pool="free", coin=rb.coin, side="buy", usd_cents=rb.usd_cents,
-                                source="recurring", why=why(rb), mode=rb.mode,  # type: ignore[arg-type]
-                                source_id=rb.id, source_name="Recurring buy", decision_key=iso(scheduled)), now)
+    r = submit(session, _intent(rb, why(rb), str(iso(scheduled))), now)
+    _owe(session, rb, r, scheduled, now)
+    session.commit()
+
+
+def _intent(rb: RecurringBuy, line: str, decision_key: str, quiet_code: str | None = None) -> TradeIntent:
+    return TradeIntent(account_id=rb.account_id, pool="free", coin=rb.coin, side="buy", usd_cents=rb.usd_cents,
+                       source="recurring", why=line, mode=rb.mode,  # type: ignore[arg-type]
+                       source_id=rb.id, source_name="Recurring buy", decision_key=decision_key,
+                       quiet_code=quiet_code)
+
+
+def _owe(session: Session, rb: RecurringBuy, r: SubmitResult, run_at: datetime, now: datetime) -> None:
+    """Keeps a run that a passing cause stopped, to retry; otherwise nothing is owed. Does not commit."""
+    if r.duplicate:
+        return
+    if r.status != "blocked" or r.code not in PASSING:
+        _forget(session, rb.id)
+        return
+    row = session.get(CatchUp, f"recurring:{rb.id}")
+    if row is None:
+        row = CatchUp(key=f"recurring:{rb.id}", user_key=rb.user_key, account_id=rb.account_id, recurring_id=rb.id,
+                      coin=rb.coin, why=why(rb), since=run_at)
+        session.add(row)
+    row.cause, row.updated_at = r.code, now
+
+
+def _forget(session: Session, rb_id: str) -> None:
+    row = session.get(CatchUp, f"recurring:{rb_id}")
+    if row is not None:
+        session.delete(row)
+
+
+def retry_due(session: Session, now: datetime) -> None:
+    """Job: retries each run that a passing cause stopped, until it is made or the recurring buy's next run is due.
+    Paused (by the user, everything, or a loss limit), it is dropped: a pause means stop."""
+    for key in list(session.scalars(select(CatchUp.key).where(CatchUp.recurring_id.is_not(None)))):
+        try:
+            _retry_one(session, key, now)
+        except Exception:
+            log.exception("recurring buy retry %s failed", key)
+            session.rollback()
+
+
+def _retry_one(session: Session, key: str, now: datetime) -> None:
+    row = session.get(CatchUp, key)
+    if row is None:
+        return
+    with accounts.account_lock(row.account_id):
+        row = session.get(CatchUp, key, populate_existing=True)
+        rb = session.get(RecurringBuy, row.recurring_id, populate_existing=True) if row and row.recurring_id else None
+        if row is None or rb is None:
+            session.commit()
+            return
+        acc = session.get(Account, rb.account_id, populate_existing=True)
+        user = session.get(User, rb.user_key, populate_existing=True)
+        if (rb.status != "active" or now >= rb.next_run_at or acc is None or acc.status != "open" or user is None
+                or user.paused):
+            session.delete(row)
+            session.commit()
+            return
+        line = f"{RETRIED.get(row.cause, 'Retried.')} {why(rb)}"
+        r = submit(session, _intent(rb, line, f"{iso(row.since)}:retry:{iso(now)}", row.cause), now)
+        _owe(session, rb, r, row.since, now)
+        session.commit()
 
 
 scheduler.register("recurring_buys", 30, run_due)
+scheduler.register("recurring_retries", 300, retry_due)

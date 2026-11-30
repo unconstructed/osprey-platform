@@ -200,8 +200,9 @@ export type RecurringPatch = Partial<RecurringRequest> & { status?: RecurringBuy
 export type HoldMixPatch = Partial<Pick<HoldMix, 'enabled' | 'cryptoSharePct' | 'btcSplitPct' | 'bandPct' | 'capPer30d' | 'resetDays' | 'mode'>>;
 export type HoldMixPreviewRequest = { cryptoSharePct: number; btcSplitPct: number; bandPct?: 30 | 50 };
 
-/** A cap left out or null is no cap (your own limits, if any, still apply). */
-export type PermissionGrant = { maxPerTradeUsd?: number | null; maxPerDayUsd?: number | null };
+/** A cap left out or null is no cap (your own limits, if any, still apply). `strategy`: also cover the coins of the
+ * strategy you are subscribing to now, so its starting position fills at once. */
+export type PermissionGrant = { maxPerTradeUsd?: number | null; maxPerDayUsd?: number | null; strategy?: string };
 export type BankLinkRequest = { name: string; last4: string };
 export type TestSignalRequest = { strategy: string; coin: TradeCoin; targetShare: number; reason?: string };
 

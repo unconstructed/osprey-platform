@@ -27,7 +27,8 @@ import {
 
 // The auto-trading permission (simulated for the alpha): what Auto-trade may do without asking each time.
 
-const CHANGES: ApiKey[] = ['permission', 'activity', 'inbox'];
+// A grant also lets strategies it had stopped catch up at once: their trades, approvals and money change too.
+const CHANGES: ApiKey[] = ['permission', 'activity', 'inbox', 'subscriptions', 'account', 'approvals'];
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 const SIMULATED =
   'Simulated for the alpha: a pretend version of the permission your Privy wallet will give Osprey later. No real wallet permission is set, and it only covers pretend money.';
@@ -127,8 +128,8 @@ function PermissionBody({ p }: { p: Permission }) {
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
           {active ? (
             <Text style={[text.fine, styles.gap8]}>
-              Subscribed to a strategy above your level since you granted it? Grant again to add its coins. Granting again starts a new 90
-              days.
+              Subscribed to a strategy above your level since you granted it? Grant again to add its coins; trades it blocked are made then.
+              Granting again starts a new 90 days.
             </Text>
           ) : null}
           <View style={styles.gap16}>

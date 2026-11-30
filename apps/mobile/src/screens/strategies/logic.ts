@@ -56,7 +56,7 @@ export function permissionNeed(coins: readonly TradeCoin[], permission: Pick<Per
   return missing.length ? { kind: 'coins', coins: missing } : null;
 }
 
-/** Coins a grant made now, then again after subscribing, will cover: what a grant gives today plus the strategy's. */
+/** Coins a grant naming this strategy covers: what a grant gives today plus the strategy's. */
 export function coinsAfterGrant(allowed: readonly Coin[], strategyCoins: readonly TradeCoin[]): Coin[] {
   return [...allowed, ...strategyCoins.filter((c) => !allowed.includes(c))];
 }
@@ -104,7 +104,7 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
  */
 export function startingText(strategy: Pick<Strategy, 'modelAccount'>, custom: boolean, paused: boolean): string {
   if (paused) {
-    return "Everything is paused, so it won't take a starting position: it holds cash. After you resume, it trades when the strategy's targets next change.";
+    return "Everything is paused, so it holds cash for now. It takes its starting position at today's prices when you resume.";
   }
   const ma = custom ? null : strategy.modelAccount;
   if (ma) {

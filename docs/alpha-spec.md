@@ -134,7 +134,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    `expiresAt`, or 30 minutes for rules, recurring buys and hold-this-mix). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
 4. Every outcome writes one ledger entry with the `why` line (blocked and dropped trades too, with the reason), and
-   Auto fills, pending approvals, expiries and blocks also write an inbox message.
+   Auto fills, pending approvals, expiries and blocks also write an inbox message. A retry (catch-up, section 7, or
+   a recurring buy's retry, section 8) stopped again for the same reason writes nothing new. A strategy's trade that
+   is not made says when it catches up ("The strategy catches up when you resume.").
 
 ## 7. Strategies and the engine
 
@@ -172,12 +174,32 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   settings and state on the API's own 5-minute candles, and turns changed targets into per-subscription signals.
   On subscribe, the sleeve is brought to the strategy's current targets at once ("Starting position"), in the
   chosen mode: the engine's latest targets for default settings, the API's own `decide()` otherwise.
+- **Catch-up** (owner decision, 2026-11-30: "i agree with making the server retry, trades are important"): a
+  subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
+  starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
+  the strategy's next decision for that coin. Causes: Pause everything or a loss-limit pause (also a strategy's
+  approval that Pause everything cancelled), the subscription's own pause (it still records new targets, without
+  trading or Activity), a missing, expired or too-narrow auto-trading permission (coin or cap), live prices offline
+  or stale, slippage, a failed check. It is made at today's prices, through the same sizing as every strategy trade
+  (`subscriptions.emit`), in the subscription's mode, once the cause clears: on Resume, a permission grant (or grant
+  again), the subscription's resume, and a mode change. Passing causes (prices, slippage, a failed check) are also
+  retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
+  strategy's next change). Never retried: a skipped or expired approval, a stopped subscription, any other block
+  (level limits, the customer's own limits, kill switch, halted strategy). In Approve mode a catch-up asks only for
+  coins with no approval already waiting. Two triggers at once trade once (the account lock, each trigger's own
+  signal ids, and sizing to the target, never adding to it). The trade's why line says why it was made then: "Made
+  after you resumed trading.", "Made after you turned on the auto-trading permission.", "Made after you turned this
+  strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
+  today's price (it had moved too far before).", "Retried: our check failed the first time.", then its own reason.
 - A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
 
 ## 8. Rules, recurring buys and hold this mix (the free pool)
 
 - **Recurring buys:** coin, usd, every `hour | day | week | month` (week: weekday; day/week/month: hour UTC).
-  Runs when due, in its mode. "Your recurring buy: $25 of BTC every Friday."
+  Runs when due, in its mode. "Your recurring buy: $25 of BTC every Friday." A run due while trading is paused is
+  skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
+  check) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
+  recurring buy: ...").
 - **Rule templates** (simple mode; a stop-loss is required on both):
   - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
     cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash it started with is
@@ -206,13 +228,16 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
   off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys,
-  hold-this-mix), inbox + ledger; it doesn't sell. The user resumes by hand.
+  hold-this-mix), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
-  Resume turns trading back on; the permission must be granted again.
+  Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
+  at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
+  are not made up.
 - **Auto-trading permission** (pretend version of Privy's signer and policy): grant with a plain-English screen and
   Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins plus the coins of
-  the strategies they subscribe to (set at grant: after subscribing to a strategy above the level, grant again; the
-  blocked message says so), optional per-trade and per-day caps (`null` is no cap, the default; never above the
+  the strategies they subscribe to (set at grant; a grant may name the strategy being subscribed to, so the app's
+  above-level Auto subscribe does one confirm and one grant, then subscribes, and the starting position fills at
+  once; granting again later covers strategies added since, and what it had blocked catches up), optional per-trade and per-day caps (`null` is no cap, the default; never above the
   user's own limits when they set any: a higher cap, or none, becomes the limit), money can never leave the wallet,
   expires in 90 days. Revoke any time. Inbox reminder 7 days before expiry.
 
@@ -242,8 +267,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   (`/api/admin/*`): `Bearer <ADMIN_TOKEN>`. Unset token = endpoint refused. **Dev tools** (`/api/dev/*`, and
   `devTools: true` in `/api/me`) only when `DEV_TOOLS=1`.
 - **Scheduler jobs** (each callable directly with a `now` in tests): prices every 15 s; candles every 5 min;
-  custom-settings strategy runs, rules, hold-this-mix, value snapshots and loss limits every 5 min (rules every
-  minute); recurring buys, approval expiry, bank transfers and permission expiry every 30 s.
+  custom-settings strategy runs, catch-up and recurring-buy retries, rules, hold-this-mix, value snapshots and loss
+  limits every 5 min (rules every minute); recurring buys, approval expiry, bank transfers and permission expiry every
+  30 s.
 - **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
   the Expo dev server), `WEB_DIST`, `PRETEND_ACH_SECONDS`; engine: `API_URL`, `ENGINE_TOKEN`, `STRATEGY`.
 
@@ -313,7 +339,7 @@ the last item you have):
 | `GET /me` | | `Me` |
 | `PUT /me/risk-level` | `{ level, confirmAbove? }` | `Me` (raising a level needs `confirmAbove`) |
 | `PUT /me/limits` | `Partial<Limits>` | `Me` (`null` removes a trade or day limit) |
-| `POST /me/pause` · `POST /me/resume` | | `Me` |
+| `POST /me/pause` · `POST /me/resume` | | `Me` (resume: strategies catch up, section 7) |
 | `GET /risk-levels` | | `RiskLevel[]` |
 | `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
 | `GET /account` · `POST /account/reset` | | `Account` |
@@ -322,7 +348,7 @@ the last item you have):
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
 | `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, confirmAboveLevel? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
@@ -331,7 +357,7 @@ the last item you have):
 | `GET /hold-mix` · `PUT /hold-mix` | `HoldMix` fields | `HoldMix` |
 | `POST /hold-mix/preview` | `{ cryptoSharePct, btcSplitPct, bandPct? }` | `HoldMixPreview` |
 | `POST /hold-mix/rebalance` | | `{ results: SubmitResult[] }` (one rebalance now, in its mode) |
-| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` (left out or `null`: no cap) | `Permission` |
+| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd?, strategy? }` (caps left out or `null`: no cap; `strategy`: also cover that strategy's coins) | `Permission` (a grant also lets strategies catch up, section 7) |
 | `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
 | `POST /bank/deposit` · `/withdraw` · `/card` | `{ usd }` | `Bank` |
 | `GET /inbox` · `POST /inbox/{id}/read` · `POST /inbox/read-all` | | `InboxMessage[]` |

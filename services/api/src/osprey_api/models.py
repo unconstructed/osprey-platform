@@ -288,6 +288,24 @@ class RuleLot(Base):
     closed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
+class CatchUp(Base):
+    """A trade owed because something the system imposed stopped it (trading/catchup.py): one row per sleeve and
+    coin, or per recurring buy. Deleted once it is made, replaced by a newer decision, declined or given up."""
+
+    __tablename__ = "catch_ups"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)  # "<subscription id>:<coin>" | "recurring:<id>"
+    user_key: Mapped[str] = mapped_column(String(200))
+    account_id: Mapped[str] = mapped_column(String(36), index=True)
+    subscription_id: Mapped[str | None] = mapped_column(String(36))
+    recurring_id: Mapped[str | None] = mapped_column(String(36))
+    coin: Mapped[str] = mapped_column(String(10))
+    target_share: Mapped[float | None]  # a sleeve: the strategy's latest target for the coin
+    why: Mapped[str] = mapped_column(Text)  # the trade's own why line
+    cause: Mapped[str] = mapped_column(String(40))  # the router code that stopped it last
+    since: Mapped[datetime] = mapped_column(UtcDateTime)  # retry window start; a recurring buy: its run's time
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class RecurringBuy(Base):
     __tablename__ = "recurring_buys"
     id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)

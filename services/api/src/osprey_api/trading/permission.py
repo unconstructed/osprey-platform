@@ -1,6 +1,7 @@
 """The pretend auto-trading permission (stands in for Privy's signer and policy): grant, view, expiry, reminder.
 
-Swaps only, the coins of the user's level and of the strategies they subscribe to (set at grant), optional
+Swaps only, the coins of the user's level and of the strategies they subscribe to (set at grant; a grant may name
+the strategy being subscribed to), optional
 per-trade and per-day caps (none by default), 90 days. Revoke is controls.revoke_permission.
 """
 
@@ -25,12 +26,14 @@ def _m(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
-def grant_coins(session: Session, user: User, now: datetime) -> list[str]:
-    """What a grant covers: the user's level's coins, then those of their strategies (one above the level too)."""
+def grant_coins(session: Session, user: User, now: datetime, strategy: str | None = None) -> list[str]:
+    """What a grant covers: the user's level's coins, then those of their strategies (one above the level too) and
+    of `strategy`, the one they are subscribing to right now."""
     coins = list(risklevels.level_coins(user.risk_level))
     acc = accounts.current_account(session, user.key, now)
-    for slug in session.scalars(select(Subscription.strategy).where(Subscription.account_id == acc.id,
-                                                                    Subscription.status != "stopped")).all():
+    slugs = list(session.scalars(select(Subscription.strategy).where(Subscription.account_id == acc.id,
+                                                                     Subscription.status != "stopped")))
+    for slug in [*slugs, *([strategy] if strategy else [])]:
         coins += [c for c in by_slug(slug).spec.coins if c not in coins]
     return coins
 
@@ -64,9 +67,15 @@ def _caps_text(trade: int | None, day: int | None) -> str:
 
 
 def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int | None = None,
-          max_per_day_cents: int | None = None) -> Permission:
+          max_per_day_cents: int | None = None, strategy: str | None = None) -> Permission:
     """Turns the permission on for 90 days. A cap left out (None) is no cap. Caps are never above the user's own
-    limits, if they set any (trades stop at the limits anyway). Does not commit."""
+    limits, if they set any (trades stop at the limits anyway). `strategy`: also cover the coins of the strategy
+    being subscribed to now. Does not commit."""
+    if strategy is not None:
+        try:
+            by_slug(strategy)
+        except KeyError:
+            raise bad_request("unknown_strategy", "We don't have that strategy.") from None
     trade = _cap(max_per_trade_cents, user.max_per_trade_cents)
     day = _cap(max_per_day_cents, user.max_per_day_cents)
     if (trade is not None and trade < MIN_ORDER_CENTS) or (trade is not None and day is not None and day < trade):
@@ -75,7 +84,7 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     if p is None:
         p = Permission(user_key=user.key)
         session.add(p)
-    coins = grant_coins(session, user, now)
+    coins = grant_coins(session, user, now, strategy)
     p.status, p.allowed_coins, p.max_per_trade_cents, p.max_per_day_cents = "active", coins, trade, day
     p.granted_at, p.expires_at, p.revoked_at, p.reminded_at = now, now + timedelta(days=DAYS), None, None
     ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,

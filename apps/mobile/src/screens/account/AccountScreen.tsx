@@ -172,7 +172,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'resume'}
         title="Resume trading?"
-        body="Strategies, rules, recurring buys and hold this mix can trade on their own again. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
+        body="Strategies, rules, recurring buys and hold this mix can trade on their own again. Strategies catch up to their latest targets at today’s prices; recurring buys missed while paused are not made up. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
         confirmLabel="Resume"
         busy={busy}
         onConfirm={() => void confirm()}

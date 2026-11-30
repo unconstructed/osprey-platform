@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..money import to_cents
-from ..trading import controls, permission
+from ..trading import catchup, controls, permission
 
 router = APIRouter()
 
@@ -16,6 +16,7 @@ router = APIRouter()
 class GrantBody(BaseModel):
     maxPerTradeUsd: float | None = Field(default=None, ge=1, le=1_000_000)
     maxPerDayUsd: float | None = Field(default=None, ge=1, le=1_000_000)
+    strategy: str | None = None  # also cover this strategy's coins: the user is subscribing to it now
 
 
 @router.get("/permission")
@@ -27,8 +28,9 @@ def get_permission(db: Db, user: CurrentUser) -> dict[str, Any]:
 def grant(db: Db, user: CurrentUser, body: GrantBody | None = None) -> dict[str, Any]:
     now, body = get_clock().now(), body or GrantBody()
     permission.grant(db, user, now, None if body.maxPerTradeUsd is None else to_cents(body.maxPerTradeUsd),
-                     None if body.maxPerDayUsd is None else to_cents(body.maxPerDayUsd))
+                     None if body.maxPerDayUsd is None else to_cents(body.maxPerDayUsd), body.strategy)
     db.commit()
+    catchup.catch_up(db, user.key, now, "grant")  # strategies it stopped catch up now
     return permission.permission_json(db, user, now)
 
 

@@ -16,7 +16,7 @@ import { changedSettings, fillsOf, formatDay, isCustom, permissionNeed } from '.
 import { FillRows, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
 
 const MIN_ALLOCATION = 10;
-const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals'];
+const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
 
 /** Manage a subscription: value, holdings, recent fills, change settings, mode, allocation and loss limit, pause, stop. */
 export function SubscriptionScreen({ id }: { id: string }) {
@@ -104,7 +104,9 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
       <Section n="05" title="Pause or stop">
         <Card padded>
           <Text style={text.body}>
-            {paused ? 'Resume to let it trade again.' : 'Pausing keeps its money where it is and stops its trades until you resume.'}
+            {paused
+              ? 'Resume to let it trade again: it catches up to the strategy’s latest targets at today’s prices.'
+              : 'Pausing keeps its money where it is and stops its trades until you resume. Then it catches up to the strategy’s latest targets.'}
           </Text>
           {me.pause.paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>

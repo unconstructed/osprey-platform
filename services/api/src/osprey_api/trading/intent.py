@@ -30,6 +30,7 @@ class TradeIntent:
     price_at_decision: Decimal | None = None
     expires_at: datetime | None = None  # approvals; default 30 minutes
     sell_all: bool = False  # a sell of all the pool holds of the coin: usd_cents is set at the price when it fills
+    quiet_code: str | None = None  # a retry: stopped again for this same reason, it writes no Activity or inbox
 
     @property
     def subscription_id(self) -> str | None:
