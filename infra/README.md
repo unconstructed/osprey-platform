@@ -26,16 +26,19 @@ Environments use the bucket like this (S3-native locking, no DynamoDB):
 ## Dev box
 
 One `t4g.small` server (2 vCPU, 2 GB memory plus 2 GB swap, Ubuntu 24.04, ARM) in a public subnet with a fixed
-address and **no inbound ports**. Docker Compose in `/opt/osprey` runs Postgres 17 and Valkey 8 (Redis-compatible);
-the API, trade router and engine join it later. Ubuntu installs security updates automatically.
+address and **no inbound ports**. Docker Compose in `/opt/osprey` runs Postgres 17 and Valkey 8 (Redis-compatible).
+The app runs next to them from `/opt/osprey/src`: the API serving the web app and three engines (pretend money).
+Ubuntu installs security updates automatically.
 
 - **Get in:** AWS console, EC2, Instances, `osprey-dev`, Connect, Session Manager. No SSH keys.
+- **The app:** install or update it with one command, then open it on your computer at `http://localhost:8000`
+  through a Session Manager port forward, or on a phone through a Cloudflare tunnel: `deploy/devbox/README.md`.
 - **Database shell:** `sudo docker compose -f /opt/osprey/compose.yaml exec postgres psql -U osprey`
-- **Passwords:** generated on first boot into `/opt/osprey/.env` (root only). They never leave the box and are not
-  in code or Terraform state.
+- **Passwords:** generated on the box into `/opt/osprey/.env` (root only): the database password on first boot, the
+  app's tokens by its install. They never leave the box and are not in code or Terraform state.
 - **Off switch:** EC2, Instances, Stop. Stopped, it costs about $5 a month (disk and fixed address). Data survives
   a stop and start, but not a rebuild.
-- **Rebuild** (wipes dev data and re-runs `modules/devbox/cloud-init.sh`):
+- **Rebuild** (wipes dev data and re-runs `modules/devbox/cloud-init.sh`; then install the app again):
   `terraform apply -replace=module.devbox.aws_instance.this`
 - Dev data is pretend, so there are no backups.
 

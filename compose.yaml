@@ -11,8 +11,8 @@ x-logging: &logging # keep at most 30 MB of logs per container
   options: { max-size: 10m, max-file: "3" }
 
 x-engine: &engine
-  build: { context: ., dockerfile: services/engine/Dockerfile }
-  image: osprey-engine
+  image: osprey-engine # built here, once, by engine-steady-mix; never pulled
+  pull_policy: never
   restart: unless-stopped
   depends_on: { api: { condition: service_healthy } }
   mem_limit: 320m
@@ -57,7 +57,8 @@ services:
 
   api:
     build: { context: ., dockerfile: services/api/Dockerfile }
-    image: osprey-api
+    image: osprey-api # built here; never pulled
+    pull_policy: never
     restart: unless-stopped
     depends_on: { postgres: { condition: service_healthy } }
     environment:
@@ -80,6 +81,7 @@ services:
 
   engine-steady-mix:
     <<: *engine
+    build: { context: ., dockerfile: services/engine/Dockerfile }
     environment: { <<: *engine-env, STRATEGY: steady-mix }
 
   engine-dip-buy-btc:

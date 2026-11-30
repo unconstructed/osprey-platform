@@ -58,6 +58,9 @@ needs a Mac).
   the free Expo Go app on the phone (the tunnel lets the phone reach the VPS).
 - **Web (login works here):** `cd apps/mobile && npx expo start --web`, then open http://localhost:8081. The
   Privy dashboard must list that address under allowed domains. The first login window takes a few seconds in dev.
+- **AWS dev box (the whole alpha):** one command in Session Manager installs or updates it, then open
+  http://localhost:8000 through a port forward, or a phone through a Cloudflare tunnel: `deploy/devbox/README.md`.
+  The box costs about 19 USD a month while running; stop it when not in use.
 - **Login on the phone:** Privy's phone SDK uses native code, so it does not run in Expo Go. It needs a
   development build (EAS Build, Expo's cloud builder; free plan) installed on the phone. Android: an APK, free.
   iPhone (the owner's phone): needs an Apple Developer account (99 USD a year); ask the owner before anything

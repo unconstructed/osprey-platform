@@ -37,6 +37,19 @@ Any request with an `X-Device-Id: <uuid>` header acts as a device user with 10,0
 (`cd apps/mobile && npx expo start --web`) talks to `http://localhost:8000/api`. If your shell uses an HTTPS proxy,
 add `localhost,127.0.0.1` to `NO_PROXY` so the engine reaches the API directly.
 
+## Run everything with Docker
+
+From the repo root, with Docker and Compose (Postgres, the API serving the web app, the three engines):
+
+```sh
+cp .env.example .env            # fill in POSTGRES_PASSWORD, ENGINE_TOKEN, ADMIN_TOKEN (openssl rand -hex 32), DEV_TOOLS=1
+docker compose up -d --build    # then open http://localhost:8000
+docker compose logs -f api      # the API's log
+docker compose down             # stop (add -v to delete the database too)
+```
+
+The AWS dev box runs the same file: `../deploy/devbox/README.md`.
+
 ## Checks
 
 Run in each of `services/strategies`, `services/api` and `services/engine`:
