@@ -1,0 +1,366 @@
+# Testnet alpha: build spec
+
+The contract for the full early alpha. Every agent building it reads this file first and follows it. It condenses
+the product plan (`unconstructed/osprey`, `docs/app/`) to what the alpha needs. Where this file and the plan
+differ, this file wins for the alpha. Owner decisions for the alpha (2026-11-30): pretend money at live prices,
+a pretend bank, the backend on the AWS dev box, the full build.
+
+## 1. What "working" means
+
+A tester uses the app like a customer, with pretend money (10,000 USD to start) at live Coinbase prices:
+
+- picks a risk level, browses strategy cards, subscribes on **Auto-trade** or **Approve each trade**, changes a
+  strategy's settings, builds simple rules, holds a mix, sets up recurring buys;
+- gets suggestions from the **NautilusTrader engine**; approves or skips them (Approve), or they fill on their own,
+  also while the app is closed (Auto-trade);
+- buys and sells by hand; links a **pretend bank**, adds cash and cashes out;
+- sets limits, a loss limit that pauses trading, **Pause everything**, and the auto-trading permission;
+- sees every trade with a one-line "why", an inbox, and a tax export (CSV);
+- on the web, logs in with Privy and sees a real Base Sepolia wallet (address, test balances, receive, send test
+  USDC).
+
+**Not in the alpha:** real money, mainnet, real swaps (0x has no Base Sepolia), real banks or ramps, push
+notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab strategies.
+
+**Placeholders must say so.** Every placeholder strategy, settings range, risk-level value, label or number is
+marked `placeholder` in data and shown in the app as "Placeholder, not tested by the lab" (or similar plain words).
+Backtests don't exist yet: show "No backtest yet", never a made-up number.
+
+## 2. Layout and processes
+
+```
+apps/mobile/            Expo app (web + Expo Go). Talks to the API only (plus Privy and Base Sepolia on web).
+packages/shared/        TS types (src/index.ts, src/api.ts), risk-levels.json, fixtures/ (contract examples)
+services/strategies/    osprey_strategies: placeholder decision functions, pure Python, no I/O
+services/api/           osprey_api: FastAPI app: accounts, trade router, risk checks, rules, scheduler, bank, ...
+services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, emit signals to the API
+compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box; deploy/devbox/ for the AWS box
+```
+
+- **One API process** (uvicorn, one worker) holds the HTTP API and the scheduler (a background thread). Money
+  changes for one account are serialized by an in-process per-account lock and made in one DB transaction.
+- **Engine:** one process per strategy (`python -m osprey_engine --strategy <slug>`), each a Nautilus `LiveNode`
+  trading its own sandbox **model account**, posting signals and status to the API over HTTP.
+- **Database:** PostgreSQL 17 in deployment; SQLite in tests. SQLAlchemy 2.0 ORM, sync sessions. Tables are created
+  at startup (`create_all`); no migrations in the alpha (dev data is pretend and may be wiped).
+- The API serves the web app's static export at `/` when `WEB_DIST` points to it; the API lives under `/api`.
+
+## 3. Conventions
+
+- **Python:** 3.13, `uv` (one `pyproject.toml` + `uv.lock` per service; `services/strategies` is a path dependency
+  of api and engine). FastAPI, SQLAlchemy 2, httpx, PyJWT[crypto], pydantic v2. Checks: `uv run ruff check .`,
+  `uv run mypy .` (non-strict, but no errors), `uv run pytest`. Tests never touch the network: prices, candles,
+  JWKS and the clock are injected.
+- **TypeScript:** the app's existing stack and patterns (`apps/mobile/src`: theme, `components/ui.tsx`, the
+  state-based tab shell in `App.tsx`; no Expo Router migration in this build). Checks: `pnpm lint`,
+  `pnpm typecheck`, `pnpm test` from the repo root. Add Expo packages with `npx expo install` (SDK 58).
+- **Money:** stored as integers: USD in cents, coin quantities in units of 1e-12 (`qty_e12`). Compute with
+  `Decimal`; convert at the edges. JSON carries plain numbers: USD with 2 decimals, quantities as floats.
+- **Fills** (same as today's `apps/mobile/src/lib/paper.ts`): fee 0.3% of the gross (placeholder for Base swap
+  costs), rounded half-up to the cent; minimum order 1 USD; a buy spends `usd` and receives
+  `(usd - fee) / price` coins (rounded down to 1e-12); a sell of `usd` sells `usd / price` coins, or everything when
+  less than 1 cent would be left, and receives `gross - fee`. Price = latest Coinbase price, refused if older than
+  90 seconds ("Live prices are offline, so nothing was traded").
+- **Time:** UTC everywhere, ISO 8601 in JSON. All code takes `now` from an injectable clock.
+- **IDs:** UUID4 strings. **Errors:** HTTP 4xx with `{"error": {"code": "snake_case", "message": "Plain English."}}`.
+  Messages are shown to the user as is, so write them for a customer.
+- **No secrets in code, logs or the repo.** Tokens come from env (`.env`, git-ignored); `.env.example` lists names.
+
+## 4. Shared data (`packages/shared`)
+
+- `src/index.ts`: existing `COINS`, `CASH`, `TradeCoin`, `Signal`, etc. Keep them.
+- `src/api.ts`: the API's request and response types (section 12), exported from the package index.
+- `risk-levels.json`: the five levels, read by the API (and served to the app by `GET /api/risk-levels`):
+
+| id | name | coins | minCashPct | maxCoinPct | drawdownBudgetPct | stopLossRequired |
+|---|---|---|---|---|---|---|
+| `cash-first` | Cash-first | BTC, ETH, USDC | 70 | 20 | 15 | false |
+| `steady` | Steady | BTC, ETH, USDC | 20 | 60 | 35 | false |
+| `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | true |
+| `bold` | Bold | BTC, ETH, SOL, LINK, AAVE, UNI, AERO, AVAX, USDC | 0 | 50 | 60 | false |
+| `explorer` | Explorer | every coin in `COINS` | 0 | 50 | 75 | false |
+
+  Owner-approved values (from the lab's `config/risk_levels.yaml`): Steady's coins, 20, 60, 35; Bold's 60. Every
+  other value is a placeholder and listed in that level's `placeholderFields`. Levels are ordered as in the table
+  (index = how much risk). Each level also has `forWho` (one plain sentence). Steady also carries
+  `holdMixMaxRebalancesPer30d: 2` and `holdMixCapChoices: [1, 2, 4, 8, null]` (owner-approved).
+- `fixtures/api/*.json`: example responses written by the API's tests; a TS test checks they match `api.ts`
+  (`satisfies`), so the two halves can't drift.
+
+## 5. Accounts, pools and sleeves
+
+- A **user** is a Privy user (`privy:<did>`) or, without login, a device (`device:<uuid>`). Users hold settings:
+  risk level (default `steady`), limits, pause state, permission. A user has one **open account**; Reset closes it
+  and opens a new one (old rows stay; the ledger is append-only).
+- An account starts with 10,000 USD of pretend cash. Its money is split into:
+  - the **free pool**: cash and coins the user trades by hand; recurring buys, rules and hold-this-mix also use it;
+  - one **sleeve** per strategy subscription: on subscribe, `allocationUsd` of free cash moves into the sleeve;
+    the strategy trades only inside its sleeve; on stop, the sleeve's cash and coins move back to the free pool
+    (nothing is sold).
+- Hand sells can only sell free-pool coins. Totals shown to the user add every pool.
+- **Account value** = all cash + all coins at the latest price. A snapshot of each open account's value is stored
+  every 5 minutes and after every trade (for charts and loss limits).
+
+## 6. Trade router and risk checks (the money core)
+
+Every trade, of any source, goes through one function, `osprey_api.trading.router.submit(intent)`:
+
+```
+TradeIntent: account_id, pool ("free" | subscription_id), coin, side, usd,
+             source: manual | strategy | rule | recurring | hold_mix | dev,
+             source_id (subscription, rule, recurring buy or "hold_mix"), signal_id (optional),
+             mode: "now" (manual) | "auto" | "approve", why (one plain-English line),
+             price_at_decision (optional), expires_at (optional)
+SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (reason)
+```
+
+1. **Idempotency:** one trade per (signal_id, pool) and one per (source, source_id, decision key). A unique key in
+   the DB makes a repeat a no-op, never a second trade.
+2. **Risk checks, in order; any error inside a check blocks the trade (fail closed):**
+   - *Platform:* the kill switch is off; the price is fresh (90 s); for signal trades, the price is within the
+     user's slippage limit (default 2%) of `price_at_decision`, else dropped ("The price moved too far").
+   - *Strategy and risk level:* the strategy isn't halted; the coin is allowed by the level (the strategy's level
+     inside a sleeve; Steady for hold-this-mix, whose limits are Steady's; the user's level for rules and recurring
+     buys; hand trades may use any coin in `COINS` and skip this layer); after a buy, the coin's share of the pool
+     is at most `maxCoinPct` and cash at least `minCashPct` (buys are cut down to fit, or blocked under 1 USD; sells
+     always pass).
+   - *User:* not paused (Pause everything, or a loss-limit pause) for anything but hand trades; the subscription or
+     rule isn't paused; `usd` within `maxPerTradeUsd` and today's total within `maxPerDayUsd` (all sources,
+     hand trades included).
+   - *Wallet permission (Auto only):* an active, unexpired permission; the coin in its `allowedCoins`; `usd` within
+     its per-trade and per-day caps. Without one, the trade is blocked and the inbox says how to turn it on.
+3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
+   `expiresAt`, or 30 minutes for rules, recurring buys and hold-this-mix). Approving re-runs every check except the
+   permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
+4. Every outcome writes one ledger entry with the `why` line (blocked and dropped trades too, with the reason), and
+   Auto fills, pending approvals, expiries and blocks also write an inbox message.
+
+## 7. Strategies and the engine
+
+- `services/strategies` (`osprey_strategies`) holds the three **placeholder** strategies as pure decision
+  functions. Each module exports `SPEC` (slug, name, level, summary, howItWorks list, risks list, coins, settings)
+  and `decide(history, settings, state, now) -> Decision | None`:
+  - `history`: per coin, 5-minute bars (start `t` in unix seconds, `open`, `high`, `low`, `close`), oldest first;
+  - `state`: a JSON-able dict the function may update (positions, high-water marks, last rotation);
+  - `Decision`: `targets` (coin -> share of the sleeve, 0 to 1, cash is the rest) and `reason` (one plain-English
+    line, for example "BTC fell 5.2% from its 24-hour high"). `None` = no change.
+- Settings move in steps: each setting has `options` (the only values allowed) and a `default`. All ranges are
+  placeholders. The lineup (thresholds chosen so a tester sees trades within hours, and labeled so):
+
+| slug | level | idea | settings (default) |
+|---|---|---|---|
+| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 20-60 (40), btcSplitPct 50-80 (60), bandPct 30/50 (30) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells on a bounce or a stop-loss | dropPct 2/3/5/8 (3), buySharePct 25/50/75 (50), takeProfitPct 2/3/5/8 (3), stopLossPct 2/3/5/8 (3), lookbackHours 6/24/72 (24) |
+| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 2/3/4 (3), lookbackHours 24/72/168 (72), rotateHours 6/24/168 (24) |
+
+  Every subscription also has `lossLimitPct` (options 5-step from 5 up to the level's drawdown budget; default the
+  budget): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
+- **The engine** (`services/engine`) runs one Nautilus `LiveNode` per strategy: Coinbase market data (public, no
+  keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
+  that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
+  targets, and POSTs a signal to the API for each coin whose target changed. It warms up with recent history
+  (Coinbase REST candles) at start, and POSTs model-account status every 5 minutes. A **parity test** replays a
+  fixed bar series through Nautilus (`BacktestEngine`, same `Strategy` class) and checks it makes the same
+  decisions as calling `decide()` directly. If Nautilus's Coinbase live client cannot work, fall back to feeding
+  Coinbase REST bars into the node yourself, keep the same `Strategy` class, and say so in the engine README.
+- **Signals** follow `packages/shared` `Signal` (camelCase JSON): `id`, `strategy`, `coin`, `direction`,
+  `targetShare`, `reason`, `priceAtDecision`, `createdAt`, `expiresAt` (created + 15 minutes).
+- **Who decides for each user:** subscriptions on default settings follow engine signals: the router sizes each
+  sleeve to `targetShare` of the sleeve's value (buy or sell the difference; skip under 1 USD). Subscriptions with
+  custom settings are decided by the API itself: every 5 minutes it runs `decide()` with that subscription's
+  settings and state on the API's own 5-minute candles, and turns changed targets into per-subscription signals.
+  On subscribe, the sleeve is brought to the strategy's current targets at once ("Starting position"), in the
+  chosen mode: the engine's latest targets for default settings, the API's own `decide()` otherwise.
+- A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
+
+## 8. Rules, recurring buys and hold this mix (the free pool)
+
+- **Recurring buys:** coin, usd, every `hour | day | week | month` (week: weekday; day/week/month: hour UTC).
+  Runs when due, in its mode. "Your recurring buy: $25 of BTC every Friday."
+- **Rule templates** (simple mode; a stop-loss is required on both):
+  - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
+    cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash it started with is
+    used. The dip resets when the price makes a new high.
+  - `price_drop`: buy `usd` of `coin` when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times.
+  - Each buy opens a **lot** for the rule. A lot is sold when the price falls `stopLossPct` below its buy price
+    (and, if set, rises `takeProfitPct` above it). Rules sell only their own lots, capped by what the free pool
+    still holds.
+- **Hold this mix** (the user's own tool, not our strategy): the free pool held as `cryptoSharePct` crypto, split
+  `btcSplitPct` BTC / the rest ETH, the remainder USDC. Only mixes within Steady's limits are accepted (crypto
+  0-80% in steps of 5, split in steps of 10, each coin at most 60%), so the limits and the target never fight. Band `30` or `50` (% of each coin's target: target 30% BTC
+  at band 30 trades when BTC leaves 21-39%). Cap `1 | 2 | 4 | 8 | null` rebalances per 30 days (a wait of
+  ceil(30 / cap) days between band or reset trades). Default by pool size: up to 5,000 USD band 30 and cap 2,
+  above that band 50 and cap 1 (owner-approved). Optional reset every 90, 180 or 365 days. Checked every 5 minutes
+  in the alpha. Steady's limits (cash at least 20%, a coin at most 60%) are checked too, and a trade that fixes a
+  limit ignores the wait and the cap. The label (Steady, Balanced or Bold) is a **placeholder** from the crypto
+  share (up to 50% Steady, up to 80% Balanced, above Bold) until the lab's backtest decides it; the worst fall is
+  shown as "not available yet". The screen says: your own mix, not our strategy, no claim it beats anything.
+  Preview shows current vs target and the trades and fees a rebalance would make.
+
+## 9. Customer controls
+
+- **Limits:** `maxPerTradeUsd` (default 2,500), `maxPerDayUsd` (default 10,000), `slippagePct` (default 2).
+- **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
+  off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys,
+  hold-this-mix), inbox + ledger; it doesn't sell. The user resumes by hand.
+- **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
+  Resume turns trading back on; the permission must be granted again.
+- **Auto-trading permission** (pretend version of Privy's signer and policy): grant with a plain-English screen and
+  Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins, per-trade and
+  per-day caps (default from limits), money can never leave the wallet, expires in 90 days. Revoke any time.
+  Inbox reminder 7 days before expiry.
+
+## 10. Pretend bank, ledger, inbox, tax export
+
+- **Bank:** link a pretend bank (pick a name, last 4 digits made up), unlink. Deposit and withdraw by "ACH": a
+  transfer is pending for `PRETEND_ACH_SECONDS` (default 20), then completes (cash added, or already taken out at
+  request). Also "Add cash with a card (pretend)": instant. Limit 25,000 USD per transfer. Withdrawals need free
+  cash. The screens say plainly that real ones come later through Coinbase or MoonPay.
+- **Ledger (Activity):** append-only (no update or delete code path; a test proves it). Kinds: `trade`, `blocked`,
+  `dropped`, `approval_created`, `approval_approved`, `approval_skipped`, `approval_expired`, `cash_in`, `cash_out`,
+  `subscription_started`, `subscription_changed`, `subscription_stopped`, `rule_changed`, `hold_mix_changed`,
+  `permission_granted`, `permission_revoked`, `permission_expired`, `paused`, `resumed`, `limits_changed`,
+  `level_changed`, `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
+- **Inbox:** in-app messages (no push in the alpha) for Auto fills, approvals waiting and expired, blocks, limit
+  hits, pauses, permission expiry, completed transfers, halted strategies.
+- **Tax export:** `GET /api/tax-export.csv`: every fill with date, coin, side, quantity, price, gross, fee,
+  cost basis and gain on sells (FIFO per coin, across pools), source and why. First line says it's pretend money.
+
+## 11. Auth, scheduler, config
+
+- **Auth:** `Authorization: Bearer <Privy access token>` is verified (ES256) against Privy's JWKS
+  (`https://auth.privy.io/api/v1/apps/<PRIVY_APP_ID>/jwks.json`, cached), issuer `privy.io`, audience the app ID.
+  Without it, `X-Device-Id: <uuid>` identifies a device user (pretend money only, so this is acceptable for the
+  alpha). Neither: 401.
+- **Internal** (`/api/internal/*`, the engine): `Authorization: Bearer <ENGINE_TOKEN>`. **Admin**
+  (`/api/admin/*`): `Bearer <ADMIN_TOKEN>`. Unset token = endpoint refused. **Dev tools** (`/api/dev/*`, and
+  `devTools: true` in `/api/me`) only when `DEV_TOOLS=1`.
+- **Scheduler jobs** (each callable directly with a `now` in tests): prices every 15 s; candles every 5 min;
+  custom-settings strategy runs, rules, hold-this-mix, value snapshots and loss limits every 5 min (rules every
+  minute); recurring buys, approval expiry, bank transfers and permission expiry every 30 s.
+- **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
+  the Expo dev server), `WEB_DIST`, `PRETEND_ACH_SECONDS`; engine: `API_URL`, `ENGINE_TOKEN`, `STRATEGY`.
+
+## 12. API
+
+Types (`packages/shared/src/api.ts`; `Usd` = number of dollars, `Iso` = ISO string):
+
+```ts
+type Me = { userKey: string; kind: 'privy' | 'device'; email: string | null; accountId: string;
+  riskLevel: RiskLevelId; limits: Limits; pause: PauseState; devTools: boolean };
+type Limits = { maxPerTradeUsd: Usd; maxPerDayUsd: Usd; slippagePct: number;
+  dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null };
+type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null; since: Iso | null };
+type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
+type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
+type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];
+  totalValueUsd: Usd | null; dayChangeUsd: Usd | null; pnlUsd: Usd | null; pendingCashOutUsd: Usd;
+  holdings: Holding[] };                       // every pool combined, biggest first
+type Fill = { id: string; at: Iso; coin: TradeCoin; side: 'buy' | 'sell'; qty: number; price: number;
+  usd: Usd; fee: Usd; source: Source; why: string; subscriptionId: string | null; ruleId: string | null };
+type Source = 'manual' | 'strategy' | 'rule' | 'recurring' | 'hold_mix' | 'dev';
+type ActivityEntry = { id: string; at: Iso; kind: ActivityKind; title: string; detail: string;
+  why: string | null; fill: Fill | null; amountUsd: Usd | null };
+type Strategy = { slug: string; name: string; level: RiskLevelId; summary: string; howItWorks: string[];
+  risks: string[]; coins: TradeCoin[]; placeholder: true; halted: boolean; settings: StrategySetting[];
+  lossLimitOptions: number[]; modelAccount: ModelAccount | null };
+type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
+  options: number[]; default: number };
+type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
+  targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
+type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
+  settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
+  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; sleeve: Sleeve };
+type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
+  coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
+  status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
+type Rule = { id: string; template: 'buy_the_dip' | 'price_drop'; name: string; params: Record<string, number | string>;
+  mode: 'auto' | 'approve'; status: 'active' | 'paused'; createdAt: Iso;
+  lots: { coin: TradeCoin; qty: number; buyPrice: number; at: Iso }[]; lastRunAt: Iso | null };
+type RecurringBuy = { id: string; coin: TradeCoin; usd: Usd; every: 'hour' | 'day' | 'week' | 'month';
+  weekday: number | null; hourUtc: number | null; mode: 'auto' | 'approve'; status: 'active' | 'paused'; nextRunAt: Iso };
+type HoldMix = { enabled: boolean; cryptoSharePct: number; btcSplitPct: number; bandPct: 30 | 50;
+  capPer30d: 1 | 2 | 4 | 8 | null; resetDays: 90 | 180 | 365 | null; mode: 'auto' | 'approve';
+  lastRebalanceAt: Iso | null; nextAllowedAt: Iso | null; label: RiskLevelId };
+type HoldMixPreview = { current: Record<'BTC' | 'ETH' | 'USDC', number>; target: Record<'BTC' | 'ETH' | 'USDC', number>;
+  outsideBand: boolean; trades: { coin: 'BTC' | 'ETH'; side: 'buy' | 'sell'; usd: Usd; feeUsd: Usd }[];
+  totalFeeUsd: Usd; defaults: { bandPct: 30 | 50; capPer30d: number }; label: RiskLevelId;
+  labelPlaceholder: true; worstFallPct: null };
+type Permission = { status: 'none' | 'active' | 'revoked' | 'expired'; allowedCoins: Coin[];
+  maxPerTradeUsd: Usd; maxPerDayUsd: Usd; grantedAt: Iso | null; expiresAt: Iso | null; usedTodayUsd: Usd };
+type Bank = { linked: { name: string; last4: string; linkedAt: Iso } | null; transfers: Transfer[] };
+type Transfer = { id: string; kind: 'deposit' | 'withdrawal' | 'card'; usd: Usd; status: 'pending' | 'completed';
+  createdAt: Iso; completesAt: Iso; completedAt: Iso | null };
+type InboxMessage = { id: string; at: Iso; kind: string; title: string; body: string; read: boolean };
+type RiskLevel = { id: RiskLevelId; name: string; forWho: string; coins: Coin[]; minCashPct: number;
+  maxCoinPct: number; drawdownBudgetPct: number; stopLossRequired: boolean; placeholderFields: string[] };
+```
+
+Endpoints (all under `/api`, JSON; lists newest first, `?limit=&before=` paging where long):
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /health` | | `{ ok, pricesUpdatedAt }` |
+| `GET /me` | | `Me` |
+| `PUT /me/risk-level` | `{ level, confirmAbove? }` | `Me` (raising a level needs `confirmAbove`) |
+| `PUT /me/limits` | `Partial<Limits>` | `Me` |
+| `POST /me/pause` · `POST /me/resume` | | `Me` |
+| `GET /risk-levels` | | `RiskLevel[]` |
+| `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
+| `GET /account` · `POST /account/reset` | | `Account` |
+| `GET /account/history?range=1d\|1w\|1m\|all` | | `{ t: number, v: Usd }[]` |
+| `POST /trades` | `{ coin, side, usd }` | `{ fill, account }` (hand trade, free pool) |
+| `GET /activity` | | `ActivityEntry[]` |
+| `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, confirmAboveLevel? }` | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` |
+| `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
+| `GET /approvals?status=pending` | | `Approval[]` |
+| `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` |
+| `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, params, mode }` | `Rule[]` · `Rule` |
+| `GET /recurring` · `POST` · `PATCH /recurring/{id}` · `DELETE` | `{ coin, usd, every, weekday?, hourUtc?, mode }` | `RecurringBuy[]` · `RecurringBuy` |
+| `GET /hold-mix` · `PUT /hold-mix` | `HoldMix` fields | `HoldMix` |
+| `POST /hold-mix/preview` | `{ cryptoSharePct, btcSplitPct, bandPct? }` | `HoldMixPreview` |
+| `POST /hold-mix/rebalance` | | `{ results: SubmitResult[] }` (one rebalance now, in its mode) |
+| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` | `Permission` |
+| `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
+| `POST /bank/deposit` · `/withdraw` · `/card` | `{ usd }` | `Bank` |
+| `GET /inbox` · `POST /inbox/{id}/read` · `POST /inbox/read-all` | | `InboxMessage[]` |
+| `GET /tax-export.csv` | | CSV |
+| `POST /internal/signals` | `{ signals: Signal[] }` | `{ accepted, duplicates }` |
+| `POST /internal/model-accounts/{slug}` | `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }` | `{ ok }` |
+| `POST /admin/kill-switch` · `/admin/strategies/{slug}/halt` | `{ on }` · `{ halted }` | `{ ok }` |
+| `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine) |
+| `POST /dev/finish-transfers` | | `Bank` |
+
+## 13. The app (phase 2)
+
+Five tabs, each with a simple in-tab stack (push and back) built on the existing shell; Demo uses the API, Live
+shows the Privy wallet (web).
+
+- **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
+  skip, Face ID on the phone), active strategies, rules and the mix with their mode, guardrails (limits, lost
+  today), inbox badge.
+- **Strategies:** your level (change it: warning and confirm when raising), level filter, honest cards
+  (placeholder badge, summary, risks, the model account's live record, "No backtest yet", "above your level"
+  warning), detail with how it works, settings in steps, allocation, mode, loss limit, subscribe; manage a
+  subscription (settings, mode, allocation, pause, stop); the rule builder (two templates, stop-loss required) and
+  your rules.
+- **Trade:** buy and sell (today's screen), recurring buys, hold this mix (crypto share, BTC/ETH split, band, cap,
+  reset, mode, preview, save, rebalance now), add cash and cash out (pretend bank link, ACH, card).
+- **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
+  trades say "Pretend trade, no blockchain record".
+- **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,
+  risk level, limits, loss limits, Pause everything / Resume, auto-trading permission (grant, revoke, expiry),
+  linked bank, tax export (web: download; phone: share), inbox, reset Demo, developer tools when `devTools`.
+- API base URL: `EXPO_PUBLIC_API_URL`, else on web the same origin's `/api` (or `http://localhost:8000/api` from
+  the Expo dev server on port 8081). Device id: a UUID kept in AsyncStorage. On web when logged in, send the Privy
+  access token too. If the API can't be reached, say so plainly and offer Retry.
+
+## 14. Running and deploying (phase 3)
+
+- Local: `compose.yaml` (postgres, api with the web build, engine x3) or each service with `uv run`.
+- AWS dev box (`infra/README.md`, no inbound ports): the API and engines run in Docker on the box next to its
+  Postgres; the tester reaches the web app with an SSM port forward (`localhost:8000`, listed in Privy's allowed
+  domains); for the phone, a free Cloudflare quick tunnel and `EXPO_PUBLIC_API_URL`. Tokens are generated on the
+  box into `/opt/osprey/.env`, never in the repo. Memory budget: the box has 2 GB plus 2 GB swap.
