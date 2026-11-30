@@ -74,15 +74,17 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
     if v.status != "ok":
         return not_traded(session, acc.user_key, intent, now, v.status, v.code or v.status, v.reason or CHECK_FAILED)
     if v.usd_cents is not None:
-        intent = replace(intent, usd_cents=v.usd_cents)
+        intent = replace(intent, usd_cents=v.usd_cents, why=f"{intent.why} {v.note}" if v.note else intent.why)
     if intent.mode == "approve":
         a = approvals.create_approval(session, intent, now, acc.user_key)
+        minutes = max(1, round((a.expires_at - now).total_seconds() / 60))
         ledger.add_entry(session, user_key=acc.user_key, account_id=acc.id, kind="approval_created", now=now,
-                         title=f"Waiting for your OK: {label(intent)}", why=intent.why, ref_id=a.id,
-                         detail=f"From {intent.source_name or intent.source}. "
-                                f"Expires at {a.expires_at:%H:%M} UTC.", amount_cents=intent.usd_cents)
+                         title=f"Asked for your OK: {label(intent, lower=True)}", why=intent.why, ref_id=a.id,
+                         detail=f"From {intent.source_name or intent.source}. It could be approved for "
+                                f"{minutes} minutes.", amount_cents=intent.usd_cents)
         ledger.add_inbox(session, user_key=acc.user_key, kind="approval_waiting", now=now,
-                         title="A trade is waiting for your OK", body=f"{label(intent)}. {intent.why}")
+                         title="A trade is waiting for your OK", body=f"{label(intent)}. {intent.why}",
+                         dedupe_key=ledger.approval_message_key(a.id))
         return SubmitResult("pending", approval=a)
     return fill_checked(session, intent, now, price, acc.user_key)
 

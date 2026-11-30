@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from .models import InboxMessage, LedgerEntry
@@ -50,3 +50,21 @@ def add_inbox(session: Session, *, user_key: str, kind: str, title: str, now: da
     m = InboxMessage(user_key=user_key, kind=kind, title=title, body=body, at=now, dedupe_key=dedupe_key)
     session.add(m)
     return m
+
+
+# An approval's "waiting for your OK" message, once the trade is decided: read, and its title says what happened.
+HANDLED = {"approved": "You approved this trade", "skipped": "This trade wasn't made (skipped or cancelled)",
+           "expired": "This trade expired before it was approved", "failed": "This trade couldn't be made"}
+
+
+def approval_message_key(approval_id: str) -> str:
+    """The dedupe key of an approval's "waiting for your OK" inbox message."""
+    return f"approval:{approval_id}"
+
+
+def close_approval_message(session: Session, approval_id: str, status: str) -> None:
+    """Marks the approval's waiting message read and retitles it, so the inbox no longer says a trade waits."""
+    key = approval_message_key(approval_id)
+    m = session.scalars(select(InboxMessage).where(InboxMessage.dedupe_key == key)).first()
+    if m is not None:
+        m.read, m.kind, m.title = True, "approval_handled", HANDLED.get(status, m.title)

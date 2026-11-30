@@ -52,9 +52,10 @@ def permission_json(session: Session, user: User, now: datetime) -> dict[str, An
 
 def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int | None = None,
           max_per_day_cents: int | None = None) -> Permission:
-    """Turns the permission on for 90 days (caps default to the user's limits). Does not commit."""
-    trade = max_per_trade_cents or user.max_per_trade_cents
-    day = max_per_day_cents or user.max_per_day_cents
+    """Turns the permission on for 90 days. The caps default to the user's limits and are never above them (trades
+    stop at the limits anyway). Does not commit."""
+    trade = min(max_per_trade_cents or user.max_per_trade_cents, user.max_per_trade_cents)
+    day = min(max_per_day_cents or user.max_per_day_cents, user.max_per_day_cents)
     if trade < MIN_ORDER_CENTS or day < trade:
         raise bad_request("bad_cap", "The most per trade must be at least $1 and no more than the most per day.")
     p = session.get(Permission, user.key)
@@ -67,7 +68,8 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,
                      title="Auto-trading permission turned on",
                      detail=f"Swaps only, in {', '.join(coins)}; up to {_m(trade)} a trade and {_m(day)} a day. "
-                            f"Money can never leave your wallet. Ends on {p.expires_at:%Y-%m-%d}. Pretend version.")
+                            f"Money can never leave your wallet. Ends on {p.expires_at.day} {p.expires_at:%b %Y}. "
+                            "Pretend version.")
     return p
 
 

@@ -22,6 +22,10 @@ DONE = {"approved": "You already approved this trade.", "skipped": "This trade w
         "expired": EXPIRED, "failed": "This trade couldn't be made."}
 
 
+def _close_inbox(session: Session, a: Approval) -> None:
+    ledger.close_approval_message(session, a.id, a.status)
+
+
 def create_approval(session: Session, intent: TradeIntent, now: datetime, user_key: str) -> Approval:
     a = Approval(user_key=user_key, account_id=intent.account_id, pool_key=intent.pool, created_at=now,
                  expires_at=intent.expires_at or now + timedelta(minutes=DEFAULT_MINUTES), source=intent.source,
@@ -49,6 +53,7 @@ def cancel_pending(session: Session, user_key: str, now: datetime, reason: str,
     pending = [a for a in pending if subscription_id is None or a.subscription_id == subscription_id]
     for a in pending:
         a.status, a.decided_at, a.status_reason = "skipped", now, reason
+        _close_inbox(session, a)
     return len(pending)
 
 
@@ -84,25 +89,34 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
         price = get_prices().price(a.coin, now)
         if price is None:  # stays pending: the user can try again
             raise bad_request("prices_offline", "Live prices are offline right now. Please try again in a minute.")
-        intent = replace(intent_from_approval(a), usd_cents=_resized(session, a, price))
-        if intent.usd_cents < MIN_ORDER_CENTS:
-            res = router.not_traded(session, user_key, intent, now, "blocked", "not_needed", NOT_NEEDED)
+        asked = intent_from_approval(a)
+        intent = replace(asked, usd_cents=_resized(session, a, price))
+        if intent.usd_cents < MIN_ORDER_CENTS:  # recorded at the amount asked, not the $0 it shrank to
+            res = router.not_traded(session, user_key, asked, now, "blocked", "not_needed", NOT_NEEDED)
         else:
             v = risk.check(session, intent, now, price, skip_permission=True)
             if v.status != "ok":
                 res = router.not_traded(session, user_key, intent, now, v.status, v.code or v.status,
                                         v.reason or risk.CHECK_FAILED)
             else:
-                intent = replace(intent, usd_cents=v.usd_cents or intent.usd_cents)
+                notes = [] if intent.usd_cents == a.usd_cents else [
+                    f"Re-sized from {router.money(a.usd_cents)} to {router.money(intent.usd_cents)} to match the "
+                    "strategy's target at today's price."]
+                notes += [v.note] if v.note else []
+                intent = replace(intent, usd_cents=v.usd_cents or intent.usd_cents,
+                                 why=" ".join([intent.why, *notes]))
                 res = router.fill_checked(session, intent, now, price, user_key, approval_id=a.id)
         a.decided_at = now
         if res.status == "filled" and res.fill is not None:
             a.status, a.fill_id = "approved", res.fill.id
+            was = "" if intent.usd_cents == a.usd_cents else f" You were asked about {router.money(a.usd_cents)}."
             ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_approved",
-                             now=now, title=f"You approved: {router.label(intent, lower=True)}", why=a.why,
-                             ref_id=a.id, amount_cents=intent.usd_cents, detail=f"From {a.source_name or a.source}.")
+                             now=now, title=f"You approved: {router.label(intent, lower=True)}", why=intent.why,
+                             ref_id=a.id, amount_cents=intent.usd_cents,
+                             detail=f"From {a.source_name or a.source}.{was}")
         else:
             a.status, a.status_reason = "failed", res.reason
+        _close_inbox(session, a)
         session.commit()
     res.approval = a
     return res
@@ -147,6 +161,7 @@ def skip(session: Session, user_key: str, approval_id: str, now: datetime) -> Ap
     with accounts.account_lock(a.account_id):
         a = _own_pending(session, user_key, approval_id)
         a.status, a.decided_at, a.status_reason = "skipped", now, "You skipped it."
+        _close_inbox(session, a)
         ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_skipped", now=now,
                          title=f"You skipped: {router.label(intent_from_approval(a), lower=True)}", why=a.why,
                          ref_id=a.id, amount_cents=a.usd_cents, detail="Nothing was traded.")
@@ -156,6 +171,7 @@ def skip(session: Session, user_key: str, approval_id: str, now: datetime) -> Ap
 
 def _expire(session: Session, a: Approval, now: datetime) -> None:
     a.status, a.decided_at, a.status_reason = "expired", now, EXPIRED
+    _close_inbox(session, a)
     what = router.label(intent_from_approval(a), lower=True)
     ledger.add_entry(session, user_key=a.user_key, account_id=a.account_id, kind="approval_expired", now=now,
                      title=f"Expired: {what}", why=a.why, ref_id=a.id, amount_cents=a.usd_cents,

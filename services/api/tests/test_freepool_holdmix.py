@@ -157,10 +157,10 @@ def test_reset_rebalances_on_schedule(env: Env, user: TestClient) -> None:
 
 
 def test_rebalance_now_in_approve_mode(env: Env, user: TestClient) -> None:
-    r = user.post("/api/hold-mix/rebalance")
-    assert r.status_code == 400 and r.json()["error"]["message"] == "Save your mix first, then you can rebalance it."
-    put(user, cryptoSharePct=40, btcSplitPct=60, mode="approve")
-    results = user.post("/api/hold-mix/rebalance").json()["results"]
+    shown = user.get("/api/hold-mix").json()  # never saved: the default mix, 40% crypto split 60/40, Approve
+    results = user.post("/api/hold-mix/rebalance").json()["results"]  # rebalances to it, and saves it (still off)
+    assert user.get("/api/hold-mix").json() == shown | {"lastRebalanceAt": iso(T0),
+                                                        "nextAllowedAt": iso(T0 + timedelta(days=30))}
     assert [x["status"] for x in results] == ["pending", "pending"]
     assert results[0]["approval"]["sourceName"] == "Hold this mix" and results[0]["approval"]["usd"] == 2400
     again = user.post("/api/hold-mix/rebalance")

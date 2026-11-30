@@ -73,7 +73,9 @@ def transfer(session: Session, user: User, kind: str, cents: int, now: datetime)
             assert link_row is not None
             ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="cash_out", now=now,
                              title=f"Cash out {money(cents)}", amount_cents=cents, ref_id=t.id,
-                             detail=f"To {link_row.name} ••{link_row.last4} (pretend). Arrives in a moment.")
+                             detail=f"To {link_row.name} ••{link_row.last4} (pretend). Taken from your free cash "
+                                    "at once; the pretend transfer takes about "
+                                    f"{get_settings().pretend_ach_seconds} seconds.")
         elif kind == "card":
             _complete(session, t, now)
         session.commit()

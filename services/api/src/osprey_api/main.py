@@ -15,6 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from . import auth, db, scheduler
 from .clock import Clock, SystemClock, set_clock
@@ -42,6 +44,17 @@ def _router(name: str) -> APIRouter:
 
 
 log = logging.getLogger(__name__)
+
+
+class WebApp(StaticFiles):
+    """The web export. Its pages say no-cache, so a browser asks again after a redeploy instead of keeping an old
+    index.html whose (content-hashed) scripts are gone. The scripts themselves cache as usual."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        res = await super().get_response(path, scope)
+        if res.headers.get("content-type", "").startswith("text/html"):
+            res.headers["Cache-Control"] = "no-cache"
+        return res
 
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
@@ -85,5 +98,5 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     for name, guard in GUARDED_ROUTES.items():  # every /api/internal, /api/admin, /api/dev route needs its token
         app.include_router(_router(name), prefix="/api", dependencies=[Depends(guard)])
     if settings.web_dist:
-        app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
+        app.mount("/", WebApp(directory=settings.web_dist, html=True), name="web")
     return app

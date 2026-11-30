@@ -124,6 +124,7 @@ def update(session: Session, user: User, rb: RecurringBuy, now: datetime, change
         changes.get("hour_utc", rb.hour_utc), changes.get("mode", rb.mode), new_coin=coin != rb.coin)
     schedule_changed = (every, weekday, hour_utc) != (rb.every, rb.weekday, rb.hour_utc)
     resumed = rb.status == "paused" and status == "active"
+    rb_was_active = rb.status == "active"
     rb.coin, rb.usd_cents = changes.get("coin", rb.coin), changes.get("cents", rb.usd_cents)
     rb.every, rb.weekday, rb.hour_utc, rb.mode = every, weekday, hour_utc, changes.get("mode", rb.mode)
     rb.status = status
@@ -131,7 +132,9 @@ def update(session: Session, user: User, rb: RecurringBuy, now: datetime, change
         rb.next_run_at = next_run(every, weekday, hour_utc, now)
     if status == "paused":
         cancel_pending(session, user.key, "recurring", rb.id, now, "Cancelled when you paused this recurring buy.")
-    _ledger(session, rb, now, "Recurring buy paused" if status == "paused" else "Recurring buy changed")
+    paused_now = status == "paused" and rb_was_active
+    _ledger(session, rb, now, "Recurring buy paused" if paused_now else "Recurring buy resumed" if resumed
+            else "Recurring buy changed")
     session.commit()
     return rb
 

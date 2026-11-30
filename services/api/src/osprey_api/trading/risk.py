@@ -33,6 +33,7 @@ class Verdict:
     reason: str | None = None  # plain English for the customer
     code: str | None = None
     usd_cents: int | None = None  # a buy cut down to fit the level's limits (None = unchanged)
+    note: str | None = None  # why it was cut, one plain-English sentence for the trade's why line
 
 
 class Stop(Exception):
@@ -45,21 +46,23 @@ def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
           skip_permission: bool = False) -> Verdict:
     """Runs every layer at `price`. skip_permission=True when the user approves the trade themselves."""
     try:
-        cents = _check(session, intent, now, price, skip_permission)
+        cents, note = _check(session, intent, now, price, skip_permission)
     except Stop as s:
         return Verdict(s.status, s.reason, s.code)
     except Exception:  # fail closed
         log.exception("risk check failed")
         return Verdict("blocked", CHECK_FAILED, "check_failed")
-    return Verdict("ok", usd_cents=None if cents == intent.usd_cents else cents)
+    cut = cents != intent.usd_cents
+    return Verdict("ok", usd_cents=cents if cut else None, note=note if cut else None)
 
 
-def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal, skip_permission: bool) -> int:
+def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
+           skip_permission: bool) -> tuple[int, str | None]:
     acc = session.get(Account, intent.account_id)
     user = session.get(User, acc.user_key, populate_existing=True) if acc else None  # fresh: jobs run long
     if acc is None or user is None:
         raise LookupError(f"no account or user for {intent.account_id}")
-    cents = intent.usd_cents
+    cents, note = intent.usd_cents, None
 
     # Platform: kill switch, then the slippage drop for signal trades (the router already refused stale prices).
     if kill_switch_on(session):
@@ -81,7 +84,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "strategy_halted", "This strategy is on hold for everyone while we check it.")
     level = _level_for(intent, sub, user)
     if level is not None and intent.side == "buy":  # sells always pass this layer
-        cents = _fit_level(session, intent, cents, price, level)
+        cents, note = _fit_level(session, intent, cents, price, level)
 
     # User: pause, the subscription, rule or recurring buy's own pause, personal limits (hand trades too).
     if user.paused and intent.source != "manual":
@@ -116,7 +119,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
         if traded_today_cents(session, user.key, now, mode="auto") + cents > p.max_per_day_cents:
             raise Stop("blocked", "permission_day_cap", "This trade would go past your auto-trading permission's "
                                                         f"cap of {_m(p.max_per_day_cents)} a day.")
-    return cents
+    return cents, note
 
 
 def _level_for(intent: TradeIntent, sub: Subscription | None, user: User) -> str | None:
@@ -131,9 +134,10 @@ def _level_for(intent: TradeIntent, sub: Subscription | None, user: User) -> str
     return None
 
 
-def _fit_level(session: Session, intent: TradeIntent, cents: int, price: Decimal, level_id: str) -> int:
+def _fit_level(session: Session, intent: TradeIntent, cents: int, price: Decimal,
+               level_id: str) -> tuple[int, str | None]:
     """The coin must be in the level; after the buy the coin is at most maxCoinPct of the pool and cash at least
-    minCashPct. A buy is cut down to fit, or blocked under 1 USD."""
+    minCashPct. A buy is cut down to fit (with a note saying by how much and why), or blocked under 1 USD."""
     lv = risklevels.get_level(level_id)
     if intent.coin not in lv["coins"]:
         raise Stop("blocked", "coin_not_allowed", f"{intent.coin} isn't part of the {lv['name']} risk level, "
@@ -147,13 +151,19 @@ def _fit_level(session: Session, intent: TradeIntent, cents: int, price: Decimal
     held = qty_dec(accounts.holdings(session, pool.id).get(intent.coin, 0)) * price * 100
     m, c, f = Decimal(lv["maxCoinPct"]) / 100, Decimal(lv["minCashPct"]) / 100, FEE_RATE
     # coin after = held + (1 - f) u <= m (value - f u);  cash after = cash - u >= c (value - f u)
-    room = min((m * value - held) / (1 - f + f * m), (pool.cash_cents - c * value) / (1 - f * c))
+    coin_room = (m * value - held) / (1 - f + f * m)
+    cash_room = (pool.cash_cents - c * value) / (1 - f * c)
+    room = min(coin_room, cash_room)
     fit = min(cents, int(room)) if room > 0 else 0
     if fit < MIN_ORDER_CENTS:
         raise Stop("blocked", "level_limit", f"This buy would go past the {lv['name']} level's limits (at most "
                                              f"{lv['maxCoinPct']}% in one coin, at least {lv['minCashPct']}% cash), "
                                              "so it wasn't made.")
-    return fit
+    if fit == cents:
+        return fit, None
+    rule = (f"keep at least {lv['minCashPct']}% cash" if cash_room <= coin_room
+            else f"keep {intent.coin} at most {lv['maxCoinPct']}% of this money")
+    return fit, f"Cut from {_m(cents)} to {_m(fit)} to {rule} (the {lv['name']} level's limit)."
 
 
 def _m(cents: int) -> str:

@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import ledger
 from ..models import Approval
 
 MODES = ("auto", "approve")
@@ -29,4 +30,5 @@ def cancel_pending(session: Session, user_key: str, source: str, source_id: str,
         Approval.status == "pending")))
     for a in rows:
         a.status, a.decided_at, a.status_reason = "skipped", now, reason
+        ledger.close_approval_message(session, a.id, a.status)
     return len(rows)

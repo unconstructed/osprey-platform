@@ -336,10 +336,14 @@ def run_checks(session: Session, now: datetime) -> None:
 
 
 def rebalance_now(session: Session, user: User, now: datetime) -> list[SubmitResult]:
-    """POST /hold-mix/rebalance: one rebalance back to the saved target now, in its mode (no wait). Commits."""
+    """POST /hold-mix/rebalance: one rebalance back to the saved target now, in its mode (no wait). A mix never
+    saved is the default one GET /hold-mix shows: it is saved (still off) first. Commits."""
     hm = session.get(HoldMix, user.key)
     if hm is None:
-        raise bad_request("no_mix", "Save your mix first, then you can rebalance it.")
+        hm = get_or_default(session, user, now)
+        hm.updated_at = now
+        session.add(hm)
+        session.flush()
     acc = accounts.current_account(session, user.key, now)
     with accounts.account_lock(acc.id):
         if has_pending(session, user.key, "hold_mix", SOURCE_ID):

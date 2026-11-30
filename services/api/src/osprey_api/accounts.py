@@ -94,6 +94,7 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
             rb.status = "deleted"
         for a in session.scalars(select(Approval).where(Approval.account_id == old.id, Approval.status == "pending")):
             a.status, a.decided_at, a.status_reason = "skipped", now, "Cancelled when you reset your account."
+            ledger.close_approval_message(session, a.id, a.status)
         hm = session.get(HoldMix, user.key)
         if hm is not None:  # off, and its wait and reset clock start again with the new account
             hm.enabled, hm.last_rebalance_at, hm.last_reset_at = False, None, None
@@ -228,7 +229,9 @@ def value_at_or_before(session: Session, account_id: str, t: datetime) -> int | 
 
 
 def account_json(session: Session, acc: Account, now: datetime) -> dict[str, Any]:
-    """The API's Account."""
+    """The API's Account. dayStartUsd is the base of today's change and of the daily loss limit (cash added or
+    taken out today is left out of both); tradedTodayUsd counts toward the user's most per day."""
+    from .trading.execute import traded_today_cents  # here: trading imports this module
     prices = get_prices().latest_prices()
     free: dict[str, Any] = {"cash": 0.0, "qty": {}}
     sleeves: list[dict[str, Any]] = []
@@ -262,6 +265,8 @@ def account_json(session: Session, acc: Account, now: datetime) -> dict[str, Any
         "id": acc.id, "startedAt": iso(acc.opened_at), "startUsd": usd(acc.start_cents), "free": free,
         "sleeves": sleeves, "totalValueUsd": usd(total),
         "dayChangeUsd": None if total is None or base is None else usd(total - base - base_net),
+        "dayStartUsd": None if base is None else usd(base),
+        "tradedTodayUsd": usd(traded_today_cents(session, acc.user_key, now)),
         "pnlUsd": None if total is None else usd(total - acc.start_cents - net_cash_in_cents(session, acc.id)),
         "pendingCashOutUsd": usd(int(pending_out)), "holdings": holdings_of(total_cash, total_qty, prices),
     }

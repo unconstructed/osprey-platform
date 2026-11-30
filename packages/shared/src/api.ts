@@ -46,8 +46,13 @@ export type Account = {
   sleeves: Sleeve[];
   totalValueUsd: Usd | null;
   dayChangeUsd: Usd | null;
+  /** The value at the start of the UTC day (or at opening, if opened today): the base of today's change and of the
+   * daily loss limit. Cash added or taken out today is left out of both. */
+  dayStartUsd: Usd | null;
   pnlUsd: Usd | null;
   pendingCashOutUsd: Usd;
+  /** Gross USD traded today (UTC), every source: what counts toward the most per day. */
+  tradedTodayUsd: Usd;
   /** Every pool combined, biggest first. */
   holdings: Holding[];
 };

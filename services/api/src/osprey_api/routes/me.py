@@ -17,12 +17,25 @@ from ..trading import controls
 
 router = APIRouter()
 LOSS_LIMIT_OPTIONS = (2, 3, 5, 10, 15, 20)
+LIMIT_NAMES = {"maxPerTradeUsd": "most per trade", "maxPerDayUsd": "most per day", "slippagePct": "slippage",
+               "dailyLossLimitPct": "daily loss limit", "weeklyLossLimitPct": "weekly loss limit"}
 
 
 def limits_json(u: User) -> dict[str, Any]:
     return {"maxPerTradeUsd": usd(u.max_per_trade_cents), "maxPerDayUsd": usd(u.max_per_day_cents),
             "slippagePct": u.slippage_pct, "dailyLossLimitPct": u.daily_loss_limit_pct,
             "weeklyLossLimitPct": u.weekly_loss_limit_pct}
+
+
+def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
+    """The changed limits in plain words, e.g. "Most per trade $3,000, daily loss limit 5%."."""
+    parts = []
+    for k in keys:
+        v = lim[k]
+        shown = "off" if v is None else f"${v:,.2f}".removesuffix(".00") if k.endswith("Usd") else f"{v:g}%"
+        parts.append(f"{LIMIT_NAMES[k]} {shown}")
+    text = ", ".join(parts)
+    return f"{text[:1].upper()}{text[1:]}."
 
 
 def me_json(db: Db, u: User) -> dict[str, Any]:
@@ -93,7 +106,7 @@ def put_limits(body: LimitsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
         raise bad_request("bad_limit", "The most per trade can't be more than the most per day.")
     if given:
         lim = limits_json(user)
-        detail = ", ".join(f"{k}: {'off' if lim[k] is None else lim[k]}" for k in given)
+        detail = limits_text(lim, list(given))
         ledger.add_entry(db, user_key=user.key, kind="limits_changed", now=get_clock().now(),
                          title="Limits changed", detail=detail)
     out = me_json(db, user)

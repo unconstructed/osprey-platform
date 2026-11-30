@@ -24,6 +24,8 @@
     "sleeves": [],
     "totalValueUsd": 10019.28,
     "dayChangeUsd": 19.28,
+    "dayStartUsd": 10000.0,
+    "tradedTodayUsd": 219.64,
     "pnlUsd": 19.28,
     "pendingCashOutUsd": 0.0,
     "holdings": [

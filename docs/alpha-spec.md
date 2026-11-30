@@ -256,7 +256,8 @@ type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'week
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
 type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
 type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];
-  totalValueUsd: Usd | null; dayChangeUsd: Usd | null; pnlUsd: Usd | null; pendingCashOutUsd: Usd;
+  totalValueUsd: Usd | null; dayChangeUsd: Usd | null; dayStartUsd: Usd | null; pnlUsd: Usd | null;
+  pendingCashOutUsd: Usd; tradedTodayUsd: Usd;  // dayStartUsd: base of today's change and the daily loss limit
   holdings: Holding[] };                       // every pool combined, biggest first
 type Fill = { id: string; at: Iso; coin: TradeCoin; side: 'buy' | 'sell'; qty: number; price: number;
   usd: Usd; fee: Usd; source: Source; why: string; subscriptionId: string | null; ruleId: string | null };
