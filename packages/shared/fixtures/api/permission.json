@@ -1,0 +1,13 @@
+{
+  "status": "active",
+  "allowedCoins": [
+    "BTC",
+    "ETH",
+    "USDC"
+  ],
+  "maxPerTradeUsd": 50.0,
+  "maxPerDayUsd": 120.0,
+  "grantedAt": "2026-11-30T12:00:00Z",
+  "expiresAt": "2027-02-28T12:00:00Z",
+  "usedTodayUsd": 100.0
+}

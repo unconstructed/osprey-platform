@@ -1,0 +1,13 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "coin": "BTC",
+    "usd": 25.0,
+    "every": "day",
+    "weekday": null,
+    "hourUtc": 9,
+    "mode": "approve",
+    "status": "active",
+    "nextRunAt": "2026-12-01T09:00:00Z"
+  }
+]

@@ -1,0 +1,48 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "at": "2026-11-30T12:00:00Z",
+    "kind": "trade",
+    "title": "Sold $119.64 of BTC",
+    "detail": "0.001994 BTC at $60,000.00, fee $0.36.",
+    "why": "Sold by hand.",
+    "fill": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": "2026-11-30T12:00:00Z",
+      "coin": "BTC",
+      "side": "sell",
+      "qty": 0.001994,
+      "price": 60000.0,
+      "usd": 119.64,
+      "fee": 0.36,
+      "source": "manual",
+      "why": "Sold by hand.",
+      "subscriptionId": null,
+      "ruleId": null
+    },
+    "amountUsd": 119.64
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "at": "2026-11-30T12:00:00Z",
+    "kind": "trade",
+    "title": "Bought $100.00 of BTC",
+    "detail": "0.001994 BTC at $50,000.00, fee $0.30.",
+    "why": "Bought by hand.",
+    "fill": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "at": "2026-11-30T12:00:00Z",
+      "coin": "BTC",
+      "side": "buy",
+      "qty": 0.001994,
+      "price": 50000.0,
+      "usd": 100.0,
+      "fee": 0.3,
+      "source": "manual",
+      "why": "Bought by hand.",
+      "subscriptionId": null,
+      "ruleId": null
+    },
+    "amountUsd": 100.0
+  }
+]

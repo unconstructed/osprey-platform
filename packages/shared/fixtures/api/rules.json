@@ -1,0 +1,46 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "template": "buy_the_dip",
+    "name": "Buy the BTC dip",
+    "params": {
+      "coin": "BTC",
+      "dropPct": 5,
+      "lookbackDays": 1,
+      "buyPctOfCash": 10,
+      "furtherDropPct": 5,
+      "maxPctOfCash": 25,
+      "stopLossPct": 30
+    },
+    "mode": "auto",
+    "status": "active",
+    "createdAt": "2026-11-30T12:00:00Z",
+    "lots": [
+      {
+        "coin": "BTC",
+        "qty": 0.021033755274,
+        "buyPrice": 47400.0,
+        "at": "2026-11-30T12:02:00Z"
+      },
+      {
+        "coin": "BTC",
+        "qty": 0.022204899777,
+        "buyPrice": 44900.0,
+        "at": "2026-11-30T12:04:00Z"
+      },
+      {
+        "coin": "BTC",
+        "qty": 0.011757075471,
+        "buyPrice": 42400.0,
+        "at": "2026-11-30T12:05:00Z"
+      },
+      {
+        "coin": "BTC",
+        "qty": 0.015742105263,
+        "buyPrice": 47500.0,
+        "at": "2026-11-30T12:08:00Z"
+      }
+    ],
+    "lastRunAt": "2026-11-30T12:08:00Z"
+  }
+]

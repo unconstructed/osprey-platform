@@ -1,0 +1,13 @@
+{
+  "enabled": false,
+  "cryptoSharePct": 60,
+  "btcSplitPct": 50,
+  "bandPct": 50,
+  "capPer30d": null,
+  "resetDays": 180,
+  "mode": "approve",
+  "lastRebalanceAt": null,
+  "nextAllowedAt": null,
+  "label": "balanced",
+  "labelPlaceholder": true
+}

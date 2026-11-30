@@ -1,0 +1,35 @@
+{
+  "current": {
+    "BTC": 49.9,
+    "ETH": 0.0,
+    "USDC": 50.1
+  },
+  "target": {
+    "BTC": 24.0,
+    "ETH": 16.0,
+    "USDC": 60.0
+  },
+  "outsideBand": true,
+  "trades": [
+    {
+      "coin": "BTC",
+      "side": "sell",
+      "usd": 2588.6,
+      "feeUsd": 7.77
+    },
+    {
+      "coin": "ETH",
+      "side": "buy",
+      "usd": 1597.6,
+      "feeUsd": 4.79
+    }
+  ],
+  "totalFeeUsd": 12.56,
+  "defaults": {
+    "bandPct": 50,
+    "capPer30d": 1
+  },
+  "label": "steady",
+  "labelPlaceholder": true,
+  "worstFallPct": null
+}

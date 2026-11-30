@@ -1,0 +1,36 @@
+{
+  "linked": {
+    "name": "Pretend Bank",
+    "last4": "1234",
+    "linkedAt": "2026-11-30T12:00:00Z"
+  },
+  "transfers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "kind": "card",
+      "usd": 50.0,
+      "status": "completed",
+      "createdAt": "2026-11-30T12:00:21Z",
+      "completesAt": "2026-11-30T12:00:21Z",
+      "completedAt": "2026-11-30T12:00:21Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "kind": "withdrawal",
+      "usd": 300.0,
+      "status": "completed",
+      "createdAt": "2026-11-30T12:00:20Z",
+      "completesAt": "2026-11-30T12:00:40Z",
+      "completedAt": "2026-11-30T12:00:21Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "deposit",
+      "usd": 500.0,
+      "status": "completed",
+      "createdAt": "2026-11-30T12:00:00Z",
+      "completesAt": "2026-11-30T12:00:20Z",
+      "completedAt": "2026-11-30T12:00:20Z"
+    }
+  ]
+}

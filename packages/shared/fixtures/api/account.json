@@ -1,0 +1,26 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "startedAt": "2026-11-30T12:00:00Z",
+  "startUsd": 10000.0,
+  "free": {
+    "cash": 9000.0,
+    "qty": {
+      "SOL": 14.242857142857
+    }
+  },
+  "sleeves": [],
+  "totalValueUsd": 10096.7,
+  "dayChangeUsd": 96.7,
+  "pnlUsd": 96.7,
+  "pendingCashOutUsd": 0.0,
+  "holdings": [
+    {
+      "coin": "USDC",
+      "valueUsd": 9000.0
+    },
+    {
+      "coin": "SOL",
+      "valueUsd": 1096.7
+    }
+  ]
+}
