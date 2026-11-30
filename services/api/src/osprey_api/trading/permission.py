@@ -1,0 +1,82 @@
+"""The pretend auto-trading permission (stands in for Privy's signer and policy): grant, view, expiry, reminder.
+
+Swaps only, the user's level's coins, per-trade and per-day caps, 90 days. Revoke is controls.revoke_permission.
+"""
+
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import ledger, risklevels, scheduler
+from ..errors import bad_request
+from ..models import Permission, User, iso
+from ..money import MIN_ORDER_CENTS, usd
+from .execute import traded_today_cents
+
+DAYS = 90
+REMIND_DAYS = 7
+
+
+def _m(cents: int) -> str:
+    return f"${cents / 100:,.2f}"
+
+
+def permission_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
+    """The API's Permission. When none is active, coins and caps show what a grant would give."""
+    p = session.get(Permission, user.key)
+    status = "none" if p is None else p.status
+    if p is not None and status == "active" and (p.expires_at is None or p.expires_at <= now):
+        status = "expired"
+    active = p is not None and status == "active"
+    return {"status": status,
+            "allowedCoins": p.allowed_coins if p and active else risklevels.level_coins(user.risk_level),
+            "maxPerTradeUsd": usd(p.max_per_trade_cents if p and active else user.max_per_trade_cents),
+            "maxPerDayUsd": usd(p.max_per_day_cents if p and active else user.max_per_day_cents),
+            "grantedAt": iso(p.granted_at) if p else None, "expiresAt": iso(p.expires_at) if p else None,
+            "usedTodayUsd": usd(traded_today_cents(session, user.key, now, mode="auto"))}
+
+
+def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int | None = None,
+          max_per_day_cents: int | None = None) -> Permission:
+    """Turns the permission on for 90 days (caps default to the user's limits). Does not commit."""
+    trade = max_per_trade_cents or user.max_per_trade_cents
+    day = max_per_day_cents or user.max_per_day_cents
+    if trade < MIN_ORDER_CENTS or day < trade:
+        raise bad_request("bad_cap", "The most per trade must be at least $1 and no more than the most per day.")
+    p = session.get(Permission, user.key)
+    if p is None:
+        p = Permission(user_key=user.key)
+        session.add(p)
+    coins = risklevels.level_coins(user.risk_level)
+    p.status, p.allowed_coins, p.max_per_trade_cents, p.max_per_day_cents = "active", coins, trade, day
+    p.granted_at, p.expires_at, p.revoked_at, p.reminded_at = now, now + timedelta(days=DAYS), None, None
+    ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,
+                     title="Auto-trading permission turned on",
+                     detail=f"Swaps only, in {', '.join(coins)}; up to {_m(trade)} a trade and {_m(day)} a day. "
+                            f"Money can never leave your wallet. Ends on {p.expires_at:%Y-%m-%d}. Pretend version.")
+    return p
+
+
+def check_expiry(session: Session, now: datetime) -> None:
+    """Job: ends permissions past their date, and reminds 7 days before."""
+    for p in list(session.scalars(select(Permission).where(Permission.status == "active"))):
+        if p.expires_at is None or p.expires_at <= now:
+            p.status = "expired"
+            ledger.add_entry(session, user_key=p.user_key, kind="permission_expired", now=now,
+                             title="Auto-trading permission ended",
+                             detail="It lasts 90 days. Auto-trade is blocked until you turn it on again.")
+            ledger.add_inbox(session, user_key=p.user_key, kind="permission_expired", now=now,
+                             title="Your auto-trading permission ended",
+                             body="Auto-trade can't trade until you turn it on again in Account.")
+        elif p.reminded_at is None and p.expires_at - timedelta(days=REMIND_DAYS) <= now:
+            p.reminded_at = now
+            days = max(1, (p.expires_at - now).days)
+            ledger.add_inbox(session, user_key=p.user_key, kind="permission_expiring", now=now,
+                             title=f"Your auto-trading permission ends in {days} day{'s' if days > 1 else ''}",
+                             body=f"It ends on {p.expires_at:%Y-%m-%d}. Turn it on again in Account to keep "
+                                  "Auto-trade running.", dedupe_key=f"perm-remind:{p.user_key}:{iso(p.granted_at)}")
+
+
+scheduler.register("permission_expiry", 30, check_expiry)

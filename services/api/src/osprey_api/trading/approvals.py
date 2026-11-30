@@ -1,0 +1,160 @@
+"""Pending approvals (Approve mode): create, list, approve, skip, and the expiry job."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import accounts, ledger, scheduler
+from ..errors import bad_request, not_found
+from ..models import Approval, SignalReceived
+from ..money import MIN_ORDER_CENTS
+from ..prices import get_prices
+from . import risk, router, signals
+from .intent import SubmitResult, TradeIntent
+
+DEFAULT_MINUTES = 30  # rules, recurring buys and hold-this-mix; signals use their own expiresAt
+EXPIRED = "This suggestion expired, so nothing was traded."
+NOT_NEEDED = "Your strategy no longer needs this trade, so nothing was traded."
+DONE = {"approved": "You already approved this trade.", "skipped": "This trade was skipped.",
+        "expired": EXPIRED, "failed": "This trade couldn't be made."}
+
+
+def create_approval(session: Session, intent: TradeIntent, now: datetime, user_key: str) -> Approval:
+    a = Approval(user_key=user_key, account_id=intent.account_id, pool_key=intent.pool, created_at=now,
+                 expires_at=intent.expires_at or now + timedelta(minutes=DEFAULT_MINUTES), source=intent.source,
+                 source_id=intent.source_id, source_name=intent.source_name, coin=intent.coin, side=intent.side,
+                 usd_cents=intent.usd_cents, price_at_decision=intent.price_at_decision, why=intent.why,
+                 signal_id=intent.signal_id, decision_key=intent.decision_key,
+                 subscription_id=intent.subscription_id, rule_id=intent.rule_id)
+    session.add(a)
+    session.flush()
+    return a
+
+
+def list_approvals(session: Session, user_key: str, status: str | None = None, limit: int = 100) -> list[Approval]:
+    """Newest first."""
+    q = select(Approval).where(Approval.user_key == user_key)
+    if status:
+        q = q.where(Approval.status == status)
+    return list(session.scalars(q.order_by(Approval.created_at.desc()).limit(limit)))
+
+
+def cancel_pending(session: Session, user_key: str, now: datetime, reason: str,
+                   subscription_id: str | None = None) -> int:
+    """Marks pending approvals (all, or one subscription's) skipped with `reason`. Returns how many."""
+    pending = list_approvals(session, user_key, "pending", limit=10_000)
+    pending = [a for a in pending if subscription_id is None or a.subscription_id == subscription_id]
+    for a in pending:
+        a.status, a.decided_at, a.status_reason = "skipped", now, reason
+    return len(pending)
+
+
+def intent_from_approval(a: Approval) -> TradeIntent:
+    """The trade to fill when the user approves (mode stays "approve")."""
+    return TradeIntent(account_id=a.account_id, pool=a.pool_key, coin=a.coin, side=a.side,  # type: ignore[arg-type]
+                       usd_cents=a.usd_cents, source=a.source, why=a.why, mode="approve",  # type: ignore[arg-type]
+                       source_id=a.source_id, source_name=a.source_name, signal_id=a.signal_id,
+                       decision_key=a.decision_key, price_at_decision=a.price_at_decision, expires_at=a.expires_at)
+
+
+def _own_pending(session: Session, user_key: str, approval_id: str) -> Approval:
+    a = session.get(Approval, approval_id, populate_existing=True)
+    if a is None or a.user_key != user_key:
+        raise not_found("We couldn't find that trade.")
+    if a.status != "pending":
+        raise bad_request(f"already_{a.status}", DONE.get(a.status, "This trade was already handled."))
+    return a
+
+
+def approve(session: Session, user_key: str, approval_id: str, now: datetime) -> SubmitResult:
+    """Re-runs every check but the permission at today's price, re-sizes signal trades (never above what was
+    asked), then fills. Late approvals fail. The result carries the approval. Commits."""
+    a = session.get(Approval, approval_id)
+    if a is None or a.user_key != user_key:
+        raise not_found("We couldn't find that trade.")
+    with accounts.account_lock(a.account_id):
+        a = _own_pending(session, user_key, approval_id)
+        if now >= a.expires_at:
+            _expire(session, a, now)
+            session.commit()
+            return SubmitResult("blocked", approval=a, code="expired", reason=EXPIRED)
+        price = get_prices().price(a.coin, now)
+        if price is None:  # stays pending: the user can try again
+            raise bad_request("prices_offline", "Live prices are offline right now. Please try again in a minute.")
+        intent = replace(intent_from_approval(a), usd_cents=_resized(session, a, price))
+        if intent.usd_cents < MIN_ORDER_CENTS:
+            res = router.not_traded(session, user_key, intent, now, "blocked", "not_needed", NOT_NEEDED)
+        else:
+            v = risk.check(session, intent, now, price, skip_permission=True)
+            if v.status != "ok":
+                res = router.not_traded(session, user_key, intent, now, v.status, v.code or v.status,
+                                        v.reason or risk.CHECK_FAILED)
+            else:
+                intent = replace(intent, usd_cents=v.usd_cents or intent.usd_cents)
+                res = router.fill_checked(session, intent, now, price, user_key, approval_id=a.id)
+        a.decided_at = now
+        if res.status == "filled" and res.fill is not None:
+            a.status, a.fill_id = "approved", res.fill.id
+            ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_approved",
+                             now=now, title=f"You approved: {router.label(intent, lower=True)}", why=a.why,
+                             ref_id=a.id, amount_cents=intent.usd_cents, detail=f"From {a.source_name or a.source}.")
+        else:
+            a.status, a.status_reason = "failed", res.reason
+        session.commit()
+    res.approval = a
+    return res
+
+
+def _resized(session: Session, a: Approval, price: Decimal) -> int:
+    """A strategy's trade is re-sized to its signal's target share now, capped at the approved amount (a sell to
+    zero sells everything). Other trades keep their amount."""
+    sig = session.get(SignalReceived, a.signal_id) if a.signal_id and a.pool_key != "free" else None
+    if sig is None:
+        return a.usd_cents
+    sized = signals.size_to_target(session, a.account_id, a.pool_key, a.coin, sig.target_share, price)
+    if sized is None or sized[0] != a.side:
+        return 0
+    return sized[1] if a.side == "sell" and sig.target_share <= 0 else min(sized[1], a.usd_cents)
+
+
+def skip(session: Session, user_key: str, approval_id: str, now: datetime) -> Approval:
+    """Records that the user skipped the trade. Commits."""
+    a = session.get(Approval, approval_id)
+    if a is None or a.user_key != user_key:
+        raise not_found("We couldn't find that trade.")
+    with accounts.account_lock(a.account_id):
+        a = _own_pending(session, user_key, approval_id)
+        a.status, a.decided_at, a.status_reason = "skipped", now, "You skipped it."
+        ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_skipped", now=now,
+                         title=f"You skipped: {router.label(intent_from_approval(a), lower=True)}", why=a.why,
+                         ref_id=a.id, amount_cents=a.usd_cents, detail="Nothing was traded.")
+        session.commit()
+    return a
+
+
+def _expire(session: Session, a: Approval, now: datetime) -> None:
+    a.status, a.decided_at, a.status_reason = "expired", now, EXPIRED
+    what = router.label(intent_from_approval(a), lower=True)
+    ledger.add_entry(session, user_key=a.user_key, account_id=a.account_id, kind="approval_expired", now=now,
+                     title=f"Expired: {what}", why=a.why, ref_id=a.id, amount_cents=a.usd_cents,
+                     detail="It wasn't approved in time, so nothing was traded.")
+    ledger.add_inbox(session, user_key=a.user_key, kind="approval_expired", now=now,
+                     title="A suggested trade expired", body=f"{what.capitalize()}: it wasn't approved in time, "
+                                                             "so nothing was traded.")
+
+
+def expire_due(session: Session, now: datetime) -> None:
+    """Job: expires pending approvals past their time."""
+    due = session.scalars(select(Approval).where(Approval.status == "pending", Approval.expires_at <= now))
+    for a in list(due):
+        with accounts.account_lock(a.account_id):
+            session.refresh(a)
+            if a.status == "pending":
+                _expire(session, a, now)
+            session.commit()
+
+
+scheduler.register("approval_expiry", 30, expire_due)

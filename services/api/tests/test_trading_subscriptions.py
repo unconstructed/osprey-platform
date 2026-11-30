@@ -1,0 +1,206 @@
+"""Strategies catalog, subscriptions (starting position in both modes, sleeves, stop), engine signals fan-out, the
+custom-settings runner, a subscription's loss limit, halted strategies."""
+
+from dataclasses import replace
+from datetime import timedelta
+
+from conftest import Env, save_fixture
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from test_trading_risk import ADMIN, ENGINE, kinds, post_signals, signal
+
+from osprey_api import scheduler
+from osprey_api.config import get_settings, set_settings
+from osprey_api.models import Fill, InboxMessage, Subscription, iso
+from osprey_api.prices import Candle
+
+
+def add_bars(env: Env, prices: dict[str, float]) -> None:
+    """One closed 5-minute bar per coin ending now, at `prices`."""
+    t = int(env.clock.now().timestamp()) // 300 * 300 - 300
+    for coin, p in prices.items():
+        env.prices.add_candles(coin, [Candle(t, p, p, p, p)])
+
+
+def subscribe(user: TestClient, **body: object) -> dict:  # type: ignore[type-arg]
+    r = user.post("/api/subscriptions", json={"strategy": "steady-mix", "allocationUsd": 1000, "mode": "auto"} | body)
+    assert r.status_code == 200, r.text
+    out: dict = r.json()  # type: ignore[type-arg]
+    return out
+
+
+def model_account(env: Env, slug: str, targets: dict[str, float]) -> None:
+    t = env.clock.now()
+    r = env.client.post(f"/api/internal/model-accounts/{slug}", headers=ENGINE, json={
+        "startedAt": iso(t - timedelta(days=1)), "startUsd": 10_000, "valueUsd": 10_250, "maxDrawdownPct": 1.5,
+        "targets": targets, "at": iso(t)})
+    assert r.json() == {"ok": True}
+
+
+def test_catalog_with_model_account(env: Env) -> None:
+    cards = env.client.get("/api/strategies").json()
+    assert [c["slug"] for c in cards] == ["steady-mix", "dip-buy-btc", "momentum-bold"]
+    assert all(c["placeholder"] and not c["halted"] and c["modelAccount"] is None for c in cards)
+    assert cards[0]["lossLimitOptions"] == [5, 10, 15, 20, 25, 30, 35]
+    assert env.client.post("/api/internal/model-accounts/steady-mix", json={}).status_code == 401
+    model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
+    ma = env.client.get("/api/strategies/steady-mix").json()["modelAccount"]
+    assert ma["returnPct"] == 2.5 and ma["targets"] == {"BTC": 0.24, "ETH": 0.16} and len(ma["series"]) == 1
+    assert env.client.get("/api/strategies/nope").status_code == 404
+    save_fixture("strategies", env.client.get("/api/strategies").json())
+
+
+def test_default_settings_start_from_the_engine_targets_in_auto(env: Env, user: TestClient) -> None:
+    model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
+    user.post("/api/permission/grant")
+    sub = subscribe(user)
+    assert sub["customSettings"] is False and sub["lossLimitPct"] == 35 and sub["status"] == "active"
+    assert sub["sleeve"]["cash"] == 600.12 and sub["sleeve"]["qty"] == {"BTC": 0.0047856, "ETH": 0.0797}
+    acts = user.get("/api/activity").json()
+    assert [a["kind"] for a in acts] == ["trade", "trade", "subscription_started", "permission_granted"]
+    assert acts[0]["why"] == "Starting position: 24% BTC, 16% ETH, 60% cash, the same as the strategy's model account."
+    assert user.get("/api/account").json()["free"]["cash"] == 9000
+    save_fixture("subscription", sub)
+    save_fixture("subscriptions", user.get("/api/subscriptions").json())
+
+
+def test_custom_settings_start_with_own_decide_in_approve_mode(env: Env, user: TestClient) -> None:
+    add_bars(env, {"BTC": 50_000, "ETH": 2000})
+    sub = subscribe(user, mode="approve", settings={"cryptoSharePct": 60})
+    assert sub["customSettings"] is True and sub["settings"]["cryptoSharePct"] == 60
+    assert sub["sleeve"]["cash"] == 1000  # waiting for the user's OK
+    pending = user.get("/api/approvals?status=pending").json()
+    assert sorted((a["coin"], a["usd"]) for a in pending) == [("BTC", 360), ("ETH", 240)]
+    assert pending[0]["sourceName"] == "Steady mix (placeholder strategy)"
+    save_fixture("approvals", pending)
+    btc = next(a for a in pending if a["coin"] == "BTC")
+    res = user.post(f"/api/approvals/{btc['id']}/approve").json()
+    assert res["approval"]["status"] == "approved" and res["fill"]["usd"] == 360
+    save_fixture("approval-result", res)
+    eth = next(a for a in pending if a["coin"] == "ETH")
+    assert user.post(f"/api/approvals/{eth['id']}/skip").json()["approval"]["status"] == "skipped"
+    assert user.post(f"/api/approvals/{eth['id']}/approve").json()["error"]["code"] == "already_skipped"
+
+
+def test_above_level_needs_confirm_and_bad_requests(env: Env, user: TestClient) -> None:
+    def err(**body: object) -> str:
+        r = user.post("/api/subscriptions", json={"strategy": "momentum-bold", "allocationUsd": 100,
+                                                  "mode": "approve", "confirmAboveLevel": True} | body)
+        assert r.status_code == 400, r.text
+        return str(r.json()["error"]["code"])
+
+    assert err(confirmAboveLevel=False) == "confirm_needed"
+    assert err(allocationUsd=5) == "too_small"
+    assert err(allocationUsd=20_000) == "not_enough_cash"
+    assert err(settings={"topK": 7}) == "bad_settings"
+    assert err(lossLimitPct=65) == "bad_loss_limit"
+    assert err(strategy="nope") == "unknown_strategy"
+    assert subscribe(user, strategy="momentum-bold", confirmAboveLevel=True)["lossLimitPct"] == 60
+
+
+def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:
+    other = env.device_client()
+    user.post("/api/permission/grant")
+    a = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)  # no bars yet: starts in cash
+    b = subscribe(other, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    custom = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, settings={"dropPct": 5})
+    s1 = signal(env, "sig-1", 0.5)
+    assert post_signals(env, s1) == {"accepted": 1, "duplicates": 0}
+    assert post_signals(env, s1) == {"accepted": 0, "duplicates": 1}
+    with env.session() as s:
+        fills = s.scalars(select(Fill)).all()
+        assert [(f.pool_key, f.usd_cents, f.source) for f in fills] == [(a["id"], 50_000, "strategy")]
+    assert [x["usd"] for x in other.get("/api/approvals?status=pending").json()] == [500]
+    # the sleeve grew before the OK: re-sized to 50% of the sleeve now, but never above what was asked
+    other.patch(f"/api/subscriptions/{b['id']}", json={"allocationUsd": 2000})
+    pending = other.get("/api/approvals?status=pending").json()[0]
+    assert other.post(f"/api/approvals/{pending['id']}/approve").json()["fill"]["usd"] == 500
+    env.advance(minutes=5)
+    post_signals(env, signal(env, "sig-2", 0.25))  # A sells about half
+    sleeve = next(s for s in user.get("/api/subscriptions").json() if s["id"] == a["id"])["sleeve"]
+    assert 248 < sleeve["valueUsd"] - sleeve["cash"] < 251
+    assert next(s for s in user.get("/api/subscriptions").json() if s["id"] == custom["id"])["sleeve"]["cash"] == 1000
+    late = signal(env, "sig-old", 0.9, created=env.clock.now() - timedelta(minutes=20))
+    assert post_signals(env, late)["accepted"] == 1 and kinds(user).count("trade") == 2  # too late: not traded
+    assert env.client.post("/api/internal/signals", json={"signals": [s1]}).status_code == 401
+
+
+def test_patch_and_stop_return_the_sleeve_without_selling(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    post_signals(env, signal(env, "sig-1", 0.5))
+    r = user.patch(f"/api/subscriptions/{sub['id']}", json={"mode": "approve", "lossLimitPct": 10, "status": "paused",
+                                                            "settings": {"dropPct": 5}})
+    got = r.json()
+    assert got["mode"] == "approve" and got["status"] == "paused" and got["customSettings"] is True
+    assert user.patch(f"/api/subscriptions/{sub['id']}", json={"allocationUsd": 400}).json()["error"]["code"] == \
+        "not_enough_cash"  # only $500 of it is cash, and nothing is sold
+    assert user.patch(f"/api/subscriptions/{sub['id']}", json={"allocationUsd": 600}).json()["sleeve"]["cash"] == 100
+    assert user.delete(f"/api/subscriptions/{sub['id']}").json() == {"ok": True}
+    acc = user.get("/api/account").json()
+    assert acc["sleeves"] == [] and acc["free"]["cash"] == 9500 and acc["free"]["qty"]["BTC"] == 0.00997
+    assert user.get("/api/subscriptions").json() == []
+    assert user.delete(f"/api/subscriptions/{sub['id']}").status_code == 404
+    assert kinds(user)[:2] == ["subscription_stopped", "subscription_changed"]
+
+
+def test_custom_settings_runner_rebalances_on_its_own_candles(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000, "ETH": 2000})
+    sub = subscribe(user, settings={"cryptoSharePct": 60})  # 36% BTC, 24% ETH
+    scheduler.run_job("strategy_runs", env.clock.now())  # nothing drifted
+    assert kinds(user).count("trade") == 2
+    env.advance(minutes=5)
+    env.set_price("BTC", 100_000)
+    add_bars(env, {"BTC": 100_000, "ETH": 2000})
+    scheduler.run_job("strategy_runs", env.clock.now())
+    fills = [a["fill"] for a in user.get("/api/activity").json()[:2]]
+    assert sorted(f["coin"] + f["side"] for f in fills) == ["BTCsell", "ETHbuy"]
+    assert all("drifted" in f["why"] for f in fills)
+    with env.session() as s:
+        row = s.get(Subscription, sub["id"])
+        assert row is not None and row.state["prices"]["BTC"] == 100_000
+
+
+def test_subscription_loss_limit_pauses_it(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, lossLimitPct=10)
+    post_signals(env, signal(env, "sig-1", 0.5))
+    scheduler.run_job("subscription_loss_limits", env.clock.now())
+    env.set_price("BTC", 40_000)  # the sleeve falls about 10%
+    scheduler.run_job("subscription_loss_limits", env.clock.now())
+    got = user.get("/api/subscriptions").json()[0]
+    assert got["status"] == "paused" and "loss limit of 10%" in got["pausedReason"]
+    assert user.get("/api/inbox").json()[0]["kind"] == "loss_limit"
+    post_signals(env, signal(env, "sig-2", 0.0, price=40_000))  # paused: not traded
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"] > 0
+    got = user.patch(f"/api/subscriptions/{sub['id']}", json={"status": "active"}).json()
+    assert got["status"] == "active" and got["pausedReason"] is None
+
+
+def test_halted_strategy_cannot_start_or_trade(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    assert env.client.post("/api/admin/strategies/dip-buy-btc/halt", json={"halted": True}, headers=ADMIN).json() == \
+        {"ok": True}
+    assert env.client.get("/api/strategies/dip-buy-btc").json()["halted"] is True
+    r = user.post("/api/subscriptions", json={"strategy": "dip-buy-btc", "allocationUsd": 100, "mode": "auto",
+                                              "confirmAboveLevel": True})
+    assert r.json()["error"]["code"] == "strategy_halted"
+    post_signals(env, signal(env, "sig-1", 0.5))
+    assert kinds(user)[0] == "blocked"
+    with env.session() as s:
+        assert {m.kind for m in s.scalars(select(InboxMessage))} >= {"strategy_halted", "blocked"}
+
+
+def test_dev_test_signal_and_tokens(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    r = env.client.post("/api/dev/test-signal", json={"strategy": "dip-buy-btc", "coin": "BTC", "targetShare": 0.3})
+    assert r.json() == {"accepted": 1}
+    fill = user.get("/api/activity").json()[0]["fill"]
+    assert fill["source"] == "dev" and fill["usd"] == 300
+    assert user.post("/api/dev/finish-transfers").json()["transfers"] == []
+    set_settings(replace(get_settings(), dev_tools=False, engine_token=""))
+    assert env.client.post("/api/dev/test-signal", json={}).json()["error"]["code"] == "turned_off"
+    assert env.client.post("/api/internal/signals", json={"signals": []}, headers=ENGINE).status_code == 403

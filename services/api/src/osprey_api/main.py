@@ -1,0 +1,89 @@
+"""create_app(): the API under /api, the scheduler thread, and the web app's static export at / (WEB_DIST).
+
+Run: uv run uvicorn osprey_api.main:create_app --factory --port 8000
+"""
+
+import importlib
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+
+from . import auth, db, scheduler
+from .clock import Clock, SystemClock, set_clock
+from .config import Settings, from_env, set_settings
+from .errors import ApiError
+from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
+
+# Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
+JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
+               "trading.subscriptions", "trading.strategy_runner", "freepool.rules", "freepool.recurring",
+               "freepool.holdmix"]
+# Routers, each `router = APIRouter()` with paths relative to /api.
+CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
+                   "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
+                   "hold_mix"]
+GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
+
+for _m in JOB_MODULES:
+    importlib.import_module(f"osprey_api.{_m}")
+
+
+def _router(name: str) -> APIRouter:
+    router: APIRouter = importlib.import_module(f"osprey_api.routes.{name}").router
+    return router
+
+
+log = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
+               fetch_jwks: Callable[[], dict[str, Any]] | None = None) -> FastAPI:
+    settings = settings or from_env()
+    clock = clock or SystemClock()
+    set_settings(settings)
+    set_clock(clock)
+    db.configure(settings.database_url)
+    set_prices(PriceService(feed or CoinbaseFeed()))
+    auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
+    scheduler.reset()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.run_scheduler:
+            scheduler.start(clock)
+        yield
+        scheduler.stop()
+
+    app = FastAPI(title="Osprey API (testnet alpha, pretend money)", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["*"],
+                       allow_headers=["*"])
+
+    @app.exception_handler(ApiError)
+    async def api_error(_: Request, e: ApiError) -> JSONResponse:
+        return JSONResponse(e.body(), status_code=e.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, e: RequestValidationError) -> JSONResponse:
+        return JSONResponse(ApiError(422, "invalid_request", "Some details are missing or not valid.").body(), 422)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, e: HTTPException) -> JSONResponse:
+        msg = "We couldn't find that." if e.status_code == 404 else "That request didn't work."
+        return JSONResponse(ApiError(e.status_code, "not_found" if e.status_code == 404 else "http_error",
+                                     msg).body(), e.status_code)
+
+    for name in CUSTOMER_ROUTES:
+        app.include_router(_router(name), prefix="/api")
+    for name, guard in GUARDED_ROUTES.items():  # every /api/internal, /api/admin, /api/dev route needs its token
+        app.include_router(_router(name), prefix="/api", dependencies=[Depends(guard)])
+    if settings.web_dist:
+        app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
+    return app
