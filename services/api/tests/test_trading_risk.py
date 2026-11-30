@@ -134,8 +134,18 @@ def test_the_default_permission_has_no_caps_unless_you_set_limits(env: Env, user
     assert "up to $9,500.00 a day" in user.get("/api/activity").json()[0]["detail"]
     assert trade(env, user, mode="auto", source="dev", usd_cents=60_000).code == "permission_day_cap"
     user.put("/api/me/limits", json={"maxPerTradeUsd": 400, "maxPerDayUsd": 20_000})
-    p = user.post("/api/permission/grant").json()  # no cap asked for: your own limits still apply
-    assert (p["maxPerTradeUsd"], p["maxPerDayUsd"]) == (400, 20_000)
+    p = user.post("/api/permission/grant").json()  # no cap asked for: none, though your own limits still apply
+    assert (p["maxPerTradeUsd"], p["maxPerDayUsd"]) == (None, None)
+    assert trade(env, user, mode="auto", source="dev", usd_cents=50_000).code == "over_trade_limit"
+    user.put("/api/me/limits", json={"maxPerTradeUsd": None, "maxPerDayUsd": None})  # limits removed: no old cap
+    assert trade(env, user, mode="auto", source="dev", usd_cents=50_000).status == "filled"
+    p = user.post("/api/permission/grant", json={"maxPerTradeUsd": 900}).json()
+    assert p["maxPerTradeUsd"] == 900
+    user.put("/api/me/limits", json={"maxPerTradeUsd": 300})
+    p = user.post("/api/permission/grant", json={"maxPerTradeUsd": 900}).json()  # a cap above your limit: the limit
+    assert p["maxPerTradeUsd"] == 300
+    user.post("/api/permission/revoke")
+    assert user.get("/api/permission").json()["maxPerTradeUsd"] is None  # what a grant would give: no cap
 
 
 def test_auto_needs_the_permission_within_its_caps(env: Env, user: TestClient) -> None:

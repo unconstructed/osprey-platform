@@ -81,7 +81,7 @@ function SignalForm({ strategies }: { strategies: Strategy[] }) {
   return (
     <Card padded>
       <Text style={text.body}>
-        As if the engine sent it. Every subscription to the strategy on default settings gets it: Approve-each-trade ones get an approval,
+        As if the engine sent it, but only to you. Your subscriptions to the strategy on default settings get it: Approve-each-trade ones get an approval,
         Auto-trade ones fill (with the permission on). A target share of 0% sells the coin.
       </Text>
       <View style={styles.gap16}>

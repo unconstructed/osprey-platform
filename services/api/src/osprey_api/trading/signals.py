@@ -36,10 +36,11 @@ class SignalIn:
     expires_at: datetime
 
 
-def take(session: Session, signals: list[SignalIn], now: datetime, origin: str = "engine") -> tuple[int, int]:
+def take(session: Session, signals: list[SignalIn], now: datetime, origin: str = "engine",
+         user_key: str | None = None) -> tuple[int, int]:
     """Stores each new signal and trades every active default-settings subscription to it (a paused one only
-    records its new target, to catch up when it is turned back on). Returns (accepted, duplicates). A signal past
-    its expiresAt is stored but not traded. Commits."""
+    records its new target, to catch up when it is turned back on), or only `user_key`'s (dev tools). Returns
+    (accepted, duplicates). A signal past its expiresAt is stored but not traded. Commits."""
     accepted = duplicates = 0
     for s in signals:
         if session.get(SignalReceived, s.id) is not None:
@@ -58,10 +59,12 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
         accepted += 1
         if now >= s.expires_at:
             continue
-        subs = session.scalars(select(Subscription).join(Account, Account.id == Subscription.account_id).where(
+        q = select(Subscription).join(Account, Account.id == Subscription.account_id).where(
             Subscription.strategy == s.strategy, Subscription.status.in_(("active", "paused")),
-            Subscription.custom_settings.is_(False), Account.status == "open").order_by(Subscription.created_at))
-        for sub in list(subs):
+            Subscription.custom_settings.is_(False), Account.status == "open").order_by(Subscription.created_at)
+        if user_key is not None:
+            q = q.where(Subscription.user_key == user_key)
+        for sub in list(session.scalars(q)):
             try:
                 act(session, sub, row, now)
             except Exception:  # one subscription failing must not stop the others

@@ -208,8 +208,9 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             changes.append(MODES[mode])
         if settings is not None:
             full = _settings(spec, {**sub.settings, **settings})
-            if full != sub.settings:
+            if full != sub.settings:  # what the old settings' decisions left owed no longer applies
                 sub.settings, sub.custom_settings = full, full != validate_settings(spec, None)
+                catchup.forget(session, sub.id)
                 changes.append("settings changed" + (" (custom: the app decides for you every 5 minutes)"
                                                      if sub.custom_settings else " (back to the defaults)"))
         if loss_limit_pct is not None and loss_limit_pct != sub.loss_limit_pct:

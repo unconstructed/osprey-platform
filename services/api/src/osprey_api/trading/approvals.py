@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, scheduler
 from ..errors import bad_request, not_found
-from ..models import Approval, HoldMix, Rule, RuleLot, SignalReceived, Subscription
+from ..models import Approval, HoldMix, Rule, RuleLot, SignalReceived
 from ..money import MIN_ORDER_CENTS, value_cents_of
 from ..prices import get_prices
 from . import catchup, risk, router, signals
@@ -116,20 +116,11 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
                              detail=f"From {a.source_name or a.source}.{was}")
         else:
             a.status, a.status_reason = "failed", res.reason
-        _note_catch_up(session, a, res, now)
+        catchup.note_approval(session, a, None if res.status == "filled" else res.code, now)
         _close_inbox(session, a)
         session.commit()
     res.approval = a
     return res
-
-
-def _note_catch_up(session: Session, a: Approval, res: SubmitResult, now: datetime) -> None:
-    """A strategy's approved trade that the system stopped (a loss-limit pause, live prices, slippage) is owed and
-    asked again once the cause clears; made, late or not needed, nothing is owed."""
-    sub = session.get(Subscription, a.subscription_id) if a.subscription_id else None
-    sig = session.get(SignalReceived, a.signal_id) if a.signal_id else None
-    if sub is not None and sig is not None:
-        catchup.note(session, sub, a.coin, sig.target_share, a.why, None if res.status == "filled" else res.code, now)
 
 
 def _resized(session: Session, a: Approval, price: Decimal) -> int:

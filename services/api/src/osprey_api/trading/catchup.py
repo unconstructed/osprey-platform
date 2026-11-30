@@ -73,16 +73,24 @@ def note(session: Session, sub: Subscription, coin: str, target: float, why: str
     row.cause, row.updated_at = code, now
 
 
-def note_cancelled(session: Session, a: Approval, now: datetime) -> None:
-    """A strategy's waiting trade cancelled by Pause everything is owed: asked again after Resume."""
+def note_approval(session: Session, a: Approval, code: str | None, now: datetime) -> None:
+    """Records what became of a strategy's waiting trade (as `note`), only if it is toward the sleeve's latest target
+    for its coin: an older decision's trade never replaces or clears what a newer one left owed. Does not commit."""
     sub = session.get(Subscription, a.subscription_id) if a.subscription_id else None
     sig = session.get(SignalReceived, a.signal_id) if a.signal_id else None
-    if sub is not None and sig is not None:
-        note(session, sub, a.coin, sig.target_share, a.why, "paused", now)
+    if sub is not None and sig is not None and (sub.targets or {}).get(a.coin, sig.target_share) == sig.target_share:
+        note(session, sub, a.coin, sig.target_share, a.why, code, now)
+
+
+def note_cancelled(session: Session, a: Approval, now: datetime) -> None:
+    """A strategy's waiting trade cancelled by Pause everything is owed: asked again after Resume. Not one that had
+    already run out of time (the customer let it expire)."""
+    if a.expires_at > now:
+        note_approval(session, a, "paused", now)
 
 
 def forget(session: Session, sub_id: str) -> None:
-    """Drops what a stopped subscription was owed. Does not commit."""
+    """Drops what a subscription was owed (stopped, or its settings changed). Does not commit."""
     for row in session.scalars(select(CatchUp).where(CatchUp.subscription_id == sub_id)):
         session.delete(row)
 
@@ -117,8 +125,9 @@ def _after(trigger: str, sub: Subscription) -> str:
 
 def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Callable[[Subscription, CatchUp], str],
             passing_only: bool = False) -> None:
-    """Trades one sleeve to what it is owed (re-read under the account lock, so two triggers at once trade once).
-    In Approve mode a coin whose trade already waits for an OK is not asked again. Commits."""
+    """Trades one sleeve to what it is owed (re-read under the account lock, so two triggers at once trade once, and
+    the retry job gives up only on what is still 24 hours old). In Approve mode a coin whose trade already waits for
+    an OK is not asked again yet: it stays owed. Commits."""
     sub = session.get(Subscription, sub_id, populate_existing=True)
     if sub is None:
         return
@@ -129,7 +138,11 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
         if sub.status == "stopped":
             forget(session, sub_id)
             rows = []
-        rows = [r for r in rows if not passing_only or r.cause in PASSING]
+        if passing_only:  # the retry job: passing causes only, and none past 24 hours
+            rows = [r for r in rows if r.cause in PASSING]
+            for r in [r for r in rows if now - r.since >= timedelta(hours=RETRY_HOURS)]:
+                _give_up(session, r, now)
+                rows.remove(r)
         if sub.status != "active":  # paused: it waits for the subscription's resume
             for r in rows:
                 r.cause = "subscription_paused"
@@ -137,8 +150,6 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
         if rows and sub.mode == "approve":
             waiting = set(session.scalars(select(Approval.coin).where(Approval.pool_key == sub.id,
                                                                       Approval.status == "pending")))
-            for r in [r for r in rows if r.coin in waiting]:
-                session.delete(r)
             rows = [r for r in rows if r.coin not in waiting]
         if not rows:
             session.commit()
@@ -152,13 +163,10 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
 def retry_due(session: Session, now: datetime) -> None:
     """Job: retries every sleeve's trades owed for a passing cause (live prices, slippage, a failed check); after 24
     hours, gives up with one inbox note (the strategy's next decision trades as usual)."""
-    rows = list(session.scalars(select(CatchUp).where(CatchUp.subscription_id.is_not(None),
-                                                      CatchUp.cause.in_(PASSING))))
-    for sid in sorted({r.subscription_id for r in rows if r.subscription_id}):
+    sids = session.scalars(select(CatchUp.subscription_id).where(CatchUp.subscription_id.is_not(None),
+                                                                CatchUp.cause.in_(PASSING)))
+    for sid in sorted({s for s in sids if s}):
         try:
-            for r in [r for r in rows if r.subscription_id == sid and now - r.since >= timedelta(hours=RETRY_HOURS)]:
-                _give_up(session, r, now)
-            session.commit()
             _sleeve(session, sid, now, TAGS["retry"], lambda _sub, row: RETRIED[row.cause], passing_only=True)
         except Exception:
             log.exception("catch-up retry of subscription %s failed", sid)

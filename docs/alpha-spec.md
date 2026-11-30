@@ -177,7 +177,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 - **Catch-up** (owner decision, 2026-11-30: "i agree with making the server retry, trades are important"): a
   subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
   starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
-  the strategy's next decision for that coin. Causes: Pause everything or a loss-limit pause (also a strategy's
+  the strategy's next decision for that coin (an older decision's waiting approval never replaces or clears it) and
+  dropped when the subscription's settings change. Causes: Pause everything or a loss-limit pause (also a strategy's
   approval that Pause everything cancelled), the subscription's own pause (it still records new targets, without
   trading or Activity), a missing, expired or too-narrow auto-trading permission (coin or cap), live prices offline
   or stale, slippage, a failed check. It is made at today's prices, through the same sizing as every strategy trade
@@ -186,7 +187,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
   strategy's next change). Never retried: a skipped or expired approval, a stopped subscription, any other block
   (level limits, the customer's own limits, kill switch, halted strategy). In Approve mode a catch-up asks only for
-  coins with no approval already waiting. Two triggers at once trade once (the account lock, each trigger's own
+  coins with no approval already waiting (the others stay owed). Two triggers at once trade once (the account lock, each trigger's own
   signal ids, and sizing to the target, never adding to it). The trade's why line says why it was made then: "Made
   after you resumed trading.", "Made after you turned on the auto-trading permission.", "Made after you turned this
   strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
@@ -237,8 +238,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins plus the coins of
   the strategies they subscribe to (set at grant; a grant may name the strategy being subscribed to, so the app's
   above-level Auto subscribe does one confirm and one grant, then subscribes, and the starting position fills at
-  once; granting again later covers strategies added since, and what it had blocked catches up), optional per-trade and per-day caps (`null` is no cap, the default; never above the
-  user's own limits when they set any: a higher cap, or none, becomes the limit), money can never leave the wallet,
+  once; granting again later covers strategies added since, and what it had blocked catches up), optional per-trade and per-day caps (`null` is no cap, the default, also when the
+  user set limits: those are checked on every trade anyway; a cap is never above them: a higher one becomes the
+  limit), money can never leave the wallet,
   expires in 90 days. Revoke any time. Inbox reminder 7 days before expiry.
 
 ## 10. Pretend bank, ledger, inbox, tax export
@@ -365,7 +367,7 @@ the last item you have):
 | `POST /internal/signals` | `{ signals: Signal[] }` | `{ accepted, duplicates }` |
 | `POST /internal/model-accounts/{slug}` | `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }` | `{ ok }` |
 | `POST /admin/kill-switch` · `/admin/strategies/{slug}/halt` | `{ on }` · `{ halted }` | `{ ok }` |
-| `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine) |
+| `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine, for the caller's own subscriptions only) |
 | `POST /dev/finish-transfers` | | `Bank` |
 
 ## 13. The app (phase 2)

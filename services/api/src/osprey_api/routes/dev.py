@@ -27,8 +27,9 @@ class TestSignalBody(BaseModel):
 
 
 @router.post("/dev/test-signal")
-def test_signal(body: TestSignalBody, db: Db) -> dict[str, int]:
-    """As if from the engine: goes to every default-settings subscription of the strategy."""
+def test_signal(body: TestSignalBody, db: Db, user: CurrentUser) -> dict[str, int]:
+    """As if from the engine, but only for the caller's own default-settings subscriptions of the strategy (the dev
+    box can be reached through a public tunnel)."""
     known(body.strategy)
     if body.coin not in TRADE_COINS:
         raise bad_request("unknown_coin", f"{body.coin} can't be traded.")
@@ -40,7 +41,7 @@ def test_signal(body: TestSignalBody, db: Db) -> dict[str, int]:
         id=f"dev-{uuid.uuid4()}", strategy=body.strategy, coin=body.coin,
         direction="buy" if body.targetShare > 0 else "sell", target_share=body.targetShare,
         reason=body.reason or "Test signal from developer tools (placeholder).", price_at_decision=price,
-        created_at=now, expires_at=now + timedelta(minutes=15))], now, origin="dev")
+        created_at=now, expires_at=now + timedelta(minutes=15))], now, origin="dev", user_key=user.key)
     return {"accepted": accepted}
 
 

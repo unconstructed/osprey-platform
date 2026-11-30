@@ -53,11 +53,11 @@ function PermissionBody({ p }: { p: Permission }) {
   const reminder = reminderText(p);
   const active = p.status === 'active';
 
-  // The current caps when it is on; when none is on, the API's caps are your limits (none unless you set them).
-  // Never above your limits: trades stop there anyway. null is no cap.
+  // The current caps when it is on; when none is on, no caps (your own limits, if any, apply to every trade anyway).
+  // A cap starts at most at your limit. null is no cap.
   const { maxPerTradeUsd: tradeLimit, maxPerDayUsd: dayLimit } = me.limits;
-  const startTrade = smallerCap(p.maxPerTradeUsd, tradeLimit);
-  const startDay = smallerCap(p.maxPerDayUsd, dayLimit);
+  const startTrade = p.maxPerTradeUsd === null ? null : smallerCap(p.maxPerTradeUsd, tradeLimit);
+  const startDay = p.maxPerDayUsd === null ? null : smallerCap(p.maxPerDayUsd, dayLimit);
   const [tradeOn, setTradeOn] = useState(startTrade !== null);
   const [dayOn, setDayOn] = useState(startDay !== null);
   const [perTrade, setPerTrade] = useState(startTrade === null ? '' : String(startTrade));

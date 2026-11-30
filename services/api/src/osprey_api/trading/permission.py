@@ -39,8 +39,8 @@ def grant_coins(session: Session, user: User, now: datetime, strategy: str | Non
 
 
 def permission_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
-    """The API's Permission. When none is active, coins and caps show what a grant would give. A cap of None is
-    no cap."""
+    """The API's Permission. When none is active, coins and caps show what a grant would give (no caps). A cap of
+    None is no cap."""
     p = session.get(Permission, user.key)
     status = "none" if p is None else p.status
     if p is not None and status == "active" and (p.expires_at is None or p.expires_at <= now):
@@ -48,15 +48,16 @@ def permission_json(session: Session, user: User, now: datetime) -> dict[str, An
     active = p is not None and status == "active"
     return {"status": status,
             "allowedCoins": p.allowed_coins if p and active else grant_coins(session, user, now),
-            "maxPerTradeUsd": usd(p.max_per_trade_cents if p and active else user.max_per_trade_cents),
-            "maxPerDayUsd": usd(p.max_per_day_cents if p and active else user.max_per_day_cents),
+            "maxPerTradeUsd": usd(p.max_per_trade_cents) if p and active else None,
+            "maxPerDayUsd": usd(p.max_per_day_cents) if p and active else None,
             "grantedAt": iso(p.granted_at) if p else None, "expiresAt": iso(p.expires_at) if p else None,
             "usedTodayUsd": usd(traded_today_cents(session, user.key, now, mode="auto"))}
 
 
 def _cap(asked: int | None, limit: int | None) -> int | None:
-    """The smaller of a cap and the user's own limit; None (no cap, no limit) is above any amount."""
-    return limit if asked is None else asked if limit is None else min(asked, limit)
+    """A cap asked for, never above the user's own limit. None asked stays no cap: the user's own limits are checked
+    on every trade anyway, so a cap copied from them would outlive a limit they later raise or remove."""
+    return asked if asked is None or limit is None else min(asked, limit)
 
 
 def _caps_text(trade: int | None, day: int | None) -> str:
@@ -68,9 +69,9 @@ def _caps_text(trade: int | None, day: int | None) -> str:
 
 def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int | None = None,
           max_per_day_cents: int | None = None, strategy: str | None = None) -> Permission:
-    """Turns the permission on for 90 days. A cap left out (None) is no cap. Caps are never above the user's own
-    limits, if they set any (trades stop at the limits anyway). `strategy`: also cover the coins of the strategy
-    being subscribed to now. Does not commit."""
+    """Turns the permission on for 90 days. A cap left out (None) is no cap, even when the user set limits (trades
+    stop at the limits anyway). A cap is never above the user's own limit. `strategy`: also cover the coins of the
+    strategy being subscribed to now. Does not commit."""
     if strategy is not None:
         try:
             by_slug(strategy)

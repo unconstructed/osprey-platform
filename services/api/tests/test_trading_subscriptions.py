@@ -194,12 +194,17 @@ def test_halted_strategy_cannot_start_or_trade(env: Env, user: TestClient) -> No
 
 
 def test_dev_test_signal_and_tokens(env: Env, user: TestClient) -> None:
-    user.post("/api/permission/grant")
-    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
-    r = env.client.post("/api/dev/test-signal", json={"strategy": "dip-buy-btc", "coin": "BTC", "targetShare": 0.3})
+    other = env.device_client()
+    for u in (user, other):
+        u.post("/api/permission/grant")
+        subscribe(u, strategy="dip-buy-btc", confirmAboveLevel=True)
+    body = {"strategy": "dip-buy-btc", "coin": "BTC", "targetShare": 0.3, "reason": "Not signed in."}
+    assert env.client.post("/api/dev/test-signal", json=body).status_code == 401  # signed out: nothing at all
+    r = user.post("/api/dev/test-signal", json=body | {"reason": None})
     assert r.json() == {"accepted": 1}
     fill = user.get("/api/activity").json()[0]["fill"]
     assert fill["source"] == "dev" and fill["usd"] == 300
+    assert "trade" not in kinds(other)  # only the caller's own subscriptions
     assert user.post("/api/dev/finish-transfers").json()["transfers"] == []
     set_settings(replace(get_settings(), dev_tools=False, engine_token=""))
     assert env.client.post("/api/dev/test-signal", json={}).json()["error"]["code"] == "turned_off"

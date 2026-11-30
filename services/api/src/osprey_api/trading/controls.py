@@ -34,7 +34,7 @@ def pause_everything(session: Session, user: User, now: datetime, reason: str = 
     user.paused, user.pause_reason, user.paused_at = True, reason, now
     if reason == "user":
         cancelled = approvals.cancel_pending(session, user.key, now, "Cancelled when you paused everything.")
-        for a in cancelled:  # a strategy's waiting trade is asked again after Resume
+        for a in reversed(cancelled):  # a strategy's waiting trade is asked again after Resume (newest noted last)
             catchup.note_cancelled(session, a, now)
         n = len(cancelled)
         revoked = revoke_permission(session, user.key, now, "Turned off when you paused everything.")

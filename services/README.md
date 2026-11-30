@@ -16,6 +16,8 @@ cp services/api/.env.example services/api/.env
 #   python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 
 # 2. The API on http://localhost:8000/api (SQLite file services/api/osprey-dev.db unless DATABASE_URL is set).
+#    No migrations: a database file made by an older version may not fit (one made before 30 Nov 2026, 13:00 UTC
+#    fails every new sign-up and keeps the old $2,500 a trade limit). Delete it; the money in it is pretend.
 cd services/api && set -a && . ./.env && set +a
 uv run uvicorn osprey_api.main:create_app --factory --port 8000
 
@@ -30,7 +32,9 @@ Check it works:
 curl localhost:8000/api/health                        # {"ok":true,"pricesUpdatedAt":"..."}
 curl localhost:8000/api/strategies/steady-mix         # modelAccount fills in within seconds of the engine starting
 curl -X POST localhost:8000/api/dev/test-signal -H 'Content-Type: application/json' \
-  -d '{"strategy":"steady-mix","coin":"BTC","targetShare":0.3}'   # a fake engine signal (DEV_TOOLS=1 only)
+  -H 'X-Device-Id: 00000000-0000-4000-8000-000000000001' \
+  -d '{"strategy":"steady-mix","coin":"BTC","targetShare":0.3}'   # a fake engine signal for that device's own
+                                                                  # subscriptions (DEV_TOOLS=1 only)
 ```
 
 Any request with an `X-Device-Id: <uuid>` header acts as a device user with 10,000 pretend USD. The web app
