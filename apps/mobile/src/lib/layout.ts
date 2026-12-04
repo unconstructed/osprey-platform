@@ -33,7 +33,8 @@ export function layoutFor(width: number, height: number, insets: { top: number; 
   const navWidth = phone ? 0 : kind === 'tablet' ? size.rail : size.sidebar;
   const gutter = phone ? 16 : kind === 'tablet' ? 24 : 32;
   const contentWidth = Math.max(0, Math.min(size.container, width - navWidth) - 2 * gutter);
-  const cols = contentWidth >= 1200 ? 4 : contentWidth >= 900 ? 3 : contentWidth >= 600 ? 2 : 1;
+  // Desktop always gets 3 or 4 columns, tablet 2, phones 1 (2 on a wide phone in landscape).
+  const cols = kind === 'desktop' ? (contentWidth >= 1200 ? 4 : 3) : contentWidth >= 600 ? 2 : 1;
   return {
     kind,
     width,

@@ -10,10 +10,21 @@ import { duration, ease } from '../theme';
 /** The native animation driver doesn't exist on the web; there Animated runs in JavaScript. */
 export const NATIVE_DRIVER = Platform.OS !== 'web';
 
-// One subscription for the whole app, however many components ask.
-let reduceMotion = false;
-let watching = false;
+// One answer for the whole app, however many components ask. Entrances decide their
+// plan on their first render, so the answer has to be in before anything draws: on
+// the web it is read at once from prefers-reduced-motion; on phones it is asked for as
+// this file loads and comes back while the fonts are still loading.
+let reduceMotion = webPrefersReducedMotion();
 const listeners = new Set<() => void>();
+
+function webPrefersReducedMotion(): boolean {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
 
 function setReduceMotion(value: boolean) {
   if (value === reduceMotion) return;
@@ -21,19 +32,17 @@ function setReduceMotion(value: boolean) {
   listeners.forEach((l) => l());
 }
 
+try {
+  // On the web, react-native-web answers (and follows changes) from prefers-reduced-motion.
+  AccessibilityInfo.isReduceMotionEnabled()
+    .then((v) => setReduceMotion(!!v))
+    .catch(() => undefined);
+  AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => setReduceMotion(!!v));
+} catch {
+  // No accessibility info here (tests): keep what we have.
+}
+
 function subscribe(listener: () => void) {
-  if (!watching) {
-    watching = true;
-    try {
-      // On the web, react-native-web answers from prefers-reduced-motion.
-      AccessibilityInfo.isReduceMotionEnabled()
-        .then((v) => setReduceMotion(!!v))
-        .catch(() => undefined);
-      AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => setReduceMotion(!!v));
-    } catch {
-      // No accessibility info here (tests): keep full motion.
-    }
-  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -41,6 +50,9 @@ function subscribe(listener: () => void) {
 }
 
 const readReduceMotion = () => reduceMotion;
+
+/** The reduce-motion setting right now, for code outside React. Components use useReducedMotion. */
+export const isReducedMotion = readReduceMotion;
 
 /** True when the user has asked their phone (or browser) to reduce motion. Cheap: one shared subscription. */
 export function useReducedMotion(): boolean {

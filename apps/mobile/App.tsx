@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar, type Tab } from './src/components/TabBar';
+import { FrameWidthProvider } from './src/hooks/layout';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { ActivityScreen } from './src/screens/ActivityScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -18,6 +19,11 @@ import { color } from './src/theme';
 import { WalletProvider } from './src/wallet/WalletProvider';
 
 const READY: Tab[] = ['home', 'trade', 'activity', 'account'];
+
+// On a wide web screen the app keeps phone width, centred, and shared components size
+// themselves to that column. Remove both together when the tablet rail and the
+// desktop sidebar land.
+const APP_MAX_WIDTH = 480;
 
 /** The screens and the tab bar. Demo first: it works without logging in. */
 function Shell() {
@@ -57,7 +63,9 @@ export default function App() {
       <WalletProvider>
         <PricesProvider>
           <DemoProvider>
-            <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
+            <FrameWidthProvider value={APP_MAX_WIDTH}>
+              <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
+            </FrameWidthProvider>
           </DemoProvider>
         </PricesProvider>
       </WalletProvider>
@@ -67,6 +75,5 @@ export default function App() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
-  // On a wide web screen the app keeps phone width, centred.
-  app: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' },
+  app: { flex: 1, width: '100%', maxWidth: APP_MAX_WIDTH, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' },
 });

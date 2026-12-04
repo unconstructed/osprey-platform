@@ -18,7 +18,9 @@ type PriceState = PriceData & {
   loading: boolean;
   /** The browser says there is no network (web only; always false on phones). */
   browserOffline: boolean;
-  /** Fetch prices now. Does nothing while a fetch is already running. */
+  /** A fetch is running now (at most about 10 seconds: each request times out). */
+  fetching: boolean;
+  /** Fetch prices now. Does nothing while a fetch is already running (see `fetching`). */
   retry: () => void;
 };
 
@@ -28,6 +30,7 @@ const PricesContext = createContext<PriceState>({
   offline: false,
   loading: true,
   browserOffline: false,
+  fetching: false,
   retry: () => undefined,
 });
 
@@ -37,12 +40,14 @@ const browserIsOffline = () => WEB && typeof navigator !== 'undefined' && naviga
 export function PricesProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<PriceData>({ quotes: {}, updatedAt: null, offline: false });
   const [browserOffline, setBrowserOffline] = useState(browserIsOffline);
+  const [fetching, setFetching] = useState(false);
   const running = useRef(false);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
     if (running.current) return;
     running.current = true;
+    setFetching(true);
     try {
       const results = await Promise.allSettled(TRADE_COINS.map(fetchQuote));
       if (!alive.current) return;
@@ -59,6 +64,7 @@ export function PricesProvider({ children }: { children: ReactNode }) {
       });
     } finally {
       running.current = false;
+      if (alive.current) setFetching(false);
     }
   }, []);
 
@@ -93,8 +99,8 @@ export function PricesProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const value = useMemo<PriceState>(
-    () => ({ ...data, loading: data.updatedAt === null && !data.offline, browserOffline, retry }),
-    [data, browserOffline, retry],
+    () => ({ ...data, loading: data.updatedAt === null && !data.offline, browserOffline, fetching, retry }),
+    [data, browserOffline, fetching, retry],
   );
   return <PricesContext.Provider value={value}>{children}</PricesContext.Provider>;
 }

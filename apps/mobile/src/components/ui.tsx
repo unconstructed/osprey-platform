@@ -38,14 +38,16 @@ export function webOnly(attrs: Record<string, unknown>): object {
 }
 
 // The keyboard focus ring, once, on the web only. The browser's own :focus-visible
-// rules mean a mouse click or a tap never shows it; Tab does.
+// rules mean a mouse click or a tap never shows it; Tab does. Field's inputs draw
+// their own focus border, so only they skip the browser's outline; every other
+// input (and any login form) keeps it.
 if (WEB && typeof document !== 'undefined' && !document.getElementById('osprey-focus-ring')) {
   const el = document.createElement('style');
   el.id = 'osprey-focus-ring';
   el.textContent =
     `[tabindex]:focus-visible{outline:${focusRing.width}px solid ${focusRing.color};outline-offset:${focusRing.offset}px}` +
     `[data-ring=dark]:focus-visible{outline-color:${focusRing.onDark}}` +
-    'input:focus-visible,textarea:focus-visible{outline:none}';
+    '[data-field]:focus-visible{outline:none}';
   document.head.appendChild(el);
 }
 
@@ -265,7 +267,7 @@ export function Tap({
           backgroundColor: wash.interpolate({
             inputRange: [0, 1, 2],
             outputRange: dark
-              ? [color.onDisplayClear, color.onDisplayWash, color.onDisplayWash]
+              ? [color.onDisplayClear, color.onDisplayWash, color.onDisplayPress]
               : [color.sunkClear, color.hoverWash, color.sunk],
           }),
         }
@@ -295,6 +297,28 @@ export function Tap({
 }
 
 // ---------------------------------------------------------------------------
+
+/** An 18 pt spinner for busy buttons. iOS only draws 20, so it is scaled to match. */
+export function Spinner({ color: tint }: { color: string }) {
+  const ios = Platform.OS === 'ios';
+  return <ActivityIndicator size={ios ? 'small' : 18} color={tint} style={ios ? styles.spinnerIos : null} />;
+}
+
+/** An opacity that fades a label out (over 60 ms) while `hidden`, and back when it isn't. */
+function useLabelFade(hidden: boolean): Animated.Value {
+  const [opacity] = useState(() => new Animated.Value(hidden ? 0 : 1));
+  useEffect(() => {
+    const a = Animated.timing(opacity, {
+      toValue: hidden ? 0 : 1,
+      duration: duration.press,
+      easing: ease.outExpo,
+      useNativeDriver: NATIVE_DRIVER,
+    });
+    a.start();
+    return () => a.stop();
+  }, [hidden, opacity]);
+  return opacity;
+}
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink';
 
@@ -339,6 +363,7 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const { kind } = useLayout();
+  const labelOpacity = useLabelFade(loading);
   const look = LOOKS[toggledOn ? 'primary' : variant === 'ink' ? 'secondary' : variant];
   const isToggle = toggledOn !== undefined;
   return (
@@ -364,22 +389,25 @@ export function Button({
         style,
       ]}
     >
-      <View style={[styles.buttonInner, loading && styles.hidden]}>
+      <Animated.View style={[styles.buttonInner, { opacity: labelOpacity }]}>
         {icon ? <Icon name={icon} color={look.fg} /> : null}
         <Text style={[styles.buttonText, { color: look.fg }]} numberOfLines={1}>
           {label}
         </Text>
-      </View>
+      </Animated.View>
       {loading ? (
         <View style={styles.spinner} pointerEvents="none">
-          <ActivityIndicator size="small" color={look.fg} />
+          <Spinner color={look.fg} />
         </View>
       ) : null}
     </Tap>
   );
 }
 
-/** An underlined text action: "Show 7 more", "Try again". 44 tall, aligned with the text around it. */
+/**
+ * An underlined text action: "Show 7 more", "Try again". 44 tall, aligned with the
+ * text around it. While `loading`, the label fades for a spinner and presses are ignored.
+ */
 export function TextButton({
   label,
   onPress,
@@ -387,6 +415,7 @@ export function TextButton({
   icon,
   role = 'button',
   disabled = false,
+  loading = false,
   haptic,
   dark,
   accessibilityLabel,
@@ -400,32 +429,44 @@ export function TextButton({
   icon?: IconName;
   role?: 'button' | 'link';
   disabled?: boolean;
+  loading?: boolean;
   haptic?: keyof typeof haptics;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const fg = tone === 'onDisplay' ? color.onDisplay : tone === 'loss' ? color.loss : color.ink;
+  const labelOpacity = useLabelFade(loading);
   return (
     <Tap
-      onPress={onPress}
-      feedback="highlight"
+      onPress={loading ? undefined : onPress}
+      feedback={loading ? 'none' : 'highlight'}
       dark={dark ?? tone === 'onDisplay'}
       disabled={disabled}
-      haptic={haptic}
+      haptic={loading ? undefined : haptic}
       hitSlop={{ top: 2, bottom: 2 }}
       accessibilityRole={role}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ busy: loading }}
+      aria-busy={loading || undefined}
       style={[styles.textButton, disabled && styles.disabled, style]}
     >
-      {icon ? <Icon name={icon} color={fg} size={16} /> : null}
-      <Text style={[text.action, styles.underline, { color: fg }]}>{label}</Text>
+      <Animated.View style={[styles.textButtonInner, { opacity: labelOpacity }]}>
+        {icon ? <Icon name={icon} color={fg} size={16} /> : null}
+        <Text style={[text.action, styles.underline, { color: fg }]}>{label}</Text>
+      </Animated.View>
+      {loading ? (
+        <View style={styles.spinner} pointerEvents="none">
+          <Spinner color={fg} />
+        </View>
+      ) : null}
     </Tap>
   );
 }
 
 /**
  * A row of choices with one ink thumb that slides to the chosen one. 'pill' is the
- * Live/Demo switch; 'key' is the squarer Buy/Sell style.
+ * Live/Demo switch; 'key' is the squarer Buy/Sell style. Each choice is 44 tall
+ * (the web ignores hitSlop), reaching 48 on phones with a little slop.
  */
 export function Segmented<T extends string>({
   options,
@@ -433,6 +474,7 @@ export function Segmented<T extends string>({
   onChange,
   accessibilityLabel,
   shape = 'pill',
+  disabled = false,
   style,
 }: {
   options: readonly { value: T; label: string }[];
@@ -440,12 +482,13 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   accessibilityLabel: string;
   shape?: 'pill' | 'key';
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
   const pill = shape === 'pill';
   const pad = pill ? 2 : 4;
-  const height = pill ? 44 : 52;
+  const height = pill ? 48 : 52;
   const slop = Math.max(0, (48 - (height - 2 * pad)) / 2);
   const n = Math.max(1, options.length);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
@@ -471,7 +514,9 @@ export function Segmented<T extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.track, { height, padding: pad, borderRadius: pill ? radius.full : radius.key }, style]}
+      accessibilityState={{ disabled }}
+      aria-disabled={disabled || undefined}
+      style={[styles.track, { height, padding: pad, borderRadius: pill ? radius.full : radius.key }, disabled && styles.disabled, style]}
     >
       <View style={styles.trackInner} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <Animated.View
@@ -492,6 +537,9 @@ export function Segmented<T extends string>({
                 haptics.select();
                 onChange(o.value);
               }}
+              disabled={disabled}
+              // A faint ink wash under a mouse; the chosen one already stands out.
+              hoverOverlay={on ? undefined : color.inkWash}
               hitSlop={{ top: slop, bottom: slop }}
               accessibilityRole="radio"
               accessibilityState={{ checked: on, selected: on }}
@@ -608,8 +656,8 @@ const styles = StyleSheet.create({
   },
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   buttonText: { fontFamily: font.medium, fontSize: 16, lineHeight: 20 },
-  hidden: { opacity: 0 },
   spinner: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  spinnerIos: { transform: [{ scale: 0.9 }] },
   fit: { alignSelf: 'flex-start', minWidth: 200 },
   disabled: { opacity: 0.45 },
   textButton: {
@@ -620,13 +668,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 6,
   },
+  textButtonInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   underline: { textDecorationLine: 'underline' },
   track: { backgroundColor: color.sunk, boxShadow: shadow.inset },
   trackInner: { flex: 1, flexDirection: 'row' },
   thumb: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: color.ink },
-  segment: { flex: 1, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  segment: { flex: 1, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   coin: { backgroundColor: color.sunk, alignItems: 'center', justifyContent: 'center' },
   coinText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, color: color.ink },
   tabular: { fontVariant: ['tabular-nums'] },

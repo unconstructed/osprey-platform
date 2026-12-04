@@ -1,8 +1,17 @@
-import { useState, type ComponentRef, type Ref } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
 
 import { color, font, radius, text } from '../theme';
-import { webOnly } from './ui';
 
 // A labelled text field: the label always visible above the box (never a
 // placeholder standing in for it), a clear focus border, and one line under the box
@@ -39,8 +48,17 @@ export function Field({
 }: FieldProps) {
   const [focused, setFocused] = useState(false);
   const labelId = `${nativeID}-label`;
-  const messageId = `${nativeID}-message`;
-  const message = error || hint || null;
+  const errorId = `${nativeID}-error`;
+  const hintId = `${nativeID}-hint`;
+  const shownHint = error ? null : hint || null;
+
+  // VoiceOver has no live regions: say a new error out loud when it appears.
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'ios' && error && error !== announced.current) AccessibilityInfo.announceForAccessibility(error);
+    announced.current = error || null;
+  }, [error]);
+
   return (
     <View style={style}>
       <Text nativeID={labelId} style={[text.label, styles.label]}>
@@ -63,21 +81,34 @@ export function Field({
             setFocused(false);
             onBlur?.(e);
           }}
+          accessibilityLabel={label}
           accessibilityLabelledBy={labelId}
           aria-labelledby={labelId}
-          {...webOnly({ 'aria-invalid': !!error, 'aria-describedby': message ? messageId : undefined })}
+          {...(Platform.OS === 'web'
+            ? {
+                'aria-invalid': !!error,
+                'aria-describedby': error ? errorId : shownHint ? hintId : undefined,
+                // Lets the page's focus CSS skip this input: the box's border is its focus ring.
+                dataSet: { field: 'true' },
+              }
+            : { accessibilityHint: error || shownHint || undefined })}
           style={styles.input}
         />
       </View>
-      {error ? (
-        <Text nativeID={messageId} style={[text.readout, styles.message, styles.error]} accessibilityLiveRegion="polite" aria-live="polite">
-          {error}
-        </Text>
-      ) : hint ? (
-        <Text nativeID={messageId} style={[text.readout, styles.message]}>
-          {hint}
+      {shownHint ? (
+        <Text nativeID={hintId} style={[text.readout, styles.message]}>
+          {shownHint}
         </Text>
       ) : null}
+      {/* Always mounted, so a screen reader is already listening when the first error arrives. */}
+      <Text
+        nativeID={errorId}
+        style={[text.readout, styles.error, error ? styles.message : styles.empty]}
+        accessibilityLiveRegion="polite"
+        aria-live="polite"
+      >
+        {error || ''}
+      </Text>
     </View>
   );
 }
@@ -112,5 +143,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
   message: { marginTop: 6 },
+  // An empty line can still take a line's height on Android.
+  empty: { height: 0 },
   error: { color: color.loss },
 });

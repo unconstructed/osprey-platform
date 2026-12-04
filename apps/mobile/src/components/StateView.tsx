@@ -98,7 +98,7 @@ type PillMessage = 'offline' | 'late';
  * Its parent decides where it sits.
  */
 export function OfflinePill({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { browserOffline, offline, updatedAt, retry } = usePrices();
+  const { browserOffline, offline, updatedAt, retry, fetching } = usePrices();
   // Staleness can arrive with no new data, so look again every 10 seconds.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -135,7 +135,7 @@ export function OfflinePill({ style }: { style?: StyleProp<ViewStyle> }) {
       <Text style={[text.readout, styles.pillText]} numberOfLines={2}>
         {shown === 'offline' ? "You're offline. Prices will update when you're back." : 'Prices are late.'}
       </Text>
-      {shown === 'late' ? <TextButton label="Try again" onPress={retry} icon="refresh" style={styles.pillAction} /> : null}
+      {shown === 'late' ? <TextButton label="Try again" onPress={retry} loading={fetching} icon="refresh" style={styles.pillAction} /> : null}
     </Animated.View>
   );
 }
@@ -146,7 +146,8 @@ const styles = StyleSheet.create({
   centre: { textAlign: 'center' },
   emptyBody: { marginTop: 8, maxWidth: size.prose },
   emptyAction: { marginTop: 24 },
-  emptySecondary: { marginTop: 8, alignSelf: 'center', marginHorizontal: 0 },
+  // 12, so at least 8 stays clear between the two tap areas once hitSlop is counted.
+  emptySecondary: { marginTop: 12, alignSelf: 'center', marginHorizontal: 0 },
   notice: { backgroundColor: color.sunk, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 16 },
   noticeRow: { flexDirection: 'row', gap: 12 },
   noticeIcon: { paddingTop: 2 },

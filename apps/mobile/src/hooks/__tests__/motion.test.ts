@@ -15,6 +15,27 @@ describe('staggerDelay', () => {
   });
 });
 
+describe('reduced motion', () => {
+  it('is asked for as the app loads, so the first screen already knows', async () => {
+    let read: () => boolean = () => false;
+    let asked = false;
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { AccessibilityInfo } = require('react-native');
+      jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockImplementation(() => {
+        asked = true;
+        return Promise.resolve(true);
+      });
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      read = require('../motion').isReducedMotion;
+    });
+    expect(asked).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(read()).toBe(true);
+  });
+});
+
 describe('haptics', () => {
   it('never throws, even with no haptics engine', () => {
     expect(() => {

@@ -97,7 +97,7 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
         style={[styles.toast, place, motion]}
       >
         <Tap
-          feedback="none"
+          feedback="highlight"
           onPress={onHide}
           accessibilityRole="button"
           accessibilityHint="Dismisses the message"
@@ -139,7 +139,18 @@ const styles = StyleSheet.create({
     backgroundColor: color.ink,
     boxShadow: shadow.toast,
   },
-  body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Reaches 8 into the toast's padding, so its pressed wash has room around the text.
+  body: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: -8,
+    marginLeft: -8,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm,
+  },
   text: { flex: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.onDisplay },
   action: { marginRight: -8, marginLeft: 0 },
 });

@@ -66,6 +66,8 @@ export const color = {
   /** Sunk at 0%, so a highlight can fade in from nothing. */
   sunkClear: 'rgba(227,224,217,0)',
   onDisplayWash: 'rgba(237,235,229,0.12)',
+  /** A stronger light wash, so pressing on a dark surface looks different from hovering. */
+  onDisplayPress: 'rgba(237,235,229,0.2)',
   onDisplayClear: 'rgba(237,235,229,0)',
 } as const;
 

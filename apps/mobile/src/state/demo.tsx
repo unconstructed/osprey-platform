@@ -14,7 +14,10 @@ type DemoState = {
   account: PaperAccount | null;
   trade: (order: { coin: TradeCoin; side: Side; usd: number }) => OrderResult;
   reset: () => void;
-  /** The device couldn't be read. The stored account is kept; nothing new is made over it. */
+  /**
+   * The device couldn't be read. The stored account is kept; nothing new is made over it.
+   * Cleared once an account is in hand (read back, or a new one started with reset).
+   */
   loadFailed: boolean;
   retryLoad: () => void;
   /** The last change couldn't be saved on the device. Cleared by the next save that works. */
@@ -59,6 +62,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     (next: PaperAccount) => {
       latest.current = next;
       setAccount(next);
+      setLoadFailed(false);
       persist(next);
     },
     [persist],
@@ -67,8 +71,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const load = useCallback(() => {
     AsyncStorage.getItem(KEY).then(
       (raw) => {
-        if (latest.current) return;
         setLoadFailed(false);
+        if (latest.current) return;
         // Nothing stored (or unreadable): first use, so open a new account.
         const stored = parse(raw);
         if (stored) {
@@ -94,6 +98,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const trade = useCallback<DemoState['trade']>(
     (order) => {
       const current = latest.current;
+      if (!current && loadFailed) {
+        // Ask the device again, so trying again soon can work.
+        load();
+        return { ok: false, reason: "Nothing was traded: this device's storage isn't answering. Try again soon." };
+      }
       if (!current) return { ok: false, reason: 'Your Demo account is opening. Try again in a second.' };
       if (updatedAt === null || Date.now() - updatedAt > STALE_MS) {
         return { ok: false, reason: 'Nothing was traded: prices are offline. Try again soon.' };
@@ -102,7 +111,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       if (result.ok) save(result.account);
       return result;
     },
-    [quotes, updatedAt, save],
+    [quotes, updatedAt, save, loadFailed, load],
   );
 
   const reset = useCallback(() => save(newPaperAccount(new Date())), [save]);

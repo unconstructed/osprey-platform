@@ -34,10 +34,34 @@ export function parseCandles(json: unknown): Candle[] {
   return bars.sort((a, b) => a.t - b.t);
 }
 
-async function getJson(path: string): Promise<unknown> {
-  const res = await fetch(`${API}${path}`);
-  if (!res.ok) throw new Error(`Coinbase answered ${res.status}`);
-  return res.json();
+/** A request that hasn't answered in this long is given up, so one stalled call can't freeze prices. */
+export const TIMEOUT_MS = 10_000;
+
+/**
+ * GET `path` as JSON. Rejects after `timeoutMs` even if the request never answers:
+ * the request is aborted, and the race covers any fetch that ignores the abort.
+ */
+export async function getJson(path: string, timeoutMs = TIMEOUT_MS): Promise<unknown> {
+  const abort = typeof AbortController === 'undefined' ? null : new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abort?.abort();
+      reject(new Error('Coinbase took too long to answer'));
+    }, timeoutMs);
+  });
+  const request = (async () => {
+    const res = await fetch(`${API}${path}`, abort ? { signal: abort.signal } : undefined);
+    if (!res.ok) throw new Error(`Coinbase answered ${res.status}`);
+    return res.json() as Promise<unknown>;
+  })();
+  // The loser of the race may reject later; nobody is listening by then.
+  request.catch(() => undefined);
+  try {
+    return await Promise.race([request, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function fetchQuote(coin: TradeCoin): Promise<Quote> {

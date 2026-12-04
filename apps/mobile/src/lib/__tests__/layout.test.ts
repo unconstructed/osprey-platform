@@ -8,7 +8,8 @@ describe('layoutFor', () => {
     [375, 667, 'phone', 0, 16, 343, 1, true],
     [390, 844, 'phone', 0, 16, 358, 1, false],
     [820, 1180, 'tablet', 72, 24, 700, 2, false],
-    [1024, 768, 'desktop', 240, 32, 720, 2, false],
+    [1023, 768, 'tablet', 72, 24, 903, 2, false],
+    [1024, 768, 'desktop', 240, 32, 720, 3, false],
     [1280, 800, 'desktop', 240, 32, 976, 3, false],
     [1920, 1080, 'desktop', 240, 32, 1216, 4, false],
   ] as const)('%ix%i is a %s layout', (w, h, kind, navWidth, gutter, contentWidth, cols, short) => {

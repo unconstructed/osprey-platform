@@ -1,4 +1,4 @@
-import { change24hPct, parseCandles, parseStats } from '../coinbase';
+import { change24hPct, getJson, parseCandles, parseStats } from '../coinbase';
 import { rangeWindow, windowTimes } from '../ranges';
 
 describe('Coinbase parsing', () => {
@@ -38,5 +38,32 @@ describe('rangeWindow', () => {
     expect(now - w.start).toBeGreaterThanOrEqual(86_400);
     const times = windowTimes(w);
     expect(times[times.length - 1]).toBe(now);
+  });
+});
+
+describe('getJson', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.useRealTimers();
+  });
+
+  it('gives up on a request that never answers, so prices never freeze', async () => {
+    jest.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    global.fetch = jest.fn((_url: unknown, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>(() => undefined);
+    }) as unknown as typeof fetch;
+    const pending = getJson('/products/BTC-USD/stats', 10_000);
+    const settled = expect(pending).rejects.toThrow('too long');
+    jest.advanceTimersByTime(10_000);
+    await settled;
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('returns the JSON when Coinbase answers in time', async () => {
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ last: '1' }) })) as unknown as typeof fetch;
+    await expect(getJson('/x')).resolves.toEqual({ last: '1' });
   });
 });
