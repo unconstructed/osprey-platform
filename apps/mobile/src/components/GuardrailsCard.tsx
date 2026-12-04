@@ -33,7 +33,9 @@ export function GuardrailsCard({
   const reduced = useReducedMotion();
   const used = GUARDRAILS.lostTodayUsd / GUARDRAILS.dailyLossLimitUsd;
   const lit = Math.round(used * 10);
-  const usedText = `${formatUsd(GUARDRAILS.lostTodayUsd, 0)} of ${formatUsd(GUARDRAILS.dailyLossLimitUsd, 0)} used today`;
+  // Near the limit the meter turns to the loss colour, and the words say so too (never colour alone).
+  const warn = used > WARN_AT;
+  const usedText = `${formatUsd(GUARDRAILS.lostTodayUsd, 0)} of ${formatUsd(GUARDRAILS.dailyLossLimitUsd, 0)} used today${warn ? ' · near limit' : ''}`;
 
   // A small pop each time it toggles (not on the first draw). Reduced motion: the colours just swap.
   const [scale] = useState(() => new Animated.Value(1));
@@ -64,7 +66,7 @@ export function GuardrailsCard({
       </View>
       <View style={styles.meter} accessible accessibilityLabel={`Daily loss limit: ${usedText}`}>
         {Array.from({ length: 10 }, (_, i) => (
-          <View key={i} style={[styles.segment, i < lit && (used > WARN_AT ? styles.segmentWarn : styles.segmentLit)]} />
+          <View key={i} style={[styles.segment, i < lit && (warn ? styles.segmentWarn : styles.segmentLit)]} />
         ))}
       </View>
       <View style={[styles.row, compact ? styles.gapTight : styles.gap]}>
