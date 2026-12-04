@@ -388,12 +388,15 @@ export function TextButton({
   role = 'button',
   disabled = false,
   haptic,
+  dark,
   accessibilityLabel,
   style,
 }: {
   label: string;
   onPress: () => void;
   tone?: 'ink' | 'onDisplay' | 'loss';
+  /** On a dark surface (light focus ring and wash). Defaults to true for tone 'onDisplay'. */
+  dark?: boolean;
   icon?: IconName;
   role?: 'button' | 'link';
   disabled?: boolean;
@@ -406,7 +409,7 @@ export function TextButton({
     <Tap
       onPress={onPress}
       feedback="highlight"
-      dark={tone === 'onDisplay'}
+      dark={dark ?? tone === 'onDisplay'}
       disabled={disabled}
       haptic={haptic}
       hitSlop={{ top: 2, bottom: 2 }}
