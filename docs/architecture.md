@@ -3,13 +3,14 @@
 The system in layers: what people use, where it runs, our services, the data, the outside services we call, and
 the blockchain.
 
-- **Last checked:** 2026-12-04, against this repo's code and the lab's plan (`unconstructed/osprey`,
-  `docs/app/technical.md` and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the
-  plan wins and this page gets fixed.
+- **Last checked:** 2026-12-04, against this repo's code (the testnet alpha: `docs/alpha-spec.md`, `apps/mobile`,
+  `services/`, `compose.yaml`, `deploy/devbox/`) and the lab's plan (`unconstructed/osprey`, `docs/app/technical.md`
+  and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the plan wins for the real
+  product, `docs/alpha-spec.md` wins for the alpha, and this page gets fixed.
 - **Agents keep it current** (CLAUDE.md, rule 6). See [Keeping this page current](#keeping-this-page-current).
-- **Follows `main` only.** The testnet alpha (the services, and the app on the API) is being built in another
-  session on branch `claude/hopeful-feynman-d4i8bv`, pull request 11, not merged yet. When it merges, this page and
-  the drawing are updated to show it as built.
+- **Shows the testnet alpha.** Pretend money at live prices: accounts, trades and the bank are pretend and kept by
+  the App API in Postgres. Only the web wallet touches the blockchain (Base Sepolia). Each piece is marked built,
+  partly built or planned.
 
 ## The layers
 
@@ -22,49 +23,54 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 
 | Layer | What's in it | Today |
 |---|---|---|
-| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web, and what it keeps on the device (the Demo portfolio). An admin dashboard later | Built: Demo trading, live prices, web login |
-| **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: Expo Go on your phone, served from the AWS dev box (the build server) |
-| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | None built yet |
-| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the device. The AWS dev pieces are set up, but nothing uses them |
-| **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push | Privy (web login), Coinbase prices, the free public RPC |
-| **6. Blockchain** | Base | Sepolia testnet only |
+| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID on the device. An admin dashboard later | Built: all five tabs on the API, with pretend money. Login and the wallet: web only. Phone: Expo Go, no login yet |
+| **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: the AWS dev box runs everything in Docker Compose, and the API serves the web app. You reach it through a Session Manager port forward (`localhost:8000`) or a free Cloudflare quick tunnel (for a phone, or Expo Go) |
+| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules and mixes, the scheduler, a pretend permission, a pretend bank and the inbox) and three Nautilus engines running placeholder strategies. Planned: the chain watcher, push, real ramps |
+| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
+| **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens), Coinbase (prices and candles for the API and the engines), the free public RPC, the Cloudflare tunnel |
+| **6. Blockchain** | Base | Sepolia testnet only: test ETH and USDC in each customer's Privy wallet. Demo trades never touch it |
 
 ## The detailed drawing
 
 [![Every part of Osprey, grouped in boxes, with labelled arrows](architecture/osprey-architecture-detailed.svg)](architecture/osprey-architecture-detailed.svg)
 
 Page 2 of the Visio file, on one large sheet: zoom in on the part you want. Every part sits in a box with the others
-it belongs with (the app's screens, the trade router's six steps, the Postgres tables, and so on). Each box is a Visio
-group, so it moves as one piece. Arrows are coloured by kind: requests, the trade path, reads and writes, cash in and
-out, and strategies from the lab. Solid means it happens today; dashed means planned. Click the picture to open it
-full size.
+it belongs with (the app's screens, the API's parts, the trade router's six steps, the Postgres tables, and so on).
+Each box is a Visio group, so it moves as one piece. Arrows are coloured by kind: requests, the trade path, reads and
+writes, cash in and out, and strategies from the lab. Solid means it happens today; dashed means planned. Click the
+picture to open it full size.
 
 <details>
 <summary><b>More detail: step-by-step flows, and who reads and writes what</b></summary>
 
 ### Flows, step by step
 
-#### A Demo trade (built)
+#### A hand trade in Demo (built)
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as Customer
   participant A as Osprey app
-  participant C as Coinbase prices
-  participant S as Device storage
-  loop every 20 seconds
-    A->>C: latest price and 24 hour change for each coin
-    C-->>A: prices
+  participant API as App API
+  participant C as Coinbase
+  participant DB as Postgres
+  loop every 15 seconds
+    API->>C: latest price of each coin (and 5-minute candles every 5 minutes)
+    A->>API: prices
+    API-->>A: prices, from the API's memory
   end
   U->>A: Buy 100 USD of BTC
-  A->>A: fill at the live price, take the 0.3 percent placeholder fee
-  A->>S: save cash, holdings and the trade
-  A-->>U: Activity shows the trade
-  Note over A,S: Pretend money only. Nothing leaves the phone except the price requests.
+  A->>API: the trade, with the device ID (and on the web, when logged in, the Privy token)
+  API->>DB: first time only: a user and an account with 10,000 pretend USD
+  API->>API: risk checks: kill switch, a price under 90 seconds old, the customer's own limits
+  API->>DB: fill at the latest price with the 0.3 percent placeholder fee: holdings, fill, ledger entry
+  API-->>A: the fill and the new account
+  A-->>U: Activity shows the trade and its why
+  Note over A,DB: Pretend money only. Nothing touches the blockchain.
 ```
 
-#### Log in and see the wallet (built on web; the server part is planned)
+#### Log in and see the wallet (built on the web; the phone needs the development build)
 
 ```mermaid
 sequenceDiagram
@@ -78,41 +84,148 @@ sequenceDiagram
   U->>A: Log in with email
   A->>P: send a code, check the code
   P-->>A: logged in, plus the wallet address (made on first login)
-  A->>R: test ETH balance, test USDC balance
-  R-->>A: balances
-  Note over A,DB: Planned from here
-  A->>API: hello, with the Privy token
-  API->>P: get Privy's public keys
+  loop every 30 seconds
+    A->>R: test ETH balance, test USDC balance
+    R-->>A: balances
+  end
+  A->>API: every request now carries the Privy token
+  API->>P: Privy's public keys (kept for an hour)
   API->>API: check the token against them
-  API->>DB: find or create the user (Privy ID, wallet address)
+  API->>DB: find or create the user (Privy ID, email), with its own pretend account
+  U->>A: Send test USDC
+  A->>P: sign and send it, once the customer approves in Privy's window
+  P->>R: the transfer, on Base Sepolia
 ```
 
-#### Turn on Auto-trade (planned)
+#### A strategy signal (built, pretend money)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Coinbase
+  participant N as Nautilus engine
+  participant API as App API and trade router
+  participant DB as Postgres
+  actor U as Customer
+  C->>N: 5-minute candles (history over REST at start, then the live WebSocket)
+  N->>N: the placeholder strategy decides, with its default settings, and trades its own pretend model account
+  N->>API: signal, with the engine token: ID, strategy, coin, target share, reason, price, expiry
+  API->>DB: save the signal, and ignore a repeat ID
+  API->>DB: who subscribes on default settings, and in which mode?
+  loop each subscription
+    API->>API: size the sleeve to the target share (nothing under 1 USD)
+    API->>API: risk checks: platform, strategy and level, customer, permission (Auto only). Any error blocks
+    alt Auto-trade
+      API->>DB: fill at the latest Coinbase price, with a ledger entry and an inbox message
+    else Approve each trade
+      API->>DB: approval, which expires with the signal, and an inbox message
+      U->>API: Approve in the app (Face ID on the phone, a confirm on the web)
+      API->>API: every check again, except the permission
+      API->>DB: fill, or "This suggestion expired"
+    end
+  end
+  N->>API: every 5 minutes: the model account's value and targets (shown on the strategy card)
+  Note over API,DB: Subscriptions on custom settings are decided by the API itself, every 5 minutes, with the same decide() code.
+  Note over API,DB: A trade the system stopped (a pause, no permission, stale prices and so on) is owed, and catches up when the cause clears.
+```
+
+#### Turn on Auto-trade (built as a pretend permission; Privy's signer and policy are planned)
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as Customer
   participant A as Osprey app
-  participant API as App API and Permissions
-  participant P as Privy
+  participant API as App API
   participant DB as Postgres
-  U->>A: Turn on Auto-trade for a strategy, a rule or a mix
-  A->>API: what would the permission allow?
-  API->>P: make this customer's policy from their risk level and limits
-  API-->>A: plain-English summary: swaps only, allowed coins, amount caps, 90 days
-  U->>A: Confirm with Face ID
-  A->>P: add Osprey's signer to my wallet, limited by this policy
-  P-->>A: done
-  A->>API: record it
-  API->>DB: permission: policy ID, version, expiry
-  Note over P: The policy is enforced inside Privy. Even a bug on our side cannot trade outside it or move money out.
-  U->>A: Later: turn it off, Pause everything, or Revoke
-  A->>API: turn it off
-  API->>P: remove our signer, effective at once (the admin can also revoke in bulk)
+  participant P as Privy
+  U->>A: Turn on Auto-trade
+  A-->>U: plain-English summary: swaps only, the allowed coins, optional caps, money never leaves, 90 days
+  U->>A: Confirm (Face ID on the phone, a confirm on the web)
+  A->>API: grant the permission
+  API->>DB: permission (allowed coins, caps, expiry) and a ledger entry
+  API->>API: strategy trades it had blocked catch up
+  Note over API: The risk checks enforce it on every Auto trade. Revoke, Pause everything or expiry ends it. The inbox reminds 7 days before.
+  Note over P: Planned for real money: the policy lives inside Privy and our signer is added to the wallet, so even a bug on our side cannot trade outside it or move money out.
 ```
 
-#### A strategy trade (planned): the main money path
+#### Your own mix, rules and recurring buys (built, inside the API)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Customer
+  participant A as Osprey app
+  participant API as App API
+  participant DB as Postgres
+  U->>A: set up your own mix, a rule or a recurring buy, and its mode
+  A->>API: save
+  API->>API: check it against the risk level, refuse anything outside it
+  API->>DB: subscription (your own mix), rule or recurring buy
+  loop the scheduler, rules every minute, mixes and custom settings every 5 minutes, recurring buys every 30 seconds
+    API->>DB: what is active, and its pool
+    API->>API: decide, with the same decision code as the engines and the API's own 5-minute candles
+    API->>API: the trade router: risk checks, then Auto fills or Approve asks
+  end
+  Note over API: Planned for real money: the same decisions reading each customer's coins from Base, perhaps as a separate rules service.
+```
+
+*Open in the plan:* whether the daily mix check runs in the rules service or in the trade router.
+
+#### The pretend bank (built)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Customer
+  participant A as Osprey app
+  participant API as App API
+  participant DB as Postgres
+  U->>A: Link a bank (a made-up name and last 4 digits)
+  U->>A: Add 500 USD by ACH
+  A->>API: deposit
+  API->>DB: transfer, pending for 20 seconds
+  API->>DB: the scheduler completes it: cash added, ledger entry, inbox message
+  U->>A: Cash out 200 USD
+  A->>API: withdraw
+  API->>DB: free cash taken out at once, and the transfer completes 20 seconds later
+  Note over A,DB: Add cash with a card (pretend) is instant. Real cash in and out comes later, below.
+```
+
+#### Cash in and cash out (planned)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Customer
+  participant A as Osprey app
+  participant API as App API and Ramps service
+  participant CB as Coinbase Onramp or MoonPay
+  participant B as Base
+  participant DB as Postgres
+  U->>A: Add cash
+  A->>API: start cash-in
+  API->>CB: one-time session for this customer
+  CB-->>A: the partner's payment screen
+  U->>CB: pay with Apple Pay, card or bank, ID check if needed
+  CB->>B: send USDC to the customer's wallet
+  CB->>API: webhook: done
+  API->>DB: cash-in entry in the ledger
+  U->>A: Cash out
+  A->>API: start cash-out
+  API->>CB: session and deposit address
+  U->>A: confirm with Face ID
+  A->>B: send USDC to the partner, signed by Privy on the phone
+  CB->>U: money to the bank account
+  CB->>API: webhook: done
+  API->>DB: cash-out entry in the ledger
+  Note over A,B: Cash-out is always the customer's own Face ID send, never an auto-trade.
+```
+
+#### A strategy trade with real swaps (planned): the main money path
+
+The alpha already does the first steps (intake, sizing, risk checks) inside the API and fills pretend trades. With
+real money the signal goes through Redis and a queue, and each trade is a swap on Base:
 
 ```mermaid
 sequenceDiagram
@@ -157,63 +270,6 @@ sequenceDiagram
   Note over TR,Q: Late signal, or the price moved too far: dropped. A job that fails 5 times goes to the failed-trade queue for a person to review.
 ```
 
-#### Hold this mix and customer rules (planned)
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as Customer
-  participant A as Osprey app
-  participant API as App API
-  participant DB as Postgres
-  participant RU as Rules service
-  participant B as Base
-  participant TR as Trade router
-  U->>A: pick a mix (or a rule), drift band and mode
-  A->>API: save
-  API->>API: check against the risk level's limits, refuse anything outside
-  API->>DB: new version of the mix or rule record
-  loop once a day for mixes, on each new price for rules
-    RU->>DB: active mixes and rules
-    RU->>B: each customer's coins (through the RPC provider)
-    RU->>RU: decide, using the lab's own decision code and live prices from Redis
-    RU->>TR: signal, in the same format as a strategy signal
-  end
-  Note over TR: From here it follows the strategy trade path above: risk checks, 0x quote, Auto or Approve.
-```
-
-*Open in the plan:* whether the daily mix check runs in the rules service or in the trade router.
-
-#### Cash in and cash out (planned)
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as Customer
-  participant A as Osprey app
-  participant API as App API and Ramps service
-  participant CB as Coinbase Onramp or MoonPay
-  participant B as Base
-  participant DB as Postgres
-  U->>A: Add cash
-  A->>API: start cash-in
-  API->>CB: one-time session for this customer
-  CB-->>A: the partner's payment screen
-  U->>CB: pay with Apple Pay, card or bank, ID check if needed
-  CB->>B: send USDC to the customer's wallet
-  CB->>API: webhook: done
-  API->>DB: cash-in entry in the ledger
-  U->>A: Cash out
-  A->>API: start cash-out
-  API->>CB: session and deposit address
-  U->>A: confirm with Face ID
-  A->>B: send USDC to the partner, signed by Privy on the phone
-  CB->>U: money to the bank account
-  CB->>API: webhook: done
-  API->>DB: cash-out entry in the ledger
-  Note over A,B: Cash-out is always the customer's own Face ID send, never an auto-trade.
-```
-
 #### A strategy from the lab to production (planned)
 
 ```mermaid
@@ -222,30 +278,38 @@ flowchart LR
   approve -->|"yes"| tag["Tagged commit and export<br/>exports/name/config.yaml"]
   tag --> pkg["Versioned Python package<br/>strategy code only"]
   pkg --> engine["services/engine<br/>pins the package, export and model hash,<br/>refuses to start on a mismatch"]
-  pkg --> rules["services/rules<br/>imports the same decision code"]
-  engine -.-|"decision-parity test keeps them the same"| rules
+  pkg --> api["services/api<br/>imports the same decision code"]
+  engine -.-|"decision-parity test keeps them the same"| api
+  today["Today: services/strategies<br/>three placeholders and your own mix,<br/>used by the engines and the API"]
 
   classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
-  class research,approve,tag,pkg,engine,rules planned
+  classDef built fill:#E3F1DF,stroke:#4E8A3E,color:#1E2B38
+  class research,approve,tag,pkg,engine,api planned
+  class today built
 ```
 
-No strategy code is ever copied between the repos.
+No strategy code is ever copied between the repos. Until the lab approves a strategy, the alpha runs three
+placeholders from `services/strategies`; the engine's parity test already checks that Nautilus decides exactly like
+calling their `decide()` directly.
 
 ### Who reads and writes what
 
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
-| **Device storage** (built: the phone, or the browser on the web) | Demo cash, holdings and trades (`osprey.demo.v1`); Getting started progress (`osprey.setup.v1`); web only, the open tab and Live/Demo across the slow-login reload, read once (`osprey.place.v1`, session storage) | App | App |
-| **Privy** (partly built) | The login, the wallet and its keys, the auto-trading signer and policy | App (login, adding our signer, approvals, sends and cash-outs), Permissions (the policy), Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |
-| **Base blockchain** (testnet) | Each customer's coins. The truth for balances | Privy (swaps, sends), ramp partners (USDC in) | App, Trade router, Rules, Chain watcher, through the RPC provider |
-| **Postgres** (set up, unused) | Users, settings, rules and mixes (versioned), subscriptions, permissions, signals, approvals, trades, ledger (append-only), audit log, price history | API, Permissions, Trade router, Chain watcher, Ramps | API (for the app), Trade router, Risk engine, Rules, Admin |
-| **Redis** (set up, unused) | Signal stream, live prices, rate limits, Nautilus cache | Nautilus engine, price feed | Trade router, Rules, Risk engine |
-| **Trade queue** (set up, unused) | One job per customer per signal, and failed jobs | Trade router | Trade router workers, a person for failed jobs |
-| **Secret store** (set up, unused) | Privy app secret, the auto-trading key, 0x, RPC and ramp keys | The owner, by hand | API, Trade router (the only service that may use the auto-trading key) |
+| **Device storage** (built: the phone, or the browser on the web) | `osprey.device.v1`: a device ID, made once, that names the Demo account. Nothing else: money, trades and settings are in Postgres. On the web, Privy's SDK keeps its own login session | App | App (sends the ID to the API as `X-Device-Id`) |
+| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: risk level, limits, pause), accounts, pools and holdings, subscriptions, rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals and model-account status to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export) |
+| **API memory** (built) | Live prices (every 15 seconds) and 5-minute candles from Coinbase, refilled at start; the per-account locks; Privy's public keys, kept for an hour | The API | The API (prices for fills, checks, decisions and charts) |
+| **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, and signals waiting to be sent. A restart starts again at 10,000 pretend USD | The engine | The engine |
+| **Privy** (partly built) | The login, the wallet and its keys; later the auto-trading signer and policy | App (login, test USDC sends; later adding our signer, approvals, cash-outs); later Permissions (the policy) and the Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |
+| **Base blockchain** (testnet) | Each customer's coins. The truth for real balances; Demo trades never touch it | Privy (test USDC sends today; swaps later), later the ramp partners (USDC in) | App (test balances, through the public RPC); later the Trade router, Rules and Chain watcher |
+| **Dev box settings** (built: `/opt/osprey/.env`, root only) | The engine and admin tokens, the database password, the public Privy App ID, dev tools on | The box's first start and `deploy/devbox/install.sh` | Docker Compose: Postgres, the API, the engines |
+| **Redis** (Valkey runs on the dev box; unused) | Planned: signal stream, live prices, rate limits, Nautilus cache | Planned: Nautilus engine, price feed | Planned: Trade router, Rules, Risk engine |
+| **Trade queue** (SQS set up, unused) | Planned: one job per customer per signal, and failed jobs. Today the API works each signal itself, one account at a time | Planned: Trade router | Planned: Trade router workers, a person for failed jobs |
+| **Secret store** (KMS and Secrets Manager set up, empty) | Planned: Privy app secret, the auto-trading key, 0x, RPC and ramp keys | The owner, by hand | API, Trade router (the only service that may use the auto-trading key) |
 | **Locked archive** (planned) | Copies of the ledger and audit log that cannot be changed or deleted | Scheduled export | Investigations, taxes |
 
-**Never stored by us:** private keys (Privy keeps them), ID documents, bank and card details (the ramp partners keep
-them).
+**Never stored by us:** private keys (Privy keeps them), ID documents, bank and card details (the ramp partners will
+keep them; the pretend bank holds only a made-up name and last 4 digits).
 
 </details>
 
