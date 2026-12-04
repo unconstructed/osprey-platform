@@ -16,8 +16,12 @@ function fire(run: () => unknown) {
   }
 }
 
+type WebNavigator = Navigator & { vibrate?: (ms: number) => boolean; userActivation?: { hasBeenActive: boolean } };
+
 function vibrate(ms: number) {
-  const nav = (typeof navigator === 'undefined' ? undefined : navigator) as (Navigator & { vibrate?: (ms: number) => boolean }) | undefined;
+  const nav = (typeof navigator === 'undefined' ? undefined : navigator) as WebNavigator | undefined;
+  // Browsers refuse (and complain) before the first tap on the page.
+  if (nav?.userActivation && !nav.userActivation.hasBeenActive) return;
   nav?.vibrate?.(ms);
 }
 

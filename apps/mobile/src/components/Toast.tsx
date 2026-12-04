@@ -1,0 +1,145 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useLayout } from '../hooks/layout';
+import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
+import { color, duration, ease, font, radius, shadow, z } from '../theme';
+import { Icon } from './Icon';
+import { Tap, TextButton } from './ui';
+
+// One short message at a time: top centre on phones (clear of the tab bar and pinned
+// buttons), bottom right on wider screens. A new toast replaces the current one.
+// Toasts can't show above an open Sheet; see Sheet.tsx.
+
+export type ToastSpec = {
+  text: string;
+  tone?: 'success' | 'error' | 'info';
+  action?: { label: string; onPress: () => void };
+};
+
+type ToastApi = { show: (t: ToastSpec) => void; hide: () => void };
+
+// Without a provider (tests, previews) toasts do nothing rather than crash.
+const ToastContext = createContext<ToastApi>({ show: () => undefined, hide: () => undefined });
+
+type Shown = ToastSpec & { id: number };
+
+let nextId = 1;
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<Shown | null>(null);
+  const api = useMemo<ToastApi>(
+    () => ({
+      show: (t) => setToast({ ...t, id: nextId++ }),
+      hide: () => setToast(null),
+    }),
+    [],
+  );
+  return (
+    <ToastContext.Provider value={api}>
+      {children}
+      <ToastHost toast={toast} onHide={api.hide} />
+    </ToastContext.Provider>
+  );
+}
+
+export const useToast = () => useContext(ToastContext);
+
+function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void }) {
+  const layout = useLayout();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const phone = layout.kind === 'phone';
+
+  // The last toast stays on screen while it animates out. The current one always wins,
+  // so a late clean-up can never hide a toast that was just shown.
+  const [last, setLast] = useState<Shown | null>(toast);
+  if (toast && toast !== last) setLast(toast);
+  const shown = toast ?? last;
+
+  const [t] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (toast) {
+      t.setValue(0);
+      const a = Animated.timing(t, { toValue: 1, duration: reduced ? duration.reduced : duration.in, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER });
+      a.start();
+      if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(toast.text);
+      const ms = toast.tone === 'error' ? duration.toastError : duration.toast;
+      const id = setTimeout(onHide, ms);
+      return () => {
+        a.stop();
+        clearTimeout(id);
+      };
+    }
+    const a = Animated.timing(t, { toValue: 0, duration: reduced ? duration.reduced : duration.out, easing: ease.inSnappy, useNativeDriver: NATIVE_DRIVER });
+    a.start(({ finished }) => {
+      if (finished) setLast(null);
+    });
+    return () => a.stop();
+  }, [toast, reduced, t, onHide]);
+
+  if (!shown) return null;
+  const error = shown.tone === 'error';
+  const from = phone ? -12 : 12;
+  const motion = reduced ? { opacity: t } : { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] };
+  const place = phone
+    ? { top: insets.top + 12, alignSelf: 'center' as const, width: Math.min(398, layout.width - 32) }
+    : { bottom: 24 + insets.bottom, right: 24, width: 360 };
+
+  return (
+    <View pointerEvents="box-none" style={styles.host}>
+      <Animated.View
+        role={error ? 'alert' : 'status'}
+        aria-live={error ? 'assertive' : 'polite'}
+        accessibilityLiveRegion={error ? 'assertive' : 'polite'}
+        style={[styles.toast, place, motion]}
+      >
+        <Tap
+          feedback="none"
+          onPress={onHide}
+          accessibilityRole="button"
+          accessibilityHint="Dismisses the message"
+          dark
+          style={styles.body}
+        >
+          {shown.tone === 'success' ? <Icon name="check" color={color.onDisplay} /> : null}
+          {error ? <Icon name="alert" color={color.onDisplay} /> : null}
+          <Text style={styles.text} numberOfLines={2}>
+            {shown.text}
+          </Text>
+        </Tap>
+        {shown.action ? (
+          <TextButton
+            label={shown.action.label}
+            tone="onDisplay"
+            onPress={() => {
+              shown.action?.onPress();
+              onHide();
+            }}
+            style={styles.action}
+          />
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  host: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: z.toast },
+  toast: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    backgroundColor: color.ink,
+    boxShadow: shadow.toast,
+  },
+  body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  text: { flex: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.onDisplay },
+  action: { marginRight: -8, marginLeft: 0 },
+});
