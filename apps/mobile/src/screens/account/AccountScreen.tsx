@@ -11,7 +11,8 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
-import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus } from './logic';
+import { Readout } from '../trade/parts';
+import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus, resetFacts } from './logic';
 
 // The Account tab: login and Demo/Live, Pause everything, your settings, money, the Demo reset, developer tools.
 
@@ -35,6 +36,7 @@ export function AccountScreen() {
   const pause = pauseText(me.pause);
   const perm = permission.data ? permissionStatus(permission.data) : null;
   const linked = bank.data?.linked;
+  const facts = resetFacts(account.data);
 
   const loginDetail =
     Platform.OS !== 'web'
@@ -88,7 +90,7 @@ export function AccountScreen() {
           {me.pause.paused ? (
             <Button label="Resume trading" variant="primary" icon="play" onPress={() => setSheet('resume')} style={styles.gap16} />
           ) : (
-            <Button label="Pause everything" variant="danger" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
+            <Button label="Pause everything" variant="ink" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
           )}
         </Card>
       </Section>
@@ -147,12 +149,13 @@ export function AccountScreen() {
       </Section>
 
       {me.devTools ? (
-        <Section n="06" title="Developer tools" meta={<Meta>Testing</Meta>}>
+        <Section n="06" title="Developer tools" meta={<Meta>Testing only</Meta>}>
           <Card>
             <Row
               first
               label="Developer tools"
               detail="Test signals, finish pretend transfers, app details"
+              right={<PlaceholderBadge label="Dev only" />}
               onPress={() => nav.push({ name: 'devTools' })}
             />
           </Card>
@@ -164,6 +167,7 @@ export function AccountScreen() {
         title="Pause everything?"
         body="This stops every automatic trade: strategies, rules and recurring buys. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold. You can still trade by hand. Resume any time; then grant the permission again."
         confirmLabel="Pause everything"
+        cancelLabel="Keep trading"
         danger
         busy={busy}
         onConfirm={() => void confirm()}
@@ -173,7 +177,8 @@ export function AccountScreen() {
         visible={sheet === 'resume'}
         title="Resume trading?"
         body="Strategies, rules and recurring buys can trade on their own again. Strategies catch up to their latest targets at today’s prices; recurring buys missed while paused are not made up. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
-        confirmLabel="Resume"
+        confirmLabel="Resume trading"
+        cancelLabel="Stay paused"
         busy={busy}
         onConfirm={() => void confirm()}
         onCancel={() => setSheet(null)}
@@ -181,13 +186,21 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'reset'}
         title="Reset Demo?"
-        body="This closes your pretend account and opens a new one with $10,000 of pretend cash. Your strategies (your own mix too) stop, your rules and recurring buys are removed and trades waiting for approval are cancelled. Activity keeps the record of the old account. Pretend money only."
+        body="Opens a new pretend account with $10,000. Your strategies (your own mix too) stop, rules and recurring buys are removed, and trades waiting for approval are cancelled. Activity keeps the old record."
         confirmLabel="Reset Demo"
+        cancelLabel="Keep Demo"
         danger
         busy={busy}
         onConfirm={() => void confirm()}
         onCancel={() => setSheet(null)}
-      />
+      >
+        {facts ? (
+          <>
+            <Text style={[text.label, styles.factsHead]}>What resets</Text>
+            <Readout lines={facts} />
+          </>
+        ) : null}
+      </ConfirmSheet>
     </ScreenFrame>
   );
 }
@@ -196,4 +209,5 @@ const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
   inset: { padding: 16, borderTopWidth: 1, borderTopColor: color.line },
+  factsHead: { marginBottom: 8 },
 });

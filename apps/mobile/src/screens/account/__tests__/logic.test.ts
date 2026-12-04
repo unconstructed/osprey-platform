@@ -13,6 +13,7 @@ import {
   optionalAmount,
   pauseText,
   permissionCapsProblem,
+  resetFacts,
   permissionStatus,
   reminderText,
   smallerCap,
@@ -145,5 +146,26 @@ describe('the auto-trading permission caps', () => {
     expect(capsText(null, null)).toBe('with no cap on the amount');
     expect(capsText(50, 120)).toBe('up to $50 a trade and $120 a day');
     expect(capsText(null, 120.5)).toBe('up to $120.50 a day');
+  });
+});
+
+describe('the Demo reset', () => {
+  it('says what goes: the value, the coins held and the strategy shares', () => {
+    const facts = resetFacts({
+      totalValueUsd: 10240.5,
+      holdings: [
+        { coin: 'BTC', valueUsd: 3000 },
+        { coin: 'USDC', valueUsd: 7000 },
+        { coin: 'ETH', valueUsd: 0 },
+      ],
+      sleeves: [{} as never, {} as never],
+    });
+    expect(facts).toEqual([
+      { label: 'Account value', value: '$10,240.50' },
+      { label: 'Coins held', value: 'BTC' },
+      { label: 'Strategy shares', value: '2 stop' },
+    ]);
+    expect(resetFacts({ totalValueUsd: null, holdings: [], sleeves: [] })?.map((f) => f.value)).toEqual(['Not known yet', 'None', 'None']);
+    expect(resetFacts(undefined)).toBeNull();
   });
 });

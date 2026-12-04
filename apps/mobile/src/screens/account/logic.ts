@@ -1,4 +1,4 @@
-import { MAX_AMOUNT_USD, type Limits, type PauseState, type Permission } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type Account, type Limits, type PauseState, type Permission } from '@osprey/shared';
 
 import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
 
@@ -176,4 +176,21 @@ export function permissionCapsProblem(
   if (trade !== null && ownTrade !== null && trade > ownTrade) return `The most per trade can't be more than your own limit of ${formatCap(ownTrade)}. Change your limits first.`;
   if (day !== null && ownDay !== null && day > ownDay) return `The most per day can't be more than your own limit of ${formatCap(ownDay)}. Change your limits first.`;
   return null;
+}
+
+/**
+ * What a Demo reset takes away, as printed lines for its confirmation: the account's value, the coins held and the
+ * strategy shares running. Facts only; null until the account is known.
+ */
+export function resetFacts(
+  account: Pick<Account, 'totalValueUsd' | 'holdings' | 'sleeves'> | undefined,
+): { label: string; value: string }[] | null {
+  if (!account) return null;
+  const coins = account.holdings.filter((h) => h.coin !== 'USDC' && h.valueUsd > 0).map((h) => h.coin);
+  const sleeves = account.sleeves.length;
+  return [
+    { label: 'Account value', value: account.totalValueUsd === null ? 'Not known yet' : formatUsd(account.totalValueUsd) },
+    { label: 'Coins held', value: coins.length ? coins.join(', ') : 'None' },
+    { label: 'Strategy shares', value: sleeves ? `${sleeves} stop` : 'None' },
+  ];
 }
