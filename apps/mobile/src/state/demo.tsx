@@ -10,15 +10,19 @@ import { STALE_MS, usePrices } from './prices';
 const KEY = 'osprey.demo.v1';
 
 type DemoState = {
-  /** Null while it loads from the device (or if reading it failed). */
+  /** Null while it loads from the device. */
   account: PaperAccount | null;
   trade: (order: { coin: TradeCoin; side: Side; usd: number }) => OrderResult;
   reset: () => void;
   /**
-   * The device couldn't be read. The stored account is kept; nothing new is made over it.
-   * Cleared once an account is in hand (read back, or a new one started with reset).
+   * The device couldn't be read, so this account lives in memory only and isn't saved
+   * (the stored one is never written over). Cleared once a read works or reset starts over.
    */
   loadFailed: boolean;
+  /**
+   * Reads the device again. If it answers with a stored account, that account comes back
+   * (in place of the in-memory one); if nothing is stored, the in-memory one is saved.
+   */
   retryLoad: () => void;
   /** The last change couldn't be saved on the device. Cleared by the next save that works. */
   saveFailed: boolean;
@@ -46,6 +50,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [saveFailed, setSaveFailed] = useState(false);
   // The latest account, so two quick trades never both start from the same one.
   const latest = useRef<PaperAccount | null>(null);
+  // False until the device has been read (or the person starts over): until then a save
+  // could write over an account that is stored but couldn't be read.
+  const canSave = useRef(false);
 
   const persist = useCallback((next: PaperAccount) => {
     AsyncStorage.setItem(KEY, JSON.stringify(next)).then(
@@ -62,8 +69,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     (next: PaperAccount) => {
       latest.current = next;
       setAccount(next);
-      setLoadFailed(false);
-      persist(next);
+      if (canSave.current) persist(next);
     },
     [persist],
   );
@@ -71,38 +77,47 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const load = useCallback(() => {
     AsyncStorage.getItem(KEY).then(
       (raw) => {
+        // Already reading and saving normally: nothing to do.
+        if (canSave.current) return;
+        canSave.current = true;
         setLoadFailed(false);
-        if (latest.current) return;
-        // Nothing stored (or unreadable): first use, so open a new account.
         const stored = parse(raw);
         if (stored) {
           latest.current = stored;
           setAccount(stored);
-        } else save(newPaperAccount(new Date()));
+        } else {
+          // Nothing stored (or unreadable): first use, or keep the in-memory account.
+          const next = latest.current ?? newPaperAccount(new Date());
+          latest.current = next;
+          setAccount(next);
+          persist(next);
+        }
       },
-      // The device didn't answer. Never make a new account over one that may be there.
+      // The device didn't answer. Open an account in memory so Demo still works, but
+      // don't save it: a stored account may be there and must not be written over.
       () => {
-        if (!latest.current) setLoadFailed(true);
+        if (canSave.current) return;
+        setLoadFailed(true);
+        if (!latest.current) {
+          const next = newPaperAccount(new Date());
+          latest.current = next;
+          setAccount(next);
+        }
       },
     );
-  }, [save]);
+  }, [persist]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const retrySave = useCallback(() => {
-    if (latest.current) persist(latest.current);
+    if (latest.current && canSave.current) persist(latest.current);
   }, [persist]);
 
   const trade = useCallback<DemoState['trade']>(
     (order) => {
       const current = latest.current;
-      if (!current && loadFailed) {
-        // Ask the device again, so trying again soon can work.
-        load();
-        return { ok: false, reason: "Nothing was traded: this device's storage isn't answering. Try again soon." };
-      }
       if (!current) return { ok: false, reason: 'Your Demo account is opening. Try again in a second.' };
       if (updatedAt === null || Date.now() - updatedAt > STALE_MS) {
         return { ok: false, reason: 'Nothing was traded: prices are offline. Try again soon.' };
@@ -111,10 +126,15 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       if (result.ok) save(result.account);
       return result;
     },
-    [quotes, updatedAt, save, loadFailed, load],
+    [quotes, updatedAt, save],
   );
 
-  const reset = useCallback(() => save(newPaperAccount(new Date())), [save]);
+  // Starting over is the person's choice, so it may write over whatever is stored.
+  const reset = useCallback(() => {
+    canSave.current = true;
+    setLoadFailed(false);
+    save(newPaperAccount(new Date()));
+  }, [save]);
 
   const value = useMemo(
     () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave }),

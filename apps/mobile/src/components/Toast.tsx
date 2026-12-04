@@ -65,7 +65,8 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
       t.setValue(0);
       const a = Animated.timing(t, { toValue: 1, duration: reduced ? duration.reduced : duration.in, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER });
       a.start();
-      if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(toast.text);
+      // VoiceOver has no live regions; TalkBack and the web read the live region below.
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(toast.text);
       const ms = toast.tone === 'error' ? duration.toastError : duration.toast;
       const id = setTimeout(onHide, ms);
       return () => {
@@ -82,6 +83,8 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
 
   if (!shown) return null;
   const error = shown.tone === 'error';
+  // On narrow phones an action beside the text leaves it too little room: put it underneath.
+  const stack = !!shown.action && layout.width < 360;
   const from = phone ? -12 : 12;
   const motion = reduced ? { opacity: t } : { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] };
   const place = phone
@@ -94,7 +97,7 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
         role={error ? 'alert' : 'status'}
         aria-live={error ? 'assertive' : 'polite'}
         accessibilityLiveRegion={error ? 'assertive' : 'polite'}
-        style={[styles.toast, place, motion]}
+        style={[styles.toast, stack && styles.toastStack, place, motion]}
       >
         <Tap
           feedback="highlight"
@@ -102,11 +105,12 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
           accessibilityRole="button"
           accessibilityHint="Dismisses the message"
           dark
-          style={styles.body}
+          style={[styles.body, stack ? styles.bodyStack : styles.bodyRow]}
         >
           {shown.tone === 'success' ? <Icon name="check" color={color.onDisplay} /> : null}
           {error ? <Icon name="alert" color={color.onDisplay} /> : null}
-          <Text style={styles.text} numberOfLines={2}>
+          {/* An error is the one message people need whole, so it never gets cut off. */}
+          <Text style={styles.text} numberOfLines={error ? undefined : 2}>
             {shown.text}
           </Text>
         </Tap>
@@ -118,7 +122,7 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
               shown.action?.onPress();
               onHide();
             }}
-            style={styles.action}
+            style={[styles.action, stack && styles.actionStack]}
           />
         ) : null}
       </Animated.View>
@@ -139,18 +143,23 @@ const styles = StyleSheet.create({
     backgroundColor: color.ink,
     boxShadow: shadow.toast,
   },
-  // Reaches 8 into the toast's padding, so its pressed wash has room around the text.
+  toastStack: { flexDirection: 'column', alignItems: 'stretch' },
+  // Covers the toast's whole height (a 48 pt target on a one-line toast) and reaches 8
+  // into its side padding, so the pressed wash has room around the text.
   body: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginVertical: -8,
+    marginVertical: -12,
     marginLeft: -8,
-    paddingVertical: 8,
+    paddingVertical: 12,
     paddingHorizontal: 8,
     borderRadius: radius.sm,
   },
+  bodyRow: { flex: 1 },
+  // Stops at its own padding, so 8 stays clear above the action underneath.
+  bodyStack: { marginBottom: 0 },
   text: { flex: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.onDisplay },
   action: { marginRight: -8, marginLeft: 0 },
+  actionStack: { alignSelf: 'flex-end', marginBottom: -8 },
 });

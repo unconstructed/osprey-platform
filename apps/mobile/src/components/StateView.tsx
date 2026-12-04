@@ -75,7 +75,8 @@ export function Notice({
       accessibilityLiveRegion={error ? 'polite' : 'none'}
     >
       <View style={styles.noticeRow}>
-        <View style={styles.noticeIcon}>
+        {/* As tall as the first line, so the icon sits centred on it. */}
+        <View style={[styles.noticeIcon, { height: title ? 20 : 24 }]}>
           <Icon name="alert" color={error ? color.loss : color.ink2} />
         </View>
         <View style={styles.noticeText}>
@@ -150,8 +151,8 @@ const styles = StyleSheet.create({
   emptySecondary: { marginTop: 12, alignSelf: 'center', marginHorizontal: 0 },
   notice: { backgroundColor: color.sunk, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 16 },
   noticeRow: { flexDirection: 'row', gap: 12 },
-  noticeIcon: { paddingTop: 2 },
-  noticeText: { flex: 1, gap: 2 },
+  noticeIcon: { justifyContent: 'center' },
+  noticeText: { flex: 1, gap: 4 },
   // Lined up with the text, clear of the icon.
   noticeAction: { marginTop: 12, marginLeft: 32 },
   pill: {

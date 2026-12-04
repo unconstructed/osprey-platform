@@ -669,7 +669,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
   },
-  textButtonInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  textButtonInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   underline: { textDecorationLine: 'underline' },
   track: { backgroundColor: color.sunk, boxShadow: shadow.inset },
   trackInner: { flex: 1, flexDirection: 'row' },

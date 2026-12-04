@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     // The box's own border is the focus indicator.
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
-  message: { marginTop: 6 },
+  message: { marginTop: 8 },
   // An empty line can still take a line's height on Android.
   empty: { height: 0 },
   error: { color: color.loss },

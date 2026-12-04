@@ -237,8 +237,9 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
               <View style={styles.handle} />
               {header}
             </View>
+            {/* With snap points the body fills the height, so the footer rests on the sheet's bottom edge. */}
             <ScrollView
-              style={styles.body}
+              style={snapping ? styles.bodyFill : styles.body}
               contentContainerStyle={[styles.bodyPad, !footer && { paddingBottom: bottomPad }]}
               keyboardShouldPersistTaps="handled"
             >
@@ -349,6 +350,7 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   close: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
   body: { flexGrow: 0, flexShrink: 1 },
+  bodyFill: { flex: 1 },
   bodyPad: { paddingHorizontal: 16, paddingBottom: 16 },
   footer: { paddingHorizontal: 16, paddingTop: 8 },
   drawer: {
