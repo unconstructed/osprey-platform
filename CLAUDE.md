@@ -18,6 +18,9 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 5. **Report back** in plain English, short enough to read on a phone:
    **Tasks run**, **What was done**, **Why**, **Token cost** (used vs. estimate), **Questions for you**
    (numbered, recommendation first), **What's next**.
+6. **Keep the map current.** `docs/architecture.md` shows every piece of the system, how they connect and who reads
+   and writes what. A change that adds, removes or renames a service, data store or outside service, changes a
+   flow or who reads or writes what, or moves a piece from planned to built updates that page in the same commit.
 
 ## Layout
 
@@ -25,6 +28,7 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 osprey-platform/
 ├── apps/mobile/        # Expo (React Native, TypeScript): iOS and Android
 ├── packages/shared/    # types shared by the app and, later, the services
+├── docs/architecture.md  # how every piece fits together: diagrams, flows, reads and writes (rule 6)
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
 ```
