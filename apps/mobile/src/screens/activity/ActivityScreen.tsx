@@ -49,7 +49,9 @@ export function ActivityScreen() {
 
   // Older pages: a row of skeletons while one loads, Try again if it didn't, else the way further back.
   const more = paged.loadingMore ? (
-    <ActivitySkeleton label="Loading older entries" days={1} rows={2} />
+    <View style={styles.day}>
+      <ActivitySkeleton label="Loading older entries" days={1} rows={2} />
+    </View>
   ) : paged.moreError ? (
     <View style={styles.gap16}>
       <ErrorBox error={paged.moreError} onRetry={() => void paged.loadMore()} />
@@ -66,48 +68,50 @@ export function ActivityScreen() {
         <ScrollRow>
           <Choice options={FILTERS} value={filter} onChange={setFilter} format={(f) => FILTER_LABEL[f]} />
         </ScrollRow>
-        <Loaded q={first} label="Loading activity" skeleton={<ActivitySkeleton label="Loading activity" />}>
-          {() => {
-            if (!items?.length && !paged.hasMore) {
-              return (
-                <View style={styles.gap16}>
-                  <Empty
-                    icon="activity"
-                    title="Nothing here yet"
-                    body="Every trade, cash move, approval and settings change lands here, each with why it happened."
-                    action={{ label: 'Try a Demo trade', variant: 'primary', onPress: () => nav.selectTab('trade') }}
-                  />
-                </View>
-              );
-            }
-            return (
-              <>
-                {shown.length === 0 ? (
-                  <View style={styles.gap16}>
+        <View style={styles.gap16}>
+          <Loaded q={first} label="Loading activity" skeleton={<ActivitySkeleton label="Loading activity" />}>
+            {() => {
+              if (!items?.length && !paged.hasMore) {
+                return (
+                  <View>
                     <Empty
-                      title={noMatchText(filter)}
-                      body={`${emptyText(filter)}${paged.hasMore ? " in what's loaded. Older entries may have some." : '.'}`}
-                      action={{ label: 'Clear filter', variant: 'ghost', onPress: () => setFilter('all') }}
+                      icon="activity"
+                      title="Nothing here yet"
+                      body="Every trade, cash move, approval and settings change lands here, each with why it happened."
+                      action={{ label: 'Try a Demo trade', variant: 'primary', onPress: () => nav.selectTab('trade') }}
                     />
                   </View>
-                ) : (
-                  groupByDay(shown).map((day) => (
-                    <View key={day.key} style={styles.day}>
-                      <DayHead label={day.label} count={day.items.length} />
-                      <Card style={styles.list}>
-                        {day.items.map((e, i) => (
-                          <EntryRow key={e.id} entry={e} first={i === 0} onPress={() => nav.push({ name: 'activityEntry', id: e.id })} />
-                        ))}
-                      </Card>
+                );
+              }
+              return (
+                <>
+                  {shown.length === 0 ? (
+                    <View>
+                      <Empty
+                        title={noMatchText(filter)}
+                        body={`${emptyText(filter)}${paged.hasMore ? " in what's loaded. Older entries may have some." : '.'}`}
+                        action={{ label: 'Clear filter', variant: 'ghost', onPress: () => setFilter('all') }}
+                      />
                     </View>
-                  ))
-                )}
-                {more}
-                <Text style={[text.fine, styles.zone]}>{zoneNote()}</Text>
-              </>
-            );
-          }}
-        </Loaded>
+                  ) : (
+                    groupByDay(shown).map((day, i) => (
+                      <View key={day.key} style={i > 0 && styles.day}>
+                        <DayHead label={day.label} count={day.items.length} />
+                        <Card style={styles.list}>
+                          {day.items.map((e, i) => (
+                            <EntryRow key={e.id} entry={e} first={i === 0} onPress={() => nav.push({ name: 'activityEntry', id: e.id })} />
+                          ))}
+                        </Card>
+                      </View>
+                    ))
+                  )}
+                  {more}
+                  <Text style={[text.fine, styles.zone]}>{zoneNote()}</Text>
+                </>
+              );
+            }}
+          </Loaded>
+        </View>
       </Section>
     </ScreenFrame>
   );
@@ -181,7 +185,7 @@ function ActivitySkeleton({ label, days = 2, rows = 3 }: { label: string; days?:
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={label} aria-busy>
       {Array.from({ length: days }, (_, d) => (
-        <View key={d} style={styles.day}>
+        <View key={d} style={d > 0 && styles.day}>
           <View style={styles.dayHead}>
             <Skeleton width={72} height={11} />
           </View>
