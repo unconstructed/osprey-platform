@@ -4,7 +4,7 @@ import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBar, PageHeader, useHeaderHeight } from '../components/AppBar';
-import { BalanceDisplay } from '../components/BalanceDisplay';
+import { BalanceDisplay, type BalanceNote } from '../components/BalanceDisplay';
 import { Footer } from '../components/Footer';
 import { GuardrailsCard } from '../components/GuardrailsCard';
 import { HoldingsCard, holdingsMeta, withShares } from '../components/HoldingsCard';
@@ -22,6 +22,7 @@ import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
+import { formatUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
@@ -118,7 +119,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
   // Live: the user's own wallet on Base Sepolia, its test coins valued at real prices.
   const wallet = useWallet();
-  const { balances } = useWalletBalances(wallet.status === 'in' ? wallet.address : null);
+  const walletRead = useWalletBalances(wallet.status === 'in' ? wallet.address : null);
+  const { balances } = walletRead;
   const liveQty = useMemo<Amounts>(() => (balances && balances.eth > 0 ? { ETH: balances.eth } : {}), [balances]);
   const liveCash = balances?.usdc ?? 0;
   const liveValue = balances ? accountValue(liveCash, liveQty, priceMap) : null;
@@ -129,9 +131,25 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const liveHistory = useValueHistory({ start: liveStart, fills: NO_FILLS, startedAt: yearAgo, range, liveValue });
 
   const balanceUsd = live ? liveValue : demoValue;
-  const period = live ? (balances ? liveHistory.period : null) : demoHistory.period;
+  const history = live ? liveHistory : demoHistory;
+  const period = live && !balances ? null : history.period;
   const holdings = live ? liveHoldings : demoHoldings;
-  const status = live && !balances ? walletStatus(wallet) : undefined;
+
+  // What the balance says when it has no number or no chart: never "loading" for ever.
+  let status: string | undefined;
+  let note: BalanceNote | null = null;
+  if (balanceUsd === null) {
+    if (live && wallet.status !== 'in' && wallet.status !== 'loading') status = walletStatus(wallet);
+    else if (live && wallet.status === 'in' && walletRead.failed && !balances)
+      note = { text: "Balance didn't load", onRetry: walletRead.refresh, busy: walletRead.refreshing };
+    else if (prices.offline || prices.browserOffline) note = { text: "Prices didn't load", onRetry: prices.retry, busy: prices.fetching };
+  } else if (!period && history.failed) {
+    note = { text: "Chart didn't load.", onRetry: history.retry };
+  }
+  // A Demo with no trades yet hasn't changed: say what it is instead.
+  const zeroText = !live && account && account.fills.length === 0 ? `Ready · ${formatUsd(account.startUsd, 0)} of pretend money` : 'No change yet';
+  // The chart: shorter on short phones, taller on desktop. The text above it is always 136.
+  const chartHeight = layout.kind === 'desktop' ? 120 : layout.short ? 64 : 84;
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
 
@@ -187,7 +205,17 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const balanceBlock = (
     <>
       <View ref={displayRef} onLayout={measureAnchors} style={{ marginTop: cols ? SECTION_HEAD : 16 }}>
-        <BalanceDisplay mode={mode} balanceUsd={balanceUsd} period={period} status={status} still={still} />
+        <BalanceDisplay
+          mode={mode}
+          balanceUsd={balanceUsd}
+          period={period}
+          range={range}
+          note={note}
+          status={status}
+          zeroText={zeroText}
+          chartHeight={chartHeight}
+          still={still}
+        />
       </View>
       <RangeKeys value={range} onChange={setRange} />
     </>
