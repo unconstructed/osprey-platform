@@ -377,7 +377,7 @@ function FreshWash({ style }: { style?: object | false }) {
 }
 
 /** Column widths of the wide table; Trade takes what is left. */
-const COL = { when: 48, qty: 120, price: 96, fee: 64, cash: 104 } as const;
+const COL = { when: 44, qty: 120, price: 88, fee: 64, cash: 96 } as const;
 
 /** The wide table's column names. */
 function TableHead() {
