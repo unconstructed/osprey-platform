@@ -263,8 +263,9 @@ const styles = StyleSheet.create({
   approve: { flex: 1.618, paddingHorizontal: 0 },
   note: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  // The text button reaches 8 into the gap, so its label sits 16 from the note (or under it, when wrapped).
-  noteRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 4 },
+  // The text button reaches 8 into the gap, so its label sits 16 from the note (or under it,
+  // when wrapped). 8 above, so its tap area stays 8 clear of Skip and Approve.
+  noteRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 8 },
   ink: { color: color.ink },
   done: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   doneText: { flex: 1 },
