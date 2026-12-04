@@ -3,7 +3,21 @@ import type { ActivityEntry, Strategy, Subscription } from '@osprey/shared';
 import activityFixture from '../../../../../../packages/shared/fixtures/api/activity.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { amountText, exactQty, filterEntries, filterOf, poolLabel, rememberedEntry, rememberEntries, sourceLabel } from '../entries';
+import {
+  amountText,
+  clockTime,
+  dayLabel,
+  exactQty,
+  filterEntries,
+  filterOf,
+  groupByDay,
+  kindTag,
+  noMatchText,
+  poolLabel,
+  rememberedEntry,
+  rememberEntries,
+  sourceLabel,
+} from '../entries';
 
 const [sold, bought] = activityFixture as ActivityEntry[];
 const subscriptions = subscriptionsFixture as Subscription[];
@@ -48,5 +62,39 @@ describe('fill details', () => {
     rememberEntries([sold]);
     expect(rememberedEntry(sold.id)).toBe(sold);
     expect(rememberedEntry('nope')).toBeUndefined();
+  });
+});
+
+describe('the list by day', () => {
+  // Local times, so the tests pass in any time zone.
+  const now = new Date(2026, 11, 4, 15, 30);
+  const at = (day: number, hour: number, minute = 0, year = 2026) => new Date(year, 11, day, hour, minute).toISOString();
+
+  it('name each day: today, yesterday, then the date (with the year when it is another year)', () => {
+    expect(dayLabel(at(4, 9), now)).toBe('Today');
+    expect(dayLabel(at(3, 23, 59), now)).toBe('Yesterday');
+    expect(dayLabel(new Date(2026, 10, 28, 12).toISOString(), now)).toBe('28 Nov');
+    expect(dayLabel(at(31, 12, 0, 2025), now)).toBe('31 Dec 2025');
+  });
+
+  it('keep runs of one day together, in the order given', () => {
+    const list = [at(4, 14), at(4, 9), at(3, 22), at(1, 10), at(1, 8)].map((when, i) => ({ id: String(i), at: when }));
+    const groups = groupByDay(list, now);
+    expect(groups.map((g) => g.label)).toEqual(['Today', 'Yesterday', '1 Dec']);
+    expect(groups.map((g) => g.items.map((x) => x.id))).toEqual([['0', '1'], ['2'], ['3', '4']]);
+    expect(groupByDay([], now)).toEqual([]);
+  });
+
+  it('show the clock time with two digits each', () => {
+    expect(clockTime(at(4, 9, 5))).toBe('09:05');
+  });
+
+  it('tag what happened, and say when a filter finds nothing', () => {
+    expect(kindTag(bought)).toBe('Buy');
+    expect(kindTag(sold)).toBe('Sell');
+    expect(kindTag({ kind: 'cash_out', fill: null })).toBe('Cash out');
+    expect(kindTag({ kind: 'approval_skipped', fill: null })).toBe('Approval');
+    expect(kindTag({ kind: 'permission_expired', fill: null })).toBe('Permission');
+    expect(noMatchText('cash')).toBe('No matches for Cash');
   });
 });

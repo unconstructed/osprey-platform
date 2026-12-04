@@ -1,17 +1,20 @@
 import { COIN_NAMES, type ActivityEntry, type Fill } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Card, Empty, Led, Loaded, Meta, PRETEND_TRADE, Row, Section } from '../../components/ui';
+import { Card, Empty, Led, Loaded, Meta, PRETEND_TRADE, Section, Skeleton } from '../../components/ui';
 import { formatPrice, formatUsd, formatWhen, zoneName } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, font, text } from '../../theme';
-import { amountText, exactQty, poolLabel, rememberedEntry, rememberEntries, sourceLabel } from './entries';
+import { Readout, type ReadoutLine } from '../trade/parts';
+import { amountText, exactQty, kindTag, poolLabel, rememberedEntry, rememberEntries, sourceLabel } from './entries';
 
-// One ledger entry: what happened and why, and for a trade the fill (coin, side, quantity, price, fee, pool,
-// source). There is no GET /activity/{id}: the entry comes from the Activity list, or is looked up page by page.
+// One ledger entry as a printed receipt: what happened and why, and for a trade the fill (coin, side, quantity,
+// price, fee, pool, source). There is no GET /activity/{id}: the entry comes from the Activity list, or is looked
+// up page by page.
 
 const FIND_PAGE = 200;
 const FIND_PAGES = 5;
@@ -39,7 +42,12 @@ export function ActivityEntryScreen({ id }: { id: string }) {
       <EntryDetails entry={entry} />
     ) : (
       <Section n="01" title="Details">
-        <Empty title="We couldn't find that entry" body="It may be too far back to look up here." action={{ label: 'Back', onPress: back }} />
+        <Empty
+          icon="search"
+          title="We couldn't find that entry"
+          body="It may be too far back to look up here. Activity still has it."
+          action={{ label: 'Back to Activity', onPress: back }}
+        />
       </Section>
     );
 
@@ -48,7 +56,7 @@ export function ActivityEntryScreen({ id }: { id: string }) {
       {known ? (
         body(known)
       ) : (
-        <Loaded q={q} label="Loading">
+        <Loaded q={q} label="Looking up the entry" skeleton={<ReceiptSkeleton />}>
           {(found) => body(found)}
         </Loaded>
       )}
@@ -56,49 +64,104 @@ export function ActivityEntryScreen({ id }: { id: string }) {
   );
 }
 
+/** A dotted tear line across the receipt. */
+function Perforation() {
+  return (
+    <View style={styles.perf}>
+      <Svg width="100%" height={1}>
+        <Line x1="0" y1="0.5" x2="100%" y2="0.5" stroke={color.ink2} strokeWidth={1} strokeDasharray="4 4" />
+      </Svg>
+    </View>
+  );
+}
+
 function EntryDetails({ entry }: { entry: ActivityEntry }) {
   const amount = amountText(entry);
   const refused = entry.kind === 'blocked' || entry.kind === 'dropped';
+  const when = `${formatWhen(entry.at, undefined, true)} ${zoneName()}`;
   return (
     <>
-      <Section n="01" title="What happened" meta={<Meta>{formatWhen(entry.at, undefined, true)}</Meta>}>
-        <Card padded>
-          <Text style={text.heading}>{entry.title}</Text>
-          {entry.detail ? <Text style={[text.body, styles.gap8]}>{entry.detail}</Text> : null}
-          {amount ? <Text style={[text.title, styles.gap16, refused && styles.muted]}>{amount}</Text> : null}
-          {refused ? <Text style={[text.fine, styles.gap8]}>Nothing was traded.</Text> : null}
+      <Section n="01" title="Receipt" meta={<Meta>{formatWhen(entry.at, undefined, true)}</Meta>}>
+        <Card>
+          <View style={styles.pad}>
+            <Text style={[text.label, text.labelStrong, refused && styles.refused]}>{kindTag(entry)}</Text>
+            <Text style={[text.heading, styles.gap8]} accessibilityRole="header">
+              {entry.title}
+            </Text>
+            {entry.detail ? <Text style={[text.body, styles.gap8]}>{entry.detail}</Text> : null}
+            {amount ? (
+              <Text
+                style={[styles.amount, refused && styles.struck]}
+                accessibilityLabel={refused ? `${amount}, not traded` : amount}
+              >
+                {amount}
+              </Text>
+            ) : null}
+            {refused ? <Text style={[text.fine, styles.gap4]}>Nothing was traded.</Text> : null}
+          </View>
           {entry.why ? (
-            <View style={styles.why}>
-              <Text style={styles.whyKey}>Why</Text>
-              <Text style={[text.body, styles.grow, styles.whyText]}>{entry.why}</Text>
-            </View>
+            <>
+              <Perforation />
+              <View style={[styles.pad, styles.why]}>
+                <Text style={styles.whyKey}>Why</Text>
+                <Text style={[text.body, styles.grow, styles.whyText]}>{entry.why}</Text>
+              </View>
+            </>
           ) : null}
+          {entry.fill ? null : (
+            <>
+              <Perforation />
+              <View style={styles.pad}>
+                <Readout lines={[{ label: 'Time', value: when }, { label: 'Ref', value: ref(entry.id) }]} />
+              </View>
+            </>
+          )}
         </Card>
       </Section>
-      {entry.fill ? <FillDetails fill={entry.fill} /> : null}
+      {entry.fill ? <FillDetails fill={entry.fill} entryId={entry.id} /> : null}
     </>
   );
 }
 
-function FillDetails({ fill }: { fill: Fill }) {
+/** The last characters of the entry's id, printed like a receipt number. */
+const ref = (id: string) => id.replace(/[^0-9a-z]/gi, '').slice(-8).toUpperCase();
+
+function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
   const inSleeve = !!fill.subscriptionId;
   const subs = useApi(inSleeve ? 'subscriptions' : null, api.getSubscriptions);
   const strategies = useApi(inSleeve ? 'strategies' : null, api.getStrategies);
   const buy = fill.side === 'buy';
+  const figures: ReadoutLine[] = [
+    { label: 'Coin', value: `${COIN_NAMES[fill.coin]} (${fill.coin})` },
+    { label: 'Side', value: buy ? 'Bought' : 'Sold' },
+    { label: 'Quantity', value: `${exactQty(fill.qty)} ${fill.coin}` },
+    { label: 'Price', value: formatPrice(fill.price) },
+    ...(buy ? [] : [{ label: 'Sold for', value: formatUsd(fill.usd) }]),
+    { label: 'Fee', value: formatUsd(fill.fee) },
+    buy ? { label: 'Spent', value: formatUsd(fill.usd), strong: true } : { label: 'Cash received', value: formatUsd(fill.usd - fill.fee), strong: true },
+  ];
+  const where: ReadoutLine[] = [
+    { label: 'Pool', value: poolLabel(fill, subs.data, strategies.data) },
+    { label: 'Source', value: sourceLabel(fill.source) },
+    { label: 'Time', value: `${formatWhen(fill.at, undefined, true)} ${zoneName()}` },
+    { label: 'Ref', value: ref(entryId) },
+  ];
   return (
     <Section n="02" title="Fill" meta={<Meta led={<Led on={false} />}>Pretend</Meta>}>
       <Card>
-        <Row first label="Coin" value={`${COIN_NAMES[fill.coin]} (${fill.coin})`} />
-        <Row label="Side" value={buy ? 'Bought' : 'Sold'} />
-        <Row label="Quantity" value={`${exactQty(fill.qty)} ${fill.coin}`} />
-        <Row label="Price" value={formatPrice(fill.price)} />
-        <Row label={buy ? 'Spent' : 'Sold for'} value={formatUsd(fill.usd)} detail={buy ? 'Fee included' : 'Before the fee'} />
-        <Row label="Fee" value={formatUsd(fill.fee)} detail="0.3%, a placeholder for swap costs" />
-        {buy ? null : <Row label="Cash received" value={formatUsd(fill.usd - fill.fee)} />}
-        <Row label="Pool" value={poolLabel(fill, subs.data, strategies.data)} />
-        <Row label="Source" value={sourceLabel(fill.source)} />
-        <Row label="Time" value={`${formatWhen(fill.at, undefined, true)} ${zoneName()}`} />
-        <View style={styles.note}>
+        <View style={styles.pad}>
+          <Readout lines={figures} />
+          <Text style={[text.fine, styles.gap12]}>
+            {buy ? 'The fee is included in what you spent. ' : 'The fee comes out of what it sold for. '}
+            It is 0.3%, a placeholder for swap costs.
+          </Text>
+        </View>
+        <Perforation />
+        <View style={styles.pad}>
+          <Readout lines={where} />
+        </View>
+        <Perforation />
+        <View style={styles.pad}>
           <Text style={text.fine}>{`${PRETEND_TRADE}. Pretend money at the live Coinbase price.`}</Text>
         </View>
       </Card>
@@ -106,13 +169,42 @@ function FillDetails({ fill }: { fill: Fill }) {
   );
 }
 
+/** Shaped like the receipt: tag, title, detail, the amount, then printed lines. */
+function ReceiptSkeleton() {
+  return (
+    <View style={styles.skeleton} accessibilityRole="progressbar" accessibilityLabel="Looking up the entry" aria-busy>
+      <Skeleton width={120} height={11} />
+      <Card style={styles.gap8}>
+        <View style={styles.pad}>
+          <Skeleton width={48} height={11} />
+          <Skeleton width="70%" height={24} style={styles.gap8} />
+          <Skeleton width="90%" height={16} style={styles.gap8} />
+          <Skeleton width={140} height={32} style={styles.gap16} />
+        </View>
+        <Perforation />
+        <View style={styles.pad}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} width="100%" height={13} style={i ? styles.gap8 : null} />
+          ))}
+        </View>
+      </Card>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  pad: { padding: 16 },
+  gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
+  gap12: { marginTop: 12 },
   gap16: { marginTop: 16 },
   grow: { flex: 1 },
-  muted: { color: color.ink2 },
-  why: { flexDirection: 'row', gap: 8, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  skeleton: { marginTop: 32 },
+  refused: { color: color.loss },
+  amount: { ...StyleSheet.flatten(text.cash), marginTop: 16 },
+  struck: { color: color.ink2, textDecorationLine: 'line-through' },
+  perf: { height: 1, marginHorizontal: 16, opacity: 0.5 },
+  why: { flexDirection: 'row', gap: 8 },
   whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 10, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink },
   whyText: { color: color.ink },
-  note: { padding: 16, borderTopWidth: 1, borderTopColor: color.line },
 });

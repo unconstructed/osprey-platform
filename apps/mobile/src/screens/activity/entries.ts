@@ -40,6 +40,82 @@ export function emptyText(filter: Filter): string {
   return `No ${FILTER_NOUN[filter]} yet`;
 }
 
+/** A filter that finds nothing: "No matches for Cash". */
+export function noMatchText(filter: Filter): string {
+  return `No matches for ${FILTER_LABEL[filter]}`;
+}
+
+/** A short printed tag for what happened, above the entry: "Buy", "Cash in", "Blocked". */
+export function kindTag(e: Pick<ActivityEntry, 'kind' | 'fill'>): string {
+  switch (e.kind) {
+    case 'trade':
+      return e.fill?.side === 'sell' ? 'Sell' : 'Buy';
+    case 'blocked':
+      return 'Blocked';
+    case 'dropped':
+      return 'Dropped';
+    case 'cash_in':
+      return 'Cash in';
+    case 'cash_out':
+      return 'Cash out';
+    case 'subscription_started':
+    case 'subscription_changed':
+    case 'subscription_stopped':
+      return 'Strategy';
+    case 'rule_changed':
+      return 'Rule';
+    case 'permission_granted':
+    case 'permission_revoked':
+    case 'permission_expired':
+      return 'Permission';
+    case 'paused':
+      return 'Paused';
+    case 'resumed':
+      return 'Resumed';
+    case 'limits_changed':
+      return 'Limits';
+    case 'level_changed':
+      return 'Level';
+    case 'account_reset':
+      return 'Reset';
+    default:
+      return 'Approval';
+  }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The clock time of an entry, in the device's time zone: "09:05". */
+export function clockTime(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** What a day is called above its entries: "Today", "Yesterday", "28 Nov", or "28 Nov 2025" in another year. */
+export function dayLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
+}
+
+export type DayGroup<T> = { key: string; label: string; items: T[] };
+
+/** A list, newest first, in runs of the same day (the device's time zone), keeping its order. */
+export function groupByDay<T extends { at: string }>(items: readonly T[], now = new Date()): DayGroup<T>[] {
+  const groups: DayGroup<T>[] = [];
+  for (const item of items) {
+    const key = new Date(item.at).toDateString();
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(item);
+    else groups.push({ key, label: dayLabel(item.at, now), items: [item] });
+  }
+  return groups;
+}
+
 const SOURCE_LABEL: Record<Source, string> = {
   manual: 'By hand',
   strategy: 'Strategy',
