@@ -1,26 +1,29 @@
 import { TRADE_COINS, type AccountMode, type TradeCoin } from '@osprey/shared';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, StyleSheet, Text, View, type TextInput } from 'react-native';
 
 import { CoinRows, CoinTiles, type CoinItem } from '../components/CoinList';
+import { SearchField } from '../components/Field';
 import { OrderSheet } from '../components/OrderSheet';
 import { ScreenFrame } from '../components/ScreenFrame';
-import { Notice } from '../components/StateView';
+import { EmptyState, Notice } from '../components/StateView';
 import { Button, Card, Led, Meta, MoneyText, Section, SinceStartText, Skeleton } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { pricesDown, usePriceHealth } from '../hooks/prices';
 import { usePullToRefresh } from '../hooks/refresh';
+import { announce } from '../lib/announce';
 import { formatAgo, formatUsd } from '../lib/format';
 import { marketPulse, sinceBought, sinceStart, type Change } from '../lib/insights';
 import { FEE_PCT, pulseText } from '../lib/order';
 import { accountValue } from '../lib/paper';
+import { coinMatches, matchesText, normaliseQuery, shownQuery } from '../lib/search';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
 import { useSession } from '../state/session';
 import { color, size, text } from '../theme';
 
-// Buy and sell any coin with pretend money at the live price: what you have, the
-// coins you hold, then every coin. A coin opens its order sheet (a drawer on wide
+// Buy and sell any coin with pretend money at the live price: what you have, a box
+// to find a coin, the coins you hold, then every coin. A coin opens its order sheet (a drawer on wide
 // screens). Live trades come later. When prices are late or offline, the shell's pill
 // says so and offers the one "Try again"; this screen only says what that means here.
 
@@ -28,6 +31,10 @@ type Props = { mode: AccountMode; onModeChange: (mode: AccountMode) => void };
 
 /** Phones show this many of "All coins" until "Show N more". */
 const FOLD = 5;
+/** Between the search box and the lists it narrows: closer than between sections, since they belong together. */
+const AFTER_SEARCH = 24;
+/** A pause in typing this long, and a screen reader hears how many coins match. */
+const SAY_MATCHES_MS = 600;
 /** Content this wide has room for the fee note beside the figures; narrower, it goes under them. */
 const HELPER_BESIDE = 880;
 
@@ -45,6 +52,8 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   const [shown, setShown] = useState<TradeCoin | null>(null);
   const [expanded, setExpanded] = useState(false);
   const afterClose = useRef<(() => void) | null>(null);
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const priceMap = useMemo(() => pricesOf(quotes), [quotes]);
   const total = account ? accountValue(account.cash, account.qty, priceMap) : null;
@@ -69,6 +78,22 @@ export function TradeScreen({ mode, onModeChange }: Props) {
       rest: items.filter((i) => !(i.heldQty > 0)),
     };
   }, [account, priceMap, quotes]);
+
+  // While searching: only the coins that match, every one of them (no "Show N more").
+  const searching = normaliseQuery(query) !== '';
+  const shownMine = searching ? mine.filter((i) => coinMatches(i.coin, query)) : mine;
+  const shownRest = searching ? rest.filter((i) => coinMatches(i.coin, query)) : rest;
+  const matches = shownMine.length + shownRest.length;
+  useEffect(() => {
+    if (!searching) return;
+    const id = setTimeout(() => announce(matchesText(matches)), SAY_MATCHES_MS);
+    return () => clearTimeout(id);
+  }, [searching, matches, query]);
+  const clearSearch = () => {
+    setQuery('');
+    // Web: keyboard focus back in the box (the button it was on is gone). Phones: no keyboard popping up.
+    if (Platform.OS === 'web') searchRef.current?.focus();
+  };
 
   const openCoin = (coin: TradeCoin) => {
     setOpen(coin);
@@ -118,13 +143,13 @@ export function TradeScreen({ mode, onModeChange }: Props) {
 
   // Above the first list: what late prices mean here (the pill above has the retry).
   const notice: ReactNode = down ? <Notice tone="error" body="Trades wait for live prices." style={styles.notice} /> : null;
-  // Above all coins: the whole market in one line, never above your own coins.
-  const pulse = down ? null : pulseText(marketPulse(quotes));
+  // Above all coins: the whole market in one line, never above your own coins, nor over search results.
+  const pulse = down || searching ? null : pulseText(marketPulse(quotes));
   const pulseLine: ReactNode = pulse ? (
     <Text style={[text.readout, styles.pulse]} numberOfLines={1}>
       {pulse}
     </Text>
-  ) : loading ? (
+  ) : loading && !searching ? (
     <Skeleton width={160} height={12} style={styles.pulseSkeleton} />
   ) : null;
 
@@ -143,23 +168,50 @@ export function TradeScreen({ mode, onModeChange }: Props) {
         />
       </Section>
 
-      {mine.length > 0 ? (
-        <Section n="02" title="Your coins" meta={<PriceStatus />}>
+      {/* Right above the lists it narrows, the same at every width. */}
+      <SearchField
+        label="Find a coin"
+        nativeID="coin-search"
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Name or symbol"
+        inputRef={searchRef}
+        style={[{ marginTop: layout.sectionGap }, !phone && styles.searchWide]}
+      />
+
+      {shownMine.length > 0 ? (
+        <Section n="02" title="Your coins" meta={<PriceStatus />} style={styles.afterSearch}>
           {notice}
-          {group(mine, false)}
+          {group(shownMine, false)}
         </Section>
       ) : null}
 
       {/* Holding every coin leaves no "All coins" to show: no empty heading, no market line. */}
-      {rest.length > 0 ? (
+      {shownRest.length > 0 ? (
         <Section
-          n={mine.length > 0 ? '03' : '02'}
+          n={shownMine.length > 0 ? '03' : '02'}
           title="All coins"
-          meta={mine.length > 0 ? <Meta>{`${rest.length} ${rest.length === 1 ? 'coin' : 'coins'}`}</Meta> : <PriceStatus />}
+          meta={shownMine.length > 0 ? <Meta>{`${shownRest.length} ${shownRest.length === 1 ? 'coin' : 'coins'}`}</Meta> : <PriceStatus />}
+          style={shownMine.length > 0 ? undefined : styles.afterSearch}
         >
-          {mine.length > 0 ? null : notice}
+          {shownMine.length > 0 ? null : notice}
           {pulseLine}
-          {group(rest, true)}
+          {group(shownRest, !searching)}
+        </Section>
+      ) : null}
+
+      {/* Nothing matches: say what was looked for, and one way back. */}
+      {searching && matches === 0 ? (
+        <Section n="02" title="All coins" meta={<PriceStatus />} style={styles.afterSearch}>
+          {notice}
+          <Card>
+            <EmptyState
+              icon="search"
+              title={`No matches for “${shownQuery(query)}”`}
+              body="Try a name, like Bitcoin, or a symbol, like BTC."
+              action={{ label: 'Clear search', variant: 'ghost', onPress: clearSearch }}
+            />
+          </Card>
         </Section>
       ) : null}
 
@@ -253,6 +305,8 @@ const styles = StyleSheet.create({
   gap24: { marginTop: 24 },
   right: { textAlign: 'right' },
   prose: { maxWidth: size.prose },
+  searchWide: { maxWidth: 400 },
+  afterSearch: { marginTop: AFTER_SEARCH },
   notice: { marginBottom: 12 },
   pulse: { marginBottom: 8 },
   pulseSkeleton: { marginTop: 2, marginBottom: 10 },

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 
 import { color, font, radius, text } from '../theme';
+import { Icon } from './Icon';
+import { Tap } from './ui';
 
 // A labelled text field: the label always visible above the box (never a
 // placeholder standing in for it), a clear focus border, and one line under the box
@@ -113,6 +115,84 @@ export function Field({
   );
 }
 
+type InputRef = ComponentRef<typeof TextInput>;
+
+/**
+ * A search box: its label above it, a magnifier inside, and a clear button once
+ * something is typed. Body-size text (16, so iOS Safari never zooms in), the search
+ * key on the keyboard, no autocorrect, and Escape clears it on the web. It narrows
+ * as you type, so there's nothing to validate.
+ */
+export function SearchField({
+  label,
+  nativeID,
+  value,
+  onChangeText,
+  placeholder,
+  inputRef,
+  style,
+}: {
+  label: string;
+  nativeID: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder?: string;
+  inputRef?: RefObject<InputRef | null>;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const [focused, setFocused] = useState(false);
+  const own = useRef<InputRef>(null);
+  const ref = inputRef ?? own;
+  const labelId = `${nativeID}-label`;
+  const clear = () => {
+    onChangeText('');
+    // Web: keyboard focus goes back to the box, not to the top of the page. Phones: no keyboard popping up.
+    if (Platform.OS === 'web') ref.current?.focus();
+  };
+  return (
+    <View style={style}>
+      <Text nativeID={labelId} style={[text.label, styles.label]}>
+        {label}
+      </Text>
+      <View style={[styles.searchBox, focused ? styles.searchFocused : styles.searchIdle]}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <Icon name="search" size={20} color={color.ink2} />
+        </View>
+        <TextInput
+          ref={ref}
+          nativeID={nativeID}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={color.ink2}
+          inputMode="search"
+          enterKeyHint="search"
+          returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyPress={(e) => {
+            if (e.nativeEvent.key === 'Escape' && value) onChangeText('');
+          }}
+          accessibilityLabel={label}
+          aria-labelledby={labelId}
+          // The box's border is the focus ring, as in Field.
+          {...(Platform.OS === 'web' ? { dataSet: { field: 'true' } } : null)}
+          style={styles.searchInput}
+        />
+        {value ? (
+          <Tap feedback="highlight" haptic="select" onPress={clear} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clear}>
+            <Icon name="close" size={16} color={color.ink} />
+          </Tap>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   label: { marginBottom: 6 },
   box: {
@@ -146,4 +226,26 @@ const styles = StyleSheet.create({
   // An empty line can still take a line's height on Android.
   empty: { height: 0 },
   error: { color: color.loss },
+  searchBox: {
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // The clear button sits flush with the right edge; the thicker border takes 1 off each side.
+  searchIdle: { borderWidth: 1, borderColor: color.borderStrong, paddingLeft: 12, paddingRight: 1 },
+  searchFocused: { borderWidth: 2, borderColor: color.ink, paddingLeft: 11, paddingRight: 0 },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    paddingVertical: 0,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
+    ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
+  },
+  clear: { width: 44, height: 44, borderRadius: radius.md - 2, alignItems: 'center', justifyContent: 'center' },
 });

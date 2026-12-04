@@ -27,6 +27,7 @@ const PATHS = {
   offline: ['M2.5 9a14 14 0 0 1 19 0', 'M5.5 12.5a9.5 9.5 0 0 1 13 0', 'M8.75 16a5 5 0 0 1 6.5 0', 'M12 19.5h.01', 'M4 3.5l16 17'],
   external: ['M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4'],
   refresh: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M19.5 4.5v4h-4'],
+  search: [circle(10.5, 10.5, 6.5), 'M15.5 15.5 20 20'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof PATHS;
