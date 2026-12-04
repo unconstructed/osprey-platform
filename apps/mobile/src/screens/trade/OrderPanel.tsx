@@ -1,42 +1,51 @@
 import type { Fill, Side, TradeCoin } from '@osprey/shared';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { invalidate } from '../../api/hooks';
-import { AmountField, Button, PRETEND_TRADE } from '../../components/ui';
-import { checkAmount, formatQty, formatUsd } from '../../lib/format';
-import { color, font, radius, text } from '../../theme';
+import { SuccessMark } from '../../components/Celebrate';
+import { AmountField, Button, ErrorBox, PRETEND_TRADE, Segmented, Skeleton } from '../../components/ui';
+import { announce } from '../../lib/announce';
+import { checkAmount, formatPrice, formatQty, formatUsd } from '../../lib/format';
+import { color, text } from '../../theme';
+import { Chip, Readout } from './parts';
 import { describeFill, FEE_PCT, MIN_ORDER_USD, orderProblem, previewOrder } from './tradeMath';
 
 // Buy or sell one coin from the free pool at the live price: POST /trades. "Sell all" sends all: true, so the server
-// sells the whole holding at its own price.
+// sells the whole holding at its own price. The form and its one action come apart, so a screen can pin the action
+// in the thumb zone (above the keyboard while typing) and a sheet can put it in its footer.
 
 const PRESETS = [25, 100, 500];
+const SIDES = [
+  { value: 'buy', label: 'Buy' },
+  { value: 'sell', label: 'Sell' },
+] as const;
 
 /** What a hand trade changes, so other screens refresh. */
 export const TRADE_CHANGES = ['account', 'activity', 'history'] as const;
 
 type Result = { fill: Fill } | { error: string };
 
-export function OrderPanel({
-  coin,
-  price,
-  stale,
-  cash,
-  heldQty,
-  maxPerTradeUsd,
-}: {
+export type OrderInput = {
   coin: TradeCoin;
   price: number | undefined;
   stale: boolean;
-  /** Free cash. */
-  cash: number;
+  /** Free cash; null while the account loads. */
+  cash: number | null;
   /** What the free pool holds of this coin. */
   heldQty: number;
   /** Your most per trade; null: no limit. */
   maxPerTradeUsd?: number | null;
-}) {
+  /** After a fill the action becomes Done, which calls this (close the sheet, go back). */
+  onDone: () => void;
+};
+
+/**
+ * The order form (`form`) and its one action (`action`): Buy BTC / Sell ETH, then Done
+ * once it has filled. A new account (Demo reset) needs a fresh one: key the caller on it.
+ */
+export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd, onDone }: OrderInput): { form: ReactNode; action: ReactNode } {
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('100');
   const [all, setAll] = useState(false);
@@ -49,8 +58,14 @@ export function OrderPanel({
   // Sell all follows the price, so the field always shows what the holding is worth now.
   const shown = sellAll ? heldUsd.toFixed(2) : amount;
   const usd = sellAll ? heldUsd : checkAmount(amount, { min: MIN_ORDER_USD }).usd;
-  const problem = orderProblem({ coin, side, usd, all: sellAll, price, stale, cash, heldQty, maxPerTradeUsd });
+  const freeCash = cash ?? 0;
+  const problem = cash === null ? null : orderProblem({ coin, side, usd, all: sellAll, price, stale, cash: freeCash, heldQty, maxPerTradeUsd });
   const preview = price && usd !== null ? previewOrder({ side, usd, price, all: sellAll, heldQty }) : null;
+  const fill = result && 'fill' in result ? result.fill : null;
+
+  useEffect(() => {
+    if (fill) announce(describeFill(fill));
+  }, [fill]);
 
   const set = (next: string) => {
     setAmount(next);
@@ -64,7 +79,7 @@ export function OrderPanel({
   };
 
   const send = async () => {
-    if (usd === null || problem) return;
+    if (busy || usd === null || problem) return;
     setBusy(true);
     setResult(null);
     try {
@@ -79,25 +94,60 @@ export function OrderPanel({
     }
   };
 
-  const label = sellAll ? `Sell all ${coin}` : usd !== null ? `${buying ? 'Buy' : 'Sell'} ${formatUsd(usd)} of ${coin}` : `${buying ? 'Buy' : 'Sell'} ${coin}`;
+  if (fill) {
+    return {
+      form: <Receipt fill={fill} />,
+      action: <Button label="Done" variant="secondary" onPress={onDone} />,
+    };
+  }
 
-  return (
+  const verb = sellAll ? `Sell all ${coin}` : `${buying ? 'Buy' : 'Sell'} ${coin}`;
+  const fullLabel = sellAll ? verb : usd !== null ? `${buying ? 'Buy' : 'Sell'} ${formatUsd(usd)} of ${coin}` : verb;
+  const action = (
+    <Button
+      label={verb}
+      accessibilityLabel={fullLabel}
+      variant="primary"
+      onPress={() => void send()}
+      disabled={cash === null || usd === null}
+      disabledReason={problem ?? (cash !== null && shown.trim() === '' ? 'Enter an amount of at least $1.' : null)}
+      loading={busy}
+    />
+  );
+
+  if (cash === null) {
+    return {
+      form: (
+        <View accessibilityRole="progressbar" accessibilityLabel="Loading your money" aria-busy>
+          <Skeleton width="100%" height={52} radius={12} />
+          <Skeleton width="100%" height={56} radius={12} style={styles.gap16} />
+          <Skeleton width="100%" height={44} radius={12} style={styles.gap8} />
+        </View>
+      ),
+      action,
+    };
+  }
+
+  // Nothing to sell: no figures, the button says why.
+  const lines = preview && (buying || heldQty > 0)
+    ? buying
+      ? [
+          { label: 'You pay', value: formatUsd(preview.gross) },
+          { label: `Fee ${FEE_PCT}`, value: formatUsd(preview.fee) },
+          { label: 'You get about', value: `${formatQty(preview.qty)} ${coin}`, strong: true },
+        ]
+      : [
+          { label: sellAll ? 'You sell all' : 'You sell about', value: `${formatQty(preview.qty)} ${coin}` },
+          { label: `Fee ${FEE_PCT}`, value: formatUsd(preview.fee) },
+          { label: 'You get about', value: formatUsd(preview.net), strong: true },
+        ]
+    : null;
+
+  const form = (
     <View>
-      <View style={styles.sides} accessibilityRole="radiogroup" accessibilityLabel="Buy or sell">
-        {(['buy', 'sell'] as const).map((s) => (
-          <Pressable
-            key={s}
-            onPress={() => pickSide(s)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: side === s }}
-            style={[styles.side, side === s && styles.sideOn]}
-          >
-            <Text style={[styles.sideText, side === s && styles.sideTextOn]}>{s === 'buy' ? 'Buy' : 'Sell'}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Segmented options={SIDES} value={side} onChange={pickSide} accessibilityLabel="Buy or sell" shape="key" />
 
-      <View style={styles.gap8}>
+      <View style={styles.gap16}>
         <AmountField
           label={buying ? 'Amount to spend' : sellAll ? 'Everything you hold, about' : 'Amount to sell'}
           value={shown}
@@ -108,10 +158,10 @@ export function OrderPanel({
 
       <View style={styles.chips}>
         {PRESETS.map((p) => (
-          <Chip key={p} label={formatUsd(p, 0)} onPress={() => set(String(p))} />
+          <Chip key={p} label={formatUsd(p, 0)} on={!sellAll && amount === String(p)} onPress={() => set(String(p))} />
         ))}
         {buying ? (
-          <Chip label="All cash" onPress={() => set((Math.floor(cash * 100) / 100).toFixed(2))} />
+          <Chip label="All cash" onPress={() => set((Math.floor(freeCash * 100) / 100).toFixed(2))} />
         ) : (
           <Chip
             label="Sell all"
@@ -124,56 +174,49 @@ export function OrderPanel({
         )}
       </View>
 
-      <Text style={[text.fine, styles.gap8]}>
-        {preview
-          ? buying
-            ? `About ${formatQty(preview.qty)} ${coin} · fee ${formatUsd(preview.fee)} (${FEE_PCT}) · you pay ${formatUsd(preview.gross)}`
-            : `${sellAll ? 'All' : 'About'} ${formatQty(preview.qty)} ${coin} · fee ${formatUsd(preview.fee)} (${FEE_PCT}) · you get about ${formatUsd(preview.net)}`
-          : `Each trade pays a ${FEE_PCT} fee. The smallest order is ${formatUsd(MIN_ORDER_USD, 0)}.`}
-      </Text>
-      <Text style={[text.fine, styles.gap4]}>
-        {buying ? `Free cash ${formatUsd(cash)}` : `You hold ${formatQty(heldQty)} ${coin}${price ? ` (${formatUsd(heldUsd)})` : ''}`}
-        {sellAll ? ' · sold at the price when it reaches Osprey' : ''}
-      </Text>
+      <View style={styles.preview}>
+        {lines ? <Readout lines={lines} /> : <Text style={text.fine}>{`Each trade pays a ${FEE_PCT} fee. The smallest order is ${formatUsd(MIN_ORDER_USD, 0)}.`}</Text>}
+        <Text style={[text.fine, styles.gap8]}>
+          {buying ? `Free cash ${formatUsd(freeCash)}` : `You hold ${formatQty(heldQty)} ${coin}${price ? ` (${formatUsd(heldUsd)})` : ''}`}
+          {sellAll ? ' · sold at the price when it reaches Osprey' : ''}
+        </Text>
+      </View>
 
-      <Button
-        label={label}
-        variant="primary"
-        onPress={() => void send()}
-        disabled={usd === null}
-        disabledReason={problem ?? (shown.trim() === '' ? 'Enter an amount.' : null)}
-        loading={busy}
-        style={styles.gap16}
-      />
-
-      {result ? (
-        <View style={styles.result} accessibilityLiveRegion="polite">
-          {'fill' in result ? (
-            <>
-              <Text style={[text.body, styles.ink]}>{describeFill(result.fill)}</Text>
-              <Text style={[text.fine, styles.gap4]}>{PRETEND_TRADE}.</Text>
-            </>
-          ) : (
-            <Text style={[text.body, styles.loss]}>{result.error}</Text>
-          )}
+      {result && 'error' in result ? (
+        <View style={styles.gap16}>
+          <ErrorBox error={result.error} />
         </View>
       ) : null}
     </View>
   );
+
+  return { form, action };
 }
 
-function Chip({ label, onPress, on = false }: { label: string; onPress: () => void; on?: boolean }) {
+/** After a fill: the drawn check (with a light haptic), what happened, and the figures. */
+function Receipt({ fill }: { fill: Fill }) {
+  const bought = fill.side === 'buy';
+  const got = Math.round((fill.usd - fill.fee) * 100) / 100;
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
-    >
-      <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
+    <View>
+      <View style={styles.receiptHead}>
+        <SuccessMark size={40} />
+        <View style={styles.grow}>
+          <Text style={text.label}>{bought ? 'Bought' : 'Sold'}</Text>
+          <Text style={[text.heading, styles.gap4]}>{`${formatQty(fill.qty)} ${fill.coin}`}</Text>
+        </View>
+      </View>
+      <View style={styles.preview}>
+        <Readout
+          lines={[
+            { label: 'Price', value: formatPrice(fill.price) },
+            { label: 'Fee', value: formatUsd(fill.fee) },
+            bought ? { label: 'You paid', value: formatUsd(fill.usd), strong: true } : { label: 'You got', value: formatUsd(got), strong: true },
+          ]}
+        />
+      </View>
+      <Text style={[text.fine, styles.gap16]}>{`${PRETEND_TRADE}. It's in Activity.`}</Text>
+    </View>
   );
 }
 
@@ -181,18 +224,8 @@ const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  ink: { color: color.ink },
-  loss: { color: color.loss },
-  pressed: { opacity: 0.7 },
-  sides: { flexDirection: 'row', padding: 2, borderRadius: radius.key, backgroundColor: color.sunk },
-  side: { flex: 1, height: 44, borderRadius: radius.key - 2, alignItems: 'center', justifyContent: 'center' },
-  sideOn: { backgroundColor: color.ink },
-  sideText: { fontFamily: font.monoMedium, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink2 },
-  sideTextOn: { color: color.onDisplay },
+  grow: { flex: 1 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  chip: { flex: 1, height: 44, borderRadius: radius.key, backgroundColor: color.sunk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  chipOn: { backgroundColor: color.ink },
-  chipText: { fontFamily: font.mono, fontSize: 13, color: color.ink },
-  chipTextOn: { color: color.onDisplay },
-  result: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  preview: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  receiptHead: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 });
