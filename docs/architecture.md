@@ -13,9 +13,9 @@ the blockchain.
 ![Osprey's layers, from the app down to the blockchain](architecture/osprey-architecture.svg)
 
 **Visio file:** [osprey-architecture.vsdx](architecture/osprey-architecture.vsdx). Download it and open it in Visio or
-Visio for the web. Both the Visio file and the picture above are made by
-[`build_diagram.py`](architecture/build_diagram.py). To change them, edit that script and run
-`python3 docs/architecture/build_diagram.py`. Changes made in Visio itself are lost the next time the script runs.
+Visio for the web. It has two pages: **Layers** (the picture above) and **Detailed** (below). The Visio file and
+both pictures are made by [`build_diagram.py`](architecture/build_diagram.py). To change them, edit that script and
+run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself are lost the next time the script runs.
 
 | Layer | What's in it | Today |
 |---|---|---|
@@ -25,6 +25,16 @@ Visio for the web. Both the Visio file and the picture above are made by
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the phone. The AWS dev pieces are set up, but nothing uses them |
 | **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push | Privy (web login), Coinbase prices, the free public RPC |
 | **6. Blockchain** | Base | Sepolia testnet only |
+
+## The detailed drawing
+
+[![Every part of Osprey, grouped in boxes, with labelled arrows](architecture/osprey-architecture-detailed.svg)](architecture/osprey-architecture-detailed.svg)
+
+Page 2 of the Visio file, on one large sheet: zoom in on the part you want. Every part sits in a box with the others
+it belongs with (the app's screens, the trade router's six steps, the Postgres tables, and so on). Each box is a Visio
+group, so it moves as one piece. Arrows are coloured by kind: requests, the trade path, reads and writes, cash in and
+out, and strategies from the lab. Solid means it happens today; dashed means planned. Click the picture to open it
+full size.
 
 <details>
 <summary><b>More detail: step-by-step flows, and who reads and writes what</b></summary>
@@ -248,6 +258,12 @@ Then update **Last checked** at the top. If the lab's `technical.md` changes the
 and say which lab commit it follows. Check that the diagrams still draw (GitHub shows an error box in place of a
 broken one).
 
-The layer drawing: edit the data at the top of `docs/architecture/build_diagram.py`, run it, and commit the script
-with both files it writes. Keep the drawing at this level, one box per service. Step-by-step detail goes in the
-collapsed section.
+The drawings: edit the data at the top of `docs/architecture/build_diagram.py`, run it, and commit the script with
+the three files it writes (the `.vsdx` and both `.svg` previews). Fix any warning it prints before committing.
+
+- **Layers** (page 1, `LAYERS`, `OUTSIDE`, `CHAIN`, `LINKS`): one box per service. Keep it at this level.
+- **Detailed** (page 2, `GROUPS`, `FLOWS`): every part, inside the group box it belongs to, and the arrows between
+  them. A new part goes in an existing group, or in a new group with its own box; never loose on the page. Mark
+  each part and arrow built or planned, as on page 1.
+
+Step-by-step detail goes in the collapsed section above.

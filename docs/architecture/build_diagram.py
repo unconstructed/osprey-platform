@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Draws Osprey's layer diagram as a Visio file and an SVG preview.
+"""Draws Osprey's architecture as a two-page Visio file, with an SVG preview of each page.
 
-Edit the data below (LAYERS, OUTSIDE, CHAIN, LINKS, WHERE_IT_RUNS, RULES, CHECKED), then run:
+- Page 1, "Layers": the overview, one box per service. Data: LAYERS, OUTSIDE, CHAIN, LINKS, WHERE_IT_RUNS, RULES.
+- Page 2, "Detailed": a big sheet to zoom into. Every part sits in a bounding box that is a Visio group (it moves as
+  one piece), and labelled arrows show what flows where. Data: GROUPS and FLOWS.
+
+Edit the data, then run:
 
     python3 docs/architecture/build_diagram.py
 
-It rewrites osprey-architecture.vsdx (open in Visio) and osprey-architecture.svg (the preview shown in
-docs/architecture.md) next to this file. Standard library only. Don't edit the two outputs by hand: the next run
-replaces them. visio-no-style.xml holds Visio's default style settings, copied from a file saved by Visio.
+It rewrites osprey-architecture.vsdx (open in Visio) and the previews osprey-architecture.svg and
+osprey-architecture-detailed.svg next to this file, and prints a warning for any text that does not fit its box.
+Standard library only. Don't edit the outputs by hand: the next run replaces them. visio-no-style.xml holds Visio's
+default style settings, copied from a file saved by Visio.
 """
 
 import math
@@ -21,6 +26,7 @@ CHECKED = '2026-12-04'
 
 BUILT, PARTLY, PLANNED = 'built', 'partly', 'planned'
 
+# ==== Page 1: Layers =============================================================================================
 # The left stack, top to bottom: (number, name, what it is, rows).
 # A row is (caption, items); an item is (name, detail, status, shape), shape 'box' or 'store' (a cylinder).
 LAYERS = [
@@ -93,8 +99,305 @@ RULES = [
     'The app talks only to the App API, never to the database.',
 ]
 
-# ---- Look ----------------------------------------------------------------------------------------------------
-PAGE_W, PAGE_H = 17.0, 11.0  # inches, landscape tabloid
+
+# ==== Page 2: Detailed ===========================================================================================
+# A 49 x 36 inch sheet. Positions are inches from the page's top-left corner: (x, y, width, height).
+#
+# GROUPS: G(id, parent, title, subtitle, (x, y, w, h), columns, items). A group is a bounding box, drawn inside its
+# parent group (None for the page), so its box must sit inside the parent's. Its items fill a grid of `columns`
+# below the title, left to right, top to bottom. An item is I(id, name, detail, status), or with store=True for a
+# data store (drawn as a cylinder). Ids name the item or group in FLOWS and in Visio.
+#
+# FLOWS: F(from, to, kind, label, status, via, both, at). `from` and `to` are 'id:side' or 'id:side:fraction': id is
+# an item or a group, side is top, bottom, left or right, and fraction (0 to 1, default 0.5) is where along that
+# side. The arrow leaves `from` straight out of that side, then turns at each value in `via` in order: a value is
+# the y it runs to while going up or down, or the x while going left or right. Then it turns into `to`.
+# `both` puts a head on each end. The label sits on the longest straight stretch, or centred on `at` (x, y).
+# The status of a flow sets its line: solid when it happens today, dashed when planned.
+KINDS = {  # kind: (colour, legend)
+    'app': ('#2B5C9E', 'Requests and calls'),
+    'trade': ('#C2571A', 'The trade path (steps 1 to 6)'),
+    'data': ('#5F6B7A', 'Reads and writes to our data'),
+    'cash': ('#1F7A72', 'Cash in and out'),
+    'lab': ('#7A4BA8', 'Strategies from the lab'),
+}
+
+
+def G(gid, parent, title, subtitle, rect, columns=1, items=()):
+    return gid, parent, title, subtitle, rect, columns, items
+
+
+def I(iid, name, detail, status, store=False):
+    return iid, name, detail, status, store
+
+
+def F(src, dst, kind, label, status=PLANNED, via=(), both=False, at=None):
+    return src, dst, kind, label, status, via, both, at
+
+
+GROUPS = [
+    # ---- Row 1: the app, the lab, delivery and admin, Privy
+    G('device', None, "CUSTOMER'S PHONE OR BROWSER", 'the Osprey app: one Expo codebase for iOS, Android and web '
+      '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
+    G('screens', 'device', 'Screens', 'what people see', (1.25, 3.55, 11.0, 1.75), 4, [
+        I('scr_home', 'Home', 'portfolio value, chart, holdings, the sample signal', BUILT),
+        I('scr_trade', 'Trade', 'buy and sell any coin at live prices', BUILT),
+        I('scr_activity', 'Activity', 'every trade, newest first', BUILT),
+        I('scr_account', 'Account', 'log in, wallet address, test balances (web only for now)', PARTLY),
+    ]),
+    G('appstate', 'device', 'App state', 'what the app keeps while it runs', (1.25, 5.5, 11.0, 1.75), 4, [
+        I('st_demo', 'Demo account', '10,000 USD of pretend money; 0.3% placeholder fee', BUILT),
+        I('st_signal', 'Sample signal', 'a placeholder; Approve fills it in Demo', BUILT),
+        I('st_wallet', 'Wallet (Live)', 'Privy login, address and balances; web only for now', PARTLY),
+        I('st_prices', 'Live prices', 'every coin, from Coinbase every 20 seconds', BUILT),
+    ]),
+    G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
+        I('dev_storage', 'Phone storage', 'osprey.demo.v1: Demo cash, holdings and trades', BUILT, store=True),
+        I('dev_session', 'Privy session', "the login, kept by Privy's SDK; keys stay inside Privy", PARTLY),
+    ]),
+    G('frontdoor', None, 'FRONT DOOR', 'how requests reach our servers', (1.0, 9.9, 11.5, 1.8), 3, [
+        I('fd_domain', 'Domain and HTTPS', 'one address, encrypted', PLANNED),
+        I('fd_lb', 'Load balancer', 'spreads requests across servers', PLANNED),
+        I('fd_waf', 'Firewall (WAF)', 'blocks attacks and floods', PLANNED),
+    ]),
+    G('lab', None, 'STRATEGY LAB', 'unconstructed/osprey, a separate repo', (13.5, 2.8, 8.0, 6.6), 2, [
+        I('lab_research', 'Research and backtests', 'Nautilus backtests and validation, with fees, slippage and gas',
+          PARTLY),
+        I('lab_approval', 'Owner approval', 'only strategies you approve ship; none approved yet', PARTLY),
+        I('lab_export', 'Export config', "exports/<name>/config.yaml: each setting's default and approved range",
+          PLANNED),
+        I('lab_parity', 'Decision-parity test', 'proves the rules service decides exactly like Nautilus', PLANNED),
+        I('lab_risk', 'Risk levels', 'config/risk_levels.yaml: the Steady, Balanced and Bold guardrails', BUILT),
+        I('lab_package', 'Strategy package', 'versioned Python package of decision code; never copied', PLANNED),
+    ]),
+    G('hosting', None, 'APP DELIVERY AND HOSTING', 'how the app reaches phones, and where our services run',
+      (22.5, 2.8, 13.0, 3.1), 5, [
+          I('host_expogo', 'Expo Go testing', 'your phone loads the app from your build server, through a tunnel',
+            BUILT),
+          I('host_eas', 'EAS builds', 'the development build comes first: login on the phone needs it', PLANNED),
+          I('host_stores', 'App stores', 'App Store and Google Play', PLANNED),
+          I('host_web', 'Web hosting', 'serves the web app', PLANNED),
+          I('host_servers', 'Servers', 'run our services in Docker; the AWS dev box is set up', PARTLY),
+      ]),
+    G('admin', None, 'ADMIN DASHBOARD', 'for you', (22.5, 6.3, 13.0, 3.1), 5, [
+        I('adm_lookup', 'User lookup', "a customer's account, trades and permissions", PLANNED),
+        I('adm_health', 'Strategy health', "live results against each risk level's range", PLANNED),
+        I('adm_halt', 'Halt a strategy', 'stops new trades for that strategy', PLANNED),
+        I('adm_revoke', 'Revoke', 'remove auto-trading for one customer, or for everyone', PLANNED),
+        I('adm_kill', 'Kill switch', 'stops every trade in the router at once', PLANNED),
+    ]),
+    G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
+        I('pv_login', 'Email login', 'works on the web today; the phone needs the development build', PARTLY),
+        I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; keys never leave Privy', PARTLY),
+        I('pv_token', 'Token check', 'tells the App API whether a login is real', PLANNED),
+        I('pv_passkey', 'Face ID passkey', 'the customer confirms approvals and cash-outs on the phone', PLANNED),
+        I('pv_policy', 'Signer and policy', "our key may sign only the swaps a customer's policy allows",
+          PLANNED),
+        I('pv_gas', 'Gas sponsorship', 'we pay the network fees, so customers never need ETH', PLANNED),
+    ]),
+
+    # ---- Row 2: our services and the outside services they call
+    G('customer', None, 'OUR SERVICES: CUSTOMER SIDE', '', (1.0, 12.2, 11.5, 8.6)),
+    G('api', 'customer', 'App API', "Python (FastAPI); the app's only way in", (1.25, 12.95, 7.0, 3.75), 3, [
+        I('api_auth', 'Login check', 'verifies the Privy token on every request', PLANNED),
+        I('api_portfolio', 'Portfolio and history', 'balances, trades, cash in and out', PLANNED),
+        I('api_subs', 'Strategies', 'subscribe; mode (Auto or Approve); settings', PLANNED),
+        I('api_rules', 'Rules and mixes', 'saves a new version; refuses anything outside the risk level', PLANNED),
+        I('api_approvals', 'Approvals', 'approve or skip a pending trade', PLANNED),
+        I('api_limits', 'Limits and pause', 'personal limits, loss limit, Pause everything', PLANNED),
+    ]),
+    G('perms', 'customer', 'Permissions', 'Auto-trade on and off', (8.5, 12.95, 3.75, 3.75), 1, [
+        I('perm_summary', 'Plain-English summary', 'what Auto-trade would allow, shown before Face ID', PLANNED),
+        I('perm_policy', 'Make the policy', 'from the risk level and limits: swaps only, caps, 90 days', PLANNED),
+        I('perm_record', 'Record and revoke', 'grants, renewals and revokes, all logged', PLANNED),
+    ]),
+    G('ramps', 'customer', 'Ramps', 'cash in and cash out', (1.25, 16.95, 5.35, 3.6), 1, [
+        I('ramp_session', 'Start a session', 'a single-use Coinbase session or a signed MoonPay link', PLANNED),
+        I('ramp_webhook', 'Webhooks', 'the partner says it is done; we record it in the ledger', PLANNED),
+        I('ramp_cashout', 'Cash-out address', 'the customer sends USDC there with Face ID', PLANNED),
+    ]),
+    G('notify', 'customer', 'Notifications', '', (6.85, 16.95, 5.4, 3.6), 1, [
+        I('ntf_push', 'Push', 'approval requests, trade results, alerts', PLANNED),
+        I('ntf_inbox', 'Inbox', 'the same messages, kept in the app', PLANNED),
+        I('ntf_email', 'Monthly email', 'statements', PLANNED),
+    ]),
+    G('engine', None, 'DECISION ENGINE', 'decides what to trade; never touches a wallet', (13.5, 12.2, 8.0, 8.6)),
+    G('nautilus', 'engine', 'Nautilus engine', 'the chef: one node per strategy', (13.75, 12.95, 7.5, 4.1), 3, [
+        I('nt_steady', 'Steady node', 'rebalancing; trades its own paper model account', PLANNED),
+        I('nt_balanced', 'Balanced node', 'dip buying; trades its own paper model account', PLANNED),
+        I('nt_bold', 'Bold node', 'momentum; trades its own paper model account', PLANNED),
+        I('nt_market', 'Market data', 'live prices from Coinbase into every node', PLANNED),
+        I('nt_pinned', 'Pinned versions', 'package, export and model hash; refuses to start on a mismatch',
+          PLANNED),
+    ]),
+    G('rules', 'engine', 'Rules service', 'customer rules and Hold this mix', (13.75, 17.3, 7.5, 3.25), 3, [
+        I('rl_rules', 'Customer rules', 'for example: if BTC drops 10%, buy 100 USD', PLANNED),
+        I('rl_mix', 'Hold this mix', 'once a day: past the drift band, rebalance', PLANNED),
+        I('rl_code', 'Same decision code', "imports the lab's package; never its own copy", PLANNED),
+    ]),
+    G('money', None, 'MONEY PATH', 'one decision becomes one right-sized trade per customer',
+      (22.5, 12.2, 13.0, 8.6)),
+    G('risk', 'money', 'Risk engine', 'four layers; any error refuses the trade', (22.75, 12.95, 8.5, 3.6), 4, [
+        I('rk_platform', '1 Platform', 'kill switch, volume cap, rate limits, stale-price guard', PLANNED),
+        I('rk_level', '2 Strategy and level', "auto-halt; the lab's guardrails: coins, max per coin, cash floor",
+          PLANNED),
+        I('rk_customer', '3 Customer', 'their settings and limits, loss-limit pause, Pause everything', PLANNED),
+        I('rk_wallet', '4 Wallet permission', 'the backstop: Privy refuses anything outside the policy', PLANNED),
+    ]),
+    G('watcher', 'money', 'Chain watcher', '', (31.5, 12.95, 3.75, 3.6), 1, [
+        I('cw_confirm', 'Confirm', 'follows each swap until it is confirmed', PLANNED),
+        I('cw_reconcile', 'Reconcile', 'our records against the chain; a mismatch pauses Auto-trade', PLANNED),
+    ]),
+    G('router', 'money', 'Trade router', 'the waiter: one service for all customers', (22.75, 16.8, 12.5, 3.75), 6, [
+        I('tr_intake', '1 Intake', 'save the signal; ignore a repeat; drop it if late', PLANNED),
+        I('tr_fanout', '2 Fan-out', 'find subscribers and their mode; one job each', PLANNED),
+        I('tr_size', '3 Size', "read the customer's coins; size from allocation and limits", PLANNED),
+        I('tr_check', '4 Check', 'the risk engine says yes, or the trade stops', PLANNED),
+        I('tr_quote', '5 Quote', '0x route with a minimum-received amount', PLANNED),
+        I('tr_execute', '6 Execute', 'Auto: sign with our key. Approve: push, the customer signs. Never twice.',
+          PLANNED),
+    ]),
+    G('market', None, 'OUTSIDE SERVICES: MARKET AND CHAIN', '', (36.5, 12.2, 10.5, 8.6)),
+    G('coinbase', 'market', 'Coinbase Exchange', 'free public market data', (36.75, 12.95, 10.0, 2.95), 1, [
+        I('cb_stats', 'Prices', 'last price and 24 hour change', BUILT),
+        I('cb_candles', 'Candles', "price history for the app's charts", BUILT),
+        I('cb_feed', 'Live feed', 'prices into the Nautilus nodes', PLANNED),
+    ]),
+    G('rpc', 'market', 'RPC provider', 'the free public Base Sepolia RPC today', (36.75, 16.15, 10.0, 2.3), 1, [
+        I('rpc_read', 'Read', 'balances and coins; the app reads test ETH and USDC today', BUILT),
+        I('rpc_send', 'Send and watch', 'swaps go out; the chain watcher follows them', PLANNED),
+    ]),
+    G('zerox', 'market', '0x Swap API', '', (36.75, 18.7, 10.0, 1.85), 1, [
+        I('zx_quote', 'Quote', 'the best route across exchanges, with price protection', PLANNED),
+    ]),
+
+    # ---- Row 3: our data, and the outside services for cash and messages
+    G('postgres', None, 'POSTGRES', "one shared database; each customer's rows are kept apart by Row-Level "
+      'Security. Set up on the AWS dev box; no tables yet', (1.0, 22.0, 11.5, 6.6)),
+    G('pg_customers', 'postgres', 'Customers', 'a change is a new version', (1.25, 22.75, 4.6, 5.6), 2, [
+        I('db_users', 'users', 'Privy ID, wallet address', PLANNED, store=True),
+        I('db_settings', 'settings', 'risk level, limits', PLANNED, store=True),
+        I('db_subs', 'subscriptions', 'strategy, mode, settings', PLANNED, store=True),
+        I('db_rules', 'rules', 'customer rules', PLANNED, store=True),
+        I('db_mixes', 'mixes', 'Hold this mix: coins, band, mode', PLANNED, store=True),
+        I('db_perms', 'permissions', 'policy ID, version, expiry', PLANNED, store=True),
+    ]),
+    G('pg_records', 'postgres', 'Records', '', (6.1, 22.75, 2.9, 5.6), 1, [
+        I('db_cash', 'cash in and out', 'ramp sessions and results', PLANNED, store=True),
+        I('db_audit', 'audit log', 'grants, revokes, approvals, signings; append-only', PLANNED, store=True),
+        I('db_prices', 'price history', 'candles and strategy results, by date', PLANNED, store=True),
+    ]),
+    G('pg_trading', 'postgres', 'Trading', '', (9.25, 22.75, 3.0, 5.6), 1, [
+        I('db_signals', 'signals', 'unique signal ID', PLANNED, store=True),
+        I('db_approvals', 'approvals', 'pending; expire with the signal', PLANNED, store=True),
+        I('db_trades', 'trades', 'one per signal per customer', PLANNED, store=True),
+        I('db_ledger', 'ledger', 'append-only; mirrors the chain', PLANNED, store=True),
+    ]),
+    G('redis', None, 'REDIS', 'fast data; Valkey on the AWS dev box, unused', (13.5, 22.0, 8.0, 6.6), 2, [
+        I('rd_prices', 'Live prices', 'for the rules and the risk engine', PLANNED, store=True),
+        I('rd_signals', 'Signal stream', 'Nautilus to the trade router: coin, target, reason, price, expiry', PLANNED,
+          store=True),
+        I('rd_limits', 'Rate limits', 'per customer and per service', PLANNED, store=True),
+        I('rd_cache', 'Nautilus cache', 'crash recovery', PLANNED, store=True),
+    ]),
+    G('vault', None, 'QUEUES AND SECRETS', '', (22.5, 22.0, 13.0, 6.6)),
+    G('queues', 'vault', 'Queues (SQS)', '', (22.75, 22.75, 7.0, 5.6), 1, [
+        I('q_trades', 'Trade queue', 'one job per customer per signal; SQS is set up on AWS, unused', PLANNED,
+          store=True),
+        I('q_failed', 'Failed-trade queue', 'after 5 failed tries; a person reviews it', PLANNED, store=True),
+    ]),
+    G('secrets', 'vault', 'Secret store', 'KMS and Secrets Manager', (30.0, 22.75, 5.25, 5.6), 1, [
+        I('sec_key', 'Auto-trading key', 'only the trade router may use it; every use logged', PLANNED,
+          store=True),
+        I('sec_privy', 'Privy app secret', 'for our server calls to Privy', PLANNED, store=True),
+        I('sec_other', 'Other keys', '0x, RPC and ramp partners', PLANNED, store=True),
+    ]),
+    G('cash', None, 'OUTSIDE SERVICES: CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
+    G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 22.75, 10.0, 3.45), 2, [
+        I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
+        I('ext_moonpay', 'MoonPay', 'the same, as a second partner', PLANNED),
+    ]),
+    G('messages', 'cash', 'Messages', '', (36.75, 26.45, 10.0, 1.9), 1, [
+        I('ext_push', 'Expo push', 'delivers notifications through Apple and Google', PLANNED),
+    ]),
+
+    # ---- Row 4: where it runs, records and alerts, the blockchain
+    G('aws', None, 'WHERE IT RUNS TODAY: AWS DEV', 'Terraform in infra/; set up, nothing uses it yet; about 19 USD '
+      'a month', (1.0, 29.8, 11.5, 5.2), 3, [
+          I('aws_vpc', 'Network', 'VPC, no NAT gateway', PARTLY),
+          I('aws_box', 'Dev box', 't4g.small: Postgres 17 and Valkey 8 in Docker', PARTLY),
+          I('aws_sqs', 'SQS', 'trade queue and failed-trade queue', PARTLY),
+          I('aws_kms', 'KMS and secrets', 'a key and 2 empty secret slots', PARTLY),
+          I('aws_state', 'Terraform state', 'S3 bucket', BUILT),
+          I('aws_prod', 'Production', 'not decided: AWS as planned, or one server and Supabase', PLANNED),
+      ]),
+    G('records', None, 'RECORDS AND ALERTS', '', (13.5, 29.8, 8.0, 5.2), 2, [
+        I('rec_archive', 'Locked archive', 'scheduled copies of the ledger and audit log no one can change (S3 '
+          'Object Lock)', PLANNED, store=True),
+        I('rec_monitor', 'Monitoring', 'failed swaps, queue backlog, mismatches, outages: pages you', PLANNED),
+    ]),
+    G('base', None, 'BASE BLOCKCHAIN', 'Sepolia testnet only; the truth for every balance', (22.5, 29.8, 24.5, 5.2)),
+    G('ch_wallets', 'base', 'Customer wallets', 'smart wallets each customer owns; we never hold their money',
+      (22.75, 30.55, 15.0, 4.2), 3, [
+          I('ch_usdc', 'USDC', 'cash, shown as dollars; test USDC today', BUILT, store=True),
+          I('ch_eth', 'ETH', 'test ETH today', BUILT, store=True),
+          I('ch_cbbtc', 'cbBTC', 'bitcoin on Base, backed 1:1 by Coinbase', PLANNED, store=True),
+      ]),
+    G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 30.55, 8.75, 4.2), 1, [
+        I('ch_0x', '0x swap contracts', 'route each swap through Uniswap and other exchanges', PLANNED),
+    ]),
+]
+
+FLOWS = [
+    # The app's calls today, over the top of the page
+    F('scr_account:right', 'rpc_read:right', 'app', 'test ETH and USDC balances', BUILT, (12.7, 2.3, 47.4),
+      at=(17.0, 2.3)),
+    F('st_prices:right', 'cb_stats:right', 'app', 'prices and chart history, every 20 seconds', BUILT,
+      (12.9, 2.48, 47.2), at=(24.5, 2.48)),
+    F('dev_session:right', 'pv_login:left', 'app', 'log in with email; wallet address', BUILT, (13.1, 2.66, 36.2),
+      at=(31.5, 2.66)),
+    # Requests to our services
+    F('device:bottom', 'frontdoor:top', 'app', 'HTTPS requests', at=(8.3, 9.65)),
+    F('frontdoor:bottom:0.5', 'api:top', 'app', ''),
+    F('admin:bottom:0.12', 'frontdoor:right:0.17', 'app', 'admin requests'),
+    F('api:top:0.9', 'pv_token:left', 'app', 'is this login real?', via=(11.95, 12.75, 10.5, 35.65), at=(28.0, 10.5)),
+    F('perm_policy:right', 'pv_policy:left:0.3', 'app', 'make the policy; add or remove our signer',
+      via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
+    F('api:left', 'pg_customers:left', 'data', 'reads and\nwrites', via=(0.5,), both=True, at=(0.5, 21.6)),
+    F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',
+      via=(0.25, 29.45, 36.15), both=True, at=(18.0, 29.45)),
+    F('ntf_push:right', 'ext_push:left', 'app', 'push messages', via=(13.0, 29.2, 35.95), at=(26.0, 29.2)),
+    # The trade path
+    F('lab_package:bottom:0.8', 'engine:top', 'lab', 'pinned package and export', at=(20.53, 8.86)),
+    F('cb_feed:left', 'nautilus:top:0.95', 'trade', 'live prices', via=(35.6, 11.5)),
+    F('nautilus:right:0.92', 'rd_signals:right:0.3', 'trade', 'signals', via=(21.95,), at=(21.95, 18.0)),
+    F('rd_signals:right:0.7', 'tr_intake:bottom', 'trade', '', via=(22.2, 21.35)),
+    F('rules:right', 'tr_intake:left', 'trade', ''),
+    F('tr_intake:right', 'tr_fanout:left', 'trade', ''),
+    F('tr_fanout:right', 'tr_size:left', 'trade', ''),
+    F('tr_size:right', 'tr_check:left', 'trade', ''),
+    F('tr_check:right', 'tr_quote:left', 'trade', ''),
+    F('tr_quote:right', 'tr_execute:left', 'trade', ''),
+    F('tr_fanout:bottom', 'q_trades:top', 'trade', 'one job per\ncustomer', at=(25.9, 22.45)),
+    F('q_trades:top', 'tr_size:bottom', 'trade', 'a worker\ntakes it', at=(27.97, 22.45)),
+    F('q_trades:bottom', 'q_failed:top', 'trade', 'after 5 failed tries'),
+    F('tr_check:top', 'risk:bottom', 'trade', 'yes or no', both=True, at=(30.03, 16.67)),
+    F('money:right:0.615', 'rpc:left', 'trade', 'coins and swaps', at=(36.1, 17.49)),
+    F('tr_quote:bottom', 'zx_quote:left', 'trade', 'quote', via=(20.1,), at=(34.4, 20.1)),
+    F('tr_execute:right', 'pv_policy:left:0.7', 'trade', 'Auto: sign this swap', via=(36.05,), at=(36.05, 16.0)),
+    F('sec_key:top', 'tr_execute:bottom', 'trade', 'signing key', at=(34.17, 21.4)),
+    F('privy:right:0.95', 'base:right:0.6', 'trade', 'sends the swap;\nwe pay the gas', via=(47.8,),
+      at=(47.8, 32.15)),
+    F('rpc_send:right', 'base:right:0.3', 'app', 'reads (today)\nand sends', BUILT, via=(47.6,), at=(48.4, 24.0)),
+    F('router:bottom:0.05', 'pg_trading:right', 'data', 'signals, approvals, trades, ledger', via=(21.15, 12.9)),
+    # Cash in and out
+    F('cash_partners:right', 'ch_wallets:top:0.97', 'cash', 'USDC in and out', via=(47.2, 29.3), both=True,
+      at=(42.0, 29.3)),
+]
+
+# ==== Look =======================================================================================================
+PAGE_W, PAGE_H = 17.0, 11.0  # page 1, inches, landscape tabloid
+DETAIL_W, DETAIL_H = 49.0, 36.0  # page 2
 FONT = 'Calibri'
 INK, SOFT, FAINT = '#1E2B38', '#55606E', '#8A94A1'
 TAB, TAB_SOFT = '#243447', '#C9D4E0'
@@ -111,19 +414,46 @@ RIGHT_X, RIGHT_W = 13.0, 3.5
 BOX_W, BOX_H, STORE_H, GAP = 1.74, 0.66, 0.84, 0.2
 
 
-# ---- Drawing: every call adds a Visio shape and the matching SVG ------------------------------------------------
+# ==== Drawing: every call adds a Visio shape and the matching SVG ================================================
 class Drawing:
-    def __init__(self):
-        self.shapes, self.svg = [], []
+    def __init__(self, page_w, page_h):
+        self.page_w, self.page_h = page_w, page_h
+        self.svg, self.colors, self.warnings = [], {ARROW}, []
+        self._next_id = 1
+        self._open = [(0.0, 0.0, page_w, page_h, '', 0, [])]  # the page, then each open group: x, y, w, h, ...
 
-    def _id(self):
-        return len(self.shapes) + 1
+    @property
+    def shapes(self):
+        return self._open[0][6]
+
+    def _new_id(self):
+        self._next_id += 1
+        return self._next_id - 1
+
+    def _pin(self, x, y, w, h):
+        """The centre of (x, y, w, h) in the open group's own coordinates: from its bottom-left, y up."""
+        gx, gy, _, gh = self._open[-1][:4]
+        return x + w / 2 - gx, gy + gh - y - h / 2
+
+    def begin_group(self, name, x, y, w, h):
+        self._open.append((x, y, w, h, name, self._new_id(), []))
+        self.svg.append(f'<g id="{escape(name)}">')
+
+    def end_group(self):
+        x, y, w, h, name, sid, shapes = self._open.pop()
+        self._open[-1][6].append(_vgroup(sid, name, *self._pin(x, y, w, h), w, h, shapes))
+        self.svg.append('</g>')
 
     def box(self, x, y, w, h, fill=None, line=None, dashed=False, weight=1.0, rounding=0.0, lines=(), align='center',
-            store=False):
+            store=False, name=None):
         """A rectangle (or a cylinder when store=True) at (x, y) from the page's top-left, in inches."""
         e = min(0.09, h * 0.14) if store else 0
-        self.shapes.append(_vshape(self._id(), x, y, w, h, fill, line, dashed, weight, rounding, lines, align, e))
+        sid = self._new_id()
+        self._open[-1][6].append(_vshape(sid, name or f'Shape{sid}', *self._pin(x, y, w, h), w, h, fill, line,
+                                         dashed, weight, rounding, lines, align, e))
+        need = sum(size * 1.18 / 72 for _, size, _, _ in lines) + 0.04 + 2 * e
+        if lines and need > h + 0.03:
+            self.warnings.append(f'text taller than its box ({need:.2f} > {h:.2f} in): {lines[0][0]!r}')
         stroke = f'stroke="{line}" stroke-width="{weight * 4 / 3:.2f}"' if line else 'stroke="none"'
         dash = ' stroke-dasharray="5 3.5"' if dashed else ''
         fill_attr = f'fill="{fill}"' if fill else 'fill="none"'
@@ -143,15 +473,29 @@ class Drawing:
     def text(self, x, y, w, h, lines, align='left'):
         self.box(x, y, w, h, lines=lines, align=align)
 
+    def path(self, points, color=ARROW, dashed=False, both=False, weight=1.25):
+        """An arrow through points (x, y from the page's top-left), with its head at the last point. Always on the
+        page itself, never inside a group, so it can join any two shapes."""
+        self.colors.add(color)
+        up = [(x, self.page_h - y) for x, y in points]
+        self.shapes.append(_varrow(self._new_id(), up, color, dashed, both, weight))
+        dash = f' stroke-dasharray="{6 * weight / 1.25:.1f} {4 * weight / 1.25:.1f}"' if dashed else ''
+        mark = f'url(#head{color[1:]})'
+        self.svg.append(f'<polyline points="{" ".join(f"{_px(x):.1f},{_px(y):.1f}" for x, y in points)}" fill="none" '
+                        f'stroke="{color}" stroke-width="{weight * 4 / 3:.2f}"{dash} marker-end="{mark}"'
+                        + (f' marker-start="{mark}"' if both else '') + '/>')
+
     def arrow(self, x1, y1, x2, y2, dashed=False):
-        self.shapes.append(_varrow(self._id(), x1, y1, x2, y2, dashed))
-        dash = ' stroke-dasharray="6 4"' if dashed else ''
-        self.svg.append(f'<line x1="{_px(x1):.1f}" y1="{_px(y1):.1f}" x2="{_px(x2):.1f}" y2="{_px(y2):.1f}" '
-                        f'stroke="{ARROW}" stroke-width="1.7"{dash} marker-end="url(#head)"/>')
+        self.path([(x1, y1), (x2, y2)], dashed=dashed)
 
 
 def line(text, size=9.0, bold=False, color=INK):
     return (text, size, bold, color)
+
+
+def text_width(text, size, bold=False):
+    """A rough width in inches, for Calibri."""
+    return len(text) * size / 72 * (0.56 if bold else 0.5)
 
 
 def wrapped(text, width, size, bold=False, color=SOFT):
@@ -163,13 +507,13 @@ def wrapped(text, width, size, bold=False, color=SOFT):
     return out
 
 
-def item_lines(name, detail, width):
-    return wrapped(name, width, 10.5, True, INK) + wrapped(detail, width, 8.5, False, SOFT)
+def item_lines(name, detail, width, name_size=10.5, detail_size=8.5):
+    return wrapped(name, width, name_size, True, INK) + wrapped(detail, width, detail_size, False, SOFT)
 
 
-# ---- Layout ----------------------------------------------------------------------------------------------------
-def build():
-    d = Drawing()
+# ==== Page 1 layout ==============================================================================================
+def build_layers():
+    d = Drawing(PAGE_W, PAGE_H)
     d.text(0.5, 0.42, 12, 0.42, [line('Osprey: system architecture', 20, True, INK)])
     d.text(0.5, 0.86, 12, 0.3, [line('Testnet alpha on Base Sepolia. Each layer, from the app people use down to '
                                      'the blockchain.', 10.5, False, SOFT)])
@@ -215,10 +559,14 @@ def build():
             d.text(xx + 0.12, ay + ah, 4, by - ay - ah, [line(label.replace('\n', ' '), 8.5, False, SOFT)])
 
     _notes(d, y)
-    d.text(0.5, PAGE_H - 0.42, 16, 0.22, [line(
-        f'Checked {CHECKED}. Source: docs/architecture.md. Made by docs/architecture/build_diagram.py: edit that '
-        'file and run it, rather than editing this drawing.', 8, False, FAINT)])
+    _footer(d, 0.5, PAGE_H - 0.42, 8)
     return d
+
+
+def _footer(d, x, y, size):
+    d.text(x, y, 40, size / 36, [line(
+        f'Checked {CHECKED}. Source: docs/architecture.md. Made by docs/architecture/build_diagram.py: edit that '
+        'file and run it, rather than editing this drawing.', size, False, FAINT)])
 
 
 def _row(d, items, body_x, body_w, cy):
@@ -251,18 +599,22 @@ def _column(d, layer, y, h, bands):
         by += box_h + gap
 
 
+def _status_key(d, x, y, size=9.0, step=0.3, swatch=(0.42, 0.2)):
+    rows = [(BUILT, 'Built and working'), (PARTLY, 'Partly built, or set up but not used yet'),
+            (PLANNED, 'Planned')]
+    for i, (status, label) in enumerate(rows):
+        fill, stroke, dashed = STATUS[status]
+        ry = y + i * step
+        d.box(x, ry, swatch[0], swatch[1], fill, stroke, dashed, rounding=0.03)
+        d.text(x + swatch[0] + 0.13, ry + swatch[1] / 2 - 0.12, 4.5, 0.24, [line(label, size, False, INK)])
+
+
 def _notes(d, y):
     y += 0.05
     # Legend
     d.box(0.5, y, 4.3, 1.75, '#FFFFFF', BAND_LINE, weight=0.75)
     d.text(0.7, y + 0.12, 3, 0.22, [line('LEGEND', 9, True, SOFT)])
-    rows = [(BUILT, 'Built and working'), (PARTLY, 'Partly built, or set up but not used yet'),
-            (PLANNED, 'Planned')]
-    for i, (status, label) in enumerate(rows):
-        fill, stroke, dashed = STATUS[status]
-        ry = y + 0.45 + i * 0.3
-        d.box(0.75, ry, 0.42, 0.2, fill, stroke, dashed, rounding=0.03)
-        d.text(1.3, ry - 0.02, 3.4, 0.24, [line(label, 9, False, INK)])
+    _status_key(d, 0.75, y + 0.45)
     for i, (dashed, label) in enumerate([(False, 'Happens today'), (True, 'Planned connection')]):
         ry = y + 1.37 + i * 0.27
         d.arrow(0.75, ry, 1.17, ry, dashed=dashed)
@@ -289,16 +641,205 @@ def _notes(d, y):
         ty += h + 0.1
 
 
-# ---- Visio XML -------------------------------------------------------------------------------------------------
+# ==== Page 2 layout ==============================================================================================
+OUTER_FILL, OUTER_LINE = '#F4F6F9', '#A9B4C2'
+INNER_FILL, INNER_LINE = '#FFFFFF', '#BFC8D3'
+
+
+def build_detailed():
+    d = Drawing(DETAIL_W, DETAIL_H)
+    d.pos = {}  # id -> (x, y, w, h) of every group and item, for FLOWS
+    d.text(1.0, 0.5, 24, 0.7, [line('Osprey: detailed architecture', 34, True, INK)])
+    d.text(1.0, 1.3, 24, 0.75, [
+        line('Every part of the system, grouped, with what flows between them. Zoom in to read it.', 14, False, SOFT),
+        line('Testnet alpha on Base Sepolia. The overview is on the Layers page.', 14, False, SOFT)])
+    _detail_legend(d, 25.5, 0.35, 21.5, 1.7)
+
+    children = {}
+    for g in GROUPS:
+        children.setdefault(g[1], []).append(g)
+    known = {g[0] for g in GROUPS} | {None}
+    for parent in children:
+        if parent not in known:
+            raise SystemExit(f'GROUPS: unknown parent {parent!r}')
+    for g in children[None]:
+        _group(d, g, children, 0)
+
+    labels = []
+    for src, dst, kind, label, status, via, both, at in FLOWS:
+        points = _route(d.pos, src, dst, via)
+        color = KINDS[kind][0]
+        d.path(points, color, dashed=status != BUILT, both=both, weight=1.75)
+        if label:
+            labels.append((at or _longest_middle(points), label, color))
+    for (cx, cy), label, color in labels:  # after every line, so labels sit on top
+        parts = label.split('\n')
+        w = max(text_width(p, 9.5) for p in parts) + 0.22
+        h = 0.17 * len(parts) + 0.08
+        d.box(cx - w / 2, cy - h / 2, w, h, '#FFFFFF', lines=[line(p, 9.5, False, color) for p in parts])
+
+    _footer(d, 1.0, DETAIL_H - 0.6, 11)
+    return d
+
+
+def _group(d, g, children, depth):
+    gid, _, title, subtitle, (x, y, w, h), columns, items = g
+    d.pos[gid] = (x, y, w, h)
+    d.begin_group(title, x, y, w, h)
+    if depth == 0:  # a page-level box: a dark tab with the title, the subtitle beside it
+        d.box(x, y, w, h, OUTER_FILL, OUTER_LINE, weight=1.5)
+        tab_w = text_width(title, 15, True) * 1.12 + 0.45
+        d.box(x, y, tab_w, 0.5, TAB, lines=[line(title, 15, True, '#FFFFFF')])
+        if subtitle:
+            sub = wrapped(subtitle, w - tab_w - 0.4, 11, False, SOFT)
+            d.text(x + tab_w + 0.15, y + 0.02, w - tab_w - 0.25, 0.46, sub)
+        top, pad, gap = y + 0.75, 0.25, 0.25
+    else:  # a box inside a group: the title and subtitle on one line, or two when it is long
+        d.box(x, y, w, h, INNER_FILL, INNER_LINE, weight=1.0, rounding=0.08)
+        title_w = text_width(title, 12.5, True) * 1.05 + 0.1
+        if subtitle and title_w + text_width(subtitle, 10) + 0.3 < w:
+            d.text(x + 0.12, y + 0.08, title_w, 0.3, [line(title, 12.5, True, INK)])
+            d.text(x + 0.12 + title_w, y + 0.1, w - title_w - 0.2, 0.28, [line(subtitle, 10, False, SOFT)])
+            top = y + 0.5
+        else:
+            d.text(x + 0.12, y + 0.08, w - 0.2, 0.5 if subtitle else 0.3,
+                   [line(title, 12.5, True, INK)] + (wrapped(subtitle, w - 0.3, 10, False, SOFT) if subtitle else []))
+            top = y + (0.72 if subtitle else 0.5)
+        pad, gap = 0.15, 0.2
+    if items:
+        _grid(d, items, columns, x + pad, top, w - 2 * pad, y + h - pad - top, gap)
+    for child in children.get(gid, []):
+        cx, cy, cw, ch = child[4]
+        if cx < x or cy < y or cx + cw > x + w or cy + ch > y + h:
+            d.warnings.append(f'group {child[0]!r} is not inside {gid!r}')
+        _group(d, child, children, depth + 1)
+    d.end_group()
+
+
+def _grid(d, items, columns, x, y, w, h, gap):
+    rows = math.ceil(len(items) / columns)
+    item_w = (w - (columns - 1) * gap) / columns
+    item_h = min(1.4 if all(i[4] for i in items) else 1.15, (h - (rows - 1) * gap) / rows)
+    y += (h - rows * item_h - (rows - 1) * gap) / 2
+    for n, (iid, name, detail, status, store) in enumerate(items):
+        if iid in d.pos:
+            raise SystemExit(f'GROUPS: the id {iid!r} is used twice')
+        ix, iy = x + (n % columns) * (item_w + gap), y + (n // columns) * (item_h + gap)
+        d.pos[iid] = (ix, iy, item_w, item_h)
+        fill, stroke, dashed = STATUS[status]
+        d.box(ix, iy, item_w, item_h, fill, stroke, dashed, weight=1.25, rounding=0 if store else 0.07,
+              lines=item_lines(name, detail, item_w - 0.24, 13, 10.5), store=store, name=iid)
+
+
+def _parse(pos, spec):
+    """'id:side' or 'id:side:fraction' -> (the box, the side, the fraction or None)."""
+    iid, side, *frac = spec.split(':')
+    if iid not in pos:
+        raise SystemExit(f'FLOWS: unknown id {iid!r} in {spec!r}')
+    if side not in ('top', 'bottom', 'left', 'right'):
+        raise SystemExit(f'FLOWS: the side in {spec!r} must be top, bottom, left or right')
+    return pos[iid], side, float(frac[0]) if frac else None
+
+
+def _point(box, side, f):
+    x, y, w, h = box
+    return {'top': (x + w * f, y), 'bottom': (x + w * f, y + h), 'left': (x, y + h * f), 'right': (x + w, y + h * f)}[side]
+
+
+def _route(pos, src, dst, via):
+    """The corners of an arrow: out of src's side, a turn at each value in via, then into dst's side. Without a
+    fraction, an end lines up with the other one when the arrow can go straight in."""
+    sb, s_side, s_f = _parse(pos, src)
+    eb, e_side, e_f = _parse(pos, dst)
+    vertical = s_side in ('top', 'bottom')  # is the next stretch up or down?
+    if not via and s_f is None and e_f is None and vertical == (e_side in ('top', 'bottom')):
+        a, n = (0, 2) if vertical else (1, 3)  # facing sides: straight across the middle of their overlap
+        lo, hi = max(sb[a], eb[a]), min(sb[a] + sb[n], eb[a] + eb[n])
+        if hi - lo > 0.3:
+            s_f, e_f = ((lo + hi) / 2 - sb[a]) / sb[n], ((lo + hi) / 2 - eb[a]) / eb[n]
+    pts = [_point(sb, s_side, 0.5 if s_f is None else s_f)]
+    for v in via:
+        px, py = pts[-1]
+        pts.append((px, v) if vertical else (v, py))
+        vertical = not vertical
+    px, py = pts[-1]
+    x, y, w, h = eb
+    into_vertical = e_side in ('top', 'bottom')
+    if e_f is None:
+        if into_vertical and vertical and x + 0.15 < px < x + w - 0.15:
+            e_f = (px - x) / w
+        elif not into_vertical and not vertical and y + 0.15 < py < y + h - 0.15:
+            e_f = (py - y) / h
+        else:
+            e_f = 0.5
+    ex, ey = _point(eb, e_side, e_f)
+    if into_vertical:
+        if not vertical:
+            pts.append((ex, py))
+        elif abs(px - ex) > 1e-6:
+            pts += [(px, (py + ey) / 2), (ex, (py + ey) / 2)]
+    else:
+        if vertical:
+            pts.append((px, ey))
+        elif abs(py - ey) > 1e-6:
+            pts += [((px + ex) / 2, py), ((px + ex) / 2, ey)]
+    pts.append((ex, ey))
+    out = [pts[0]]
+    for p in pts[1:]:  # drop repeated points and points in the middle of a straight stretch
+        if math.dist(p, out[-1]) < 1e-6:
+            continue
+        if len(out) >= 2 and _collinear(out[-2], out[-1], p):
+            out[-1] = p
+        else:
+            out.append(p)
+    return out
+
+
+def _collinear(a, b, c):
+    return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-9
+
+
+def _longest_middle(points):
+    a, b = max(zip(points, points[1:]), key=lambda s: math.dist(*s))
+    return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+
+def _detail_legend(d, x, y, w, h):
+    d.box(x, y, w, h, '#FFFFFF', BAND_LINE, weight=1.0)
+    d.text(x + 0.25, y + 0.15, 5, 0.3, [line('BOXES', 11, True, SOFT)])
+    _status_key(d, x + 0.3, y + 0.55, 11, 0.36, (0.55, 0.25))
+    kx = x + 6.4
+    d.text(kx, y + 0.15, 6, 0.3, [line('ARROWS: WHAT FLOWS', 11, True, SOFT)])
+    for i, (color, label) in enumerate(KINDS.values()):
+        ry = y + 0.6 + i * 0.24
+        d.path([(kx, ry), (kx + 0.7, ry)], color, weight=1.75)
+        d.text(kx + 0.85, ry - 0.13, 5, 0.26, [line(label, 11, False, INK)])
+    sx = x + 13.6
+    d.text(sx, y + 0.15, 6, 0.3, [line('ARROWS: WHEN', 11, True, SOFT)])
+    for i, (dashed, label) in enumerate([(False, 'Happens today'), (True, 'Planned')]):
+        ry = y + 0.6 + i * 0.27
+        d.path([(sx, ry), (sx + 0.7, ry)], ARROW, dashed=dashed, weight=1.75)
+        d.text(sx + 0.85, ry - 0.13, 3, 0.26, [line(label, 11, False, INK)])
+    d.text(sx, y + 1.08, w - (sx - x) - 0.25, 0.5, wrapped(
+        'Each titled box is a Visio group: click it to select it, drag it to move it as one piece.',
+        w - (sx - x) - 0.4, 10.5, False, SOFT))
+
+
+# ==== Visio XML ==================================================================================================
 NS = ("xmlns='http://schemas.microsoft.com/office/visio/2012/main' "
       "xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' xml:space='preserve'")
 
 
+def _attr(text):
+    """Text for an attribute in single quotes."""
+    return escape(str(text), {"'": '&apos;'})
+
+
 def _cell(name, value, formula=None):
     if isinstance(value, float):
-        value = f'{value:.6f}'.rstrip('0').rstrip('.') or '0'
-    f = f" F='{escape(formula)}'" if formula else ''
-    return f"<Cell N='{name}' V='{escape(str(value))}'{f}/>"
+        value = f'{value:.6f}'.rstrip('0').rstrip('.') if abs(value) >= 5e-7 else '0'
+    f = f" F='{_attr(formula)}'" if formula else ''
+    return f"<Cell N='{name}' V='{_attr(value)}'{f}/>"
 
 
 def _row_xml(kind, ix, **cells):
@@ -306,8 +847,8 @@ def _row_xml(kind, ix, **cells):
                                                   for k, v in cells.items()) + '</Row>'
 
 
-def _vshape(sid, x, y, w, h, fill, line_color, dashed, weight, rounding, lines, align, e):
-    c = [_cell('PinX', x + w / 2), _cell('PinY', PAGE_H - y - h / 2), _cell('Width', w), _cell('Height', h),
+def _vshape(sid, name, pin_x, pin_y, w, h, fill, line_color, dashed, weight, rounding, lines, align, e):
+    c = [_cell('PinX', pin_x), _cell('PinY', pin_y), _cell('Width', w), _cell('Height', h),
          _cell('LocPinX', w / 2, 'Width*0.5'), _cell('LocPinY', h / 2, 'Height*0.5'), _cell('Angle', 0)]
     if fill:
         c += [_cell('FillForegnd', fill), _cell('FillBkgnd', fill), _cell('FillPattern', 1)]
@@ -359,47 +900,67 @@ def _vshape(sid, x, y, w, h, fill, line_color, dashed, weight, rounding, lines, 
                      + _cell('HorzAlign', {'left': 0, 'center': 1, 'right': 2}[align]) + _cell('SpLine', -1.15)
                      + '</Row></Section>')
         text = '<Text>' + '\n'.join(f"<cp IX='{i}'/>{escape(t)}" for i, (t, *_) in enumerate(lines)) + '</Text>'
-    return (f"<Shape ID='{sid}' NameU='Shape{sid}' Name='Shape{sid}' Type='Shape' LineStyle='0' FillStyle='0' "
-            f"TextStyle='0'>" + ''.join(c) + sections + text + '</Shape>')
+    return (f"<Shape ID='{sid}' NameU='{_attr(name)}' Name='{_attr(name)}' Type='Shape' LineStyle='0' "
+            f"FillStyle='0' TextStyle='0'>" + ''.join(c) + sections + text + '</Shape>')
 
 
-def _varrow(sid, x1, y1, x2, y2, dashed):
-    bx, by, ex, ey = x1, PAGE_H - y1, x2, PAGE_H - y2
-    length = math.hypot(ex - bx, ey - by)
+def _vgroup(sid, name, pin_x, pin_y, w, h, shapes):
+    """A Visio group: its members' positions are measured from the group's bottom-left corner."""
+    cells = [_cell('PinX', pin_x), _cell('PinY', pin_y), _cell('Width', w), _cell('Height', h),
+             _cell('LocPinX', w / 2, 'Width*0.5'), _cell('LocPinY', h / 2, 'Height*0.5'), _cell('Angle', 0)]
+    return (f"<Shape ID='{sid}' NameU='{_attr(name)}' Name='{_attr(name)}' Type='Group' LineStyle='0' "
+            f"FillStyle='0' TextStyle='0'>" + ''.join(cells) + '<Shapes>' + ''.join(shapes) + '</Shapes></Shape>')
+
+
+def _varrow(sid, pts, color, dashed, both, weight):
+    """A 1-D line from the first point to the last, through the others. Its geometry is measured along the line
+    from its start, as Visio does for lines."""
+    (bx, by), (ex, ey) = pts[0], pts[-1]
+    length, angle = math.hypot(ex - bx, ey - by), math.atan2(ey - by, ex - bx)
+    cos, sin = math.cos(angle), math.sin(angle)
+    local = [((x - bx) * cos + (y - by) * sin, -(x - bx) * sin + (y - by) * cos) for x, y in pts]
     cells = [
         _cell('PinX', (bx + ex) / 2, '(BeginX+EndX)/2'), _cell('PinY', (by + ey) / 2, '(BeginY+EndY)/2'),
         _cell('Width', length, 'SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)'), _cell('Height', 0),
         _cell('LocPinX', length / 2, 'Width*0.5'), _cell('LocPinY', 0, 'Height*0.5'),
-        _cell('Angle', math.atan2(ey - by, ex - bx), 'ATAN2(EndY-BeginY,EndX-BeginX)'),
+        _cell('Angle', angle, 'ATAN2(EndY-BeginY,EndX-BeginX)'),
         _cell('BeginX', bx), _cell('BeginY', by), _cell('EndX', ex), _cell('EndY', ey),
-        _cell('FillPattern', 0), _cell('LineColor', ARROW), _cell('LinePattern', 2 if dashed else 1),
-        _cell('LineWeight', 1.25 / 72), _cell('EndArrow', 4), _cell('EndArrowSize', 2),
-    ]
+        _cell('FillPattern', 0), _cell('LineColor', color), _cell('LinePattern', 2 if dashed else 1),
+        _cell('LineWeight', weight / 72), _cell('EndArrow', 4), _cell('EndArrowSize', 2),
+    ] + ([_cell('BeginArrow', 4), _cell('BeginArrowSize', 2)] if both else [])
+    if len(pts) == 2:  # a straight line keeps Visio's own formulas, so dragging an end works
+        rows = (_row_xml('MoveTo', 1, X=(0, 'Width*0'), Y=(0, 'Height*0'))
+                + _row_xml('LineTo', 2, X=(length, 'Width*1'), Y=(0, 'Height*0')))
+    else:
+        rows = ''.join(_row_xml('MoveTo' if i == 0 else 'LineTo', i + 1, X=lx, Y=ly) for i, (lx, ly) in enumerate(local))
     geometry = ("<Section N='Geometry' IX='0'>" + _cell('NoFill', 1) + _cell('NoLine', 0) + _cell('NoShow', 0)
-                + _cell('NoSnap', 0) + _row_xml('MoveTo', 1, X=(0, 'Width*0'), Y=(0, 'Height*0'))
-                + _row_xml('LineTo', 2, X=(length, 'Width*1'), Y=(0, 'Height*0')) + '</Section>')
+                + _cell('NoSnap', 0) + rows + '</Section>')
     return (f"<Shape ID='{sid}' NameU='Arrow{sid}' Name='Arrow{sid}' Type='Shape' LineStyle='0' FillStyle='0' "
             f"TextStyle='0'>" + ''.join(cells) + geometry + '</Shape>')
 
 
-def write_vsdx(d, path):
+def write_vsdx(pages, path):
+    """pages: [(name, Drawing)], written as page1.xml, page2.xml, ..."""
     xml = "<?xml version='1.0' encoding='utf-8' ?>\n"
+    pkg = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    rels = 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"'
     no_style = (HERE / 'visio-no-style.xml').read_text().strip()
+    first = pages[0][1]
     parts = {
-        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '[Content_Types].xml': pkg
+        + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/>'
         '<Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>'
-        '<Override PartName="/visio/pages/page1.xml" ContentType="application/vnd.ms-visio.page+xml"/>'
-        '<Override PartName="/visio/windows.xml" ContentType="application/vnd.ms-visio.windows+xml"/>'
+        + ''.join(f'<Override PartName="/visio/pages/page{n}.xml" ContentType="application/vnd.ms-visio.page+xml"/>'
+                  for n in range(1, len(pages) + 1))
+        + '<Override PartName="/visio/windows.xml" ContentType="application/vnd.ms-visio.windows+xml"/>'
         '<Override PartName="/docProps/core.xml" '
         'ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
         '<Override PartName="/docProps/app.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>',
-        '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '_rels/.rels': pkg + f'<Relationships {rels}>'
         '<Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/document" '
         'Target="visio/document.xml"/>'
         '<Relationship Id="rId2" '
@@ -408,15 +969,14 @@ def write_vsdx(d, path):
         '<Relationship Id="rId3" '
         'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" '
         'Target="docProps/app.xml"/></Relationships>',
-        'docProps/core.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        'docProps/core.xml': pkg
+        + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Osprey: system architecture</dc:title>'
         '</cp:coreProperties>',
-        'docProps/app.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+        'docProps/app.xml': pkg
+        + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
         '<Application>Microsoft Visio</Application><Template></Template></Properties>',
-        'visio/_rels/document.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        'visio/_rels/document.xml.rels': pkg + f'<Relationships {rels}>'
         '<Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/pages" '
         'Target="pages/pages.xml"/>'
         '<Relationship Id="rId2" Type="http://schemas.microsoft.com/visio/2010/relationships/windows" '
@@ -433,28 +993,29 @@ def write_vsdx(d, path):
         + _cell('DocLangID', 'en-US') + '</DocumentSheet></VisioDocument>',
         'visio/windows.xml': xml + f"<Windows ClientWidth='1600' ClientHeight='900' {NS}>"
         "<Window ID='0' WindowType='Drawing' WindowState='1073741824' ContainerType='Page' Page='0' "
-        f"ViewScale='-1' ViewCenterX='{PAGE_W / 2}' ViewCenterY='{PAGE_H / 2}'><ShowRulers>1</ShowRulers>"
+        f"ViewScale='-1' ViewCenterX='{first.page_w / 2}' ViewCenterY='{first.page_h / 2}'><ShowRulers>1</ShowRulers>"
         '<ShowGrid>0</ShowGrid><ShowPageBreaks>0</ShowPageBreaks><ShowGuides>1</ShowGuides>'
         '<ShowConnectionPoints>1</ShowConnectionPoints></Window></Windows>',
-        'visio/pages/_rels/pages.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/page" '
-        'Target="page1.xml"/></Relationships>',
-        'visio/pages/pages.xml': xml + f'<Pages {NS}>'
-        f"<Page ID='0' NameU='Layers' Name='Layers' ViewScale='-1' ViewCenterX='{PAGE_W / 2}' "
-        f"ViewCenterY='{PAGE_H / 2}'><PageSheet LineStyle='0' FillStyle='0' TextStyle='0'>"
-        + _cell('PageWidth', PAGE_W) + _cell('PageHeight', PAGE_H) + "<Cell N='PageScale' V='1' U='IN'/>"
-        + "<Cell N='DrawingScale' V='1' U='IN'/>" + _cell('DrawingSizeType', 3) + _cell('DrawingScaleType', 0)
-        + _cell('PrintPageOrientation', 2) + "</PageSheet><Rel r:id='rId1'/></Page></Pages>",
-        'visio/pages/page1.xml': xml + f'<PageContents {NS}><Shapes>' + ''.join(d.shapes)
-        + '</Shapes></PageContents>',
+        'visio/pages/_rels/pages.xml.rels': pkg + f'<Relationships {rels}>'
+        + ''.join(f'<Relationship Id="rId{n}" Type="http://schemas.microsoft.com/visio/2010/relationships/page" '
+                  f'Target="page{n}.xml"/>' for n in range(1, len(pages) + 1)) + '</Relationships>',
+        'visio/pages/pages.xml': xml + f'<Pages {NS}>' + ''.join(
+            f"<Page ID='{n - 1}' NameU='{name}' Name='{name}' ViewScale='-1' ViewCenterX='{d.page_w / 2}' "
+            f"ViewCenterY='{d.page_h / 2}'><PageSheet LineStyle='0' FillStyle='0' TextStyle='0'>"
+            + _cell('PageWidth', d.page_w) + _cell('PageHeight', d.page_h) + "<Cell N='PageScale' V='1' U='IN'/>"
+            + "<Cell N='DrawingScale' V='1' U='IN'/>" + _cell('DrawingSizeType', 3) + _cell('DrawingScaleType', 0)
+            + _cell('PrintPageOrientation', 2) + f"</PageSheet><Rel r:id='rId{n}'/></Page>"
+            for n, (name, d) in enumerate(pages, 1)) + '</Pages>',
     }
+    for n, (_, d) in enumerate(pages, 1):
+        parts[f'visio/pages/page{n}.xml'] = xml + f'<PageContents {NS}><Shapes>' + ''.join(d.shapes) \
+            + '</Shapes></PageContents>'
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         for name in ['[Content_Types].xml'] + [n for n in parts if n != '[Content_Types].xml']:
             z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), parts[name], zipfile.ZIP_DEFLATED)
 
 
-# ---- SVG preview -----------------------------------------------------------------------------------------------
+# ==== SVG preview ================================================================================================
 def _px(inches):
     return inches * 96
 
@@ -474,17 +1035,21 @@ def _svg_text(x, y, w, h, lines, align):
 
 
 def write_svg(d, path):
-    W, H = _px(PAGE_W), _px(PAGE_H)
+    W, H = _px(d.page_w), _px(d.page_h)
+    markers = ''.join(
+        f'<marker id="head{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+        f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in sorted(d.colors))
     path.write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" width="{W:.0f}" height="{H:.0f}" '
-        f'font-family="{FONT}, Carlito, \'Segoe UI\', Arial, sans-serif">'
-        f'<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
-        f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{ARROW}"/></marker></defs>'
+        f'font-family="{FONT}, Carlito, \'Segoe UI\', Arial, sans-serif"><defs>{markers}</defs>'
         f'<rect width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>' + ''.join(d.svg) + '</svg>\n')
 
 
 if __name__ == '__main__':
-    drawing = build()
-    write_vsdx(drawing, HERE / 'osprey-architecture.vsdx')
-    write_svg(drawing, HERE / 'osprey-architecture.svg')
-    print('Wrote osprey-architecture.vsdx and osprey-architecture.svg')
+    layers, detailed = build_layers(), build_detailed()
+    write_vsdx([('Layers', layers), ('Detailed', detailed)], HERE / 'osprey-architecture.vsdx')
+    write_svg(layers, HERE / 'osprey-architecture.svg')
+    write_svg(detailed, HERE / 'osprey-architecture-detailed.svg')
+    for warning in layers.warnings + detailed.warnings:
+        print('Warning:', warning)
+    print('Wrote osprey-architecture.vsdx, osprey-architecture.svg and osprey-architecture-detailed.svg')
