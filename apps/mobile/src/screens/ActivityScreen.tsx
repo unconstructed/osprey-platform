@@ -1,14 +1,17 @@
 import { COIN_NAMES, type AccountMode } from '@osprey/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 
 import { Columns, ScreenFrame } from '../components/ScreenFrame';
+import { Sheet, SheetActions } from '../components/Sheet';
 import { EmptyState, Notice } from '../components/StateView';
+import { useToast } from '../components/Toast';
 import { TradeDetailsSheet, type WorthNow } from '../components/TradeDetailsSheet';
 import { Appear, Button, Card, CoinMark, Led, Meta, MoneyText, Section, Skeleton, Tap, webOnly } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
-import { cashMoved, clockTime, freshFillIds, tradeCount } from '../lib/activity';
+import { haptics } from '../lib/haptics';
+import { cashMoved, clockTime, freshFillIds, resetFacts, tradeCount } from '../lib/activity';
 import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatStarted, formatUsd } from '../lib/format';
 import { feesPaid, fillNow, groupByDay, sinceStart, type Change } from '../lib/insights';
 import { accountValue, DEMO_START_USD, type Fill, type Prices } from '../lib/paper';
@@ -39,7 +42,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const { navigate, seenFillCount } = useSession();
   const { account, reset, loadFailed, retryLoad } = useDemo();
   const { quotes, loading: pricesLoading } = usePrices();
-  const [confirming, setConfirming] = useState(false);
+  const toast = useToast();
   // Trades made since Activity was last open, read once as it opens (the shell counts
   // them all as seen straight after), so they light up this time only.
   const [fresh] = useState(() => new Set(freshFillIds(account?.fills ?? [], seenFillCount)));
@@ -51,6 +54,31 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const total = account ? accountValue(account.cash, account.qty, priceMap) : null;
   const since = account && total !== null ? sinceStart(total, account.startUsd) : null;
   const groups = useMemo(() => groupByDay(account?.fills ?? []), [account]);
+
+  // Starting over: a confirmation that says what goes, with Keep Demo focused first.
+  // The facts are read as it opens, so they don't change under it as it closes.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [facts, setFacts] = useState('');
+  const keepRef = useRef<ViewInstance>(null);
+  const didReset = useRef(false);
+  const askReset = () => {
+    if (!account) return;
+    setFacts(resetFacts(account.fills.length, total, DEMO_START_USD));
+    setConfirmOpen(true);
+  };
+  const keepDemo = () => setConfirmOpen(false);
+  const confirmReset = () => {
+    haptics.warn();
+    reset();
+    didReset.current = true;
+    setConfirmOpen(false);
+  };
+  // A toast can't sit above an open sheet, so it waits until the sheet has gone.
+  const onConfirmClosed = () => {
+    if (!didReset.current) return;
+    didReset.current = false;
+    toast.show({ text: `Demo reset to ${formatUsd(DEMO_START_USD, 0)}`, tone: 'success' });
+  };
 
   if (mode === 'live') {
     return (
@@ -148,21 +176,37 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
         <Text style={text.body}>
           You started with {formatUsd(account?.startUsd ?? DEMO_START_USD, 0)} of pretend money. It stays on this device.
         </Text>
-        <Button
-          label={confirming ? 'Tap again to start over' : `Start over with ${formatUsd(DEMO_START_USD, 0)}`}
-          variant={confirming ? 'ink' : 'ghost'}
-          onPress={() => {
-            if (confirming) reset();
-            setConfirming(!confirming);
-          }}
-          style={styles.gap16}
-        />
+        {/* Tablet and desktop have it top right in the header instead: one Start over per screen. */}
+        {phone ? <Button label="Start over" variant="ghost" fit disabled={!account} onPress={askReset} style={styles.gap16} /> : null}
       </Card>
     </Section>
   );
 
+  const keepButton = <Button key="keep" ref={keepRef} label="Keep Demo" variant="ghost" onPress={keepDemo} />;
+  const resetButton = <Button key="reset" label="Reset Demo" variant="danger" onPress={confirmReset} />;
+
   return (
-    <ScreenFrame name="Activity" mode={mode} onModeChange={onModeChange}>
+    <ScreenFrame
+      name="Activity"
+      mode={mode}
+      onModeChange={onModeChange}
+      action={<Button label="Start over" variant="ghost" disabled={!account} onPress={askReset} />}
+    >
+      <Sheet
+        visible={confirmOpen}
+        onClose={keepDemo}
+        onClosed={onConfirmClosed}
+        kind="confirm"
+        title="Start Demo over?"
+        initialFocusRef={keepRef}
+        footer={
+          // Side by side on the modal, Keep on the left. Stacked on a phone's sheet, Keep
+          // at the bottom, where the thumb rests.
+          <SheetActions>{phone ? [resetButton, keepButton] : [keepButton, resetButton]}</SheetActions>
+        }
+      >
+        <Text style={[text.body, styles.ink]}>{facts}</Text>
+      </Sheet>
       <TradeDetailsSheet
         fill={shown}
         visible={openId !== null}

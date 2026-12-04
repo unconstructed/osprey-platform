@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -14,6 +14,7 @@ import {
   type PressableProps,
   type StyleProp,
   type TextStyle,
+  type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
@@ -196,6 +197,8 @@ export type TapProps = Omit<PressableProps, 'style' | 'children'> & {
   unavailable?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode | ((state: TapState) => ReactNode);
+  /** The pressable itself, to focus it (a sheet's first button, say). */
+  ref?: Ref<ViewInstance>;
 };
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -362,6 +365,7 @@ export function Button({
   haptic,
   style,
   accessibilityLabel,
+  ref,
 }: {
   label: string;
   icon?: IconName;
@@ -378,6 +382,8 @@ export function Button({
   haptic?: keyof typeof haptics;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** The button itself, to focus it (a confirmation's safe choice, say). */
+  ref?: Ref<ViewInstance>;
 }) {
   const { kind } = useLayout();
   const labelOpacity = useLabelFade(loading);
@@ -385,6 +391,7 @@ export function Button({
   const isToggle = toggledOn !== undefined;
   return (
     <Tap
+      ref={ref}
       onPress={loading ? undefined : onPress}
       disabled={disabled}
       feedback={loading ? 'none' : 'scale'}
