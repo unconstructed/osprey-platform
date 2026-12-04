@@ -15,43 +15,66 @@ export function walletMeta(status: Wallet['status']): { label: string; lit: bool
 }
 
 export type BalancesView = {
-  /** A banner above: the balances shown may be old ('stale'), or none came back at all ('unread'). */
-  notice: 'stale' | 'unread' | null;
+  /**
+   * A banner above: the device is offline ('offline'), the balances shown may be old
+   * ('stale'), or none came back at all ('unread').
+   */
+  notice: 'offline' | 'stale' | 'unread' | null;
   /** 'loading': skeletons. 'empty': both zero, so a way to get some. 'rows': the two balances. 'none': nothing to show. */
   body: 'loading' | 'empty' | 'rows' | 'none';
 };
 
-/** Which state the test money is in, from what useWalletBalances returns. */
+/** Which state the test money is in, from what useWalletBalances returns and whether the device is offline. */
 export function balancesView({
   balances,
   failed,
   loading,
+  offline = false,
 }: {
   balances: WalletBalances | null;
   failed: boolean;
   loading: boolean;
+  offline?: boolean;
 }): BalancesView {
   if (loading) return { notice: null, body: 'loading' };
-  const notice = failed ? (balances ? 'stale' : 'unread') : null;
+  // Offline, the network is the reason, whatever Base Sepolia is doing.
+  const notice = offline ? 'offline' : failed ? (balances ? 'stale' : 'unread') : null;
   if (!balances) return { notice, body: 'none' };
   return { notice, body: balances.eth <= 0 && balances.usdc <= 0 ? 'empty' : 'rows' };
 }
 
 export const BALANCES_NOTICE = {
+  offline: "You're offline. Balances will update when you're back.",
   stale: "Balances may be out of date. Base Sepolia isn't answering.",
   unread: "Balances didn't load. Base Sepolia isn't answering.",
 } as const;
 
-/** Section numbers in screen order, with no gaps for the ones not shown: "01", "02", ... */
-export function sectionNumbers(show: { setup: boolean; money: boolean }): {
-  setup: string | null;
-  wallet: string;
-  money: string | null;
-  demo: string;
-} {
-  let n = 0;
-  const next = () => String(++n).padStart(2, '0');
-  return { setup: show.setup ? next() : null, wallet: next(), money: show.money ? next() : null, demo: next() };
+export type AccountSection = 'setup' | 'wallet' | 'money' | 'demo';
+
+/**
+ * The sections, column by column. One column (phones): Getting started, the wallet, its
+ * test money, the Demo account. Two: stacks of about the same height, so no card sits
+ * beside an empty half. The wallet keeps its place in and out of a login, so the login
+ * that brings in the test money never remounts it.
+ */
+export function accountColumns(show: { setup: boolean; money: boolean }, two: boolean): AccountSection[][] {
+  if (!two) {
+    const one: AccountSection[] = ['wallet', 'demo'];
+    if (show.money) one.splice(1, 0, 'money');
+    if (show.setup) one.unshift('setup');
+    return [one];
+  }
+  if (show.setup) return show.money ? [['setup', 'demo'], ['wallet', 'money']] : [['setup'], ['wallet', 'demo']];
+  return show.money ? [['wallet'], ['money', 'demo']] : [['wallet'], ['demo']];
+}
+
+/** Section numbers in reading order, down one column and then the next: "01", "02", ... */
+export function sectionNumbers(columns: AccountSection[][]): Partial<Record<AccountSection, string>> {
+  const n: Partial<Record<AccountSection, string>> = {};
+  columns.flat().forEach((key, i) => {
+    n[key] = String(i + 1).padStart(2, '0');
+  });
+  return n;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { balancedWidth, balancesView, demoSince, sectionNumbers, walletMeta } from '../account';
+import { accountColumns, balancedWidth, balancesView, demoSince, sectionNumbers, walletMeta } from '../account';
 
 describe('walletMeta', () => {
   it('says Checking, unlit, while the login is being checked', () => {
@@ -38,20 +38,56 @@ describe('balancesView', () => {
     expect(balancesView({ balances: none, failed: true, loading: false })).toEqual({ notice: 'stale', body: 'empty' });
   });
 
+  it('blames the connection, not Base Sepolia, while the device is offline', () => {
+    expect(balancesView({ balances: some, failed: true, loading: false, offline: true })).toEqual({ notice: 'offline', body: 'rows' });
+    expect(balancesView({ balances: null, failed: true, loading: false, offline: true })).toEqual({ notice: 'offline', body: 'none' });
+    expect(balancesView({ balances: some, failed: false, loading: false, offline: true }).notice).toBe('offline');
+  });
+
   it('never claims old balances when nothing was ever read', () => {
     expect(balancesView({ balances: null, failed: true, loading: false })).toEqual({ notice: 'unread', body: 'none' });
   });
 });
 
+describe('accountColumns', () => {
+  it('keeps one column in screen order on phones', () => {
+    expect(accountColumns({ setup: true, money: true }, false)).toEqual([['setup', 'wallet', 'money', 'demo']]);
+    expect(accountColumns({ setup: true, money: false }, false)).toEqual([['setup', 'wallet', 'demo']]);
+    expect(accountColumns({ setup: false, money: true }, false)).toEqual([['wallet', 'money', 'demo']]);
+    expect(accountColumns({ setup: false, money: false }, false)).toEqual([['wallet', 'demo']]);
+  });
+
+  it('pairs the sections on wide screens, so no column is left empty', () => {
+    for (const setup of [true, false]) {
+      for (const money of [true, false]) {
+        const cols = accountColumns({ setup, money }, true);
+        expect(cols).toHaveLength(2);
+        expect(cols.every((c) => c.length > 0)).toBe(true);
+      }
+    }
+    expect(accountColumns({ setup: true, money: false }, true)).toEqual([['setup'], ['wallet', 'demo']]);
+    expect(accountColumns({ setup: true, money: true }, true)).toEqual([['setup', 'demo'], ['wallet', 'money']]);
+  });
+
+  it('keeps the wallet first in the same column through a login', () => {
+    for (const setup of [true, false]) {
+      const out = accountColumns({ setup, money: false }, true);
+      const inn = accountColumns({ setup, money: true }, true);
+      const col = out.findIndex((c) => c[0] === 'wallet');
+      expect(col).toBeGreaterThanOrEqual(0);
+      expect(inn[col][0]).toBe('wallet');
+    }
+  });
+});
+
 describe('sectionNumbers', () => {
-  it('numbers every section when all show', () => {
-    expect(sectionNumbers({ setup: true, money: true })).toEqual({ setup: '01', wallet: '02', money: '03', demo: '04' });
+  it('numbers down one column, then the next', () => {
+    expect(sectionNumbers([['setup', 'demo'], ['wallet', 'money']])).toEqual({ setup: '01', demo: '02', wallet: '03', money: '04' });
   });
 
   it('leaves no gaps for sections that are not shown', () => {
-    expect(sectionNumbers({ setup: true, money: false })).toEqual({ setup: '01', wallet: '02', money: null, demo: '03' });
-    expect(sectionNumbers({ setup: false, money: true })).toEqual({ setup: null, wallet: '01', money: '02', demo: '03' });
-    expect(sectionNumbers({ setup: false, money: false })).toEqual({ setup: null, wallet: '01', money: null, demo: '02' });
+    expect(sectionNumbers([['setup', 'wallet', 'demo']])).toEqual({ setup: '01', wallet: '02', demo: '03' });
+    expect(sectionNumbers([['wallet'], ['money', 'demo']])).toEqual({ wallet: '01', money: '02', demo: '03' });
   });
 });
 
