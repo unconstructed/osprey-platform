@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
+import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useFadeIn, useReducedMotion } from '../hooks/motion';
 import { announce } from '../lib/announce';
 import { formatCountdown, formatUsd } from '../lib/format';
@@ -15,7 +16,8 @@ import { Button, Card, TextButton } from './ui';
 
 // One signal waiting for the person's yes or no. The signal is a sample; in Demo,
 // Approve fills it at the live price with pretend money. Reviewing it (approve or
-// skip) is what counts and gets the small celebration, never the buying.
+// skip) is what counts and gets the small celebration, never the buying. Skipping
+// trades nothing, so it works everywhere: in Live, and while trading is paused.
 
 export type { SignalState };
 
@@ -34,7 +36,7 @@ type Props = {
   fill: Fill | null;
   /** Why this signal, from the market now. */
   why: string;
-  /** Live: no trades yet, so the buttons give way to a note and a way to Demo. */
+  /** Live: no trades yet, so Approve gives way to a note and a way to Demo. */
   live: boolean;
   /** Live prices are in, so Approve can fill. */
   priced: boolean;
@@ -45,6 +47,10 @@ type Props = {
   onReset: () => void;
   onSwitchToDemo: () => void;
   onSeeActivity: () => void;
+  /** Resume trading (the same switch as Guardrails'), offered while paused. */
+  onResume: () => void;
+  /** The card's expected width, so its first frame already has the right layout. */
+  cardWidth?: number;
 };
 
 export function SignalCard(props: Props) {
@@ -64,18 +70,21 @@ export function SignalCard(props: Props) {
   );
 }
 
-/** Narrower than this inside, the card drops the word "Expires" and puts Why in line, so nothing is cut. */
+/** Narrower than this inside, the card says "13:55 left" and puts Why in line, so nothing is cut. */
 const TIGHT = 312;
 
-function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo }: Props) {
+function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo, onResume, cardWidth }: Props) {
   const hot = lastMinute(secondsLeft, paused);
-  const [inner, setInner] = useState(0);
+  const { cardPad } = useLayout();
+  // Measured once laid out; until then, worked out from the width it will have (less padding and border).
+  const [measured, setMeasured] = useState(0);
+  const inner = measured || (cardWidth ? cardWidth - 2 * cardPad - 2 : 0);
   const tight = inner > 0 && inner < TIGHT;
   const countdown = formatCountdown(secondsLeft);
   return (
     <Card padded style={styles.card}>
       <Hairline left={windowLeft(secondsLeft, SIGNAL_CARD.windowSecs)} hot={hot} />
-      <View style={styles.top} onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
+      <View style={styles.top} onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
         <View style={styles.source}>
           <Text style={[text.label, styles.name]} numberOfLines={1}>
             {SIGNAL_CARD.strategyName}
@@ -87,7 +96,7 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
         <View style={styles.timer} accessible accessibilityLabel={paused ? 'Paused' : `Expires in ${countdown}`}>
           {/* Orange on the icon and the hairline only: small orange text is too faint to read. */}
           <Icon name="clock" size={12} strokeWidth={2} color={hot ? color.accent : color.ink2} />
-          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : tight ? countdown : `Expires ${countdown}`}</Text>
+          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : tight ? `${countdown} left` : `Expires ${countdown}`}</Text>
         </View>
       </View>
       <Text style={[text.title, styles.title]}>{ACTION}</Text>
@@ -107,15 +116,18 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
       )}
       {live ? (
         // WalletPrompt's "Log in with email" is this view's one orange button.
-        <View style={styles.liveRow}>
-          <Text style={[text.readout, styles.liveNote]}>Live trades come later.</Text>
-          <TextButton label="Switch to Demo" onPress={onSwitchToDemo} haptic="select" />
-        </View>
+        <>
+          <Button label="Skip signal" variant="ghost" onPress={onSkip} fit style={styles.gap16} />
+          <View style={styles.noteRow}>
+            <Text style={[text.readout, styles.ink]}>Live trades come later.</Text>
+            <TextButton label="Switch to Demo" onPress={onSwitchToDemo} haptic="select" />
+          </View>
+        </>
       ) : (
         <>
           {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
           <View style={styles.actions}>
-            <Button label="Skip signal" variant="ghost" onPress={onSkip} disabled={paused} style={styles.skip} />
+            <Button label="Skip signal" variant="ghost" onPress={onSkip} style={styles.skip} />
             <Button
               label="Approve signal"
               icon="approve"
@@ -125,7 +137,15 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
               style={styles.approve}
             />
           </View>
-          {!priced && !paused ? <Text style={[text.readout, styles.note]}>Approve needs live prices</Text> : null}
+          {paused ? (
+            // Why Approve is off, and the way back, right here (Guardrails may be a long scroll away).
+            <View style={styles.noteRow}>
+              <Text style={[text.readout, styles.ink]}>Trading is paused.</Text>
+              <TextButton label="Resume trading" onPress={onResume} haptic="select" />
+            </View>
+          ) : !priced ? (
+            <Text style={[text.readout, styles.note]}>Approve needs live prices</Text>
+          ) : null}
         </>
       )}
     </Card>
@@ -220,11 +240,13 @@ const styles = StyleSheet.create({
   hairline: { position: 'absolute', top: 0, left: 0, right: 0, height: 2, transformOrigin: 'left' },
   hairlineCalm: { backgroundColor: color.ink2, opacity: 0.3 },
   hairlineHot: { backgroundColor: color.accent },
-  top: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  // On the narrowest phones the timer wraps under the name rather than cutting it.
+  top: { minHeight: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 4 },
   source: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   name: { flexShrink: 1 },
-  tag: { borderWidth: 1, borderColor: color.borderStrong, borderRadius: radius.full, paddingHorizontal: 5 },
-  tagText: { lineHeight: 14 },
+  // The outline is drawn inside, so the tag stays 16 tall, like the line it sits on.
+  tag: { boxShadow: `inset 0 0 0 1px ${color.borderStrong}`, borderRadius: radius.full, paddingHorizontal: 4 },
+  tagText: { lineHeight: 16 },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabular: { fontVariant: ['tabular-nums'] },
   hot: { fontFamily: font.monoMedium, color: color.ink },
@@ -239,9 +261,10 @@ const styles = StyleSheet.create({
   skip: { flex: 1, paddingHorizontal: 0 },
   approve: { flex: 1.618, paddingHorizontal: 0 },
   note: { marginTop: 8 },
+  gap16: { marginTop: 16 },
   // The text button reaches 8 into the gap, so its label sits 16 from the note (or under it, when wrapped).
-  liveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 12 },
-  liveNote: { color: color.ink },
+  noteRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 4 },
+  ink: { color: color.ink },
   done: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   doneText: { flex: 1 },
   doneBody: { marginTop: 4 },

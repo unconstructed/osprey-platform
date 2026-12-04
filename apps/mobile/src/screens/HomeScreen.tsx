@@ -8,7 +8,7 @@ import { BalanceDisplay, type BalanceNote } from '../components/BalanceDisplay';
 import { Footer } from '../components/Footer';
 import { GuardrailsCard } from '../components/GuardrailsCard';
 import { HoldingsCard, holdingsMeta, withShares, type HoldingsState } from '../components/HoldingsCard';
-import { OrreryBackground, type Box, type Planet, type PlanetPulse } from '../components/OrreryBackground';
+import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
 import { PaperGrid } from '../components/PaperGrid';
 import { RangeKeys } from '../components/RangeKeys';
 import { Container } from '../components/ScreenFrame';
@@ -16,7 +16,7 @@ import { SetupCard } from '../components/SetupCard';
 import { SignalCard, signalMeta } from '../components/SignalCard';
 import { StrategiesCard, strategiesMeta } from '../components/StrategiesCard';
 import { useToast } from '../components/Toast';
-import { WalletPrompt } from '../components/WalletPrompt';
+import { useSlowLogin, WalletPrompt } from '../components/WalletPrompt';
 import { Led, Meta, Section, SECTION_HEAD } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
@@ -38,7 +38,7 @@ import type { Wallet } from '../wallet/types';
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the
 // coin's share, so a coin at 50% has radius 10; none is smaller than 3, so a small
-// holding can still be seen (and pulsed).
+// holding can still be seen.
 const ORBITS = [
   { orbit: 1, startDeg: 183 },
   { orbit: 2, startDeg: 181 },
@@ -55,10 +55,15 @@ const NO_FILLS: Fill[] = [];
 const YEAR = 365 * 86_400;
 /** Content this wide or more is laid out in columns. */
 const COLUMNS_AT = 600;
-/** From here the balance column takes the golden share and the lower cards sit three across. */
-const GOLDEN_AT = 900;
+/**
+ * From here the balance column takes the golden share and the lower cards sit three
+ * across. Below about 960 those three columns are too narrow for a strategy's name.
+ */
+const GOLDEN_AT = 960;
+/** Holdings rows narrower than this put each coin's symbol under its name. */
+const COMPACT_HOLDINGS_BELOW = 340;
 
-/** Held coins that have no price yet: they get a row with a skeleton, never silence. */
+/** Held coins that have no price yet: they get a row (a skeleton, then a dash), never silence. */
 function unpriced(qty: Amounts, prices: Partial<Record<TradeCoin, number>>): TradeCoin[] {
   return (Object.entries(qty) as [TradeCoin, number][]).filter(([c, n]) => n > 0 && prices[c] === undefined).map(([c]) => c);
 }
@@ -97,6 +102,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   // Wide content: two rows of columns, everything on a desktop above the fold.
   const cols = layout.contentWidth >= COLUMNS_AT;
   const golden = layout.contentWidth >= GOLDEN_AT;
+  // The signal card's width, known before layout, so its first frame is already right.
+  const signalWidth = cols ? (layout.contentWidth - layout.cardGap) / (golden ? 2.618 : 2) : layout.contentWidth;
   const [scrollY] = useState(() => new Animated.Value(0));
   const onScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER }),
@@ -147,26 +154,27 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   );
 
   // What the balance says when it has no number or no chart: never "loading" for ever.
+  // A slow login says so at the same moment the login card below offers a way forward.
+  const slowLogin = useSlowLogin(live && wallet.status === 'loading');
   let status: string | undefined;
   let note: BalanceNote | null = null;
   if (balanceUsd === null) {
     if (live && wallet.status !== 'in' && wallet.status !== 'loading') status = walletStatus(wallet);
+    else if (live && slowLogin) status = 'Login is slow';
     else if (live && wallet.status === 'in' && walletRead.failed && !balances)
       note = { text: "Balance didn't load", onRetry: walletRead.refresh, busy: walletRead.refreshing };
-    else if (prices.offline || prices.browserOffline) note = { text: "Prices didn't load", onRetry: prices.retry, busy: prices.fetching };
+    // Every price failed, or only a held coin's did: either way the total can't be worked out.
+    else if (prices.offline || prices.browserOffline || (!prices.loading && pending.length > 0))
+      note = { text: "Prices didn't load", onRetry: prices.retry, busy: prices.fetching };
   } else if (!period && history.failed) {
     note = { text: "Chart didn't load.", onRetry: history.retry };
   }
   // A Demo with no trades yet hasn't changed: say what it is instead.
   const zeroText = !live && account && account.fills.length === 0 ? `Ready · ${formatUsd(account.startUsd, 0)} of pretend money` : 'No change yet';
-  // The chart: shorter on short phones, taller on desktop. The text above it is always 136.
+  // The chart: shorter on short phones, taller on desktop. The text above it is 136 (144 from tablet up).
   const chartHeight = layout.kind === 'desktop' ? 120 : layout.short ? 64 : 84;
   const tints = useMemo(() => coinTints([...holdings.map((h) => h.coin), ...pending]), [holdings, pending]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
-  const planetCoins = useMemo(() => planets.map((p) => p.coin), [planets]);
-  // A Holdings row pulses its planet once.
-  const [pulse, setPulse] = useState<PlanetPulse | null>(null);
-  const pulsePlanet = useCallback((coin: Coin) => setPulse((p) => ({ coin, nonce: (p?.nonce ?? 0) + 1 })), []);
 
   // Holdings: hidden in Live until logged in; skeletons until there's something to show.
   let holdingsState: HoldingsState | null;
@@ -175,7 +183,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     else if (!balances) holdingsState = walletRead.failed ? 'failed' : 'loading';
     else holdingsState = holdings.length === 0 && pending.length === 0 ? 'empty' : 'ready';
   } else holdingsState = account ? 'ready' : 'loading';
-  // Held coins still waiting for their first price are loading, not late (and Cash isn't 100%).
+  // Held coins still waiting for their first price are loading. After that they're late:
+  // the card says so and hides the mix, so Cash never reads 100% beside a coin.
   if (holdingsState === 'ready' && pending.length > 0 && prices.loading) holdingsState = 'loading';
   // In Demo, each coin's change since it was bought.
   const changes = useMemo(() => {
@@ -298,7 +307,10 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   );
 
   // Stays mounted in Live through the login, so a login that finishes here gets its "Wallet ready".
-  const prompt = live ? <WalletPrompt wallet={wallet} style={{ marginTop: cols ? layout.cardGap : 32 }} /> : null;
+  // Wide screens: at the top of the right column, level with the balance, where an action belongs.
+  const prompt = live ? (
+    <WalletPrompt wallet={wallet} style={cols ? { marginTop: SECTION_HEAD, marginBottom: layout.cardGap } : { marginTop: 32 }} />
+  ) : null;
 
   const signalBlock = (
     <>
@@ -322,6 +334,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             onReset={resetSignal}
             onSwitchToDemo={() => onModeChange('demo')}
             onSeeActivity={() => navigate('activity')}
+            onResume={togglePaused}
+            cardWidth={signalWidth}
           />
         </Section>
       </View>
@@ -331,19 +345,23 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     </>
   );
 
-  // Three across: each card fills its column, so the row ends in one line.
-  const stretch = golden ? styles.stretch : null;
-  const grow = golden ? styles.grow : null;
+  // Wide desktops: the lower cards sit three across in a row of their own, each filling
+  // its column so the row ends in one line. Not while the login card makes the right
+  // column tall (Live, logged out): then, as on tablets, each column runs to the end,
+  // so neither leaves a hole under a short top.
+  const threeAcross = golden && !(live && wallet.status !== 'in');
+  const stretch = threeAcross ? styles.stretch : null;
+  const grow = threeAcross ? styles.grow : null;
   const strategies = (
-    <Section n="03" title="Strategies" flush={cols} style={stretch} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
-      <StrategiesCard paused={paused} compact={golden} style={grow} />
+    <Section n="03" title="Strategies" flush={threeAcross} style={stretch} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
+      <StrategiesCard paused={paused} compact={threeAcross} style={grow} />
     </Section>
   );
   const holdingsBlock = holdingsState ? (
     <Section
       n="04"
       title="Holdings"
-      flush={golden}
+      flush={threeAcross}
       style={stretch}
       meta={<Meta>{holdingsMeta(holdings, pending, holdingsState === 'loading')}</Meta>}
     >
@@ -354,49 +372,80 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
         tints={tints}
         demo={!live}
         changes={changes}
-        planets={planetCoins}
-        onPressCoin={pulsePlanet}
+        compact={threeAcross || layout.contentWidth < COMPACT_HOLDINGS_BELOW}
         onRetry={walletRead.refresh}
         retrying={walletRead.refreshing}
+        onRetryPrices={prices.retry}
+        fetchingPrices={prices.fetching}
         onGetTestMoney={() => navigate('account')}
         style={grow}
       />
     </Section>
   ) : null;
+  // The moon rides this card, so it's measured again whenever the card moves.
   const guardrailsBlock = (
-    <Section n="05" title="Guardrails" flush={cols} style={stretch} meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}>
+    <Section
+      n="05"
+      title="Guardrails"
+      flush={threeAcross}
+      style={stretch}
+      onLayout={measureAnchors}
+      meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}
+    >
       <View ref={guardrailsRef} onLayout={measureAnchors} collapsable={false} style={grow}>
         {/* Live has its own orange button (Log in, or Get test money), so Resume stays ink there. */}
-        <GuardrailsCard paused={paused} onTogglePause={togglePaused} primary={!live} compact={golden} style={grow} />
+        <GuardrailsCard paused={paused} onTogglePause={togglePaused} primary={!live} compact={threeAcross} style={grow} />
       </View>
     </Section>
   );
 
   // Explicit columns, not wrapping: the balance takes 1 (or the golden 1.618) to the signal's 1.
-  const col = (flex: number, children: ReactNode) => <View style={cols ? [styles.col, { flex }] : null}>{children}</View>;
-  const row = (style: object | null, children: ReactNode) => <View style={cols ? [styles.row, { columnGap: layout.cardGap }, style] : null}>{children}</View>;
+  // Each wrapper measures the anchors again when it moves, so the sun and moon follow.
+  const col = (flex: number, children: ReactNode) => (
+    <View style={[styles.col, { flex }]} onLayout={measureAnchors}>
+      {children}
+    </View>
+  );
+  const row = (style: object | null, children: ReactNode) => (
+    <View style={[styles.row, { columnGap: layout.cardGap }, style]} onLayout={measureAnchors}>
+      {children}
+    </View>
+  );
 
-  const body = (
+  const body = cols ? (
     <>
       {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
       {row(
-        null,
+        // Each column as tall as what's in it, so a card that grows or goes away resizes its
+        // column (the web only reports a resize, never a move) and the moon follows.
+        { alignItems: 'flex-start' },
         <>
-          {col(golden ? 1.618 : 1, balanceBlock)}
-          {cols ? null : prompt}
-          {col(1, signalBlock)}
+          {col(golden ? 1.618 : 1, <>{balanceBlock}{threeAcross ? null : <>{strategies}{holdingsBlock}</>}</>)}
+          {col(1, <>{prompt}{signalBlock}{threeAcross ? null : guardrailsBlock}</>)}
         </>,
       )}
-      {cols ? prompt : null}
-      {row(
-        // One grid on wide screens: its rows sit a card gap apart, like its columns.
-        { marginTop: cols ? layout.cardGap : 0, alignItems: golden ? 'stretch' : 'flex-start' },
-        <>
-          {col(1, <>{strategies}{golden ? null : holdingsBlock}</>)}
-          {golden && holdingsBlock ? col(1, holdingsBlock) : null}
-          {col(1, guardrailsBlock)}
-        </>,
-      )}
+      {threeAcross
+        ? row(
+            // One grid: its rows sit a card gap apart, like its columns.
+            { marginTop: layout.cardGap, alignItems: 'stretch' },
+            <>
+              {col(1, strategies)}
+              {holdingsBlock ? col(1, holdingsBlock) : null}
+              {col(1, guardrailsBlock)}
+            </>,
+          )
+        : null}
+      <Footer screen="Home" />
+    </>
+  ) : (
+    <>
+      {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+      {balanceBlock}
+      {prompt}
+      {signalBlock}
+      {strategies}
+      {holdingsBlock}
+      {guardrailsBlock}
       <Footer screen="Home" />
     </>
   );
@@ -430,7 +479,6 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             scrollY={scrollY}
             still={still}
             planets={planets}
-            pulse={pulse}
             // Wide: the sky ends halfway across the gap after the balance column, clear of the signal.
             skyWidth={cols && display ? display.x + display.width + layout.cardGap / 2 : null}
             planetsTop={phone ? insets.top + 8 + size.appBar : 0}

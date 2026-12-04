@@ -7,10 +7,11 @@ import { formatSignedUsd, formatUsd } from '../lib/format';
 import type { Change } from '../lib/insights';
 import { color, duration, ease, font, text } from '../theme';
 import { EmptyState, Notice } from './StateView';
-import { Card, Skeleton, Tap } from './ui';
+import { Card, Skeleton } from './ui';
 
-// What is held: a bar sized by share, then one row per coin. Coins without a price
-// yet still get their row (with a skeleton), so nothing held ever looks missing.
+// What is held: a bar sized by share, then one row per coin. A coin whose price is
+// late still gets its row (with a dash), so nothing held ever looks missing; while
+// any price is late, no shares are shown, because they would leave that coin out.
 
 /** Each holding with its share of the total, from 0 to 1. */
 export function withShares(holdings: Holding[]) {
@@ -18,10 +19,22 @@ export function withShares(holdings: Holding[]) {
   return holdings.map((h) => ({ ...h, share: total > 0 ? h.valueUsd / total : 0 }));
 }
 
-/** "3 assets", or "…" until everything held has a price. */
+/** "3 assets" (priced or not), or "…" while loading. */
 export function holdingsMeta(holdings: Holding[], pending: readonly Coin[] = [], loading = false): string {
-  if (loading || pending.length > 0) return '…';
-  return `${holdings.length} ${holdings.length === 1 ? 'asset' : 'assets'}`;
+  if (loading) return '…';
+  const n = holdings.length + pending.length;
+  return `${n} ${n === 1 ? 'asset' : 'assets'}`;
+}
+
+/** "Prices for BTC are late, …": names up to three coins, then just counts them. */
+export function lateText(pending: readonly Coin[]): string {
+  const names =
+    pending.length > 3
+      ? `${pending.length} coins`
+      : pending.length > 1
+        ? `${pending.slice(0, -1).join(', ')} and ${pending[pending.length - 1]}`
+        : pending[0];
+  return `Prices for ${names} are late, so the mix is hidden.`;
 }
 
 const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
@@ -37,28 +50,32 @@ export function HoldingsCard({
   tints,
   demo,
   changes,
-  planets = [],
-  onPressCoin,
+  compact = false,
   onRetry,
   retrying = false,
+  onRetryPrices,
+  fetchingPrices = false,
   onGetTestMoney,
   style,
 }: {
   state: HoldingsState;
   /** Priced holdings, biggest first. */
   holdings: Holding[];
-  /** Held coins with no price yet. */
+  /** Held coins whose price is late (loading is the 'loading' state, not this). */
   pending?: readonly Coin[];
   tints: Partial<Record<Coin, string>>;
   /** Demo calls its cash "Cash", and shows each coin's change since it was bought. */
   demo: boolean;
   changes?: Partial<Record<Coin, Change | null>>;
-  /** Coins drawn as planets: their rows pulse them. */
-  planets?: readonly Coin[];
-  onPressCoin?: (coin: Coin) => void;
+  /** A narrow column: each coin's symbol goes under its name, so the name is never cut. */
+  compact?: boolean;
   onRetry?: () => void;
   /** A Try again is reading the wallet: its button spins and ignores presses. */
   retrying?: boolean;
+  /** Fetch prices again, offered while a price is late. */
+  onRetryPrices?: () => void;
+  /** A price fetch is running: that Try again spins and ignores presses. */
+  fetchingPrices?: boolean;
   onGetTestMoney?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -89,8 +106,9 @@ export function HoldingsCard({
       tints={tints}
       demo={demo}
       changes={changes}
-      planets={planets}
-      onPressCoin={onPressCoin}
+      compact={compact}
+      onRetryPrices={onRetryPrices}
+      fetchingPrices={fetchingPrices}
       style={style}
     />
   );
@@ -102,8 +120,9 @@ function Ready({
   tints,
   demo,
   changes,
-  planets,
-  onPressCoin,
+  compact,
+  onRetryPrices,
+  fetchingPrices,
   style,
 }: {
   holdings: Holding[];
@@ -111,35 +130,46 @@ function Ready({
   tints: Partial<Record<Coin, string>>;
   demo: boolean;
   changes?: Partial<Record<Coin, Change | null>>;
-  planets: readonly Coin[];
-  onPressCoin?: (coin: Coin) => void;
+  compact: boolean;
+  onRetryPrices?: () => void;
+  fetchingPrices: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const shares = withShares(holdings);
   // Coins here on the first draw start at their size; coins bought later grow in.
   const [initial] = useState(() => new Set(shares.map((h) => h.coin)));
-  const onlyCash = pending.length === 0 && shares.length === 1 && shares[0].coin === CASH;
+  // A late price would make every share wrong (Cash at 100%, say): say so instead.
+  const late = pending.length > 0;
+  const onlyCash = !late && shares.length === 1 && shares[0].coin === CASH;
   return (
     <Card padded style={style}>
-      <View
-        style={styles.bar}
-        accessible
-        accessibilityLabel={`Allocation: ${shares.map((h) => `${nameOf(h.coin, demo)} ${pct(h.share)}`).join(', ')}`}
-      >
-        {shares.map((h, i) => (
-          <Segment
-            key={h.coin}
-            share={h.share}
-            tint={tints[h.coin] ?? color.ink2}
-            grow={!initial.has(h.coin)}
-            first={i === 0}
-            last={i === shares.length - 1}
-          />
-        ))}
-      </View>
+      {late ? (
+        <Notice
+          tone="info"
+          body={lateText(pending)}
+          action={onRetryPrices ? { label: 'Try again', onPress: onRetryPrices, loading: fetchingPrices } : undefined}
+        />
+      ) : (
+        <View
+          style={styles.bar}
+          accessible
+          accessibilityLabel={`Allocation: ${shares.map((h) => `${nameOf(h.coin, demo)} ${pct(h.share)}`).join(', ')}`}
+        >
+          {shares.map((h, i) => (
+            <Segment
+              key={h.coin}
+              share={h.share}
+              tint={tints[h.coin] ?? color.ink2}
+              grow={!initial.has(h.coin)}
+              first={i === 0}
+              last={i === shares.length - 1}
+            />
+          ))}
+        </View>
+      )}
       {onlyCash && demo ? (
         <Text style={[text.fine, styles.hint]} numberOfLines={2}>
-          All cash for now. Coins you buy show here and as planets.
+          All cash for now. Coins you buy show here.
         </Text>
       ) : null}
       <View style={styles.legend}>
@@ -148,15 +178,15 @@ function Ready({
             key={h.coin}
             coin={h.coin}
             demo={demo}
+            compact={compact}
             tint={tints[h.coin] ?? color.ink2}
-            share={h.share}
+            share={late ? null : h.share}
             valueUsd={h.valueUsd}
             change={demo && h.coin !== CASH ? (changes?.[h.coin] ?? null) : null}
-            onPress={onPressCoin && planets.includes(h.coin) ? () => onPressCoin(h.coin) : undefined}
           />
         ))}
         {pending.map((c) => (
-          <Row key={c} coin={c} demo={demo} tint={tints[c] ?? color.ink2} share={null} valueUsd={null} change={null} />
+          <Row key={c} coin={c} demo={demo} compact={compact} tint={tints[c] ?? color.ink2} share={null} valueUsd={null} change={null} />
         ))}
       </View>
     </Card>
@@ -186,40 +216,58 @@ function Segment({ share, tint, grow, first, last }: { share: number; tint: stri
 function Row({
   coin,
   demo,
+  compact,
   tint,
   share,
   valueUsd,
   change,
-  onPress,
 }: {
   coin: Coin;
   demo: boolean;
+  compact: boolean;
   tint: string;
-  /** Null while the coin has no price. */
+  /** Null while any price is late: a dash. */
   share: number | null;
+  /** Null when this coin's price is late. */
   valueUsd: number | null;
   change: Change | null;
-  /** Pulses this coin's planet. */
-  onPress?: () => void;
 }) {
   const shown = share === null ? null : pct(share);
   const flash = useFlash(shown);
   const name = nameOf(coin, demo);
+  const symbol = symbolOf(coin, demo);
   const label =
-    share === null || valueUsd === null
+    valueUsd === null
       ? `${name}, price late`
-      : `${name}, ${pct(share)}, ${formatUsd(valueUsd)}${change ? `, ${formatSignedUsd(change.changeUsd)} since bought` : ''}`;
-  const content = (
-    <>
+      : `${name}, ${shown ? `${shown}, ` : ''}${formatUsd(valueUsd)}${change ? `, ${formatSignedUsd(change.changeUsd)} since bought` : ''}`;
+  return (
+    <View style={styles.item} accessible accessibilityLabel={label}>
       <View style={[styles.swatch, { backgroundColor: tint }]} />
-      <Text style={styles.name} numberOfLines={1}>
-        {name}
-        <Text style={styles.symbol}>{`  ${symbolOf(coin, demo)}`}</Text>
-      </Text>
-      <Animated.Text style={[styles.pct, { backgroundColor: flash }]}>{shown ?? 'Price late'}</Animated.Text>
+      {compact ? (
+        <View style={styles.nameCol}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={text.small} numberOfLines={1}>
+            {symbol}
+          </Text>
+        </View>
+      ) : (
+        <Text style={[styles.name, styles.nameCol]} numberOfLines={1}>
+          {name}
+          <Text style={styles.symbol}>{`  ${symbol}`}</Text>
+        </Text>
+      )}
+      <Animated.Text style={[styles.pct, { backgroundColor: flash }]}>{shown ?? '—'}</Animated.Text>
       <View style={styles.valueCol}>
         {valueUsd === null ? (
-          <Skeleton width={72} height={16} />
+          // A dim dash, like the balance's when a price fails: never a skeleton that pulses on.
+          <>
+            <Text style={[text.number, styles.value, styles.dim]}>—</Text>
+            <Text style={text.small} numberOfLines={1}>
+              Price late
+            </Text>
+          </>
         ) : (
           <Text style={[text.number, styles.value]} numberOfLines={1}>
             {formatUsd(valueUsd)}
@@ -231,26 +279,7 @@ function Row({
           </Text>
         ) : null}
       </View>
-    </>
-  );
-  if (!onPress) {
-    return (
-      <View style={styles.item} accessible accessibilityLabel={label}>
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Tap
-      feedback="highlight"
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint="Pulses its planet in the sky above"
-      style={styles.item}
-    >
-      {content}
-    </Tap>
+    </View>
   );
 }
 
@@ -287,17 +316,17 @@ function HoldingsSkeleton({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', gap: 2, height: 16 },
+  bar: { flexDirection: 'row', gap: 4, height: 16 },
   segment: { borderRadius: 2 },
   first: { borderTopLeftRadius: 4, borderBottomLeftRadius: 4 },
   last: { borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   hint: { marginTop: 12 },
   legend: { marginTop: 8 },
-  // 48 tall: each row is a target. The highlight reaches 8 into the card's padding.
-  item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8 },
+  item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
   skeletonRow: { height: 48, justifyContent: 'center' },
   swatch: { width: 12, height: 12, borderRadius: 2 },
-  name: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, lineHeight: 20, color: color.ink },
+  nameCol: { flex: 1, minWidth: 0 },
+  name: { fontFamily: font.regular, fontSize: 16, lineHeight: 20, color: color.ink },
   symbol: { fontFamily: font.mono, fontSize: 11, letterSpacing: 0.66, color: color.ink2 },
   pct: {
     minWidth: 48,
@@ -312,6 +341,7 @@ const styles = StyleSheet.create({
   },
   valueCol: { minWidth: 80, alignItems: 'flex-end' },
   value: { textAlign: 'right' },
+  dim: { color: color.ink2 },
   change: { fontFamily: font.mono, fontSize: 11, lineHeight: 16, color: color.ink2, fontVariant: ['tabular-nums'] },
   loss: { color: color.loss },
 });

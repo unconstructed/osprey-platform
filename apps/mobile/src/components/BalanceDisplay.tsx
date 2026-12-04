@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, Line, Path, Pattern, Rect } from 'react-native-svg';
 
+import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useFadeIn, useLoop, useTweenedNumber } from '../hooks/motion';
 import type { Period } from '../hooks/useValueHistory';
 import { chartPaths, nearestIndex, type ChartPaths } from '../lib/chart';
@@ -23,12 +24,13 @@ import type { RangeKey } from '../lib/ranges';
 import { color, duration, ease, font, radius, text } from '../theme';
 import { Label, Led, Meta, Skeleton, TextButton } from './ui';
 
-// The dark balance display: a 136-tall text block over a dot-matrix chart (64, 84 or
-// 120 tall, by screen). Orange only for the live dot and its ping; nothing orange
-// stands in for something still loading.
+// The dark balance display: a 136-tall text block (144 from tablet up, where cards
+// pad 24) over a dot-matrix chart (64, 84 or 120 tall, by screen). Orange only for the
+// live dot and its ping; nothing orange stands in for something still loading.
 
-/** The text block's height. The display is this plus the chart. */
+/** The text block's height with phone padding (16). Wider padding adds what it adds. */
 export const DISPLAY_TEXT_HEIGHT = 136;
+const PHONE_PAD = 16;
 const PING_EASING = Easing.out(Easing.quad);
 const REVEAL_MS = 400;
 /** How far a finger moves sideways before a drag on the chart counts as a scrub. */
@@ -67,6 +69,9 @@ export function BalanceDisplay({
 }) {
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
+  // Inset like every other card: 16 on phones, 24 from tablet up.
+  const { cardPad } = useLayout();
+  const textHeight = DISPLAY_TEXT_HEIGHT + cardPad - PHONE_PAD;
   const demo = mode === 'demo';
   const label = demo ? 'Demo' : 'Live';
   // A Live/Demo switch crossfades the numbers instead of counting from one to the other.
@@ -122,13 +127,13 @@ export function BalanceDisplay({
 
   return (
     <View
-      style={[styles.display, { height: DISPLAY_TEXT_HEIGHT + chartHeight }, style]}
+      style={[styles.display, { height: textHeight + chartHeight }, style]}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       // A Try again inside has to stay reachable, so the summary only groups the rest.
       accessible={!note?.onRetry}
       accessibilityLabel={note?.onRetry ? undefined : summary}
     >
-      <View style={styles.top}>
+      <View style={{ height: textHeight, paddingHorizontal: cardPad, paddingTop: cardPad }}>
         <View style={styles.head}>
           <Label n="01" title="Balance" dark />
           <Meta dark led={<Led on tint={demo ? color.mustard : color.accent} />}>
@@ -422,7 +427,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
   },
-  top: { height: DISPLAY_TEXT_HEIGHT, paddingHorizontal: 16, paddingTop: 16 },
   head: { height: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   balance: { height: 56, marginTop: 12, flexDirection: 'row', alignItems: 'baseline' },
   digitsSkeleton: { height: 56, justifyContent: 'center' },

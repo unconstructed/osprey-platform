@@ -43,6 +43,22 @@ export function useLogin(wallet: Wallet): { login: () => void; opening: boolean 
   };
 }
 
+/**
+ * True once a login check has been running longer than usual (10 s). Pass whether it
+ * is running now; the clock starts when it starts, so the balance (which says "Login
+ * is slow") and this prompt (which offers a way forward) change at the same moment.
+ */
+export function useSlowLogin(checking: boolean): boolean {
+  const [state, setState] = useState({ checking, slow: false });
+  if (state.checking !== checking) setState({ checking, slow: false });
+  useEffect(() => {
+    if (!checking) return;
+    const id = setTimeout(() => setState((s) => ({ ...s, slow: true })), SLOW_MS);
+    return () => clearTimeout(id);
+  }, [checking]);
+  return checking && state.slow;
+}
+
 export function WalletPrompt({
   wallet,
   onUseDemo,
@@ -124,11 +140,7 @@ export function WalletPrompt({
 /** Checking the login: the logged-in card's outline, then a way forward if it's slow. */
 function Checking({ onUseDemo }: { onUseDemo?: () => void }) {
   const { reload } = useSession();
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const id = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => clearTimeout(id);
-  }, []);
+  const slow = useSlowLogin(true);
 
   if (!slow) {
     return (

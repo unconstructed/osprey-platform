@@ -15,8 +15,8 @@ export function strategiesMeta(paused: boolean): string {
 
 /**
  * The strategies, one row each. A row opens how it works. `compact` (a narrow column,
- * three across on desktop): the status and the max drop each get their own line, so
- * neither is ever cut.
+ * three across on desktop): a shorter second line ("Running · max −14.2%"), so it is
+ * never cut and every row stays 64 tall.
  */
 export function StrategiesCard({ paused, compact = false, style }: { paused: boolean; compact?: boolean; style?: StyleProp<ViewStyle> }) {
   const { cardPad } = useLayout();
@@ -29,9 +29,9 @@ export function StrategiesCard({ paused, compact = false, style }: { paused: boo
           focus ring drawn just outside a row stays whole. */}
       <Card style={style}>
         {STRATEGIES.map((s, i) => {
-          const status = strategyStatus(s, paused, true);
+          const status = strategyStatus(s, paused);
           // Kept together, so a wrap never splits the number from its name.
-          const drop = `max drop ${formatSignedPct(s.maxDropPct)}`.replace(/ /g, NBSP);
+          const drop = `${compact ? 'max' : 'max drop'} ${formatSignedPct(s.maxDropPct)}`.replace(/ /g, NBSP);
           const last = i === STRATEGIES.length - 1;
           return (
             <Appear key={s.name} index={i}>
@@ -52,21 +52,10 @@ export function StrategiesCard({ paused, compact = false, style }: { paused: boo
                   <Text style={text.name} numberOfLines={1}>
                     {s.name}
                   </Text>
-                  {compact ? (
-                    <View>
-                      <Text style={text.small} numberOfLines={1}>
-                        {status}
-                      </Text>
-                      <Text style={text.small} numberOfLines={1}>
-                        {drop}
-                      </Text>
-                    </View>
-                  ) : (
-                    // Two lines at most (a 320 phone): the row is tall enough for both.
-                    <Text style={text.small} numberOfLines={2}>
-                      {`${status} · ${drop}`}
-                    </Text>
-                  )}
+                  {/* Two lines at most (a 320 phone): the row grows to fit both. */}
+                  <Text style={text.small} numberOfLines={compact ? 1 : 2}>
+                    {`${status} · ${drop}`}
+                  </Text>
                 </View>
                 <View style={styles.value}>
                   <Text style={[text.number, s.return30dPct < 0 && styles.loss]}>{formatSignedPct(s.return30dPct)}</Text>
@@ -111,7 +100,7 @@ const NBSP = '\u00a0';
 const INNER = radius.card - 1;
 
 const styles = StyleSheet.create({
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  row: { minHeight: 64, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 16 },
   first: { borderTopLeftRadius: INNER, borderTopRightRadius: INNER },
   last: { borderBottomLeftRadius: INNER, borderBottomRightRadius: INNER },
   divider: { borderTopWidth: 1, borderTopColor: color.line },

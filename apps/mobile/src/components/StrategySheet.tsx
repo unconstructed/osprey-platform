@@ -11,9 +11,9 @@ import { Led } from './ui';
 // drawer from tablet up. Reading only: nothing here starts or trades anything, and
 // pausing stays in Guardrails, where it stops everything at once.
 
-/** Running, Paused (everything is), or Paused by you. `short`: "Off" for the last, where room is tight. */
-export function strategyStatus(s: Strategy, paused: boolean, short = false): string {
-  if (!s.on) return short ? 'Off' : 'Paused by you';
+/** Running, Paused (everything is), or Off (a strategy that isn't switched on in this sample). */
+export function strategyStatus(s: Strategy, paused: boolean): string {
+  if (!s.on) return 'Off';
   return paused ? 'Paused' : 'Running';
 }
 
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   facts: { marginTop: 16, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.paper, paddingHorizontal: 16 },
   fact: { minHeight: 56, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   divider: { borderBottomWidth: 1, borderBottomColor: color.line },
-  factText: { flex: 1, gap: 2 },
+  factText: { flex: 1, gap: 4 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   loss: { color: color.loss },
   fine: { marginTop: 16 },

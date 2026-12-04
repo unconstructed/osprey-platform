@@ -1,11 +1,11 @@
 import type { Coin } from '@osprey/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { NATIVE_DRIVER, useLoop } from '../hooks/motion';
+import { useLoop } from '../hooks/motion';
 import { fadeBefore, halftonePath } from '../lib/halftone';
-import { color, ease } from '../theme';
+import { color } from '../theme';
 
 // The printed background: a halftone sun behind the balance, with the user's
 // holdings as planets on orbits that step out by about the square root of phi.
@@ -14,8 +14,6 @@ import { color, ease } from '../theme';
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Planet = { coin: Coin; orbit: number; radius: number; tint: string; startDeg: number };
-/** A planet to pulse once: a new `nonce` pulses it again. */
-export type PlanetPulse = { coin: Coin; nonce: number };
 
 const ORBITS = [168, 214, 272, 346];
 const INNER_PERIOD_MS = 48_000;
@@ -32,7 +30,6 @@ export function OrreryBackground({
   scrollY,
   still,
   planets,
-  pulse = null,
   skyWidth = null,
   planetsTop = 0,
 }: {
@@ -47,8 +44,6 @@ export function OrreryBackground({
   /** Reduced motion: no orbits turning, no parallax. */
   still: boolean;
   planets: Planet[];
-  /** Pulse one planet (a Holdings row was pressed). */
-  pulse?: PlanetPulse | null;
   /** Wide screens: the sky stops here, at the balance column's edge, so it never reaches the signal. Null: full width. */
   skyWidth?: number | null;
   /** Phones: planets stay below this line (the app bar's bottom), clear of the wordmark. */
@@ -88,11 +83,14 @@ export function OrreryBackground({
   }, [display, layerWidth, cut, height, k]);
 
   // The moon: on the guardrails card's right edge (on phones, that's the screen's edge).
+  // Its dots sit inside the card's height; its rings are cut at the card's top, so
+  // none crosses the section's label row above it.
   const moon = useMemo(() => {
     if (!guardrails || width === 0 || height === 0) return null;
     const x = Math.min(width - 8 * k, guardrails.x + guardrails.width);
-    const y = guardrails.y + 110;
-    return { x, y, dots: halftonePath(x, y, 116 * k, 7, 2.6, 0.75, { width, height }), rings: [132 * k, 170 * k] };
+    const y = guardrails.y + 140;
+    const top = Math.max(0, guardrails.y);
+    return { x, y, top, dots: halftonePath(x, y, 116 * k, 7, 2.6, 0.75, { width, height }), rings: [132 * k, 170 * k] };
   }, [guardrails, width, height, k]);
 
   // The orrery drifts slower than the page as you scroll.
@@ -105,12 +103,14 @@ export function OrreryBackground({
   return (
     <View style={styles.fill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       {moon ? (
-        <Svg width={width} height={height} style={styles.layer}>
-          <Path d={moon.dots} fill={color.sage} />
-          {moon.rings.map((r) => (
-            <Circle key={r} cx={moon.x} cy={moon.y} r={r} fill="none" stroke={color.ink} strokeOpacity={0.14} strokeWidth={0.75} />
-          ))}
-        </Svg>
+        <View style={[styles.clip, { top: moon.top, width, height: Math.max(0, height - moon.top) }]}>
+          <Svg width={width} height={height} style={[styles.layer, { top: -moon.top }]}>
+            <Path d={moon.dots} fill={color.sage} />
+            {moon.rings.map((r) => (
+              <Circle key={r} cx={moon.x} cy={moon.y} r={r} fill="none" stroke={color.ink} strokeOpacity={0.14} strokeWidth={0.75} />
+            ))}
+          </Svg>
+        </View>
       ) : null}
       {sky ? (
         // Cut at the balance column on wide screens.
@@ -148,7 +148,6 @@ export function OrreryBackground({
                   innerRadius={sky.radii[0]}
                   planet={p}
                   still={still}
-                  pulse={pulse && pulse.coin === p.coin ? pulse.nonce : null}
                 />
               ))}
             </Animated.View>
@@ -167,7 +166,6 @@ function Orbiter({
   innerRadius,
   planet,
   still,
-  pulse,
 }: {
   cx: number;
   cy: number;
@@ -175,34 +173,16 @@ function Orbiter({
   innerRadius: number;
   planet: Planet;
   still: boolean;
-  /** Changes each time this planet should pulse. */
-  pulse: number | null;
 }) {
-  // Grows to 1.6 and settles back over 600 ms when its Holdings row is pressed. Not under reduced motion.
-  const [scale] = useState(() => new Animated.Value(1));
-  const lastPulse = useRef(pulse);
-  useEffect(() => {
-    if (Object.is(lastPulse.current, pulse)) return;
-    lastPulse.current = pulse;
-    if (pulse === null || still) return;
-    scale.setValue(1);
-    const a = Animated.sequence([
-      Animated.timing(scale, { toValue: 1.6, duration: 200, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER }),
-      Animated.timing(scale, { toValue: 1, duration: 400, easing: ease.inOut, useNativeDriver: NATIVE_DRIVER }),
-    ]);
-    a.start();
-    return () => a.stop();
-  }, [pulse, still, scale]);
   const spin = useLoop(INNER_PERIOD_MS * Math.pow(orbitRadius / innerRadius, 1.5), !still);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: [`${planet.startDeg}deg`, `${planet.startDeg + 360}deg`] });
   const size = orbitRadius * 2;
   return (
     <Animated.View style={[styles.orbit, { left: cx - orbitRadius, top: cy - orbitRadius, width: size, height: size, transform: [{ rotate }] }]}>
-      <Animated.View
+      <View
         style={[
           styles.planet,
           {
-            transform: [{ scale }],
             left: size - planet.radius,
             top: orbitRadius - planet.radius,
             width: planet.radius * 2,
