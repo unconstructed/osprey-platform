@@ -33,15 +33,15 @@ LAYERS = [
     ('1', 'APPLICATION', 'what people use', [('', [
         ('Mobile app', 'iOS and Android, built with Expo', BUILT, 'box'),
         ('Web app', 'the same code in a browser', BUILT, 'box'),
-        ('Phone storage', 'the Demo portfolio and setup progress', BUILT, 'store'),
+        ('Device storage', 'the Demo portfolio and setup progress', BUILT, 'store'),
         ('Admin dashboard', 'for you: halt, revoke, kill switch', PLANNED, 'box'),
     ])]),
     ('2', 'HOSTING', 'where it runs', [('', [
-        ('Testing today', 'Expo Go on your phone, from your build server', BUILT, 'box'),
+        ('Testing today', 'Expo Go on your phone, from the AWS dev box', BUILT, 'box'),
         ('App stores', 'App Store and Google Play, via Expo EAS', PLANNED, 'box'),
         ('Web hosting', 'serves the web app', PLANNED, 'box'),
         ('Front door', 'domain, HTTPS, firewall', PLANNED, 'box'),
-        ('Servers', 'run our services; AWS dev box set up', PARTLY, 'box'),
+        ('Servers', 'the AWS dev box builds the app; our services later', PARTLY, 'box'),
     ])]),
     ('3', 'OUR SERVICES', 'code we write and run', [
         ('Customer side: what the app asks for', [
@@ -139,8 +139,9 @@ GROUPS = [
     # ---- Row 1: the app, the lab, delivery and admin, Privy
     G('device', None, "CUSTOMER'S PHONE OR BROWSER", 'the Osprey app: one Expo codebase for iOS, Android and web '
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
-    G('screens', 'device', 'Screens', 'what people see', (1.25, 3.55, 11.0, 1.75), 4, [
-        I('scr_home', 'Home', 'portfolio value, chart, holdings, the sample signal', BUILT),
+    G('screens', 'device', 'Screens', 'the five tabs', (1.25, 3.55, 11.0, 1.75), 5, [
+        I('scr_home', 'Home', 'value, chart, holdings, the sample signal; placeholder strategies', BUILT),
+        I('scr_strategies', 'Strategies', 'risk level, strategy cards, subscribe; a dimmed tab today', PLANNED),
         I('scr_trade', 'Trade', 'buy and sell any coin at live prices', BUILT),
         I('scr_activity', 'Activity', 'every trade, newest first', BUILT),
         I('scr_account', 'Account', 'log in, wallet address, test balances (web only for now)', PARTLY),
@@ -152,9 +153,9 @@ GROUPS = [
         I('st_prices', 'Live prices', 'every coin, from Coinbase every 20 seconds', BUILT),
     ]),
     G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
-        I('dev_storage', 'Phone storage',
+        I('dev_storage', 'Device storage',
           'osprey.demo.v1: Demo cash, holdings and trades; osprey.setup.v1: Getting started progress; '
-          'osprey.place.v1 (web): the tab across a reload', BUILT,
+          'osprey.place.v1 (web): the tab across a reload; on the phone or in the browser', BUILT,
           store=True),
         I('dev_session', 'Privy session', "the login, kept by Privy's SDK; keys stay inside Privy", PARTLY),
     ]),
@@ -175,12 +176,13 @@ GROUPS = [
     ]),
     G('hosting', None, 'APP DELIVERY AND HOSTING', 'how the app reaches phones, and where our services run',
       (22.5, 2.8, 13.0, 3.1), 5, [
-          I('host_expogo', 'Expo Go testing', 'your phone loads the app from your build server, through a tunnel',
+          I('host_expogo', 'Expo Go testing', 'your phone loads the app from the AWS dev box, through a tunnel',
             BUILT),
           I('host_eas', 'EAS builds', 'the development build comes first: login on the phone needs it', PLANNED),
           I('host_stores', 'App stores', 'App Store and Google Play', PLANNED),
           I('host_web', 'Web hosting', 'serves the web app', PLANNED),
-          I('host_servers', 'Servers', 'run our services in Docker; the AWS dev box is set up', PARTLY),
+          I('host_servers', 'Servers', 'the AWS dev box builds the app today; our services later, in Docker',
+            PARTLY),
       ]),
     G('admin', None, 'ADMIN DASHBOARD', 'for you', (22.5, 6.3, 13.0, 3.1), 5, [
         I('adm_lookup', 'User lookup', "a customer's account, trades and permissions", PLANNED),
@@ -190,10 +192,11 @@ GROUPS = [
         I('adm_kill', 'Kill switch', 'stops every trade in the router at once', PLANNED),
     ]),
     G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
-        I('pv_login', 'Email login', 'works on the web today; the phone needs the development build', PARTLY),
+        I('pv_login', 'Login', 'email on the web today; Apple and Google later; the phone needs the development '
+          'build', PARTLY),
         I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; keys never leave Privy', PARTLY),
-        I('pv_token', 'Token check', 'tells the App API whether a login is real', PLANNED),
-        I('pv_passkey', 'Face ID passkey', 'the customer confirms approvals and cash-outs on the phone', PLANNED),
+        I('pv_token', 'Public keys', 'the App API checks each login token against them', PLANNED),
+        I('pv_passkey', 'Face ID passkey', 'the customer adds our signer, approves trades and cashes out', PLANNED),
         I('pv_policy', 'Signer and policy', "our key may sign only the swaps a customer's policy allows",
           PLANNED),
         I('pv_gas', 'Gas sponsorship', 'we pay the network fees, so customers never need ETH', PLANNED),
@@ -203,11 +206,12 @@ GROUPS = [
     G('customer', None, 'OUR SERVICES: CUSTOMER SIDE', '', (1.0, 12.2, 11.5, 8.6)),
     G('api', 'customer', 'App API', "Python (FastAPI); the app's only way in", (1.25, 12.95, 7.0, 3.75), 3, [
         I('api_auth', 'Login check', 'verifies the Privy token on every request', PLANNED),
-        I('api_portfolio', 'Portfolio and history', 'balances, trades, cash in and out', PLANNED),
+        I('api_portfolio', 'Portfolio and trades', 'balances, buy and sell, Activity, tax export', PLANNED),
         I('api_subs', 'Strategies', 'subscribe; mode (Auto or Approve); settings', PLANNED),
-        I('api_rules', 'Rules and mixes', 'saves a new version; refuses anything outside the risk level', PLANNED),
+        I('api_rules', 'Rules, mixes, recurring buys', 'saves a new version; refuses anything outside the risk '
+          'level', PLANNED),
         I('api_approvals', 'Approvals', 'approve or skip a pending trade', PLANNED),
-        I('api_limits', 'Limits and pause', 'personal limits, loss limit, Pause everything', PLANNED),
+        I('api_limits', 'Controls', 'risk level, limits, loss limit, Pause everything', PLANNED),
     ]),
     G('perms', 'customer', 'Permissions', 'Auto-trade on and off', (8.5, 12.95, 3.75, 3.75), 1, [
         I('perm_summary', 'Plain-English summary', 'what Auto-trade would allow, shown before Face ID', PLANNED),
@@ -220,7 +224,7 @@ GROUPS = [
         I('ramp_cashout', 'Cash-out address', 'the customer sends USDC there with Face ID', PLANNED),
     ]),
     G('notify', 'customer', 'Notifications', '', (6.85, 16.95, 5.4, 3.6), 1, [
-        I('ntf_push', 'Push', 'approval requests, trade results, alerts', PLANNED),
+        I('ntf_push', 'Push', 'from the trade router: approval requests, trade results, alerts', PLANNED),
         I('ntf_inbox', 'Inbox', 'the same messages, kept in the app', PLANNED),
         I('ntf_email', 'Monthly email', 'statements', PLANNED),
     ]),
@@ -325,10 +329,11 @@ GROUPS = [
     ]),
 
     # ---- Row 4: where it runs, records and alerts, the blockchain
-    G('aws', None, 'WHERE IT RUNS TODAY: AWS DEV', 'Terraform in infra/; set up, nothing uses it yet; about 19 USD '
-      'a month', (1.0, 29.8, 11.5, 5.2), 3, [
+    G('aws', None, 'WHERE IT RUNS TODAY: AWS DEV', 'Terraform in infra/; the dev box builds the app, the rest is '
+      'unused; about 19 USD a month', (1.0, 29.8, 11.5, 5.2), 3, [
           I('aws_vpc', 'Network', 'VPC, no NAT gateway', PARTLY),
-          I('aws_box', 'Dev box', 't4g.small: Postgres 17 and Valkey 8 in Docker', PARTLY),
+          I('aws_box', 'Dev box', 't4g.small; the build server: Expo for testing. Postgres 17 and Valkey 8 '
+            'in Docker, unused', PARTLY),
           I('aws_sqs', 'SQS', 'trade queue and failed-trade queue', PARTLY),
           I('aws_kms', 'KMS and secrets', 'a key and 2 empty secret slots', PARTLY),
           I('aws_state', 'Terraform state', 'S3 bucket', BUILT),
@@ -353,9 +358,9 @@ GROUPS = [
 
 FLOWS = [
     # The app's calls today, over the top of the page
-    F('scr_account:right', 'rpc_read:right', 'app', 'test ETH and USDC balances', BUILT, (12.7, 2.3, 47.4),
+    F('scr_account:right', 'rpc_read:right', 'app', 'test ETH and USDC balances, every 30 seconds', BUILT, (12.7, 2.3, 47.4),
       at=(17.0, 2.3)),
-    F('st_prices:right', 'cb_stats:right', 'app', 'prices and chart history, every 20 seconds', BUILT,
+    F('st_prices:right', 'coinbase:right:0.4', 'app', 'prices every 20 seconds; chart history every minute', BUILT,
       (12.9, 2.48, 47.2), at=(24.5, 2.48)),
     F('dev_session:right', 'pv_login:left', 'app', 'log in with email; wallet address', BUILT, (13.1, 2.66, 36.2),
       at=(31.5, 2.66)),
@@ -363,10 +368,10 @@ FLOWS = [
     F('device:bottom', 'frontdoor:top', 'app', 'HTTPS requests', at=(8.3, 9.65)),
     F('frontdoor:bottom:0.5', 'api:top', 'app', ''),
     F('admin:bottom:0.12', 'frontdoor:right:0.17', 'app', 'admin requests'),
-    F('api:top:0.9', 'pv_token:left', 'app', 'is this login real?', via=(11.95, 12.75, 10.5, 35.65), at=(28.0, 10.5)),
-    F('perm_policy:right', 'pv_policy:left:0.3', 'app', 'make the policy; add or remove our signer',
+    F('api:top:0.9', 'pv_token:left', 'app', "Privy's public keys", via=(11.95, 12.75, 10.5, 35.65), at=(28.0, 10.5)),
+    F('perm_policy:right', 'pv_policy:left:0.3', 'app', 'make the policy; remove our signer',
       via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
-    F('api:left', 'pg_customers:left', 'data', 'reads and\nwrites', via=(0.5,), both=True, at=(0.5, 21.6)),
+    F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',
       via=(0.25, 29.45, 36.15), both=True, at=(18.0, 29.45)),
     F('ntf_push:right', 'ext_push:left', 'app', 'push messages', via=(13.0, 29.2, 35.95), at=(26.0, 29.2)),

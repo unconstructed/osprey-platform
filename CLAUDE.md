@@ -58,11 +58,11 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
 
 ## Running the app
 
-The owner has no Mac: the app is built on a Linux VPS and tested on the owner's own phone. No iOS Simulator (it
-needs a Mac).
+The owner has no Mac: the app is built on the AWS dev box (`osprey-dev`, a Linux server on EC2) and tested on the
+owner's own phone. No iOS Simulator (it needs a Mac).
 
 - **Steps 1, 3 and 4:** `pnpm install`, then `cd apps/mobile && npx expo start --tunnel`, and scan the QR code with
-  the free Expo Go app on the phone (the tunnel lets the phone reach the VPS).
+  the free Expo Go app on the phone (the tunnel lets the phone reach the dev box).
 - **Web (login works here):** `cd apps/mobile && npx expo start --web`, then open http://localhost:8081. The
   Privy dashboard must list that address under allowed domains. The first login window takes a few seconds in dev.
 - **Login on the phone:** Privy's phone SDK uses native code, so it does not run in Expo Go. It needs a
