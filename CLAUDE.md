@@ -18,6 +18,12 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 5. **Report back** in plain English, short enough to read on a phone:
    **Tasks run**, **What was done**, **Why**, **Token cost** (used vs. estimate), **Questions for you**
    (numbered, recommendation first), **What's next**.
+6. **Keep the map current.** `docs/architecture.md` shows every piece of the system, how they connect and who reads
+   and writes what. A change that adds, removes or renames a service, data store or outside service, changes a
+   flow or who reads or writes what, or moves a piece from planned to built updates that page in the same commit.
+   Its drawing (`docs/architecture/osprey-architecture.vsdx`, for Visio: page 1 Layers, page 2 Detailed, with an
+   `.svg` preview of each) is made by `docs/architecture/build_diagram.py`: edit the script and run it, never the
+   drawing. On the detailed page every part sits inside a group box.
 
 ## Layout
 
@@ -25,6 +31,8 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 osprey-platform/
 ├── apps/mobile/        # Expo (React Native, TypeScript): iOS and Android
 ├── packages/shared/    # types shared by the app and, later, the services
+├── docs/architecture.md  # how every piece fits together: layer drawing, flows, reads and writes (rule 6)
+├── docs/architecture/  # the Visio drawing (2 pages), an .svg preview of each, and build_diagram.py, which makes them
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
 ```
@@ -53,11 +61,11 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
 
 ## Running the app
 
-The owner has no Mac: the app is built on a Linux VPS and tested on the owner's own phone. No iOS Simulator (it
-needs a Mac).
+The owner has no Mac: the app is built on the AWS dev box (`osprey-dev`, a Linux server on EC2) and tested on the
+owner's own phone. No iOS Simulator (it needs a Mac).
 
 - **Steps 1, 3 and 4:** `pnpm install`, then `cd apps/mobile && npx expo start --tunnel`, and scan the QR code with
-  the free Expo Go app on the phone (the tunnel lets the phone reach the VPS).
+  the free Expo Go app on the phone (the tunnel lets the phone reach the dev box).
 - **Web (login works here):** `cd apps/mobile && npx expo start --web`, then open http://localhost:8081. The
   Privy dashboard must list that address under allowed domains. The first login window takes a few seconds in dev.
 - **AWS dev box (the whole alpha):** one command in Session Manager installs or updates it, then open
