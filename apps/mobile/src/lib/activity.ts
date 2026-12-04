@@ -1,5 +1,5 @@
 import { formatDay, formatUsd } from './format';
-import { DEMO_START_USD, type Fill } from './paper';
+import { DEMO_START_USD, type Fill, type PaperAccount } from './paper';
 
 // Words and sums for the Activity screen: what each trade did to your cash, when it
 // happened, and what starting over would lose. Display only; the money rules stay in paper.ts.
@@ -30,12 +30,50 @@ export function tradeCount(n: number): string {
 /**
  * What starting over loses, as plain facts: "Resets 3 Demo trades and your $10,240.18
  * balance. You start again with $10,000." Without a balance yet (prices loading) it
- * names the balance without a figure.
+ * names the balance without a figure. When the saved account couldn't be read
+ * (`unread`), the trades and balance on screen aren't what gets replaced, so it says that
+ * instead, and counts any unsaved trades made since.
  */
-export function resetFacts(trades: number, balance: number | null, startUsd = DEMO_START_USD): string {
+export function resetFacts(
+  trades: number,
+  balance: number | null,
+  { unread = false, startUsd = DEMO_START_USD }: { unread?: boolean; startUsd?: number } = {},
+): string {
+  const start = formatUsd(startUsd, 0);
+  const plural = (n: number) => (n === 1 ? 'trade' : 'trades');
+  if (unread) {
+    const since = trades > 0 ? `, and ${trades} unsaved Demo ${plural(trades)},` : '';
+    return `Your saved Demo account didn't open. Starting over replaces it${since} with a new ${start} account.`;
+  }
   const bal = balance === null ? 'your balance' : `your ${formatUsd(balance)} balance`;
-  const what = trades > 0 ? `${trades} Demo ${trades === 1 ? 'trade' : 'trades'} and ${bal}` : bal;
-  return `Resets ${what}. You start again with ${formatUsd(startUsd, 0)}.`;
+  const what = trades > 0 ? `${trades} Demo ${plural(trades)} and ${bal}` : bal;
+  return `Resets ${what}. You start again with ${start}.`;
+}
+
+/**
+ * Whether starting over would change anything: not while the account opens, nor on a
+ * fresh one with nothing traded. Always while the saved account couldn't be read, so
+ * there is a way out if it never opens (the confirmation says what that replaces).
+ */
+export function canStartOver(account: Pick<PaperAccount, 'fills' | 'cash' | 'startUsd'> | null, loadFailed: boolean): boolean {
+  if (!account) return false;
+  if (loadFailed) return true;
+  return account.fills.length > 0 || account.cash !== account.startUsd;
+}
+
+/**
+ * The buys whose coins are all still held: no sell of that coin came after them. Only
+ * these show what they are worth now, so a figure never values coins already sold.
+ * Fills are newest first, as the Demo account keeps them.
+ */
+export function unsoldBuyIds(fills: readonly Fill[]): Set<string> {
+  const sold = new Set<string>();
+  const ids = new Set<string>();
+  for (const f of fills) {
+    if (f.side === 'sell') sold.add(f.coin);
+    else if (!sold.has(f.coin)) ids.add(f.id);
+  }
+  return ids;
 }
 
 /**

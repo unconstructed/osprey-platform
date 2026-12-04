@@ -1,4 +1,4 @@
-import { cashMoved, clockTime, feeNote, freshFillIds, resetFacts, tradeCount, tradeTime } from '../activity';
+import { canStartOver, cashMoved, clockTime, feeNote, freshFillIds, resetFacts, tradeCount, tradeTime, unsoldBuyIds } from '../activity';
 import type { Fill } from '../paper';
 
 const fill = (over: Partial<Fill> & Pick<Fill, 'id'>): Fill => ({
@@ -56,6 +56,48 @@ describe('resetFacts', () => {
   it('leaves out the trades when there are none, and the figure while prices load', () => {
     expect(resetFacts(0, 10_000)).toBe('Resets your $10,000.00 balance. You start again with $10,000.');
     expect(resetFacts(2, null)).toBe('Resets 2 Demo trades and your balance. You start again with $10,000.');
+  });
+
+  it('says the saved account is what goes when it couldn’t be read', () => {
+    expect(resetFacts(0, 10_000, { unread: true })).toBe(
+      "Your saved Demo account didn't open. Starting over replaces it with a new $10,000 account.",
+    );
+    expect(resetFacts(2, 9_990, { unread: true })).toBe(
+      "Your saved Demo account didn't open. Starting over replaces it, and 2 unsaved Demo trades, with a new $10,000 account.",
+    );
+  });
+});
+
+describe('canStartOver', () => {
+  const fresh = { fills: [], cash: 10_000, startUsd: 10_000 };
+
+  it('is off while the account opens and on a fresh one with nothing to reset', () => {
+    expect(canStartOver(null, false)).toBe(false);
+    expect(canStartOver(fresh, false)).toBe(false);
+  });
+
+  it('is on once there are trades, and always while the saved account couldn’t be read', () => {
+    expect(canStartOver({ ...fresh, fills: [fill({ id: 'A' })], cash: 9_900 }, false)).toBe(true);
+    expect(canStartOver(fresh, true)).toBe(true);
+    expect(canStartOver(null, true)).toBe(false);
+  });
+});
+
+describe('unsoldBuyIds', () => {
+  it('keeps the buys with no later sell of that coin', () => {
+    // Newest first: bought BTC (D) after selling it (C), so only D's coins are surely held.
+    const fills = [
+      fill({ id: 'D' }),
+      fill({ id: 'C', side: 'sell' }),
+      fill({ id: 'B', coin: 'ETH' }),
+      fill({ id: 'A' }),
+    ];
+    expect([...unsoldBuyIds(fills)].sort()).toEqual(['B', 'D']);
+  });
+
+  it('is empty with no buys, or when every buy was sold after', () => {
+    expect(unsoldBuyIds([]).size).toBe(0);
+    expect(unsoldBuyIds([fill({ id: 'B', side: 'sell' }), fill({ id: 'A' })]).size).toBe(0);
   });
 });
 

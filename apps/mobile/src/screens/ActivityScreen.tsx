@@ -11,7 +11,7 @@ import { Appear, Button, Card, CoinMark, Led, Meta, MoneyText, Section, Skeleton
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
 import { haptics } from '../lib/haptics';
-import { cashMoved, clockTime, freshFillIds, resetFacts, tradeCount } from '../lib/activity';
+import { canStartOver, cashMoved, clockTime, freshFillIds, resetFacts, tradeCount, unsoldBuyIds } from '../lib/activity';
 import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatStarted, formatUsd } from '../lib/format';
 import { feesPaid, fillNow, groupByDay, sinceStart, type Change } from '../lib/insights';
 import { accountValue, DEMO_START_USD, type Fill, type Prices } from '../lib/paper';
@@ -26,7 +26,7 @@ import { color, ease, font, radius, text } from '../theme';
 
 type Props = { mode: AccountMode; onModeChange: (mode: AccountMode) => void };
 
-/** Content this wide puts the trades beside the summary, as a table. */
+/** Content this wide puts the trades beside the summary (as a table once the names fit). */
 const TWO_COLUMNS = 900;
 /** How long a trade made since Activity was last open stays lit. */
 const FRESH_MS = 900;
@@ -39,6 +39,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const layout = useLayout();
   const phone = layout.kind === 'phone';
   const twoCols = layout.contentWidth >= TWO_COLUMNS;
+  const table = twoCols && tableFits(layout.contentWidth, layout.cardGap, layout.cardPad);
   const { navigate, seenFillCount } = useSession();
   const { account, reset, loadFailed, retryLoad } = useDemo();
   const { quotes, loading: pricesLoading } = usePrices();
@@ -53,7 +54,13 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const priceMap = useMemo(() => pricesOf(quotes), [quotes]);
   const total = account ? accountValue(account.cash, account.qty, priceMap) : null;
   const since = account && total !== null ? sinceStart(total, account.startUsd) : null;
-  const groups = useMemo(() => groupByDay(account?.fills ?? []), [account]);
+  // Worked out on every render, not memoised: "Today" must turn into "Yesterday" at midnight.
+  const groups = groupByDay(account?.fills ?? []);
+  const unsold = useMemo(() => unsoldBuyIds(account?.fills ?? []), [account]);
+  // The saved account couldn't be read and nothing was traded since: the blank account in
+  // memory says nothing about the saved one, so no first-use invitation and no figures.
+  const unread = loadFailed && (account?.fills.length ?? 0) === 0;
+  const resettable = canStartOver(account, loadFailed);
 
   // Starting over: a confirmation that says what goes, with Keep Demo focused first.
   // The facts are read as it opens, so they don't change under it as it closes.
@@ -63,7 +70,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const didReset = useRef(false);
   const askReset = () => {
     if (!account) return;
-    setFacts(resetFacts(account.fills.length, total, DEMO_START_USD));
+    setFacts(resetFacts(account.fills.length, total, { unread: loadFailed, startUsd: DEMO_START_USD }));
     setConfirmOpen(true);
   };
   const keepDemo = () => setConfirmOpen(false);
@@ -102,12 +109,12 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const summary = (n: string, flush: boolean) => (
     <Section n={n} title="Demo so far" flush={flush} meta={<Meta led={<Led on tint={color.mustard} />}>Demo</Meta>}>
       <SoFar
-        since={since}
+        since={unread ? null : since}
         // Waiting on the account, or on the first prices for coins it holds: a skeleton, not a dash.
-        loading={!account || (total === null && pricesLoading)}
-        trades={account ? fills.length : null}
-        fees={account ? feesPaid(fills) : null}
-        cash={account?.cash ?? null}
+        loading={!account || (!unread && total === null && pricesLoading)}
+        unread={unread}
+        fees={account && !unread ? feesPaid(fills) : null}
+        cash={account && !unread ? account.cash : null}
         stacked={twoCols}
       />
     </Section>
@@ -115,19 +122,25 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
 
   let list: ReactNode;
   if (!account) list = <RowsSkeleton />;
-  else if (fills.length === 0) {
+  else if (unread) {
+    // Not "your log is empty": the saved trades may well be there. The notice above retries.
+    list = (
+      <Card>
+        <EmptyState icon="alert" title="Your trade log didn't load" body="Saved trades stay on this device. Try again above." />
+      </Card>
+    );
+  } else if (fills.length === 0) {
     list = (
       <Card>
         <EmptyState
           icon="activity"
           title="Your trade log starts here"
           body="Every Demo trade lands here with its price and fee, newest first."
-          action={{ label: 'Try a Demo trade', onPress: () => navigate('trade') }}
+          action={{ label: 'Try a trade', onPress: () => navigate('trade') }}
         />
       </Card>
     );
   } else {
-    const held = account.qty;
     const openFill = (f: Fill) => {
       setShown(f);
       setOpenId(f.id);
@@ -135,7 +148,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
     let index = 0;
     list = (
       <Card>
-        {twoCols ? <TableHead /> : null}
+        {table ? <TableHead /> : null}
         {groups.map((g, gi) => (
           <View key={g.label}>
             <Text style={[text.label, styles.day, { paddingHorizontal: layout.cardPad }, gi > 0 && styles.rule]} accessibilityRole="header">
@@ -151,8 +164,8 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
                   first={fi === 0}
                   last={last}
                   fresh={fresh.has(f.id)}
-                  now={worthNow(f, held, priceMap)}
-                  table={twoCols}
+                  now={worthNow(f, unsold, priceMap)}
+                  table={table}
                   pad={layout.cardPad}
                   onPress={() => openFill(f)}
                 />
@@ -165,19 +178,24 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   }
 
   const trades = (n: string, flush: boolean) => (
-    <Section n={n} title="Trades" flush={flush} meta={account ? <Meta>{tradeCount(fills.length)}</Meta> : <MetaSkeleton />}>
+    <Section n={n} title="Trades" flush={flush} meta={!account ? <MetaSkeleton /> : unread ? undefined : <Meta>{tradeCount(fills.length)}</Meta>}>
       {list}
     </Section>
   );
 
   const demoAccount = (n: string) => (
-    <Section n={n} title="Demo account" meta={account ? <Meta>{formatStarted(account.startedAt)}</Meta> : <MetaSkeleton />}>
+    <Section
+      n={n}
+      title="Demo account"
+      // Unread: the blank account's start date isn't the saved one's.
+      meta={!account ? <MetaSkeleton /> : unread ? undefined : <Meta>{formatStarted(account.startedAt)}</Meta>}
+    >
       <Card padded>
         <Text style={text.body}>
           You started with {formatUsd(account?.startUsd ?? DEMO_START_USD, 0)} of pretend money. It stays on this device.
         </Text>
         {/* Tablet and desktop have it top right in the header instead: one Start over per screen. */}
-        {phone ? <Button label="Start over" variant="ghost" fit disabled={!account} onPress={askReset} style={styles.gap16} /> : null}
+        {phone ? <Button label="Start over" variant="ghost" fit disabled={!resettable} onPress={askReset} style={styles.gap16} /> : null}
       </Card>
     </Section>
   );
@@ -190,7 +208,8 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
       name="Activity"
       mode={mode}
       onModeChange={onModeChange}
-      action={<Button label="Start over" variant="ghost" disabled={!account} onPress={askReset} />}
+      // Off while there is nothing to start over, so a first visit has no destructive action.
+      action={<Button label="Start over" variant="ghost" disabled={!resettable} onPress={askReset} />}
     >
       <Sheet
         visible={confirmOpen}
@@ -211,7 +230,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
         fill={shown}
         visible={openId !== null}
         onClose={() => setOpenId(null)}
-        now={shown && account ? worthNow(shown, account.qty, priceMap) : null}
+        now={shown ? worthNow(shown, unsold, priceMap) : null}
       />
       {loadFailed ? (
         <Notice
@@ -250,20 +269,21 @@ function MetaSkeleton() {
 
 /**
  * How practice is going: the change since the start, big and signed (loss colour when
- * down), and three facts under it. Fees are one of them, so it shows they add up.
- * Nothing here counts streaks or rewards trading more.
+ * down), and two facts under it: fees paid, so it shows they add up, and cash left.
+ * Nothing here counts trades or streaks, or rewards trading more.
  */
 function SoFar({
   since,
   loading,
-  trades,
+  unread,
   fees,
   cash,
   stacked,
 }: {
   since: Change | null;
   loading: boolean;
-  trades: number | null;
+  /** The saved account couldn't be read: dashes, not the blank account's figures. */
+  unread: boolean;
   fees: number | null;
   cash: number | null;
   /** A narrow column: the facts one under another instead of side by side. */
@@ -290,12 +310,11 @@ function SoFar({
       ) : loading ? (
         <Skeleton width={120} height={12} style={styles.lineSkeleton} />
       ) : (
-        <Text style={[text.readout, styles.gap4]}>Since start: waiting for prices</Text>
+        <Text style={[text.readout, styles.gap4]}>{unread ? 'Since start: once your account opens' : 'Since start: waiting for prices'}</Text>
       )}
       <View style={[styles.facts, stacked ? styles.factsStack : styles.factsRow]}>
-        <Fact label="Trades" value={trades} format={(n) => String(Math.round(n))} stacked={stacked} tween={false} />
-        <Fact label="Fees paid" value={fees} format={(n) => formatUsd(n)} stacked={stacked} />
-        <Fact label="Cash left" value={cash} format={(n) => formatUsd(n)} stacked={stacked} />
+        <Fact label="Fees paid" value={fees} format={(n) => formatUsd(n)} stacked={stacked} loading={loading} />
+        <Fact label="Cash left" value={cash} format={(n) => formatUsd(n)} stacked={stacked} loading={loading} />
       </View>
     </Card>
   );
@@ -306,13 +325,14 @@ function Fact({
   value,
   format,
   stacked,
-  tween = true,
+  loading,
 }: {
   label: string;
   value: number | null;
   format: (n: number) => string;
   stacked: boolean;
-  tween?: boolean;
+  /** A skeleton while there is no value yet; a dash when there won't be one. */
+  loading: boolean;
 }) {
   return (
     <View style={stacked ? styles.factLine : styles.factCell}>
@@ -320,7 +340,13 @@ function Fact({
         {label}
       </Text>
       <View style={[styles.factValue, !stacked && styles.gap4]}>
-        <MoneyText value={value} format={format} tween={tween} style={[text.readout, styles.ink]} numberOfLines={1} skeleton={{ width: 56, height: 12 }} />
+        <MoneyText
+          value={value}
+          format={format}
+          style={[text.readout, styles.ink]}
+          numberOfLines={1}
+          skeleton={loading ? { width: 56, height: 12 } : undefined}
+        />
       </View>
     </View>
   );
@@ -345,12 +371,15 @@ function RowsSkeleton() {
   );
 }
 
-/** What a buy's coins are worth now, while that coin is still held and has a price. */
-function worthNow(fill: Fill, held: Partial<Record<Fill['coin'], number>>, prices: Prices): WorthNow | null {
+/** What a buy's coins are worth now: only while all of them are still held (none sold since) and there is a price. */
+function worthNow(fill: Fill, unsold: ReadonlySet<string>, prices: Prices): WorthNow | null {
   const price = prices[fill.coin];
-  if (fill.side !== 'buy' || !((held[fill.coin] ?? 0) > 0) || price === undefined) return null;
+  if (!unsold.has(fill.id) || price === undefined) return null;
   return fillNow(fill, price);
 }
+
+/** "Now $497.12 · −0.58%", for a buy whose coins are all still held. */
+const nowLine = (now: WorthNow) => `Now ${formatUsd(now.valueUsd)} · ${formatSignedPct(now.changePct, 2)}`;
 
 const isDown = (pct: number) => Number(pct.toFixed(2)) < 0;
 
@@ -378,6 +407,20 @@ function FreshWash({ style }: { style?: object | false }) {
 
 /** Column widths of the wide table; Trade takes what is left. */
 const COL = { when: 44, qty: 120, price: 88, fee: 64, cash: 96 } as const;
+const COL_GAP = 12;
+/** The Trade column's least width: the longest name, "Bought AVAX", is about 100. */
+const MIN_TRADE = 104;
+
+/**
+ * Whether the table's names fit in the trades' column (2 of 3, beside the summary),
+ * worked out from that column's width: its card's border and padding, then the fixed
+ * columns and the gaps between all six. Below that, the trades keep their phone rows.
+ */
+function tableFits(contentWidth: number, cardGap: number, cardPad: number): boolean {
+  const column = ((contentWidth - cardGap) * 2) / 3;
+  const fixed = Object.values(COL).reduce((sum, w) => sum + w, 0) + 5 * COL_GAP;
+  return column - 2 - 2 * cardPad - fixed >= MIN_TRADE;
+}
 
 /** The wide table's column names. */
 function TableHead() {
@@ -401,8 +444,9 @@ function TableHead() {
 
 /**
  * One trade. Phones: the coin's mark, "Bought BTC" and the cash it moved, the amount
- * and price with the time, and for a coin still held what it is worth now. Wide: a
- * 48-tall table row. Either opens the trade's details.
+ * and price with the time, and for a buy still held what it is worth now. Wide: a
+ * table row at least 48 tall, with the same "Now" line under the name. Either opens
+ * the trade's details.
  */
 function FillRow({
   fill,
@@ -446,22 +490,30 @@ function FillRow({
       >
         {table ? (
           <>
-            <Text style={[text.readout, { width: COL.when }]}>{clockTime(fill.at)}</Text>
-            <Text style={[text.name, styles.grow]} numberOfLines={1}>
-              {lead}
-            </Text>
-            <Text style={[styles.cell, { width: COL.qty }]} numberOfLines={1}>
-              {qty}
-            </Text>
-            <Text style={[styles.cell, { width: COL.price }]} numberOfLines={1}>
-              {formatPrice(fill.price)}
-            </Text>
-            <Text style={[styles.cell, { width: COL.fee }]} numberOfLines={1}>
-              {formatUsd(fill.fee)}
-            </Text>
-            <Text style={[styles.cell, styles.cellStrong, { width: COL.cash }]} numberOfLines={1}>
-              {cash}
-            </Text>
+            <View style={styles.tableCells}>
+              <Text style={[text.readout, { width: COL.when }]}>{clockTime(fill.at)}</Text>
+              <Text style={[text.name, styles.grow]} numberOfLines={1}>
+                {lead}
+              </Text>
+              <Text style={[styles.cell, { width: COL.qty }]} numberOfLines={1}>
+                {qty}
+              </Text>
+              <Text style={[styles.cell, { width: COL.price }]} numberOfLines={1}>
+                {formatPrice(fill.price)}
+              </Text>
+              <Text style={[styles.cell, { width: COL.fee }]} numberOfLines={1}>
+                {formatUsd(fill.fee)}
+              </Text>
+              <Text style={[styles.cell, styles.cellStrong, { width: COL.cash }]} numberOfLines={1}>
+                {cash}
+              </Text>
+            </View>
+            {now ? (
+              // Under the name, free to run on under Qty and Price, which this line leaves empty.
+              <Text style={[text.readout, styles.tableNow, isDown(now.changePct) && styles.loss]} numberOfLines={1}>
+                {nowLine(now)}
+              </Text>
+            ) : null}
           </>
         ) : (
           <>
@@ -483,7 +535,7 @@ function FillRow({
               </View>
               {now ? (
                 <Text style={[text.readout, styles.gap4, isDown(now.changePct) && styles.loss]} numberOfLines={1}>
-                  {`Now ${formatUsd(now.valueUsd)} · ${formatSignedPct(now.changePct, 2)}`}
+                  {nowLine(now)}
                 </Text>
               ) : null}
             </View>
@@ -520,8 +572,10 @@ const styles = StyleSheet.create({
   time: { fontVariant: ['tabular-nums'] },
   day: { paddingTop: 16, paddingBottom: 4 },
   fresh: { backgroundColor: color.sunk },
-  tableHead: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: color.line },
-  tableRow: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tableHead: { height: 40, flexDirection: 'row', alignItems: 'center', gap: COL_GAP, borderBottomWidth: 1, borderBottomColor: color.line },
+  tableRow: { minHeight: 48, paddingVertical: 8, justifyContent: 'center' },
+  tableCells: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP },
+  tableNow: { marginTop: 4, marginLeft: COL.when + COL_GAP },
   num: { textAlign: 'right' },
   cell: { ...text.readout, color: color.ink, textAlign: 'right' },
   cellStrong: { fontFamily: font.monoMedium },
