@@ -1,89 +1,106 @@
 import type { AccountMode } from '@osprey/shared';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useInbox } from '../api/hooks';
 import { useNav } from '../nav/nav';
 import { useSession } from '../state/session';
-import { color, font } from '../theme';
+import { color, font, radius, size } from '../theme';
 import { Icon } from './Icon';
+import { Segmented, Tap } from './ui';
 
-const MODES: { mode: AccountMode; label: string }[] = [
-  { mode: 'live', label: 'Live' },
-  { mode: 'demo', label: 'Demo' },
+const MODES: readonly { value: AccountMode; label: string }[] = [
+  { value: 'live', label: 'Live' },
+  { value: 'demo', label: 'Demo' },
 ];
 
-/** The top bar of every first screen: wordmark, Demo/Live, and the inbox bell with its unread light. */
-export function AppBar() {
+/** The orange mark: a dot in a thin ink ring (the logo, the one decorative orange). */
+export function Mark({ size: d = 12 }: { size?: number }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={[styles.mark, { width: d, height: d, borderRadius: d / 2 }]}
+    />
+  );
+}
+
+/** The mark and "osprey". */
+export function Wordmark() {
+  return (
+    <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Osprey">
+      <Mark />
+      <Text style={styles.wordmarkText}>osprey</Text>
+    </View>
+  );
+}
+
+/** Live or Demo: an ink thumb that slides, with a tick you can feel. */
+export function ModeSwitch() {
   const { mode, setMode } = useSession();
+  return <Segmented options={MODES} value={mode} onChange={setMode} accessibilityLabel="Account mode" shape="pill" style={styles.mode} />;
+}
+
+/** The inbox bell. Its ink dot shows while something is unread (a notice, so ink, not orange). */
+export function Bell() {
   const { push } = useNav();
   const inbox = useInbox();
   const unread = inbox.data?.filter((m) => !m.read).length ?? 0;
   return (
+    <Tap
+      onPress={() => push({ name: 'inbox' })}
+      hitSlop={2}
+      accessibilityRole="button"
+      accessibilityLabel={unread > 0 ? `Inbox, ${unread} unread` : 'Inbox'}
+      hoverOverlay={color.hoverWash}
+      style={styles.bell}
+    >
+      <Icon name="bell" color={color.ink} />
+      {unread > 0 ? <View style={styles.badge} /> : null}
+    </Tap>
+  );
+}
+
+/** The top bar of every first screen: wordmark, Live/Demo, and the inbox bell with its unread dot. */
+export function AppBar() {
+  return (
     <View style={styles.bar}>
-      <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Osprey">
-        <View style={styles.mark} />
-        <Text style={styles.wordmarkText}>osprey</Text>
-      </View>
+      <Wordmark />
       <View style={styles.right}>
-        <View style={styles.mode} accessibilityRole="radiogroup" accessibilityLabel="Account mode">
-          {MODES.map(({ mode: m, label }) => {
-            const selected = m === mode;
-            return (
-              <Pressable
-                key={m}
-                onPress={() => setMode(m)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                style={[styles.modeButton, selected && styles.modeSelected]}
-              >
-                <Text style={[styles.modeText, selected && styles.modeTextSelected]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable
-          onPress={() => push({ name: 'inbox' })}
-          style={styles.iconButton}
-          accessibilityRole="button"
-          accessibilityLabel={unread > 0 ? `Inbox, ${unread} unread` : 'Inbox'}
-        >
-          <Icon name="bell" color={color.ink} />
-          {unread > 0 ? <View style={styles.badge} /> : null}
-        </Pressable>
+        <ModeSwitch />
+        <Bell />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bar: { height: size.appBar, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mark: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
-  wordmarkText: { fontFamily: font.monoMedium, fontSize: 16, letterSpacing: -0.32, color: color.ink },
+  mark: { backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
+  wordmarkText: { fontFamily: font.monoMedium, fontSize: 16, lineHeight: 20, letterSpacing: -0.32, color: color.ink },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mode: { flexDirection: 'row', borderRadius: 999, backgroundColor: color.sunk, boxShadow: 'inset 0 0 0 1px rgba(26,26,24,0.06)' },
-  modeButton: { height: 44, minWidth: 60, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  modeSelected: { backgroundColor: color.ink },
-  modeText: { fontFamily: font.monoMedium, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink2 },
-  modeTextSelected: { color: color.onDisplay },
-  iconButton: {
+  mode: { width: 136 },
+  bell: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.full,
     borderWidth: 1,
     borderColor: color.line,
     backgroundColor: color.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    // Keeps the hover wash inside the circle.
+    overflow: 'hidden',
   },
   badge: {
     position: 'absolute',
-    top: 10,
-    right: 11,
+    top: 12,
+    right: 12,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: color.accent,
+    backgroundColor: color.ink,
     boxShadow: `0 0 0 2px ${color.surface}`,
   },
 });

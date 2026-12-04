@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useState, useSyncExternalStore, type Ref } from 'react';
 import { Animated, StyleSheet, Text, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 
 import { invalidateAll } from '../api/hooks';
@@ -107,6 +107,33 @@ export function Notice({
         <Button label={action.label} variant="ghost" onPress={action.onPress} loading={action.loading} fit style={styles.noticeAction} />
       ) : null}
     </View>
+  );
+}
+
+// The pill's height while it shows (0 when it doesn't), measured by the shell, so each
+// screen can open room for it under its bar (ScreenFrame's PillRoom).
+let pillHeight = 0;
+const pillListeners = new Set<() => void>();
+
+/** The shell reports the pill's measured height here. */
+export function setPillHeight(h: number) {
+  const next = Math.round(h);
+  if (next === pillHeight) return;
+  pillHeight = next;
+  pillListeners.forEach((l) => l());
+}
+
+/** How tall the shell's pill is right now (0: not showing). */
+export function usePillHeight(): number {
+  return useSyncExternalStore(
+    (l) => {
+      pillListeners.add(l);
+      return () => {
+        pillListeners.delete(l);
+      };
+    },
+    () => pillHeight,
+    () => pillHeight,
   );
 }
 

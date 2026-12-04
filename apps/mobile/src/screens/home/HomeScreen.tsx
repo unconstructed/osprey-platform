@@ -1,6 +1,6 @@
 import type { Coin, Holding } from '@osprey/shared';
-import { useMemo, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Animated, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
@@ -10,15 +10,16 @@ import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
 import { HoldingsCard, holdingsMeta, withShares } from '../../components/HoldingsCard';
-import { OfflineNote } from '../../components/OfflineNote';
 import { OrreryBackground, type Box, type Planet } from '../../components/OrreryBackground';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { RangeKeys } from '../../components/RangeKeys';
+import { PillRoom } from '../../components/ScreenFrame';
 import { SignalCard } from '../../components/SignalCard';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
 import { Button, Card, Empty, ErrorBox, Led, Loaded, Loading, Meta, Section, SECTION_HEAD } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
+import { useScrollToTop } from '../../hooks/scrollTop';
 import { useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
 import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission } from '../../lib/runState';
@@ -61,6 +62,8 @@ export function HomeScreen() {
   const { me, mode } = useSession();
   const { push } = useNav();
   const [scrollY] = useState(() => new Animated.Value(0));
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop('home', scrollRef);
   const onScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER }),
     [scrollY],
@@ -227,7 +230,7 @@ export function HomeScreen() {
 
   return (
     <View style={styles.fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
         <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>
           <OrreryBackground
             width={width}
@@ -240,7 +243,7 @@ export function HomeScreen() {
           />
           <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
             <AppBar />
-            <OfflineNote />
+            <PillRoom gap={40} />
             <BalanceDisplay
               mode={mode}
               balanceUsd={total}

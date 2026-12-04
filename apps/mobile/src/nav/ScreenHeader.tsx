@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
-import { color, text } from '../theme';
+import { Tap } from '../components/ui';
+import { color, radius, size, text } from '../theme';
 import { useNav } from './nav';
 
 /** The top of a pushed screen: a back arrow and the screen's title, with an optional thing on the right. */
@@ -10,9 +11,9 @@ export function ScreenHeader({ title, right }: { title: string; right?: ReactNod
   const { back } = useNav();
   return (
     <View style={styles.bar}>
-      <Pressable onPress={back} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+      <Tap onPress={back} hitSlop={2} hoverOverlay={color.hoverWash} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
         <Icon name="back" color={color.ink} />
-      </Pressable>
+      </Tap>
       <Text style={[text.heading, styles.title]} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
@@ -22,11 +23,12 @@ export function ScreenHeader({ title, right }: { title: string; right?: ReactNod
 }
 
 const styles = StyleSheet.create({
-  bar: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bar: { height: size.appBar, flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.full,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: color.line,
     backgroundColor: color.surface,
