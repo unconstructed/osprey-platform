@@ -33,7 +33,7 @@ LAYERS = [
     ('1', 'APPLICATION', 'what people use', [('', [
         ('Mobile app', 'iOS and Android, built with Expo', BUILT, 'box'),
         ('Web app', 'the same code in a browser', BUILT, 'box'),
-        ('Phone storage', 'the Demo portfolio', BUILT, 'store'),
+        ('Phone storage', 'the Demo portfolio and setup progress', BUILT, 'store'),
         ('Admin dashboard', 'for you: halt, revoke, kill switch', PLANNED, 'box'),
     ])]),
     ('2', 'HOSTING', 'where it runs', [('', [
@@ -152,7 +152,9 @@ GROUPS = [
         I('st_prices', 'Live prices', 'every coin, from Coinbase every 20 seconds', BUILT),
     ]),
     G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
-        I('dev_storage', 'Phone storage', 'osprey.demo.v1: Demo cash, holdings and trades', BUILT, store=True),
+        I('dev_storage', 'Phone storage',
+          'osprey.demo.v1: Demo cash, holdings and trades; osprey.setup.v1: Getting started progress', BUILT,
+          store=True),
         I('dev_session', 'Privy session', "the login, kept by Privy's SDK; keys stay inside Privy", PARTLY),
     ]),
     G('frontdoor', None, 'FRONT DOOR', 'how requests reach our servers', (1.0, 9.9, 11.5, 1.8), 3, [

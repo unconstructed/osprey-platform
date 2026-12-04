@@ -1,9 +1,7 @@
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import { InterTight_300Light, InterTight_400Regular, InterTight_500Medium } from '@expo-google-fonts/inter-tight';
 import { useFonts } from 'expo-font';
-import type { AccountMode } from '@osprey/shared';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +13,7 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { TradeScreen } from './src/screens/TradeScreen';
 import { DemoProvider } from './src/state/demo';
 import { PricesProvider } from './src/state/prices';
+import { SessionProvider, useSession } from './src/state/session';
 import { color } from './src/theme';
 import { WalletProvider } from './src/wallet/WalletProvider';
 
@@ -28,8 +27,7 @@ const APP_MAX_WIDTH = 480;
 /** The screens and the tab bar. Demo first: it works without logging in. */
 function Shell() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>('home');
-  const [mode, setMode] = useState<AccountMode>('demo');
+  const { tab, navigate, mode, setMode } = useSession();
   const props = { mode, onModeChange: setMode };
   return (
     <View style={styles.app}>
@@ -42,7 +40,7 @@ function Shell() {
       ) : (
         <HomeScreen {...props} />
       )}
-      <TabBar bottomInset={insets.bottom} current={tab} ready={READY} onSelect={setTab} />
+      <TabBar bottomInset={insets.bottom} current={tab} ready={READY} onSelect={(t: Tab) => navigate(t)} />
     </View>
   );
 }
@@ -63,9 +61,11 @@ export default function App() {
       <WalletProvider>
         <PricesProvider>
           <DemoProvider>
-            <FrameWidthProvider value={APP_MAX_WIDTH}>
-              <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
-            </FrameWidthProvider>
+            <SessionProvider>
+              <FrameWidthProvider value={APP_MAX_WIDTH}>
+                <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
+              </FrameWidthProvider>
+            </SessionProvider>
           </DemoProvider>
         </PricesProvider>
       </WalletProvider>
