@@ -1,5 +1,7 @@
 import { CASH, type Holding, type TradeCoin } from '@osprey/shared';
 
+import { formatUsd } from './format';
+
 // Pretend trading: a paper account that fills market orders at the live price.
 // Pure functions only, so the same rules can move to the engine later.
 
@@ -54,9 +56,9 @@ export function placeOrder(
   id: string,
 ): OrderResult {
   const { coin, side } = order;
-  if (!Number.isFinite(price) || price <= 0) return { ok: false, reason: `No live price for ${coin} yet.` };
+  if (!Number.isFinite(price) || price <= 0) return { ok: false, reason: `${coin}'s price is loading. Try again in a moment.` };
   const usd = cents(order.usd);
-  if (!(usd >= MIN_ORDER_USD)) return { ok: false, reason: `The smallest order is $${MIN_ORDER_USD}.` };
+  if (!(usd >= MIN_ORDER_USD)) return { ok: false, reason: `Enter an amount of $${MIN_ORDER_USD} or more.` };
 
   const held = account.qty[coin] ?? 0;
   let qty: number;
@@ -64,14 +66,17 @@ export function placeOrder(
   let cash: number;
   let fee: number;
   if (side === 'buy') {
-    if (usd > account.cash) return { ok: false, reason: 'Not enough cash.' };
+    if (usd > account.cash) return { ok: false, reason: `You have ${formatUsd(cents(account.cash))} to spend. Enter less.` };
     gross = usd;
     fee = cents(gross * FEE_RATE);
     qty = (gross - fee) / price;
     cash = cents(account.cash - gross);
   } else {
     const heldUsd = held * price;
-    if (usd > cents(heldUsd)) return { ok: false, reason: `You hold $${cents(heldUsd).toFixed(2)} of ${coin}.` };
+    if (usd > cents(heldUsd)) {
+      const reason = cents(heldUsd) > 0 ? `You can sell up to ${formatUsd(cents(heldUsd))} of ${coin}.` : `You have no ${coin} to sell yet.`;
+      return { ok: false, reason };
+    }
     // Selling (almost) everything sells it all, so no dust is left behind.
     const all = heldUsd - usd < DUST_USD;
     qty = all ? held : usd / price;

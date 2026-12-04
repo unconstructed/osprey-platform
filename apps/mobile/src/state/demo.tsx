@@ -10,10 +10,16 @@ import { STALE_MS, usePrices } from './prices';
 const KEY = 'osprey.demo.v1';
 
 type DemoState = {
-  /** Null while it loads from the device. */
+  /** Null while it loads from the device (or if reading it failed). */
   account: PaperAccount | null;
   trade: (order: { coin: TradeCoin; side: Side; usd: number }) => OrderResult;
   reset: () => void;
+  /** The device couldn't be read. The stored account is kept; nothing new is made over it. */
+  loadFailed: boolean;
+  retryLoad: () => void;
+  /** The last change couldn't be saved on the device. Cleared by the next save that works. */
+  saveFailed: boolean;
+  retrySave: () => void;
 };
 
 const DemoContext = createContext<DemoState | null>(null);
@@ -33,34 +39,64 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 export function DemoProvider({ children }: { children: ReactNode }) {
   const { quotes, updatedAt } = usePrices();
   const [account, setAccount] = useState<PaperAccount | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   // The latest account, so two quick trades never both start from the same one.
   const latest = useRef<PaperAccount | null>(null);
 
-  const save = useCallback((next: PaperAccount) => {
-    latest.current = next;
-    setAccount(next);
-    AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => undefined);
+  const persist = useCallback((next: PaperAccount) => {
+    AsyncStorage.setItem(KEY, JSON.stringify(next)).then(
+      () => {
+        if (latest.current === next) setSaveFailed(false);
+      },
+      () => {
+        if (latest.current === next) setSaveFailed(true);
+      },
+    );
   }, []);
 
-  useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => parse(raw))
-      .catch(() => null)
-      .then((stored) => {
+  const save = useCallback(
+    (next: PaperAccount) => {
+      latest.current = next;
+      setAccount(next);
+      persist(next);
+    },
+    [persist],
+  );
+
+  const load = useCallback(() => {
+    AsyncStorage.getItem(KEY).then(
+      (raw) => {
         if (latest.current) return;
+        setLoadFailed(false);
+        // Nothing stored (or unreadable): first use, so open a new account.
+        const stored = parse(raw);
         if (stored) {
           latest.current = stored;
           setAccount(stored);
         } else save(newPaperAccount(new Date()));
-      });
+      },
+      // The device didn't answer. Never make a new account over one that may be there.
+      () => {
+        if (!latest.current) setLoadFailed(true);
+      },
+    );
   }, [save]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const retrySave = useCallback(() => {
+    if (latest.current) persist(latest.current);
+  }, [persist]);
 
   const trade = useCallback<DemoState['trade']>(
     (order) => {
       const current = latest.current;
-      if (!current) return { ok: false, reason: 'Your demo account is still loading.' };
+      if (!current) return { ok: false, reason: 'Your Demo account is opening. Try again in a second.' };
       if (updatedAt === null || Date.now() - updatedAt > STALE_MS) {
-        return { ok: false, reason: 'Live prices are offline, so nothing was traded.' };
+        return { ok: false, reason: 'Nothing was traded: prices are offline. Try again soon.' };
       }
       const result = placeOrder(current, order, quotes[order.coin]?.price ?? NaN, new Date(), newId());
       if (result.ok) save(result.account);
@@ -71,7 +107,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(() => save(newPaperAccount(new Date())), [save]);
 
-  const value = useMemo(() => ({ account, trade, reset }), [account, trade, reset]);
+  const value = useMemo(
+    () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave }),
+    [account, trade, reset, loadFailed, load, saveFailed, retrySave],
+  );
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }
 

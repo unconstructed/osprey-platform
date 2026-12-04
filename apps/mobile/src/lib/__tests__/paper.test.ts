@@ -38,10 +38,22 @@ describe('placeOrder', () => {
 
   it('refuses orders it cannot fill', () => {
     const a = newPaperAccount(T0);
-    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 10_001 }, 50_000, T0, 'A')).toEqual({ ok: false, reason: 'Not enough cash.' });
-    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 0.5 }, 50_000, T0, 'A').ok).toBe(false);
-    expect(placeOrder(a, { coin: 'BTC', side: 'sell', usd: 10 }, 50_000, T0, 'A').ok).toBe(false);
-    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 10 }, NaN, T0, 'A').ok).toBe(false);
+    // Each refusal says what to do instead.
+    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 10_001 }, 50_000, T0, 'A')).toEqual({
+      ok: false,
+      reason: 'You have $10,000.00 to spend. Enter less.',
+    });
+    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 0.5 }, 50_000, T0, 'A')).toEqual({ ok: false, reason: 'Enter an amount of $1 or more.' });
+    expect(placeOrder(a, { coin: 'BTC', side: 'sell', usd: 10 }, 50_000, T0, 'A')).toEqual({ ok: false, reason: 'You have no BTC to sell yet.' });
+    const held = mustFill(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 100 }, 50_000, T0, 'A'));
+    expect(placeOrder(held, { coin: 'BTC', side: 'sell', usd: 500 }, 50_000, T0, 'B')).toEqual({
+      ok: false,
+      reason: 'You can sell up to $99.70 of BTC.',
+    });
+    expect(placeOrder(a, { coin: 'BTC', side: 'buy', usd: 10 }, NaN, T0, 'A')).toEqual({
+      ok: false,
+      reason: "BTC's price is loading. Try again in a moment.",
+    });
   });
 });
 

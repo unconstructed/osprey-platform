@@ -38,13 +38,47 @@ export function formatQty(value: number): string {
   return a === 0 ? '0' : value.toPrecision(4).replace(/(\.\d*?)0+$/, '$1');
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+/** "28 Nov", with the year when it isn't this year: "28 Nov 2025". */
+const dayMonth = (d: Date, now: Date) =>
+  `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+
 /** "14:05" today, else "28 Nov 14:05". */
 export function formatWhen(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (d.toDateString() === now.toDateString()) return time;
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
-  return `${d.getDate()} ${month} ${time}`;
+  if (sameDay(d, now)) return hhmm(d);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${hhmm(d)}`;
+}
+
+/** A day heading: "Today", "Yesterday" or "28 Nov" ("28 Nov 2025" in another year). */
+export function formatDay(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (sameDay(d, now)) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  return dayMonth(d, now);
+}
+
+/** How long ago `ms` (a timestamp) was: "just now", "12s ago", "3 min ago", "2 h ago", "4 d ago". */
+export function formatAgo(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.floor((now - ms) / 1000));
+  if (s < 10) return 'just now';
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.floor(h / 24)} d ago`;
+}
+
+/** "Started today 05:00" or "Started 28 Nov". */
+export function formatStarted(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  return sameDay(d, now) ? `Started today ${hhmm(d)}` : `Started ${dayMonth(d, now)}`;
 }
 
 /** A balance split for display: { whole: "24,816", cents: ".42" }. */
