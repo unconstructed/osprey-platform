@@ -2,13 +2,16 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
+import { Notice } from '../../components/StateView';
 import { WalletPrompt } from '../../components/WalletPrompt';
-import { Button, Card, ConfirmSheet, Led, Meta, Row, Section, TextField, useToast } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Led, Meta, Row, Section, Skeleton, TextField, useToast } from '../../components/ui';
 import { BASE_SEPOLIA } from '../../config';
 import { useWalletBalances } from '../../hooks/useWalletBalances';
 import { checkUsdcSend, sendErrorMessage, shortAddress, type Hex } from '../../lib/chain';
 import { formatQty } from '../../lib/format';
+import { haptics } from '../../lib/haptics';
 import { useSession } from '../../state/session';
 import { color, font, text } from '../../theme';
 import type { Wallet } from '../../wallet/types';
@@ -24,6 +27,8 @@ export function WalletScreen() {
   const { loggedIn } = useSession();
   const address = wallet.status === 'in' ? wallet.address : null;
   const balances = useWalletBalances(address);
+  // Not read yet: skeletons where the figures go.
+  const reading = !balances.balances && !balances.failed;
 
   return (
     <ScreenFrame title="Wallet">
@@ -62,20 +67,33 @@ export function WalletScreen() {
                 first
                 label="Test ETH"
                 detail="Pays the network fee when you send"
-                value={balances.balances ? formatQty(balances.balances.eth) : '—'}
+                value={balances.balances ? formatQty(balances.balances.eth) : balances.failed ? '—' : undefined}
+                right={reading ? <Skeleton width={72} height={16} /> : undefined}
               />
-              <Row label="Test USDC" value={balances.balances ? formatQty(balances.balances.usdc) : '—'} />
+              <Row
+                label="Test USDC"
+                value={balances.balances ? formatQty(balances.balances.usdc) : balances.failed ? '—' : undefined}
+                right={reading ? <Skeleton width={72} height={16} /> : undefined}
+              />
               <View style={styles.inset}>
-                <Text style={[text.fine, balances.failed && { color: color.loss }]}>
-                  {balances.failed
-                    ? balances.balances
-                      ? "Can't reach Base Sepolia right now. Showing the last balances read."
-                      : "Can't reach Base Sepolia right now, so your balances aren't known yet."
-                    : 'Test coins have no value. Get some free:'}
-                </Text>
+                {balances.failed ? (
+                  <Notice
+                    tone="error"
+                    body={
+                      balances.balances
+                        ? "Base Sepolia isn't answering. Showing the last balances read."
+                        : "Base Sepolia isn't answering, so your balances aren't known yet."
+                    }
+                    action={{ label: 'Try again', onPress: balances.refresh }}
+                    style={styles.gap8}
+                  />
+                ) : null}
+                <Text style={[text.fine, balances.failed && styles.gap16]}>Test coins have no value. Get some free:</Text>
                 <Link label="Free test USDC (Circle)" url={BASE_SEPOLIA.usdcFaucet} />
                 <Link label="Free test ETH (Coinbase)" url={BASE_SEPOLIA.ethFaucet} />
-                <Button label="Refresh balances" variant="ghost" onPress={balances.refresh} style={styles.gap8} />
+                {balances.failed ? null : (
+                  <Button label="Refresh balances" variant="ghost" icon="refresh" onPress={balances.refresh} style={styles.gap8} />
+                )}
               </View>
             </Card>
           </Section>
@@ -96,7 +114,8 @@ function AddressSection({ address }: { address: string }) {
   async function copy() {
     try {
       await Clipboard.setStringAsync(address);
-      toast.show('Address copied.');
+      haptics.success();
+      toast.show('Address copied.', 'success');
     } catch {
       toast.show("Couldn't copy here. Press and hold the address to copy it.", 'error');
     }
@@ -110,7 +129,7 @@ function AddressSection({ address }: { address: string }) {
         <Text style={[text.fine, styles.gap8]}>
           To receive test coins, send them to this address on Base Sepolia. It&apos;s a test network: never send real money here.
         </Text>
-        <Button label="Copy address" variant="secondary" onPress={() => void copy()} style={styles.gap16} />
+        <Button label="Copy address" variant="secondary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
         <Link label="See it on BaseScan" url={`${BASE_SEPOLIA.explorer}/address/${address}`} />
       </Card>
     </Section>
@@ -158,7 +177,7 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
   return (
     <Section n="04" title="Send test USDC" meta={<Meta>Test network</Meta>}>
       <Card padded>
-        <TextField label="To address" value={to} onChange={setTo} placeholder="0x…" maxLength={42} error={check.toError} />
+        <TextField label="To address" value={to} onChange={setTo} placeholder="0x…" maxLength={42} autoComplete="off" error={check.toError} />
         <View style={styles.gap16}>
           <TextField
             label="Amount (test USDC)"
@@ -176,7 +195,10 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
         <Button label="Review send" variant="primary" onPress={() => setConfirming(true)} disabledReason={reason} style={styles.gap16} />
         {sent ? (
           <View style={styles.sent}>
-            <Text style={text.name}>{`Sent ${sent.amount} test USDC to ${shortAddress(sent.to)}`}</Text>
+            <View key={sent.hash} style={styles.sentHead} accessibilityLiveRegion="polite" aria-live="polite">
+              <SuccessMark size={32} />
+              <Text style={[text.name, styles.grow]}>{`Sent ${sent.amount} test USDC to ${shortAddress(sent.to)}`}</Text>
+            </View>
             <Link label="See the send on BaseScan" url={`${BASE_SEPOLIA.explorer}/tx/${sent.hash}`} />
           </View>
         ) : null}
@@ -185,7 +207,8 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
         visible={confirming}
         title={`Send ${amount.trim()} test USDC?`}
         body={`To ${check.to ? shortAddress(check.to) : ''} on Base Sepolia, a test network. Test coins have no value. A send can't be undone. Privy asks you to approve it next.`}
-        confirmLabel="Send"
+        confirmLabel="Send test USDC"
+        cancelLabel="Don't send"
         busy={sending}
         onConfirm={() => void send()}
         onCancel={() => setConfirming(false)}
@@ -209,6 +232,8 @@ const styles = StyleSheet.create({
   address: { fontFamily: font.mono, fontSize: 13, lineHeight: 20, color: color.ink },
   inset: { padding: 16, borderTopWidth: 1, borderTopColor: color.line },
   sent: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
+  sentHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  grow: { flex: 1 },
   link: { height: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: {
     fontFamily: font.monoMedium,

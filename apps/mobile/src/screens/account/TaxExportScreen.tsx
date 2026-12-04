@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useRun } from '../../api/hooks';
+import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Meta, Section, useToast } from '../../components/ui';
 import { text } from '../../theme';
+import { Readout } from '../trade/parts';
 import { countCsvRows } from './logic';
 import { saveCsv } from './saveCsv';
 
@@ -13,10 +15,12 @@ import { saveCsv } from './saveCsv';
 
 const WEB = Platform.OS === 'web';
 
+const tradesText = (n: number) => (n === 0 ? 'No trades yet' : `${n} trade${n === 1 ? '' : 's'}`);
+
 export function TaxExportScreen() {
   const { run, busy } = useRun();
   const toast = useToast();
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ at: number; trades: number } | null>(null);
 
   async function exportCsv() {
     const csv = await run(api.getTaxExportCsv);
@@ -28,14 +32,20 @@ export function TaxExportScreen() {
         toast.show("This phone can't share files, so the export can't be saved here. Try the web version.", 'error');
         return;
       }
-      setDone(`${WEB ? 'Downloaded' : 'Made'} ${api.TAX_EXPORT_FILENAME} with ${trades} trade${trades === 1 ? '' : 's'}.`);
+      setDone({ at: Date.now(), trades });
+      toast.show(`${WEB ? 'Downloaded' : 'Saved'} your CSV. ${tradesText(trades)} in it.`, 'success');
     } catch {
       toast.show("Couldn't save the file on this device. Please try again.", 'error');
     }
   }
 
   return (
-    <ScreenFrame title="Tax export">
+    <ScreenFrame
+      title="Tax export"
+      pinned={
+        <Button label={WEB ? 'Download CSV' : 'Save or share CSV'} variant="primary" onPress={() => void exportCsv()} loading={busy} />
+      }
+    >
       <Section n="01" title="Tax export" meta={<Meta>CSV file</Meta>}>
         <Card padded>
           <Text style={text.heading}>Every pretend trade, in one file</Text>
@@ -46,14 +56,29 @@ export function TaxExportScreen() {
           <Text style={[text.fine, styles.gap8]}>
             Pretend money only, and the file&apos;s first line says so. It&apos;s not for a real tax return.
           </Text>
-          <Button
-            label={WEB ? 'Download CSV' : 'Save or share CSV'}
-            variant="primary"
-            onPress={() => void exportCsv()}
-            loading={busy}
-            style={styles.gap16}
-          />
-          {done ? <Text style={[text.fine, styles.gap8]}>{done}</Text> : null}
+        </Card>
+      </Section>
+
+      <Section n="02" title="The file" meta={<Meta>{done ? 'Saved' : 'What you get'}</Meta>}>
+        <Card padded>
+          {done ? (
+            // A new key each export, so the check draws again.
+            <View key={done.at} style={styles.done} accessibilityLiveRegion="polite" aria-live="polite">
+              <SuccessMark size={40} />
+              <View style={styles.grow}>
+                <Text style={text.name}>{WEB ? 'Downloaded' : 'Ready to share'}</Text>
+                <Text style={[text.fine, styles.gap4]}>{`${api.TAX_EXPORT_FILENAME}: ${tradesText(done.trades).toLowerCase()}`}</Text>
+              </View>
+            </View>
+          ) : (
+            <Readout
+              lines={[
+                { label: 'Format', value: 'CSV, one line a trade' },
+                { label: 'Covers', value: 'Every pretend trade' },
+                { label: 'Gains', value: 'First in, first out' },
+              ]}
+            />
+          )}
         </Card>
       </Section>
     </ScreenFrame>
@@ -61,6 +86,8 @@ export function TaxExportScreen() {
 }
 
 const styles = StyleSheet.create({
+  gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
-  gap16: { marginTop: 16 },
+  grow: { flex: 1 },
+  done: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 });

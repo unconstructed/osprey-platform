@@ -6,7 +6,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Choice, Empty, Loaded, Meta, PlaceholderBadge, Row, Section, TextField, useToast } from '../../components/ui';
+import { Notice } from '../../components/StateView';
+import { Button, Card, Choice, Empty, Loaded, PlaceholderBadge, Row, Section, TextField, useToast } from '../../components/ui';
 import { formatPct } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
@@ -29,6 +30,12 @@ export function DevToolsScreen() {
   }
   return (
     <ScreenFrame title="Developer tools">
+      <Notice
+        tone="warn"
+        title="Testing only"
+        body="For trying the alpha on a test server. People using Osprey never see these tools."
+        style={styles.notice}
+      />
       <TestSignal />
       <Transfers />
       <About />
@@ -39,7 +46,7 @@ export function DevToolsScreen() {
 function TestSignal() {
   const q = useApi('strategies', api.getStrategies);
   return (
-    <Section n="01" title="Test signal" meta={<PlaceholderBadge label="Test" />}>
+    <Section n="01" title="Test signal" meta={<PlaceholderBadge label="Dev only" />}>
       <Loaded q={q} label="Loading strategies">
         {(list) => (list.length ? <SignalForm strategies={list} /> : <Empty title="No strategies on this server" />)}
       </Loaded>
@@ -129,7 +136,7 @@ function SignalForm({ strategies }: { strategies: Strategy[] }) {
 function Transfers() {
   const { run, busy } = useRun();
   return (
-    <Section n="02" title="Pretend transfers">
+    <Section n="02" title="Pretend transfers" meta={<PlaceholderBadge label="Dev only" />}>
       <Card padded>
         <Text style={text.body}>Pretend bank deposits and cash-outs take a little while. This completes every pending one now.</Text>
         <Button
@@ -172,11 +179,12 @@ function About() {
   }
 
   return (
-    <Section n="03" title="This app" meta={<Meta>{me.kind === 'privy' ? 'Privy login' : 'This device'}</Meta>}>
+    <Section n="03" title="This app" meta={<PlaceholderBadge label="Dev only" />}>
       <Card>
         <Row first label="API base URL" detail={api.API_BASE ?? 'Not set: this build has no API address'} />
         <Row label="Device id" detail={deviceId ?? 'Reading'} />
         <Row label="Account id" detail={me.accountId} />
+        <Row label="Signed in as" detail={me.kind === 'privy' ? 'Privy login' : 'This device'} />
         <View style={styles.pad}>
           <Button
             label="Copy device id"
@@ -191,6 +199,7 @@ function About() {
 }
 
 const styles = StyleSheet.create({
+  notice: { marginTop: 16 },
   pad: { padding: 16 },
   gap16: { marginTop: 16 },
   gap24: { marginTop: 24 },
