@@ -8,6 +8,7 @@ import {
   changedSettings,
   coinsAfterGrant,
   defaultSettings,
+  deleteRuleFacts,
   fillsOf,
   isAboveLevel,
   isCustom,
@@ -24,6 +25,7 @@ import {
   ruleSummary,
   startingEntries,
   startingText,
+  stopFacts,
   stopPrice,
 } from '../logic';
 
@@ -198,5 +200,20 @@ describe('activity', () => {
   it('finds the trades of one subscription or rule', () => {
     expect(fillsOf(list, { subscriptionId: 's1' })).toHaveLength(2);
     expect(fillsOf(list, { ruleId: 'r1' })).toHaveLength(1);
+  });
+});
+
+describe('what a destructive confirm says', () => {
+  it('stopping a strategy hands back its cash and coins, nothing sold', () => {
+    expect(stopFacts({ cash: 400, qty: { BTC: 0.0041, ETH: 0 } })).toBe(
+      'It stops trading for good. Its $400.00 cash and 0.0041 BTC go back to your free pool; nothing is sold. Approvals it was waiting on are cancelled.',
+    );
+    expect(stopFacts({ cash: 1000, qty: {} })).toMatch(/^It stops trading for good\. Its \$1,000\.00 cash goes back/);
+  });
+  it('deleting a rule keeps its lots, which its stop-loss stops watching', () => {
+    expect(deleteRuleFacts({ lots: [] })).toMatch(/holds no open lots/);
+    const lot = { coin: 'BTC' as const, qty: 0.001, buyPrice: 90000, at: '2026-12-01T00:00:00Z' };
+    expect(deleteRuleFacts({ lots: [lot] })).toMatch(/Its open lot \(0\.001 BTC\) stay.*watches it\.$/);
+    expect(deleteRuleFacts({ lots: [lot, lot] })).toMatch(/Its 2 open lots \(0\.002 BTC\) stay.*watches them\.$/);
   });
 });

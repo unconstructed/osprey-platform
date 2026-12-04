@@ -3,6 +3,7 @@ import type {
   Coin,
   ModelAccount,
   Permission,
+  Pool,
   RiskLevel,
   RiskLevelId,
   Rule,
@@ -12,7 +13,7 @@ import type {
   TradeCoin,
 } from '@osprey/shared';
 
-import { formatOption, formatPct, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
+import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
 
 // The Strategies tab's plain logic: levels, settings in steps, the permission a subscription needs, rule texts.
 
@@ -245,8 +246,25 @@ export function changedParams(current: RuleParams, next: RuleParams): Record<str
   return out;
 }
 
+/** What deleting a rule changes, plainly, for its confirm sheet: its open lots stay, unwatched. */
+export function deleteRuleFacts(rule: Pick<Rule, 'lots'>): string {
+  const n = rule.lots.length;
+  if (n === 0) return 'It stops for good and its approvals are cancelled. It holds no open lots, so nothing else changes.';
+  const held: Partial<Record<TradeCoin, number>> = {};
+  for (const lot of rule.lots) held[lot.coin] = (held[lot.coin] ?? 0) + lot.qty;
+  const coins = listText((Object.entries(held) as [TradeCoin, number][]).map(([c, q]) => `${formatQty(q)} ${c}`));
+  return `It stops for good and its approvals are cancelled. Its ${n === 1 ? 'open lot' : `${n} open lots`} (${coins}) ${n === 1 ? 'stays' : 'stay'} in your free pool and nothing is sold, but its stop-loss no longer watches ${n === 1 ? 'it' : 'them'}.`;
+}
+
 /** The price at which a lot's stop-loss sells it. */
 export const stopPrice = (buyPrice: number, stopLossPct: number): number => buyPrice * (1 - stopLossPct / 100);
+
+/** What stopping a subscription hands back, for its confirm sheet: its cash and coins, nothing sold. */
+export function stopFacts(pool: Pool): string {
+  const coins = (Object.entries(pool.qty) as [TradeCoin, number][]).filter(([, q]) => q > 0).map(([c, q]) => `${formatQty(q)} ${c}`);
+  const what = coins.length ? `Its ${formatUsd(pool.cash)} cash and ${listText(coins)}` : `Its ${formatUsd(pool.cash)} cash`;
+  return `It stops trading for good. ${what} ${coins.length ? 'go' : 'goes'} back to your free pool; nothing is sold. Approvals it was waiting on are cancelled.`;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Activity
