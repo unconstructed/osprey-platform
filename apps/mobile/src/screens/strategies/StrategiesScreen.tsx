@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, Led, Loaded, Meta, PlaceholderBadge, Row, ScrollRow, Section, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, Led, Loaded, Meta, PlaceholderBadge, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
@@ -19,7 +19,7 @@ import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { isAboveLevel, LEVEL_NAMES, LEVEL_ORDER } from './logic';
 import { AboveLevelNote, LevelScale, LevelTag, RecordStrip, shared } from './parts';
-import { LevelSkeleton, StrategyCardsSkeleton } from './skeletons';
+import { StrategyCardsSkeleton } from './skeletons';
 
 type Filter = 'all' | RiskLevelId;
 
@@ -52,21 +52,24 @@ export function StrategiesScreen() {
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
       <Section n="01" title="Your level" meta={myLevel?.placeholderFields.length ? <PlaceholderBadge /> : undefined}>
-        <Loaded q={levels} label="Loading your level" skeleton={<LevelSkeleton />}>
-          {() => (
-            <Card padded>
-              <View style={shared.between}>
-                <Text style={text.title}>{LEVEL_NAMES[me.riskLevel]}</Text>
-                <Button label="Change level" variant="secondary" onPress={() => nav.push({ name: 'level' })} />
-              </View>
-              <View style={shared.gap16}>
-                <LevelScale mine={me.riskLevel} />
-              </View>
-              {myLevel ? <Text style={[text.body, shared.gap16]}>{myLevel.forWho}</Text> : null}
-              <Text style={[text.fine, shared.gap8]}>Strategies above your level ask you to confirm first.</Text>
-            </Card>
-          )}
-        </Loaded>
+        <Card padded>
+          <View style={shared.between}>
+            <Text style={text.title}>{LEVEL_NAMES[me.riskLevel]}</Text>
+            <Button label="Change level" variant="secondary" onPress={() => nav.push({ name: 'level' })} />
+          </View>
+          <View style={shared.gap16}>
+            <LevelScale mine={me.riskLevel} />
+          </View>
+          {myLevel ? (
+            <Text style={[text.body, shared.gap16]}>{myLevel.forWho}</Text>
+          ) : levels.loading ? (
+            <View accessibilityRole="progressbar" accessibilityLabel="Loading your level" aria-busy style={shared.gap16}>
+              <Skeleton width="100%" height={16} />
+              <Skeleton width="70%" height={16} style={shared.gap8} />
+            </View>
+          ) : null}
+          <Text style={[text.fine, shared.gap8]}>Strategies above your level ask you to confirm first.</Text>
+        </Card>
       </Section>
 
       <Section

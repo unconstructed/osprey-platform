@@ -173,14 +173,17 @@ export function ModelRecordView({ ma }: { ma: ModelAccount | null }) {
   );
 }
 
-/** One window of a readout strip: a mono label over a number. */
-function Cell({ label, value, loss = false, first = false }: { label: string; value: string; loss?: boolean; first?: boolean }) {
+/**
+ * One window of a readout strip: a mono label over a number. Always ink: the loss colour is 4.3:1 on the sunk strip,
+ * under 4.5, so a fall reads from its sign (−) instead.
+ */
+function Cell({ label, value, first = false }: { label: string; value: string; first?: boolean }) {
   return (
     <View style={[styles.cell, !first && styles.cellRule]}>
       <Text style={text.small} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[text.number, styles.gap4, loss && styles.loss]} numberOfLines={1}>
+      <Text style={[text.number, styles.gap4]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -194,7 +197,7 @@ export function RecordStrip({ ma, style }: { ma: ModelAccount | null; style?: St
     <View style={[styles.strip, style]}>
       {r ? (
         <>
-          <Cell first label="Model account" value={r.changePct} loss={r.down} />
+          <Cell first label="Model account" value={r.changePct} />
           <Cell label="Worst fall" value={r.maxFall} />
           <Cell label="Backtest" value="None yet" />
         </>

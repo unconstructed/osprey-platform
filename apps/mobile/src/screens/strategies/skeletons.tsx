@@ -15,23 +15,6 @@ function Busy({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Your level: the name and Change, the ruler, who it's for. */
-export function LevelSkeleton() {
-  return (
-    <Busy label="Loading your level">
-      <Card padded>
-        <View style={styles.between}>
-          <Skeleton width={120} height={28} />
-          <Skeleton width={96} height={48} radius={radius.sm} />
-        </View>
-        <Skeleton width="100%" height={40} style={styles.gap16} />
-        <Skeleton width="100%" height={14} style={styles.gap16} />
-        <Skeleton width="70%" height={14} style={styles.gap8} />
-      </Card>
-    </Busy>
-  );
-}
-
 /** A strategy card: its tags, name, two lines of summary, the record strip and its main risk. */
 function StrategyCardShape() {
   return (
