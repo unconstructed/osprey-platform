@@ -30,7 +30,8 @@ export function TradeScreen() {
   const account = useAccount();
   const recurring = useApi('recurring', api.getRecurring);
   const bank = useApi('bank', api.getBank);
-  const { quotes, offline, error: priceError } = usePrices();
+  // Late or offline prices: the light above goes out and the shell's pill says why, with Try again.
+  const { quotes } = usePrices();
   const health = usePriceHealth();
   const nav = useNav();
   const { me } = useSession();
@@ -65,7 +66,6 @@ export function TradeScreen() {
       </Section>
 
       <Section n="02" title="Coins" meta={<PriceMeta />}>
-        {offline && priceError ? <Text style={[text.fine, styles.warn]}>{priceError.message}</Text> : null}
         <SearchField label="Find a coin" nativeID={`coins${searchId}`} value={query} onChangeText={setQuery} placeholder="Name or symbol, like BTC" />
         <View style={styles.gap8}>
           {shown.length === 0 ? (
@@ -319,7 +319,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end' },
-  warn: { marginBottom: 8, color: color.loss },
   clip: { overflow: 'hidden' },
   cashRow: { padding: 16, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 },
   total: { marginTop: 4, marginBottom: 6 },
