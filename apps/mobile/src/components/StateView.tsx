@@ -104,7 +104,7 @@ export function Notice({
         </View>
       </View>
       {action ? (
-        <Button label={action.label} variant="ghost" onPress={action.onPress} loading={action.loading} fit style={styles.noticeAction} />
+        <Button label={action.label} variant="secondary" onPress={action.onPress} loading={action.loading} fit style={styles.noticeAction} />
       ) : null}
     </View>
   );

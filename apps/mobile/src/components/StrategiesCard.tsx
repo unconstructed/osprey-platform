@@ -1,12 +1,12 @@
 import type { Permission, Strategy, Subscription } from '@osprey/shared';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { formatUsd } from '../lib/format';
 import { runState, runText, type Runnable } from '../lib/runState';
 import { strategyName } from '../screens/home/summary';
 import { color, text } from '../theme';
 import { Icon } from './Icon';
-import { Card, Led, ModeBadge, NO_BACKTEST, PLACEHOLDER_NOTE, PlaceholderBadge } from './ui';
+import { Card, Led, ModeBadge, NO_BACKTEST, PLACEHOLDER_NOTE, PlaceholderBadge, Tap } from './ui';
 
 // The strategies you subscribe to: each one's mode, state and the value of its share. Tap one to manage it.
 
@@ -54,12 +54,14 @@ export function StrategiesCard({
         const name = strategyName(s.strategy, strategies);
         const value = values && s.id in values ? values[s.id] : s.sleeve.valueUsd;
         return (
-          <Pressable
+          <Tap
             key={s.id}
             onPress={() => onOpen(s.id)}
+            feedback="highlight"
+            insetRing
             accessibilityRole="button"
             accessibilityLabel={`${name}, ${status}, ${s.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
-            style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && styles.rowPressed]}
+            style={[styles.row, i > 0 && styles.divider]}
           >
             <Led on={on} size={8} />
             <View style={styles.main}>
@@ -79,7 +81,7 @@ export function StrategiesCard({
               <Text style={text.small}>{`of ${formatUsd(s.allocationUsd, 0)}`}</Text>
             </View>
             <Icon name="chevron" color={color.ink2} size={20} />
-          </Pressable>
+          </Tap>
         );
       })}
       <Text style={[text.fine, styles.note]}>{`${PLACEHOLDER_NOTE}. ${NO_BACKTEST}.`}</Text>
@@ -91,7 +93,6 @@ const styles = StyleSheet.create({
   list: { overflow: 'hidden' },
   row: { minHeight: 80, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   divider: { borderTopWidth: 1, borderTopColor: color.line },
-  rowPressed: { backgroundColor: color.sunk },
   main: { flex: 1, minWidth: 0, gap: 6 },
   badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   value: { alignItems: 'flex-end', gap: 4 },

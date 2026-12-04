@@ -1,11 +1,11 @@
 import { COIN_NAMES, type Coin, type Holding } from '@osprey/shared';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { formatUsd } from '../lib/format';
 import type { PoolLine } from '../screens/home/summary';
-import { color, font, text } from '../theme';
+import { color, font, radius, text } from '../theme';
 import { Icon } from './Icon';
-import { Card } from './ui';
+import { Card, Tap } from './ui';
 
 /** Each holding with its share of the total, from 0 to 1. */
 export function withShares(holdings: Holding[]) {
@@ -92,9 +92,9 @@ export function HoldingsCard({
               </>
             );
             return open ? (
-              <Pressable key={p.key} onPress={open} accessibilityRole="button" style={({ pressed }) => [styles.pool, pressed && styles.pressed]}>
+              <Tap key={p.key} onPress={open} feedback="highlight" accessibilityRole="button" style={[styles.pool, styles.poolTap]}>
                 {body}
-              </Pressable>
+              </Tap>
             ) : (
               <View key={p.key} style={styles.pool}>
                 {body}
@@ -116,12 +116,13 @@ const styles = StyleSheet.create({
   item: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 8 },
   swatch: { width: 10, height: 10, borderRadius: 2 },
   name: { flex: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 20, color: color.ink },
-  symbol: { fontFamily: font.mono, fontSize: 10, letterSpacing: 0.6, color: color.ink2 },
+  symbol: { fontFamily: font.mono, fontSize: 11, letterSpacing: 0.66, color: color.ink2 },
   pct: { width: 48, textAlign: 'right', fontFamily: font.mono, fontSize: 13, lineHeight: 16, color: color.ink2 },
   value: { width: 88, textAlign: 'right' },
   pools: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
   pool: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pressed: { opacity: 0.6 },
+  // Reaches 8 into the card's padding so the pressed wash has room around the text.
+  poolTap: { marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radius.sm },
   poolText: { flex: 1, minWidth: 0 },
   gap2: { marginTop: 2 },
   noChevron: { width: 16 },

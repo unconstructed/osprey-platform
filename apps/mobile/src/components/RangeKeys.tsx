@@ -1,24 +1,40 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { useLayout } from '../hooks/layout';
+import { haptics } from '../lib/haptics';
 import { RANGES, type RangeKey } from '../hooks/useValueHistory';
-import { color, font, radius } from '../theme';
+import { color, font, radius, shadow } from '../theme';
+import { Tap } from './ui';
 
-/** Keyboard-style keys under the balance: 1D, 1W, 1M, ALL. */
+/**
+ * Keyboard-style keys under the balance: 1D, 1W, 1M, ALL. Picking one is a filter,
+ * not an action, so the chosen key is ink, never orange.
+ */
 export function RangeKeys({ value, onChange }: { value: RangeKey; onChange: (range: RangeKey) => void }) {
+  const { kind } = useLayout();
+  const wide = kind !== 'phone';
   return (
     <View style={styles.keys} accessibilityRole="radiogroup" accessibilityLabel="Chart range">
       {RANGES.map((r) => {
         const on = r === value;
         return (
-          <Pressable
+          <Tap
             key={r}
-            onPress={() => onChange(r)}
+            onPress={() => {
+              if (on) return;
+              haptics.select();
+              onChange(r);
+            }}
+            // A mouse over a key it could pick washes it sunk (over 150 ms); the chosen one stays ink.
+            hoverOverlay={on ? undefined : color.sunk}
             accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            style={({ pressed }) => [styles.key, on && styles.keyOn, pressed && styles.pressed]}
+            accessibilityLabel={r}
+            accessibilityState={{ checked: on, selected: on }}
+            aria-checked={on}
+            style={[styles.key, wide && styles.keyWide, on ? styles.keyOn : styles.keyOff]}
           >
             <Text style={[styles.keyText, on && styles.keyTextOn]}>{r}</Text>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -31,15 +47,16 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderWidth: 1,
-    borderColor: color.line,
     borderRadius: radius.key,
-    backgroundColor: color.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 1px 0 rgba(26,26,24,0.08)',
+    // Keeps the hover wash inside the rounded key.
+    overflow: 'hidden',
   },
-  keyOn: { backgroundColor: color.accent, borderColor: color.accent },
-  pressed: { transform: [{ translateY: 1 }] },
-  keyText: { fontFamily: font.monoMedium, fontSize: 13, color: color.ink },
-  keyTextOn: { color: color.accentInk },
+  keyWide: { maxWidth: 96 },
+  // 3:1 against the paper, so each key reads as something to press.
+  keyOff: { backgroundColor: color.surface, borderColor: color.borderStrong, boxShadow: shadow.key },
+  keyOn: { backgroundColor: color.ink, borderColor: color.ink },
+  keyText: { fontFamily: font.monoMedium, fontSize: 13, lineHeight: 16, color: color.ink },
+  keyTextOn: { color: color.onDisplay },
 });

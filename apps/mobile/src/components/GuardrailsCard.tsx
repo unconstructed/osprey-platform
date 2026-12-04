@@ -1,15 +1,18 @@
 import type { Account, Me } from '@osprey/shared';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../api/client';
 import { useRun, type ApiKey } from '../api/hooks';
 import { formatPct, formatUsd, formatWhen } from '../lib/format';
 import { useNav } from '../nav/nav';
 import { lossToday, pauseText } from '../screens/home/summary';
-import { color, font, text } from '../theme';
+import { color, font, radius, shadow, text } from '../theme';
 import { Icon } from './Icon';
-import { Button, Card, ConfirmSheet } from './ui';
+import { Button, Card, ConfirmSheet, Tap } from './ui';
+
+/** Lit meter segments turn to the loss colour once this much of the limit is used. */
+const WARN_AT = 0.8;
 
 // Your guardrails: the daily loss limit and what is lost today, the trade limits you set (none by default), and
 // Pause everything / Resume.
@@ -52,7 +55,7 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
       {loss.limitUsd !== null ? (
         <View style={styles.meter} accessible accessibilityLabel={`Daily loss limit: ${Math.round((loss.used ?? 0) * 100)} percent used`}>
           {Array.from({ length: 10 }, (_, i) => (
-            <View key={i} style={[styles.segment, i < lit && styles.segmentLit]} />
+            <View key={i} style={[styles.segment, i < lit && ((loss.used ?? 0) >= WARN_AT ? styles.segmentWarn : styles.segmentLit)]} />
           ))}
         </View>
       ) : null}
@@ -89,7 +92,8 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
         visible={asking}
         title={pause.paused ? 'Resume trading?' : 'Pause everything?'}
         body={pause.paused ? RESUME_BODY : PAUSE_BODY}
-        confirmLabel={pause.paused ? 'Resume' : 'Pause everything'}
+        confirmLabel={pause.paused ? 'Resume trading' : 'Pause everything'}
+        cancelLabel={pause.paused ? 'Stay paused' : 'Keep trading'}
         danger={!pause.paused}
         busy={busy}
         onConfirm={() => void confirm()}
@@ -102,31 +106,34 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
 /** A guardrail and its value; tapping it opens where it is set. */
 function Line({ label, value, onPress, gap = false }: { label: string; value: string; onPress: () => void; gap?: boolean }) {
   return (
-    <Pressable
+    <Tap
       onPress={onPress}
+      feedback="highlight"
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value}. Change it`}
-      style={({ pressed }) => [styles.row, gap && styles.gap16, pressed && styles.pressed]}
+      style={[styles.row, gap && styles.gap16]}
     >
       <Text style={styles.key}>{label}</Text>
       <View style={styles.end}>
         <Text style={styles.val}>{value}</Text>
         <Icon name="chevron" color={color.ink2} size={16} />
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pressed: { opacity: 0.6 },
+  // 44 tall to tap, reaching 8 into the card's padding so the wash has room.
+  row: { minHeight: 44, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   end: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   gap4: { marginTop: 4 },
   gap16: { marginTop: 16 },
   key: { fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.ink },
   val: { fontFamily: font.mono, fontSize: 13, lineHeight: 24, color: color.ink2 },
   meter: { flexDirection: 'row', gap: 4, height: 8, marginTop: 8 },
-  segment: { flex: 1, borderRadius: 2, backgroundColor: color.sunk, boxShadow: 'inset 0 0 0 1px rgba(26,26,24,0.05)' },
-  segmentLit: { backgroundColor: color.accent },
+  segment: { flex: 1, borderRadius: 2, backgroundColor: color.sunk, boxShadow: shadow.inset },
+  // Ink, not orange: a meter is a reading, not something to act on.
+  segmentLit: { backgroundColor: color.ink },
+  segmentWarn: { backgroundColor: color.loss },
   fine: { marginTop: 8, textAlign: 'center' },
 });

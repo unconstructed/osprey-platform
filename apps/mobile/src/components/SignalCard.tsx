@@ -1,32 +1,33 @@
 import type { Approval } from '@osprey/shared';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { formatCountdown, formatPrice, formatQty, formatUsd } from '../lib/format';
 import { amountChange, approvalTitle, secondsLeft, type Outcome } from '../screens/home/approvalCards';
 import { color, font, text } from '../theme';
-import { Icon, type IconName } from './Icon';
-import { Button, Card, PRETEND_TRADE } from './ui';
+import { SuccessMark } from './Celebrate';
+import { Icon } from './Icon';
+import { Appear, Button, Card, PRETEND_TRADE, TextButton } from './ui';
 
 // One suggested trade waiting for the person's yes or no (an approval from the API), with a countdown to its
 // expiry. After a decision it shows what happened: the fill, a skip, or why nothing was traded.
 
-type Closed = { icon: IconName; title: string; body: string; meta: string };
+type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string };
 
 function closedView(approval: Approval, outcome: Outcome | null): Closed {
   if (outcome?.kind === 'approved') {
     const f = outcome.fill;
     const changed = amountChange(approval, f);
     return {
-      icon: 'check',
+      glyph: 'check',
       title: f.side === 'buy' ? 'Bought' : 'Sold',
       body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}${PRETEND_TRADE}.`,
       meta: `${formatUsd(f.usd)} · fee ${formatUsd(f.fee)} · in Activity`,
     };
   }
-  if (outcome?.kind === 'skipped') return { icon: 'dash', title: 'Skipped', body: 'Nothing was traded.', meta: approval.sourceName };
-  if (outcome?.kind === 'failed') return { icon: 'dash', title: 'Not traded', body: outcome.message, meta: approval.sourceName };
-  return { icon: 'dash', title: 'Expired', body: 'Suggestions never run late, so nothing was traded.', meta: approval.sourceName };
+  if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: 'Nothing was traded.', meta: approval.sourceName };
+  if (outcome?.kind === 'failed') return { glyph: 'dash', title: 'Not traded', body: outcome.message, meta: approval.sourceName };
+  return { glyph: 'dash', title: 'Expired', body: 'Suggestions never run late, so nothing was traded.', meta: approval.sourceName };
 }
 
 /** A clock that ticks every second while `on`. */
@@ -67,23 +68,19 @@ export function SignalCard({
 
   if (outcome !== null || left === 0) {
     const closed = closedView(approval, outcome);
+    // A trade you approved here draws its check with a light tap you can feel; the rest just show.
+    const filled = outcome?.kind === 'approved';
     return (
       <Card padded>
-        <View style={styles.done}>
-          <View style={styles.doneIcon}>
-            <Icon name={closed.icon} color={color.accent} />
-          </View>
-          <View style={styles.doneText}>
+        <View style={styles.done} accessibilityLiveRegion="polite" aria-live="polite">
+          <SuccessMark glyph={closed.glyph} play={outcome !== null} haptic={filled} />
+          <Appear style={styles.doneText}>
             <Text style={[text.heading, styles.doneTitle]}>{closed.title}</Text>
             <Text style={[text.body, styles.doneBody]}>{closed.body}</Text>
             <Text style={[text.label, styles.doneMeta]}>{closed.meta}</Text>
-          </View>
+          </Appear>
         </View>
-        {outcome !== null ? (
-          <Pressable onPress={onDismiss} accessibilityRole="button" style={styles.textButton}>
-            <Text style={styles.textButtonText}>Done</Text>
-          </Pressable>
-        ) : null}
+        {outcome !== null ? <TextButton label="Done" onPress={onDismiss} style={styles.dismiss} /> : null}
       </Card>
     );
   }
@@ -111,9 +108,9 @@ export function SignalCard({
       </Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
-        <Button label="Skip" variant="ghost" onPress={onSkip} disabled={busy} style={styles.skip} />
+        <Button label="Skip trade" variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />
         <Button
-          label="Approve"
+          label="Approve trade"
           icon="approve"
           variant="primary"
           onPress={onApprove}
@@ -133,27 +130,19 @@ const styles = StyleSheet.create({
   timer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 10, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink },
+  whyKey: { width: 36, fontFamily: font.monoMedium, fontSize: 11, lineHeight: 24, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
   whyText: { flex: 1 },
   fine: { marginTop: 8 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   // No side padding, so the widths follow the 1 : 1.618 ratio exactly.
-  skip: { flex: 1, paddingHorizontal: 0 },
-  approve: { flex: 1.618, paddingHorizontal: 0 },
+  skip: { flex: 1 },
+  approve: { flex: 1.618 },
   done: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  doneIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
   doneText: { flex: 1 },
   doneTitle: { marginTop: 8 },
   doneBody: { marginTop: 4 },
   doneMeta: { marginTop: 8 },
   note: { marginTop: 8 },
-  textButton: { height: 44, marginTop: 8, marginBottom: -8, marginLeft: 56, alignSelf: 'flex-start', justifyContent: 'center' },
-  textButtonText: {
-    fontFamily: font.monoMedium,
-    fontSize: 10,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    textDecorationLine: 'underline',
-    color: color.ink,
-  },
+  // Lined up with the text, clear of the mark.
+  dismiss: { marginTop: 8, marginBottom: -8, marginLeft: 48 },
 });
