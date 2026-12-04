@@ -15,6 +15,7 @@ import { Appear, Card, CoinMark, Skeleton, Tap, webOnly } from './ui';
 // tablet width up. Prices flash the way they moved on each refresh, so the list
 // never looks frozen. Entrances run once, on mount; refreshes never replay them.
 // A coin you hold gets an ink ring (orange stays for things you can act on).
+// An empty list draws nothing, not an empty card.
 
 export type CoinItem = {
   coin: TradeCoin;
@@ -54,7 +55,8 @@ function TickGlyph({ dir }: { dir: 'up' | 'down' }) {
  * A live price. Each new price washes its background (ink up, loss down) with a small
  * ▲ or ▼, fading over about 700 ms. With reduced motion there's no wash, and the ▲ or ▼
  * simply stays for the last move. While it loads, a skeleton; with none, a dim dash.
- * Size the skeleton to the text's line height, less 4 (it has 2 above and below).
+ * Size the skeleton to the text's line height, less 4: it sits centred in a box as
+ * tall as the line, so the layout doesn't move when the price arrives.
  */
 export function PriceTag({
   price,
@@ -73,7 +75,13 @@ export function PriceTag({
   const reduced = useReducedMotion();
   const { dir, opacity } = useTickFlash(price);
   if (price === undefined) {
-    if (loading) return <Skeleton width={skeleton.width} height={skeleton.height} style={styles.skeletonGap} />;
+    if (loading) {
+      return (
+        <View style={[styles.skeletonLine, { height: skeleton.height + 4 }]}>
+          <Skeleton width={skeleton.width} height={skeleton.height} />
+        </View>
+      );
+    }
     return <Text style={[style, styles.dim]}>—</Text>;
   }
   const down = dir === 'down';
@@ -108,8 +116,9 @@ const holdText = (item: CoinItem) =>
 
 const isLoss = (change: Change | null) => change !== null && change.changeUsd <= -0.005;
 
+/** "−$0.30 since bought", with a word joiner after the sign so a line never breaks between "−" and "$". */
 function sinceText(change: Change | null) {
-  return change ? `${formatSignedUsd(change.changeUsd)} since bought` : null;
+  return change ? `${formatSignedUsd(change.changeUsd).replace(/^([+\u2212-])/, '$1\u2060')} since bought` : null;
 }
 
 function rowLabel(item: CoinItem) {
@@ -167,16 +176,16 @@ function CoinRow({
           </Text>
           {/* Held: what you hold, on its own line (the mark already names the coin), wrapping rather than cut. */}
           {held ? (
-            <Text style={[text.readout, styles.ink, styles.gap2]} numberOfLines={2}>
+            <Text style={[text.readout, styles.ink, styles.gap4]} numberOfLines={2}>
               {holdText(item)}
             </Text>
           ) : (
-            <Text style={[text.small, styles.gap2]} numberOfLines={1}>
+            <Text style={[text.small, styles.gap4]} numberOfLines={1}>
               {coin}
             </Text>
           )}
           {since ? (
-            <Text style={[text.readout, styles.gap2, isLoss(since) && styles.loss]} numberOfLines={2}>
+            <Text style={[text.readout, styles.gap4, isLoss(since) && styles.loss]} numberOfLines={2}>
               {sinceText(since)}
             </Text>
           ) : null}
@@ -194,7 +203,7 @@ function CoinRow({
   );
 }
 
-/** "Show 7 more": a full-width row whose chevron turns over (150 ms) once the rest are showing. */
+/** "Show 7 more": a full-width row whose chevron turns over (150 ms, overshooting a little) once the rest are showing. */
 function MoreRow({ expanded, hidden, onPress }: { expanded: boolean; hidden: number; onPress: () => void }) {
   const reduced = useReducedMotion();
   const [turn] = useState(() => new Animated.Value(expanded ? 1 : 0));
@@ -203,7 +212,8 @@ function MoreRow({ expanded, hidden, onPress }: { expanded: boolean; hidden: num
       turn.setValue(expanded ? 1 : 0);
       return;
     }
-    const a = Animated.timing(turn, { toValue: expanded ? 1 : 0, duration: duration.toggle, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER });
+    // A toggle: it turns with a little overshoot, like the Buy/Sell switch.
+    const a = Animated.timing(turn, { toValue: expanded ? 1 : 0, duration: duration.toggle, easing: ease.overshoot, useNativeDriver: NATIVE_DRIVER });
     a.start();
     return () => a.stop();
   }, [expanded, reduced, turn]);
@@ -252,6 +262,7 @@ export function CoinRows({
   style?: StyleProp<ViewStyle>;
 }) {
   const folds = limit !== undefined && items.length > limit && !!onToggle;
+  if (items.length === 0) return null;
   const shown = folds && !expanded ? items.slice(0, limit) : items;
   return (
     <Card style={[styles.clip, style]}>
@@ -293,7 +304,7 @@ function CoinTile({
   const { coin, quote } = item;
   const held = item.heldQty > 0;
   const change = quote ? change24hPct(quote) : null;
-  const since = item.sinceBought;
+  const since = held ? item.sinceBought : null;
   return (
     <Appear index={index} style={{ width }}>
       <Tap
@@ -312,7 +323,7 @@ function CoinTile({
             <Text style={text.name} numberOfLines={1}>
               {COIN_NAMES[coin]}
             </Text>
-            <Text style={[text.small, styles.gap2]} numberOfLines={1}>
+            <Text style={[text.small, styles.gap4]} numberOfLines={1}>
               {coin}
             </Text>
           </View>
@@ -320,22 +331,26 @@ function CoinTile({
         <View style={styles.tilePrice}>
           <PriceTag price={quote?.price} loading={loading} style={text.cash} skeleton={{ width: 128, height: 36 }} glyphSide="right" />
         </View>
-        {change !== null ? (
+        {/* A tile keeps to four facts. Held: the coin, its price, what you hold and how it has
+            done since you bought (today's move is in the order drawer). Not held: today's move. */}
+        {held ? (
+          <View style={styles.tileHeld}>
+            <Text style={[text.readout, styles.ink]} numberOfLines={2}>
+              {holdText(item)}
+            </Text>
+            {since ? (
+              <Text style={[text.readout, styles.gap4, isLoss(since) && styles.loss]} numberOfLines={2}>
+                {sinceText(since)}
+              </Text>
+            ) : null}
+          </View>
+        ) : change !== null ? (
           <ChangeText pct={change} suffix=" today" style={styles.gap4} />
         ) : loading ? (
           <Skeleton width={88} height={12} style={styles.changeSkeleton} />
         ) : (
           <Text style={[text.readout, styles.gap4]}> </Text>
         )}
-        {/* Held: one line (a tile keeps to four facts), what you hold and how it's done since you bought. */}
-        {held ? (
-          <View style={styles.tileHeld}>
-            <Text style={[text.readout, styles.ink]} numberOfLines={2}>
-              {holdText(item)}
-              {since ? <Text style={isLoss(since) ? styles.loss : styles.dim}>{` · ${formatSignedUsd(since.changeUsd)}`}</Text> : null}
-            </Text>
-          </View>
-        ) : null}
       </Tap>
     </Appear>
   );
@@ -365,6 +380,7 @@ export function CoinTiles({
   const [measured, setMeasured] = useState<number | null>(null);
   // Floored to a pixel, so rounding never pushes the last tile onto a new row.
   const tileWidth = Math.floor(((measured ?? width) - gap * (cols - 1)) / cols);
+  if (items.length === 0) return null;
   return (
     <View style={[styles.grid, { gap }]} onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
       {items.map((item, i) => (
@@ -386,7 +402,6 @@ const styles = StyleSheet.create({
   loss: { color: color.loss },
   dim: { color: color.ink2 },
   ink: { color: color.ink },
-  gap2: { marginTop: 2 },
   gap4: { marginTop: 4 },
   end: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },
@@ -395,7 +410,7 @@ const styles = StyleSheet.create({
   firstRow: { borderTopLeftRadius: INNER, borderTopRightRadius: INNER },
   lastRow: { borderBottomLeftRadius: INNER, borderBottomRightRadius: INNER },
   rowName: { flex: 1, minWidth: 0 },
-  skeletonGap: { marginVertical: 2 },
+  skeletonLine: { justifyContent: 'center' },
   changeSkeleton: { marginTop: 8 },
   tag: { justifyContent: 'center' },
   wash: { position: 'absolute', top: -2, bottom: -2, borderRadius: 4 },

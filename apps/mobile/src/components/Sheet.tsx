@@ -1,4 +1,4 @@
-import { Children, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Children, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,9 @@ import { Tap, webOnly } from './ui';
 //
 // Toasts can't sit above an open Sheet: it lives in its own Modal layer. While a
 // sheet is open, show results inline in it, and fire any toast from onClosed.
+//
+// On the web, closing gives focus back to whatever had it when the sheet opened (a
+// tile, say), so a keyboard user carries on from their place, not the top of the page.
 
 type Focusable = { focus?: () => void } | null;
 
@@ -128,6 +131,24 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
   useEffect(() => {
     latest.current = { onClose, onClosed, initialFocusRef };
   });
+
+  // Web: what had focus as the sheet opened. A layout effect, so it runs before the
+  // Modal's focus trap moves focus inside (react-native-web's own restore records the
+  // element after that move, so it never finds its way back).
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!WEB || !visible || opener.current || typeof document === 'undefined') return;
+    const el = document.activeElement;
+    opener.current = el instanceof HTMLElement && el !== document.body ? el : null;
+  }, [visible]);
+  // Once the Modal has gone, and only if focus went with it (onClosed may have put it somewhere on purpose).
+  useEffect(() => {
+    if (!WEB || mounted || typeof document === 'undefined') return;
+    const el = opener.current;
+    opener.current = null;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (el && el.isConnected && lost) el.focus();
+  }, [mounted]);
 
   useEffect(() => {
     ctl.update(heights, reduced);

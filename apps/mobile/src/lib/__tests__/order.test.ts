@@ -1,4 +1,5 @@
 import {
+  amountForSide,
   filledCopy,
   maxAmount,
   orderLabel,
@@ -124,6 +125,22 @@ describe('maxAmount', () => {
       const usd = maxAmount({ side: 'sell', cash: 0, heldQty, price });
       expect(validateOrder(check({ side: 'sell', usd, heldQty, price }))).toBeNull();
     }
+  });
+});
+
+describe('amountForSide', () => {
+  it('brings an amount down to the most the new side allows', () => {
+    // $100 bought leaves $99.70 of the coin, after the fee.
+    expect(amountForSide('100', 99.7)).toBe('99.70');
+    expect(amountForSide('20000', 9_900)).toBe('9900.00');
+  });
+
+  it('keeps an amount that fits, an empty field, and one no amount could fix', () => {
+    expect(amountForSide('50', 99.7)).toBe('50');
+    expect(amountForSide('99.70', 99.7)).toBe('99.70');
+    expect(amountForSide('', 99.7)).toBe('');
+    expect(amountForSide('100', 0.5)).toBe('100');
+    expect(amountForSide('100', 0)).toBe('100');
   });
 });
 

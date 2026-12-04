@@ -10,6 +10,7 @@ import { change24hPct } from '../lib/coinbase';
 import { formatUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import {
+  amountForSide,
   FEE_PCT,
   filledCopy,
   maxAmount,
@@ -35,6 +36,8 @@ import { Button, Segmented, Tap, TextButton } from './ui';
 // type, so the message goes the moment it's fixed. A filled order turns the sheet into
 // its receipt, so a second tap can never place a second order. Late or missing prices
 // turn the button off and the receipt says why, with a way to fetch them again.
+// Turning to Sell brings the amount down to what you hold, and an amount over the
+// most you can trade shows that most in the receipt, never a preview it can't fill.
 
 const PRESETS = [25, 100, 500] as const;
 const SIDES = [
@@ -101,6 +104,8 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
       const still = validateOrder({ coin, side: merged.side, usd: parseAmount(merged.amount), cash, heldQty, price });
       return { ...merged, checking: merged.checking && still !== null };
     });
+  const changeSide = (next: Side) =>
+    update({ side: next, amount: amountForSide(form.amount, maxAmount({ side: next, cash, heldQty, price })) });
 
   const submit = () => {
     if (form.done || !canTrade) return;
@@ -168,7 +173,7 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
       <Segmented
         options={SIDES}
         value={side}
-        onChange={(s) => update({ side: s })}
+        onChange={changeSide}
         accessibilityLabel="Buy or sell"
         shape="key"
         style={styles.gap24}
@@ -211,12 +216,14 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
         coin={coin}
         side={side}
         usd={usd}
+        // Over the most this order can be: the receipt shows that most, not a preview of the impossible.
+        upTo={usd !== null && usd > max && problem !== null ? max : null}
         price={price}
         health={health}
         nothingHeld={nothingHeld}
         retrying={prices.fetching}
         onRetry={prices.retry}
-        onBuyInstead={() => update({ side: 'buy' })}
+        onBuyInstead={() => changeSide('buy')}
       />
     </View>
   );
@@ -224,7 +231,8 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
   const footer = form.done ? (
     <View style={styles.doneActions}>
       <TextButton label="See in Activity" onPress={settled(onSeeActivity)} />
-      <Button label="Back to coins" variant="secondary" onPress={settled(onClose)} style={styles.flex} />
+      {/* "Close", not "pick another": the receipt ends the task; it never nudges another trade. */}
+      <Button label="Close receipt" variant="secondary" onPress={settled(onClose)} style={styles.flex} />
     </View>
   ) : (
     <View>
@@ -282,11 +290,15 @@ function Chip({
       aria-checked={on}
       style={[styles.chip, disabled && styles.disabled]}
     >
-      {({ hovered }) => (
-        <View style={[styles.chipFace, hovered && !disabled ? styles.chipHover : null, on ? styles.chipOn : null]}>
-          <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-        </View>
-      )}
+      {({ hovered }) => {
+        const hover = hovered && !disabled;
+        return (
+          <View style={[styles.chipFace, hover ? styles.chipHover : null, on ? styles.chipOn : null]}>
+            {/* Ink on the hover tint: ink2 on it is just under 4.5:1. */}
+            <Text style={[styles.chipText, hover && styles.ink, on && styles.chipTextOn]}>{label}</Text>
+          </View>
+        );
+      }}
     </Tap>
   );
 }
@@ -301,6 +313,7 @@ function Receipt({
   coin,
   side,
   usd,
+  upTo,
   price,
   health,
   nothingHeld,
@@ -311,6 +324,8 @@ function Receipt({
   coin: TradeCoin;
   side: Side;
   usd: number | null;
+  /** Set when the amount is over the most the order can be: that most. */
+  upTo: number | null;
   price: number | null;
   health: PriceHealth;
   nothingHeld: boolean;
@@ -338,15 +353,18 @@ function Receipt({
     action = { label: `Buy ${coin} instead`, onPress: onBuyInstead, haptic: 'select' };
   } else {
     message = false;
-    lines = usd === null || usd < 1 ? ['You get —', `Fee ${FEE_PCT} of the amount`] : receiptLines(coin, side, usd, price);
+    if (usd === null || usd < 1) lines = ['You get —', `Fee ${FEE_PCT} of the amount`];
+    else if (upTo !== null) lines = ['You get —', upTo >= 1 ? `Up to ${formatUsd(upTo)}` : `Fee ${FEE_PCT} of the amount`];
+    else lines = receiptLines(coin, side, usd, price);
   }
   return (
     <View style={styles.receipt}>
       <Text style={message ? [text.readout, styles.ink] : text.number} numberOfLines={message ? 2 : 1}>
         {lines[0]}
       </Text>
+      {/* Two lines at most, so a long quantity never cuts the fee off. */}
       {lines[1] ? (
-        <Text style={[text.readout, styles.gap4]} numberOfLines={message ? 2 : 1}>
+        <Text style={[text.readout, styles.gap4]} numberOfLines={2}>
           {lines[1]}
         </Text>
       ) : null}

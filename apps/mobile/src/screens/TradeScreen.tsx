@@ -147,15 +147,18 @@ export function TradeScreen({ mode, onModeChange }: Props) {
         </Section>
       ) : null}
 
-      <Section
-        n={mine.length > 0 ? '03' : '02'}
-        title="All coins"
-        meta={mine.length > 0 ? <Meta>{`${rest.length} coins`}</Meta> : <PriceStatus />}
-      >
-        {mine.length > 0 ? null : notice}
-        {pulseLine}
-        {group(rest, true)}
-      </Section>
+      {/* Holding every coin leaves no "All coins" to show: no empty heading, no market line. */}
+      {rest.length > 0 ? (
+        <Section
+          n={mine.length > 0 ? '03' : '02'}
+          title="All coins"
+          meta={mine.length > 0 ? <Meta>{`${rest.length} ${rest.length === 1 ? 'coin' : 'coins'}`}</Meta> : <PriceStatus />}
+        >
+          {mine.length > 0 ? null : notice}
+          {pulseLine}
+          {group(rest, true)}
+        </Section>
+      ) : null}
 
       <OrderSheet coin={shown} visible={open !== null} onClose={close} onClosed={onClosed} onSeeActivity={seeActivity} />
     </ScreenFrame>

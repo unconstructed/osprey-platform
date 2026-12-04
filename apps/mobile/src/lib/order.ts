@@ -74,6 +74,16 @@ export function maxAmount({ side, cash, heldQty, price }: Pick<OrderCheck, 'side
 }
 
 /**
+ * The amount to keep when Buy turns to Sell (or back): what was typed, or the most the
+ * new side allows when that is less, so the default $100 never turns into a sell of more
+ * than you hold. Left alone when even the most is under the minimum; the form says why.
+ */
+export function amountForSide(amount: string, max: number): string {
+  const usd = parseAmount(amount);
+  return usd !== null && max >= MIN_ORDER_USD && usd > max ? max.toFixed(2) : amount;
+}
+
+/**
  * What is wrong with an order, in under 12 words, or null when it can be placed.
  * Mirrors placeOrder's limits, so a valid form is never turned down for its amount.
  */
