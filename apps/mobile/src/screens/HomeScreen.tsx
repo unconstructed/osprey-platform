@@ -1,6 +1,6 @@
 import type { AccountMode, Coin, Holding } from '@osprey/shared';
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBar, PageHeader, useHeaderHeight } from '../components/AppBar';
@@ -15,18 +15,20 @@ import { Container } from '../components/ScreenFrame';
 import { SetupCard } from '../components/SetupCard';
 import { SignalCard, signalMeta } from '../components/SignalCard';
 import { StrategiesCard, strategiesMeta } from '../components/StrategiesCard';
+import { useToast } from '../components/Toast';
 import { WalletPrompt } from '../components/WalletPrompt';
 import { Led, Meta, Section, SECTION_HEAD } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
+import { haptics } from '../lib/haptics';
 import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
 import { useSession, useSignalCountdown } from '../state/session';
-import { coinTints, color, size } from '../theme';
+import { coinTints, color } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
 import type { Wallet } from '../wallet/types';
 
@@ -46,7 +48,12 @@ function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): 
 
 const NO_FILLS: Fill[] = [];
 const LIVE_LATER = 'Live trades come later. Switch to Demo to try it with pretend money.';
+const NEEDS_PRICES = 'Approve needs live prices';
 const YEAR = 365 * 86_400;
+/** Content this wide or more is laid out in columns. */
+const COLUMNS_AT = 600;
+/** From here the balance column takes the golden share and the lower cards sit three across. */
+const GOLDEN_AT = 900;
 
 function walletStatus(wallet: Wallet): string {
   if (wallet.status === 'out') return 'Logged out';
@@ -55,43 +62,53 @@ function walletStatus(wallet: Wallet): string {
   return 'Loading';
 }
 
-function toBox(e: LayoutChangeEvent): Box {
-  const { x, y, width, height } = e.nativeEvent.layout;
-  return { x, y, width, height };
-}
-
 /** The signal card with its countdown, so only the card redraws each second, not the whole screen. */
 function TimedSignalCard(props: Omit<ComponentProps<typeof SignalCard>, 'secondsLeft'>) {
   const secondsLeft = useSignalCountdown();
   return <SignalCard {...props} secondsLeft={secondsLeft} />;
 }
 
+type Measurable = ViewInstance | null;
+
+/** Where `node` sits inside `within`, or null if either isn't on screen yet. */
+function measureIn(node: Measurable, within: Measurable, done: (box: Box) => void) {
+  if (!node || !within) return;
+  node.measureLayout(within, (x, y, width, height) => done({ x, y, width, height }), () => undefined);
+}
+
+const sameBox = (a: Box | null, b: Box) => !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void }) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const still = useReducedMotion();
-  // Tablet and desktop: a fixed header with Live/Demo and the bell, the content in the 1280 column.
-  const wide = layout.kind !== 'phone';
+  const toast = useToast();
+  // Phones: the app bar scrolls with the page. Tablet and desktop: a fixed header.
+  const phone = layout.kind === 'phone';
+  // Wide content: two rows of columns, everything on a desktop above the fold.
+  const cols = layout.contentWidth >= COLUMNS_AT;
+  const golden = layout.contentWidth >= GOLDEN_AT;
   const [scrollY] = useState(() => new Animated.Value(0));
   const onScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER }),
     [scrollY],
   );
 
-  // The signal, the pause and the chart range live in the session, so the bell, the
-  // Notifications sheet and Getting started always agree with this screen.
+  // The signal, the pause and the chart range live in the session, so switching tabs
+  // never resets them, and the bell and Getting started always agree with this screen.
   const { scrollRef, focus, clearFocus, range, setRange, paused, togglePaused, signal, decide, resetSignal } = useSession();
   const live = mode === 'live';
 
   // Demo: pretend money at live prices.
   const { account, trade } = useDemo();
-  const { quotes } = usePrices();
-  const prices = useMemo(() => pricesOf(quotes), [quotes]);
-  const demoValue = account ? accountValue(account.cash, account.qty, prices) : null;
-  const demoHoldings = useMemo(() => (account ? holdingsOf(account.cash, account.qty, prices) : []), [account, prices]);
+  const prices = usePrices();
+  const { quotes } = prices;
+  const priceMap = useMemo(() => pricesOf(quotes), [quotes]);
+  const demoValue = account ? accountValue(account.cash, account.qty, priceMap) : null;
+  const demoHoldings = useMemo(() => (account ? holdingsOf(account.cash, account.qty, priceMap) : []), [account, priceMap]);
   const demoStart = useMemo(() => ({ cash: account?.startUsd ?? 0, qty: {} }), [account?.startUsd]);
-  const demoPeriod = useValueHistory({
+  const demoHistory = useValueHistory({
     start: demoStart,
     fills: account?.fills ?? NO_FILLS,
     startedAt: account ? Date.parse(account.startedAt) / 1000 : 0,
@@ -104,146 +121,197 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const { balances } = useWalletBalances(wallet.status === 'in' ? wallet.address : null);
   const liveQty = useMemo<Amounts>(() => (balances && balances.eth > 0 ? { ETH: balances.eth } : {}), [balances]);
   const liveCash = balances?.usdc ?? 0;
-  const liveValue = balances ? accountValue(liveCash, liveQty, prices) : null;
-  const liveHoldings = useMemo(() => (balances ? holdingsOf(liveCash, liveQty, prices) : []), [balances, liveCash, liveQty, prices]);
+  const liveValue = balances ? accountValue(liveCash, liveQty, priceMap) : null;
+  const liveHoldings = useMemo(() => (balances ? holdingsOf(liveCash, liveQty, priceMap) : []), [balances, liveCash, liveQty, priceMap]);
   const liveStart = useMemo(() => ({ cash: liveCash, qty: liveQty }), [liveCash, liveQty]);
   // The wallet's own history isn't read yet: "ALL" shows today's coins over the past year.
   const [yearAgo] = useState(() => Math.floor(Date.now() / 1000) - YEAR);
-  const livePeriod = useValueHistory({ start: liveStart, fills: NO_FILLS, startedAt: yearAgo, range, liveValue });
+  const liveHistory = useValueHistory({ start: liveStart, fills: NO_FILLS, startedAt: yearAgo, range, liveValue });
 
   const balanceUsd = live ? liveValue : demoValue;
-  const period = live ? (balances ? livePeriod : null) : demoPeriod;
+  const period = live ? (balances ? liveHistory.period : null) : demoHistory.period;
   const holdings = live ? liveHoldings : demoHoldings;
   const status = live && !balances ? walletStatus(wallet) : undefined;
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
 
-  // Why the last Approve did nothing (prices offline, not enough cash). This screen's own.
-  const [note, setNote] = useState<string | null>(null);
-  const waiting = signal.state === 'waiting';
+  // Approve fills at the live price, so it waits for one.
+  const priced = !prices.offline && !prices.browserOffline && quotes[SIGNAL.coin] !== undefined;
 
-  const approve = () => {
+  // A failed approval says why, with a way to try again. Nothing changed, so no celebration.
+  function approve() {
     const result = trade({ coin: SIGNAL.coin, side: SIGNAL.direction, usd: SIGNAL_CARD.amountUsd });
     if (result.ok) {
-      setNote(null);
       decide('approved', result.fill);
-    } else setNote(result.reason);
-  };
-  const skip = () => {
-    setNote(null);
-    decide('skipped');
-  };
-  const showAgain = () => {
-    setNote(null);
-    resetSignal();
-  };
+      return;
+    }
+    haptics.warn();
+    toast.show({ text: result.reason, tone: 'error', action: { label: 'Try again', onPress: approve } });
+  }
+  const skip = () => decide('skipped');
 
-  // Where things sit on the page, so the background can be drawn around them.
-  const [width, setWidth] = useState(0);
-  const [contentHeight, setContentHeight] = useState(0);
+  // --- Where things sit on the page, for the background and for "scroll to the signal". ---
+  const contentRef = useRef<ViewInstance>(null);
+  const displayRef = useRef<ViewInstance>(null);
+  const guardrailsRef = useRef<ViewInstance>(null);
+  const signalRef = useRef<ViewInstance>(null);
+  const setupRef = useRef<ViewInstance>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [display, setDisplay] = useState<Box | null>(null);
-  const [guardrailsY, setGuardrailsY] = useState<number | null>(null);
-  const [signalY, setSignalY] = useState<number | null>(null);
-  const [setupY, setSetupY] = useState<number | null>(null);
+  const [guardrails, setGuardrails] = useState<Box | null>(null);
 
-  // Wide screens centre the column, and the display measures itself inside it.
-  const offsetX = wide ? (width - Math.min(width, size.container)) / 2 : 0;
-  const displayBox = useMemo(() => (display ? { ...display, x: display.x + offsetX } : null), [display, offsetX]);
+  // Both anchors, measured against the full-width content, so they stay right inside columns.
+  const measureAnchors = useCallback(() => {
+    measureIn(displayRef.current, contentRef.current, (b) => setDisplay((d) => (sameBox(d, b) ? d : b)));
+    measureIn(guardrailsRef.current, contentRef.current, (b) => setGuardrails((g) => (sameBox(g, b) ? g : b)));
+  }, []);
 
-  // Opened from the bell or Getting started: bring the signal (or the card) into view, once.
-  const top = wide ? headerHeight + 16 : insets.top + 16;
+  // Opened from the bell or Getting started: bring the signal (or the card) into view, once,
+  // just below whatever covers the top of the page.
+  const cover = phone ? insets.top : headerHeight;
+  const setupGap = cols ? layout.cardGap : layout.sectionGap;
+  const laidOut = size.height > 0;
   useEffect(() => {
-    if (focus === null || signalY === null) return;
-    const y = focus === 'setup' && setupY !== null ? setupY + layout.sectionGap : signalY;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - top), animated: !still });
+    if (focus === null || !laidOut) return;
+    const target = focus === 'setup' ? setupRef.current : signalRef.current;
+    // Both wrappers start at their child's top margin; skip it, so the label itself lands there.
+    const extra = focus === 'setup' ? setupGap : cols ? 0 : layout.sectionGap;
+    measureIn(target, contentRef.current, (b) =>
+      scrollRef.current?.scrollTo({ y: Math.max(0, b.y + extra - cover - 8), animated: !still }),
+    );
     clearFocus();
-  }, [focus, signalY, setupY, top, still, scrollRef, clearFocus, layout.sectionGap]);
+  }, [focus, laidOut, cover, setupGap, cols, layout.sectionGap, still, scrollRef, clearFocus]);
+
+  // --- The pieces, placed below for phone or wide. ---
+  const waiting = signal.state === 'waiting';
+  const balanceBlock = (
+    <>
+      <View ref={displayRef} onLayout={measureAnchors} style={{ marginTop: cols ? SECTION_HEAD : 16 }}>
+        <BalanceDisplay mode={mode} balanceUsd={balanceUsd} period={period} status={status} still={still} />
+      </View>
+      <RangeKeys value={range} onChange={setRange} />
+    </>
+  );
+
+  // Stays mounted in Live through the login, so a login that finishes here gets its "Wallet ready".
+  const prompt = live ? <WalletPrompt wallet={wallet} style={{ marginTop: cols ? layout.sectionGap : 32 }} /> : null;
+
+  const signalBlock = (
+    <>
+      <View ref={signalRef} collapsable={false}>
+        <Section
+          n="02"
+          title="Signal"
+          flush={cols}
+          meta={<Meta led={<Led on={waiting && !paused} blink still={still} />}>{signalMeta(signal.state, paused)}</Meta>}
+        >
+          <TimedSignalCard
+            state={signal.state}
+            paused={paused}
+            fill={signal.fill}
+            note={live ? LIVE_LATER : priced ? null : NEEDS_PRICES}
+            blocked={live || !priced}
+            onApprove={approve}
+            onSkip={skip}
+            onReset={resetSignal}
+          />
+        </Section>
+      </View>
+      <View ref={setupRef} collapsable={false}>
+        <SetupCard variant="compact" style={{ marginTop: setupGap }} />
+      </View>
+    </>
+  );
+
+  const strategies = (
+    <Section n="03" title="Strategies" flush={cols} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
+      <StrategiesCard paused={paused} />
+    </Section>
+  );
+  const holdingsBlock = (
+    <Section n="04" title="Holdings" flush={golden} meta={<Meta>{holdingsMeta(holdings)}</Meta>}>
+      <HoldingsCard holdings={holdings} tints={tints} />
+    </Section>
+  );
+  const guardrailsBlock = (
+    <Section n="05" title="Guardrails" flush={cols} meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}>
+      <View ref={guardrailsRef} onLayout={measureAnchors} collapsable={false}>
+        <GuardrailsCard paused={paused} onTogglePause={togglePaused} />
+      </View>
+    </Section>
+  );
+
+  // Explicit columns, not wrapping: the balance takes 1 (or the golden 1.618) to the signal's 1.
+  const col = (flex: number, children: ReactNode) => <View style={cols ? [styles.col, { flex }] : null}>{children}</View>;
+  const row = (style: object | null, children: ReactNode) => <View style={cols ? [styles.row, { columnGap: layout.cardGap }, style] : null}>{children}</View>;
 
   const body = (
     <>
-      {wide ? null : <AppBar mode={mode} onModeChange={onModeChange} />}
-      <BalanceDisplay mode={mode} balanceUsd={balanceUsd} period={period} status={status} still={still} onLayout={(e) => setDisplay(toBox(e))} />
-      <RangeKeys value={range} onChange={setRange} />
-      {/* Stays mounted in Live through the login, so a login that finishes here gets its "Wallet ready". */}
-      {live ? <WalletPrompt wallet={wallet} style={styles.prompt} /> : null}
-
-      <Section
-        n="02"
-        title="Signal"
-        meta={<Meta led={<Led on={waiting && !paused} blink still={still} />}>{signalMeta(signal.state, paused)}</Meta>}
-        onLayout={(e) => setSignalY(e.nativeEvent.layout.y)}
-      >
-        <TimedSignalCard
-          state={signal.state}
-          paused={paused}
-          fill={signal.fill}
-          note={live ? LIVE_LATER : note}
-          blocked={live}
-          onApprove={approve}
-          onSkip={skip}
-          onReset={showAgain}
-        />
-      </Section>
-
-      <View onLayout={(e) => setSetupY(e.nativeEvent.layout.y)}>
-        <SetupCard variant="compact" style={{ marginTop: layout.sectionGap }} />
-      </View>
-
-      <Section n="03" title="Strategies" meta={<Meta>{strategiesMeta(paused)}</Meta>}>
-        <StrategiesCard paused={paused} />
-      </Section>
-
-      <Section n="04" title="Holdings" meta={<Meta>{holdingsMeta(holdings)}</Meta>}>
-        <HoldingsCard holdings={holdings} tints={tints} />
-      </Section>
-
-      <Section
-        n="05"
-        title="Guardrails"
-        meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}
-        onLayout={(e) => setGuardrailsY(e.nativeEvent.layout.y + SECTION_HEAD)}
-      >
-        <GuardrailsCard paused={paused} onTogglePause={togglePaused} />
-      </Section>
-
+      {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+      {row(
+        null,
+        <>
+          {col(golden ? 1.618 : 1, balanceBlock)}
+          {cols ? null : prompt}
+          {col(1, signalBlock)}
+        </>,
+      )}
+      {cols ? prompt : null}
+      {row(
+        { marginTop: layout.sectionGap, alignItems: golden ? 'stretch' : 'flex-start' },
+        <>
+          {col(1, <>{strategies}{golden ? null : holdingsBlock}</>)}
+          {golden ? col(1, holdingsBlock) : null}
+          {col(1, guardrailsBlock)}
+        </>,
+      )}
       <Footer screen="Home" />
     </>
   );
 
   return (
-    <View style={styles.fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.fill}>
       <Animated.ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
-        <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>
-          {wide ? <PaperGrid width={width} height={contentHeight} /> : null}
+        <View
+          ref={contentRef}
+          collapsable={false}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
+            measureAnchors();
+          }}
+        >
+          <PaperGrid width={size.width} height={size.height} />
           <OrreryBackground
-            width={width}
-            height={contentHeight}
-            display={displayBox}
-            guardrailsY={guardrailsY}
+            width={size.width}
+            height={size.height}
+            display={display}
+            guardrailsY={guardrails?.y ?? null}
             scrollY={scrollY}
             still={still}
             planets={planets}
-            grid={!wide}
+            grid={false}
           />
           {/* The same element at every width, so crossing a breakpoint keeps what's inside. */}
           <Container
-            column={wide}
+            column={!phone}
             style={
-              wide
-                ? { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }
-                : { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }
+              phone
+                ? { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }
+                : { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }
             }
           >
             {body}
           </Container>
         </View>
       </Animated.ScrollView>
-      {wide ? <PageHeader title="Home" mode={mode} onModeChange={onModeChange} /> : null}
+      {phone ? null : <PageHeader title="Home" mode={mode} onModeChange={onModeChange} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  prompt: { marginTop: 32 },
+  row: { flexDirection: 'row' },
+  col: { minWidth: 0 },
 });

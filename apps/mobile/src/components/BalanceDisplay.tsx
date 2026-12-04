@@ -146,7 +146,6 @@ function Ping({ x, y }: { x: number; y: number }) {
 const styles = StyleSheet.create({
   display: {
     height: 221,
-    marginTop: 40,
     borderRadius: radius.card,
     backgroundColor: color.display,
     overflow: 'hidden',
