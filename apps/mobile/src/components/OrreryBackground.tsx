@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import type { Coin } from '@osprey/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { useLoop } from '../hooks/motion';
+import { NATIVE_DRIVER, useLoop } from '../hooks/motion';
 import { halftonePath } from '../lib/halftone';
-import { color } from '../theme';
+import { color, ease } from '../theme';
 
 // The printed background: a halftone sun behind the balance, with the user's
 // holdings as planets on orbits that step out by about the square root of phi.
@@ -12,7 +13,9 @@ import { color } from '../theme';
 // Ornament stays behind the cards or in the gutters, never under a label.
 
 export type Box = { x: number; y: number; width: number; height: number };
-export type Planet = { orbit: number; radius: number; tint: string; startDeg: number };
+export type Planet = { coin: Coin; orbit: number; radius: number; tint: string; startDeg: number };
+/** A planet to pulse once: a new `nonce` pulses it again. */
+export type PlanetPulse = { coin: Coin; nonce: number };
 
 const ORBITS = [168, 214, 272, 346];
 const INNER_PERIOD_MS = 48_000;
@@ -28,6 +31,7 @@ export function OrreryBackground({
   scrollY,
   still,
   planets,
+  pulse = null,
   grid = true,
 }: {
   width: number;
@@ -40,6 +44,8 @@ export function OrreryBackground({
   /** Reduced motion: no orbits turning, no parallax. */
   still: boolean;
   planets: Planet[];
+  /** Pulse one planet (a Holdings row was pressed). */
+  pulse?: PlanetPulse | null;
   /** The phone's print grid and ruler. Wide screens draw PaperGrid underneath instead. */
   grid?: boolean;
 }) {
@@ -131,6 +137,7 @@ export function OrreryBackground({
               innerRadius={sky.radii[0]}
               planet={p}
               still={still}
+              pulse={pulse && pulse.coin === p.coin ? pulse.nonce : null}
             />
           ))}
         </Animated.View>
@@ -159,6 +166,7 @@ function Orbiter({
   innerRadius,
   planet,
   still,
+  pulse,
 }: {
   cx: number;
   cy: number;
@@ -166,16 +174,34 @@ function Orbiter({
   innerRadius: number;
   planet: Planet;
   still: boolean;
+  /** Changes each time this planet should pulse. */
+  pulse: number | null;
 }) {
+  // Grows to 1.6 and settles back over 600 ms when its Holdings row is pressed. Not under reduced motion.
+  const [scale] = useState(() => new Animated.Value(1));
+  const lastPulse = useRef(pulse);
+  useEffect(() => {
+    if (Object.is(lastPulse.current, pulse)) return;
+    lastPulse.current = pulse;
+    if (pulse === null || still) return;
+    scale.setValue(1);
+    const a = Animated.sequence([
+      Animated.timing(scale, { toValue: 1.6, duration: 200, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER }),
+      Animated.timing(scale, { toValue: 1, duration: 400, easing: ease.inOut, useNativeDriver: NATIVE_DRIVER }),
+    ]);
+    a.start();
+    return () => a.stop();
+  }, [pulse, still, scale]);
   const spin = useLoop(INNER_PERIOD_MS * Math.pow(orbitRadius / innerRadius, 1.5), !still);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: [`${planet.startDeg}deg`, `${planet.startDeg + 360}deg`] });
   const size = orbitRadius * 2;
   return (
     <Animated.View style={[styles.orbit, { left: cx - orbitRadius, top: cy - orbitRadius, width: size, height: size, transform: [{ rotate }] }]}>
-      <View
+      <Animated.View
         style={[
           styles.planet,
           {
+            transform: [{ scale }],
             left: size - planet.radius,
             top: orbitRadius - planet.radius,
             width: planet.radius * 2,

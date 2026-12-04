@@ -60,12 +60,18 @@ export function SignalCard(props: Props) {
   );
 }
 
+/** Narrower than this inside, the card drops the word "Expires" and puts Why in line, so nothing is cut. */
+const TIGHT = 316;
+
 function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo }: Props) {
   const hot = lastMinute(secondsLeft, paused);
+  const [inner, setInner] = useState(0);
+  const tight = inner > 0 && inner < TIGHT;
+  const countdown = formatCountdown(secondsLeft);
   return (
     <Card padded style={styles.card}>
       <Hairline left={windowLeft(secondsLeft, SIGNAL_CARD.windowSecs)} hot={hot} />
-      <View style={styles.top}>
+      <View style={styles.top} onLayout={(e) => setInner(e.nativeEvent.layout.width)}>
         <View style={styles.source}>
           <Text style={[text.label, styles.name]} numberOfLines={1}>
             {SIGNAL_CARD.strategyName}
@@ -74,18 +80,25 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
             <Text style={[text.label, styles.tagText]}>Sample</Text>
           </View>
         </View>
-        <View style={styles.timer} accessibilityLabel={paused ? 'Paused' : `Expires in ${formatCountdown(secondsLeft)}`}>
+        <View style={styles.timer} accessible accessibilityLabel={paused ? 'Paused' : `Expires in ${countdown}`}>
           <Icon name="clock" size={12} strokeWidth={2} color={hot ? color.accent : color.ink2} />
-          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : `Expires ${formatCountdown(secondsLeft)}`}</Text>
+          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : tight ? countdown : `Expires ${countdown}`}</Text>
         </View>
       </View>
       <Text style={[text.title, styles.title]}>{ACTION}</Text>
-      <View style={styles.why}>
-        <Text style={styles.whyKey}>Why</Text>
-        <Text style={[text.body, styles.whyText]} numberOfLines={2}>
+      {tight ? (
+        <Text style={[text.body, styles.whyInline]} numberOfLines={2}>
+          <Text style={styles.whyKey}>{'Why  '}</Text>
           {why}
         </Text>
-      </View>
+      ) : (
+        <View style={styles.why}>
+          <Text style={[styles.whyKey, styles.whyCol]}>Why</Text>
+          <Text style={[text.body, styles.whyText]} numberOfLines={2}>
+            {why}
+          </Text>
+        </View>
+      )}
       {live ? (
         // WalletPrompt's "Log in with email" is this view's one orange button.
         <View style={styles.liveRow}>
@@ -206,8 +219,10 @@ const styles = StyleSheet.create({
   hot: { color: color.accent },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 11, lineHeight: 24, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
+  whyKey: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 24, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
+  whyCol: { width: 32 },
   whyText: { flex: 1 },
+  whyInline: { marginTop: 8 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   // No side padding, so the widths follow the 1 : 1.618 ratio exactly.
   skip: { flex: 1, paddingHorizontal: 0 },

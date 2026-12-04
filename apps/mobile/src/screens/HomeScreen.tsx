@@ -1,4 +1,4 @@
-import type { AccountMode, Coin, Holding } from '@osprey/shared';
+import type { AccountMode, Coin, Holding, TradeCoin } from '@osprey/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,8 +7,8 @@ import { AppBar, PageHeader, useHeaderHeight } from '../components/AppBar';
 import { BalanceDisplay, type BalanceNote } from '../components/BalanceDisplay';
 import { Footer } from '../components/Footer';
 import { GuardrailsCard } from '../components/GuardrailsCard';
-import { HoldingsCard, holdingsMeta, withShares } from '../components/HoldingsCard';
-import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
+import { HoldingsCard, holdingsMeta, withShares, type HoldingsState } from '../components/HoldingsCard';
+import { OrreryBackground, type Box, type Planet, type PlanetPulse } from '../components/OrreryBackground';
 import { PaperGrid } from '../components/PaperGrid';
 import { RangeKeys } from '../components/RangeKeys';
 import { Container } from '../components/ScreenFrame';
@@ -24,6 +24,7 @@ import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
 import { change24hPct } from '../lib/coinbase';
 import { formatUsd } from '../lib/format';
+import { sinceBought, type Change } from '../lib/insights';
 import { haptics } from '../lib/haptics';
 import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
 import { boughtSummary, signalWhy } from '../lib/signal';
@@ -36,7 +37,8 @@ import { useWallet } from '../wallet/WalletProvider';
 import type { Wallet } from '../wallet/types';
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the
-// coin's share, so a coin at 50% has radius 10.
+// coin's share, so a coin at 50% has radius 10; none is smaller than 3, so a small
+// holding can still be seen (and pulsed).
 const ORBITS = [
   { orbit: 1, startDeg: 183 },
   { orbit: 2, startDeg: 181 },
@@ -46,7 +48,7 @@ const ORBITS = [
 function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): Planet[] {
   return withShares(holdings)
     .slice(0, ORBITS.length)
-    .map((h, i) => ({ ...ORBITS[i], radius: 10 * Math.sqrt(h.share / 0.5), tint: tints[h.coin] ?? color.ink2 }));
+    .map((h, i) => ({ ...ORBITS[i], coin: h.coin, radius: Math.max(3, 10 * Math.sqrt(h.share / 0.5)), tint: tints[h.coin] ?? color.ink2 }));
 }
 
 const NO_FILLS: Fill[] = [];
@@ -55,6 +57,11 @@ const YEAR = 365 * 86_400;
 const COLUMNS_AT = 600;
 /** From here the balance column takes the golden share and the lower cards sit three across. */
 const GOLDEN_AT = 900;
+
+/** Held coins that have no price yet: they get a row with a skeleton, never silence. */
+function unpriced(qty: Amounts, prices: Partial<Record<TradeCoin, number>>): TradeCoin[] {
+  return (Object.entries(qty) as [TradeCoin, number][]).filter(([c, n]) => n > 0 && prices[c] === undefined).map(([c]) => c);
+}
 
 function walletStatus(wallet: Wallet): string {
   if (wallet.status === 'out') return 'Logged out';
@@ -134,6 +141,10 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const history = live ? liveHistory : demoHistory;
   const period = live && !balances ? null : history.period;
   const holdings = live ? liveHoldings : demoHoldings;
+  const pending = useMemo(
+    () => (live ? unpriced(liveQty, priceMap) : account ? unpriced(account.qty, priceMap) : []),
+    [live, liveQty, account, priceMap],
+  );
 
   // What the balance says when it has no number or no chart: never "loading" for ever.
   let status: string | undefined;
@@ -150,8 +161,30 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const zeroText = !live && account && account.fills.length === 0 ? `Ready · ${formatUsd(account.startUsd, 0)} of pretend money` : 'No change yet';
   // The chart: shorter on short phones, taller on desktop. The text above it is always 136.
   const chartHeight = layout.kind === 'desktop' ? 120 : layout.short ? 64 : 84;
-  const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
+  const tints = useMemo(() => coinTints([...holdings.map((h) => h.coin), ...pending]), [holdings, pending]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
+  const planetCoins = useMemo(() => planets.map((p) => p.coin), [planets]);
+  // A Holdings row pulses its planet once.
+  const [pulse, setPulse] = useState<PlanetPulse | null>(null);
+  const pulsePlanet = useCallback((coin: Coin) => setPulse((p) => ({ coin, nonce: (p?.nonce ?? 0) + 1 })), []);
+
+  // Holdings: hidden in Live until logged in; skeletons until there's something to show.
+  let holdingsState: HoldingsState | null;
+  if (live) {
+    if (wallet.status !== 'in') holdingsState = null;
+    else if (!balances) holdingsState = walletRead.failed ? 'failed' : 'loading';
+    else holdingsState = holdings.length === 0 && pending.length === 0 ? 'empty' : 'ready';
+  } else holdingsState = account ? 'ready' : 'loading';
+  // In Demo, each coin's change since it was bought.
+  const changes = useMemo(() => {
+    const out: Partial<Record<Coin, Change | null>> = {};
+    if (live || !account) return out;
+    for (const [coin, qty] of Object.entries(account.qty) as [TradeCoin, number][]) {
+      const price = priceMap[coin];
+      if (price !== undefined) out[coin] = sinceBought(account.fills, coin, qty, price);
+    }
+    return out;
+  }, [live, account, priceMap]);
 
   // Approve fills at the live price, so it waits for one.
   const priced = !prices.offline && !prices.browserOffline && quotes[SIGNAL.coin] !== undefined;
@@ -237,7 +270,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   );
 
   // Stays mounted in Live through the login, so a login that finishes here gets its "Wallet ready".
-  const prompt = live ? <WalletPrompt wallet={wallet} style={{ marginTop: cols ? layout.sectionGap : 32 }} /> : null;
+  const prompt = live ? <WalletPrompt wallet={wallet} style={{ marginTop: cols ? layout.cardGap : 32 }} /> : null;
 
   const signalBlock = (
     <>
@@ -270,20 +303,41 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     </>
   );
 
+  // Three across: each card fills its column, so the row ends in one line.
+  const stretch = golden ? styles.stretch : null;
+  const grow = golden ? styles.grow : null;
   const strategies = (
-    <Section n="03" title="Strategies" flush={cols} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
-      <StrategiesCard paused={paused} />
+    <Section n="03" title="Strategies" flush={cols} style={stretch} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
+      <StrategiesCard paused={paused} style={grow} />
     </Section>
   );
-  const holdingsBlock = (
-    <Section n="04" title="Holdings" flush={golden} meta={<Meta>{holdingsMeta(holdings)}</Meta>}>
-      <HoldingsCard holdings={holdings} tints={tints} />
+  const holdingsBlock = holdingsState ? (
+    <Section
+      n="04"
+      title="Holdings"
+      flush={golden}
+      style={stretch}
+      meta={<Meta>{holdingsMeta(holdings, pending, holdingsState === 'loading')}</Meta>}
+    >
+      <HoldingsCard
+        state={holdingsState}
+        holdings={holdings}
+        pending={pending}
+        tints={tints}
+        demo={!live}
+        changes={changes}
+        planets={planetCoins}
+        onPressCoin={pulsePlanet}
+        onRetry={walletRead.refresh}
+        onGetTestMoney={() => navigate('account')}
+        style={grow}
+      />
     </Section>
-  );
+  ) : null;
   const guardrailsBlock = (
-    <Section n="05" title="Guardrails" flush={cols} meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}>
-      <View ref={guardrailsRef} onLayout={measureAnchors} collapsable={false}>
-        <GuardrailsCard paused={paused} onTogglePause={togglePaused} />
+    <Section n="05" title="Guardrails" flush={cols} style={stretch} meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}>
+      <View ref={guardrailsRef} onLayout={measureAnchors} collapsable={false} style={grow}>
+        <GuardrailsCard paused={paused} onTogglePause={togglePaused} compact={golden} style={grow} />
       </View>
     </Section>
   );
@@ -305,7 +359,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
       )}
       {cols ? prompt : null}
       {row(
-        { marginTop: layout.sectionGap, alignItems: golden ? 'stretch' : 'flex-start' },
+        // One grid on wide screens: its rows sit a card gap apart, like its columns.
+        { marginTop: cols ? layout.cardGap : 0, alignItems: golden ? 'stretch' : 'flex-start' },
         <>
           {col(1, <>{strategies}{golden ? null : holdingsBlock}</>)}
           {golden ? col(1, holdingsBlock) : null}
@@ -337,6 +392,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             scrollY={scrollY}
             still={still}
             planets={planets}
+            pulse={pulse}
             grid={false}
           />
           {/* The same element at every width, so crossing a breakpoint keeps what's inside. */}
@@ -345,7 +401,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             style={
               phone
                 ? { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }
-                : { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }
+                : // 16, not 24: the grid starts with a label row, and the whole dashboard fits a 1280 x 800 screen.
+                  { paddingTop: headerHeight + 16, paddingBottom: layout.bottomPad }
             }
           >
             {body}
@@ -361,4 +418,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { flexDirection: 'row' },
   col: { minWidth: 0 },
+  stretch: { flex: 1 },
+  grow: { flexGrow: 1 },
 });
