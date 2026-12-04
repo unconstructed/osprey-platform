@@ -1,5 +1,5 @@
 import { COIN_NAMES } from '@osprey/shared';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
@@ -11,6 +11,7 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { isAboveLevel, LEVEL_NAMES, mixText } from './logic';
 import { AboveLevelNote, LevelTag, Lines, ModelRecordView, shared, StepsView } from './parts';
+import { StrategySkeleton } from './skeletons';
 
 /** One strategy: how it works, risks, coins, its model account, its settings in steps, and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
@@ -18,12 +19,23 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
+  const strategy = q.data;
+  const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
+
+  // The screen's one action, in the thumb zone.
+  const subscribe = strategy ? (
+    <Button
+      label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
+      variant="primary"
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug })}
+      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : null}
+    />
+  ) : undefined;
 
   return (
-    <ScreenFrame title={q.data?.name ?? 'Strategy'}>
-      <Loaded q={q} label="Loading the strategy">
+    <ScreenFrame title={q.data?.name ?? 'Strategy'} pinned={subscribe}>
+      <Loaded q={q} label="Loading the strategy" skeleton={<StrategySkeleton />}>
         {(s) => {
-          const mine = subs.data?.filter((x) => x.strategy === s.slug) ?? [];
           return (
             <>
               <Section n="01" title="Strategy" meta={s.own ? undefined : <PlaceholderBadge />}>
@@ -105,26 +117,25 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="07" title="Start it">
-                <Card padded>
-                  {mine.length ? (
-                    <View style={shared.stack}>
-                      <Text style={text.body}>{`You already run this strategy with ${formatUsd(mine.reduce((sum, x) => sum + x.allocationUsd, 0))}.`}</Text>
-                      {mine.map((x) => (
-                        <Button key={x.id} label="Open your subscription" variant="secondary" onPress={() => nav.push({ name: 'subscription', id: x.id })} />
-                      ))}
-                    </View>
-                  ) : (
+              <Section n="07" title={mine.length ? 'Yours' : 'Start it'}>
+                {mine.length ? (
+                  <Card style={styles.clip}>
+                    {mine.map((x, i) => (
+                      <Row
+                        key={x.id}
+                        first={i === 0}
+                        label={mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
+                        detail={`${formatUsd(x.allocationUsd)} put in · ${x.status === 'paused' ? 'paused' : x.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
+                        value={x.sleeve.valueUsd !== null ? formatUsd(x.sleeve.valueUsd) : undefined}
+                        onPress={() => nav.push({ name: 'subscription', id: x.id })}
+                      />
+                    ))}
+                  </Card>
+                ) : (
+                  <Card padded>
                     <Text style={text.body}>{s.own ? 'Pick your mix, how much pretend money to put in, and how it trades.' : 'Pick your settings, how much pretend money to put in, and how it trades.'}</Text>
-                  )}
-                  <Button
-                    label={s.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
-                    variant="primary"
-                    onPress={() => nav.push({ name: 'subscribe', slug: s.slug })}
-                    disabledReason={s.halted ? 'On hold right now, so it can’t be started.' : null}
-                    style={shared.gap16}
-                  />
-                </Card>
+                  </Card>
+                )}
               </Section>
             </>
           );
@@ -133,3 +144,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
     </ScreenFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+});

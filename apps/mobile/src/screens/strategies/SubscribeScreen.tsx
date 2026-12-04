@@ -1,11 +1,13 @@
 import type { ActivityEntry, Strategy, Subscription } from '@osprey/shared';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
+import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, Choice, ConfirmSheet, Led, Loaded, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section, useToast } from '../../components/ui';
+import { announce } from '../../lib/announce';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
@@ -14,6 +16,7 @@ import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
 import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, mixText, ownMixTargets, permissionNeed, startingEntries, startingText } from './logic';
 import { AboveLevelNote, MODE_NAMES, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
+import { FormSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
@@ -22,10 +25,13 @@ const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'appr
 export function SubscribeScreen({ slug }: { slug: string }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
+  // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
+  if (q.data && done) return <Started strategy={q.data} {...done} />;
+  if (q.data) return <SubscribeForm strategy={q.data} onDone={setDone} />;
   return (
-    <ScreenFrame title={done ? 'Started' : q.data?.own ? 'Set up your mix' : `Subscribe${q.data ? `: ${q.data.name}` : ''}`}>
-      <Loaded q={q} label="Loading the strategy">
-        {(s) => (done ? <Started strategy={s} {...done} /> : <SubscribeForm strategy={s} onDone={setDone} />)}
+    <ScreenFrame title="Subscribe">
+      <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
+        {() => null}
       </Loaded>
     </ScreenFrame>
   );
@@ -104,8 +110,19 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
   const grant = need !== null;
   const press = () => (above || grant ? setSheet(true) : void go(false));
 
+  // The screen's one action, pinned in the thumb zone (and above the keyboard while typing the amount).
+  const pinned = (
+    <Button
+      label={grant ? 'Grant permission for these coins' : s.own ? 'Start your mix' : 'Subscribe'}
+      variant="primary"
+      onPress={press}
+      loading={working}
+      disabledReason={blocked}
+    />
+  );
+
   return (
-    <>
+    <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
       <Section n="01" title={s.own ? 'Your mix' : 'Settings'} meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
         <Card padded>
           <View style={shared.stack}>
@@ -200,14 +217,6 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
             {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? budget}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
           <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
-          <Button
-            label={grant ? 'Grant permission for these coins' : s.own ? 'Start your mix' : 'Subscribe'}
-            variant="primary"
-            onPress={press}
-            loading={working}
-            disabledReason={blocked}
-            style={shared.gap16}
-          />
           {grant && !blocked ? (
             <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} style={shared.gap8} />
           ) : null}
@@ -218,6 +227,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
         visible={sheet}
         title={grant ? 'Turn on auto-trading and start?' : `Start ${s.name}?`}
         confirmLabel={grant ? 'Grant and start' : s.own ? 'Start your mix' : 'Subscribe'}
+        cancelLabel="Keep editing"
         busy={working}
         onCancel={() => setSheet(false)}
         onConfirm={() => void go(grant)}
@@ -235,7 +245,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
           {usd !== null ? <Text style={text.body}>{`Then ${formatUsd(usd)} moves into ${s.name}, ${MODE_NAMES[mode]}.`}</Text> : null}
         </View>
       </ConfirmSheet>
-    </>
+    </ScreenFrame>
   );
 }
 
@@ -246,16 +256,24 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
   const paused = me.pause.paused;
   const why = entries?.find((e) => e.why)?.why;
   const asked = entries?.filter((e) => e.kind === 'approval_created').length ?? 0;
+  useEffect(() => {
+    announce(`${s.name} started with ${formatUsd(sub.allocationUsd)}`);
+  }, [s.name, sub.allocationUsd]);
   return (
-    <>
+    <ScreenFrame title="Started">
       <Section n="01" title="Starting position">
         <Card padded>
-          <View style={shared.head}>
-            <Led on={!paused} />
-            <Text style={text.label}>{paused ? 'Paused with everything' : 'Running'}</Text>
+          <View style={styles.done}>
+            <SuccessMark size={48} />
+            <View style={shared.grow}>
+              <View style={shared.head}>
+                <Led on={!paused} />
+                <Text style={text.label}>{paused ? 'Paused with everything' : 'Running'}</Text>
+              </View>
+              <Text style={[text.heading, shared.gap4]}>{`${s.name} started with ${formatUsd(sub.allocationUsd)}`}</Text>
+            </View>
           </View>
-          <Text style={[text.heading, shared.gap8]}>{`${s.name} started with ${formatUsd(sub.allocationUsd)}`}</Text>
-          <Text style={[text.body, shared.gap4]}>{`${MODE_NAMES[sub.mode]} · loss limit ${sub.lossLimitPct}%`}</Text>
+          <Text style={[text.body, shared.gap16]}>{`${MODE_NAMES[sub.mode]} · loss limit ${sub.lossLimitPct}%`}</Text>
           {why ? <Text style={[text.body, shared.gap8]}>{why}</Text> : null}
           {paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>
@@ -294,6 +312,10 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
         <Button label="Open your subscription" variant="secondary" onPress={() => nav.reset({ name: 'subscription', id: sub.id })} />
         <Button label="Back to strategies" variant="ghost" onPress={() => nav.reset()} />
       </View>
-    </>
+    </ScreenFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  done: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+});
