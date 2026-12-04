@@ -73,7 +73,8 @@ export function SideNav({
 
   if (collapsed) {
     return (
-      <View style={[styles.rail, barGlass, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.rail, barGlass, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
+        {/* As tall as the page header beside it, so the mark sits level with the title. */}
         <View style={styles.markBox}>
           <Mark />
         </View>
@@ -174,7 +175,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: color.line,
   },
-  markBox: { width: '100%', height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  markBox: { width: '100%', height: size.header, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   list: { position: 'relative' },
   railList: { gap: RAIL_GAP },
   railItem: { width: RAIL_ITEM_WIDTH, alignSelf: 'center', height: RAIL_ITEM, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

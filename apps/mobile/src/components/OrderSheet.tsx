@@ -23,6 +23,7 @@ import {
 import type { Fill, Side } from '../lib/paper';
 import { useDemo } from '../state/demo';
 import { STALE_MS, usePrices } from '../state/prices';
+import { useSession } from '../state/session';
 import { color, font, radius, text } from '../theme';
 import { SuccessMark } from './Celebrate';
 import { ChangeText, PriceTag } from './CoinList';
@@ -36,7 +37,8 @@ import { Button, Segmented, Tap, TextButton } from './ui';
 // field is left or the button pressed; once it shows a problem, it is checked as you
 // type, so the message goes the moment it's fixed. A filled order turns the sheet into
 // its receipt, so a second tap can never place a second order. Late or missing prices
-// turn the button off and the receipt says why, with a way to fetch them again.
+// turn the button off and the receipt says why, with a way to fetch them again. While
+// trading is paused (Guardrails) the button rests too, with the way to resume above it.
 // Turning to Sell brings the amount down to what you hold, and an amount over the
 // most you can trade shows that most in the receipt, never a preview it can't fill.
 
@@ -69,6 +71,8 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
   const prices = usePrices();
   const health = usePriceHealth();
   const { account, trade, saveFailed, saveFailures, retrySave } = useDemo();
+  // The pause stops every trade, these included.
+  const { paused, togglePaused } = useSession();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // A fresh form for each opening and each coin. The form lives here, above the Sheet,
@@ -91,12 +95,13 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
   const { side } = form;
   // Selling a coin you don't hold: no amount fixes that, so the receipt says it and the button rests.
   const nothingHeld = side === 'sell' && !(heldQty > 0);
-  const canTrade = price !== null && live && !nothingHeld;
+  const canTrade = price !== null && live && !nothingHeld && !paused;
   const usd = parseAmount(form.amount);
   const problem = validateOrder({ coin, side, usd, cash, heldQty, price });
   const error = form.checking && !nothingHeld ? problem : null;
   // Once prices are late or missing the receipt says so, so the line above the button steps aside.
-  const failure = form.failure !== null && form.failedAt === prices.updatedAt && live ? form.failure : null;
+  // So does a pause, which says so itself.
+  const failure = form.failure !== null && form.failedAt === prices.updatedAt && live && !paused ? form.failure : null;
   const max = maxAmount({ side, cash, heldQty, price });
 
   const update = (next: Partial<Form>) =>
@@ -244,6 +249,13 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
     </View>
   ) : (
     <View>
+      {paused ? (
+        // Why the button is off, and the way back, right here (Guardrails is on Home).
+        <View style={styles.pausedRow}>
+          <Text style={[text.readout, styles.ink]}>Trading is paused.</Text>
+          <TextButton label="Resume trading" onPress={togglePaused} haptic="select" />
+        </View>
+      ) : null}
       {/* Always mounted, so a screen reader is listening before the first message. */}
       <Text style={[text.readout, styles.failure, !failure && styles.empty]} accessibilityLiveRegion="polite" aria-live="polite">
         {failure ?? ''}
@@ -450,6 +462,7 @@ const styles = StyleSheet.create({
   // 44 tall: 4 above, and it reaches the receipt's padding below.
   receiptAction: { marginTop: 4, marginBottom: -12 },
   failure: { color: color.loss, marginBottom: 8 },
+  pausedRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginBottom: 8 },
   empty: { height: 0, marginBottom: 0 },
   done: { alignItems: 'center', paddingVertical: 24 },
   doneTitle: { marginTop: 16, textAlign: 'center' },

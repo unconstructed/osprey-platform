@@ -34,17 +34,27 @@ function Shell() {
   const reduced = useReducedMotion();
   const toast = useToast();
   const { tab, navigate, mode, setMode, scrollRef, seenFillCount, setSeenFillCount } = useSession();
-  const { account, saveFailed, loadFailed, saveFailures, loadFailures, retrySave, retryLoad } = useDemo();
+  const { account, saveFailed, loadFailed, saveFailures, loadFailures, reopened, retrySave, retryLoad } = useDemo();
   // The tab bar would ride up on the keyboard: hide it while typing (phones only; the web can't tell).
   const keyboard = useKeyboardShown() && !WEB;
 
   // Activity's "new" dot: Demo trades since Activity was last open. While it's open
-  // everything counts as seen; after a Demo reset the count starts again.
+  // everything counts as seen; after a Demo reset the count starts again. A retry that
+  // opens the stored account in place of the in-memory one (opened when the device
+  // didn't answer) starts it again too: those trades are old, not new.
   const fills = account ? account.fills.length : null;
+  const lastAccount = useRef(account);
+  const lastReopened = useRef(reopened);
+  // Trades made in memory that the stored account replaced, for the toast below.
+  const dropped = useRef(0);
   useEffect(() => {
+    const swapped = reopened !== lastReopened.current;
+    if (swapped) dropped.current = lastAccount.current?.fills.length ?? 0;
+    lastReopened.current = reopened;
+    lastAccount.current = account;
     if (fills === null) return;
-    if (seenFillCount === null || fills < seenFillCount || (tab === 'activity' && fills !== seenFillCount)) setSeenFillCount(fills);
-  }, [fills, seenFillCount, tab, setSeenFillCount]);
+    if (seenFillCount === null || swapped || fills < seenFillCount || (tab === 'activity' && fills !== seenFillCount)) setSeenFillCount(fills);
+  }, [account, reopened, fills, seenFillCount, tab, setSeenFillCount]);
   const unseen = tab !== 'activity' && fills !== null && seenFillCount !== null && fills > seenFillCount;
 
   // The device didn't keep the Demo account: say so every time, with a way to try
@@ -101,10 +111,17 @@ function Shell() {
     if (retrying.current === 'save') retrying.current = null;
     toast.show({ text: 'Saved on this device.', tone: 'success' });
   }, [saveFailed, toast]);
+  // Opened at last. If trades made meanwhile (in memory) gave way to the stored account,
+  // say so, whoever asked for the retry; otherwise confirm the toast's own Try again.
   useEffect(() => {
-    if (loadFailed || retrying.current !== 'load') return;
-    retrying.current = null;
-    toast.show({ text: 'Your Demo account is open.', tone: 'success' });
+    if (loadFailed) return;
+    const lost = dropped.current;
+    dropped.current = 0;
+    const asked = retrying.current === 'load';
+    if (asked) retrying.current = null;
+    if (lost > 0) {
+      toast.show({ text: `Your saved Demo account is back. ${lost === 1 ? 'The unsaved trade is' : `The ${lost} unsaved trades are`} gone.`, tone: 'info' });
+    } else if (asked) toast.show({ text: 'Your Demo account is open.', tone: 'success' });
   }, [loadFailed, toast]);
 
   // One handler for the tab bar, the rail and the sidebar. The open tab again: back to the top.
@@ -149,7 +166,14 @@ function Shell() {
         {phone ? <View style={[styles.scrim, { height: insets.top }]} /> : null}
         {/* Just under the app bar on phones, 8 under the header from tablet up. Each screen's
             PillRoom (ScreenFrame.tsx) opens room for it there, so it never covers content. */}
-        <View style={[styles.pill, { top: insets.top + (phone ? 8 + size.appBar : size.header + 8) }]}>
+        <View
+          style={[styles.pill, { top: insets.top + (phone ? 8 + size.appBar : size.header + 8) }]}
+          // Its bottom edge, while it shows, so a phone's toast sits below it, never on it.
+          onLayout={(e) => {
+            const { y, height } = e.nativeEvent.layout;
+            toast.setTopClear(height > 0 ? y + height : 0);
+          }}
+        >
           <OfflinePill />
         </View>
         {phone && !keyboard ? <TabBar current={tab} onSelect={onSelect} unseenActivity={unseen} bottomInset={insets.bottom} /> : null}
@@ -183,7 +207,7 @@ function BootSkeleton() {
   // Each column starts with a label row (SECTION_HEAD), as on Home.
   const blocks = home.cols ? (
     <>
-      <View style={[styles.bootGrid, { columnGap: layout.cardGap }]}>
+      <View style={[styles.bootGrid, { columnGap: layout.cardGap, marginTop: home.rowTop }]}>
         <View style={[styles.bootCol, { flex: home.golden ? 1.618 : 1 }]}>
           {balance}
           {home.golden ? null : card(BOOT_CARD.lower, layout.sectionGap + SECTION_HEAD)}
@@ -227,7 +251,7 @@ function BootSkeleton() {
   const rail = layout.kind === 'tablet';
   return (
     <View style={styles.row}>
-      <View style={[rail ? styles.bootRail : styles.bootSidebar, { paddingTop: insets.top + (rail ? 16 : 0) }]}>
+      <View style={[rail ? styles.bootRail : styles.bootSidebar, { paddingTop: insets.top }]}>
         <View style={rail ? styles.bootMarkBoxRail : styles.bootMarkBoxSide}>
           <View style={styles.bootMark} />
         </View>
@@ -292,7 +316,7 @@ const styles = StyleSheet.create({
   bootTabs: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: color.line },
   bootRail: { width: size.rail, height: '100%', borderRightWidth: 1, borderRightColor: color.line, ...barGlass },
   bootSidebar: { width: size.sidebar, height: '100%', borderRightWidth: 1, borderRightColor: color.line, backgroundColor: color.surface },
-  bootMarkBoxRail: { width: size.rail, height: 48, alignItems: 'center', justifyContent: 'center' },
+  bootMarkBoxRail: { width: size.rail, height: size.header, alignItems: 'center', justifyContent: 'center' },
   bootMarkBoxSide: { height: size.header, justifyContent: 'center', paddingHorizontal: 24 },
   bootHeader: { borderBottomWidth: 1, borderBottomColor: color.line },
 });

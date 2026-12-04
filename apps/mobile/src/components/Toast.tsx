@@ -9,7 +9,8 @@ import { Icon } from './Icon';
 import { Tap, TextButton } from './ui';
 
 // One short message at a time: top centre on phones (clear of the tab bar and pinned
-// buttons), bottom right on wider screens. A new toast replaces the current one.
+// buttons, and below the shell's prices pill while it shows), bottom right on wider
+// screens. A new toast replaces the current one.
 // A toast can't show above an open Sheet (it is its own window on phones), so while
 // one is open toasts wait, and the latest shows, with its full time, once it has gone.
 
@@ -24,10 +25,17 @@ type ToastApi = {
   hide: () => void;
   /** Toasts wait until this is let go (a Sheet holds them while it is on screen). Returns the release. */
   hold: () => () => void;
+  /** Phones: the lowest point of what the shell shows at the top (the prices pill), so a toast sits under it. 0: nothing there. */
+  setTopClear: (y: number) => void;
 };
 
 // Without a provider (tests, previews) toasts do nothing rather than crash.
-const ToastContext = createContext<ToastApi>({ show: () => undefined, hide: () => undefined, hold: () => () => undefined });
+const ToastContext = createContext<ToastApi>({
+  show: () => undefined,
+  hide: () => undefined,
+  hold: () => () => undefined,
+  setTopClear: () => undefined,
+});
 
 type Shown = ToastSpec & { id: number };
 
@@ -37,6 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Shown | null>(null);
   // Open sheets. A toast waits while there are any: its timer starts when it shows.
   const [holds, setHolds] = useState(0);
+  const [topClear, setTopClear] = useState(0);
   const api = useMemo<ToastApi>(
     () => ({
       show: (t) => setToast({ ...t, id: nextId++ }),
@@ -50,20 +59,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           setHolds((n) => n - 1);
         };
       },
+      setTopClear,
     }),
     [],
   );
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <ToastHost toast={holds > 0 ? null : toast} onHide={api.hide} />
+      <ToastHost toast={holds > 0 ? null : toast} onHide={api.hide} topClear={topClear} />
     </ToastContext.Provider>
   );
 }
 
 export const useToast = () => useContext(ToastContext);
 
-function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void }) {
+function ToastHost({ toast, onHide, topClear }: { toast: Shown | null; onHide: () => void; topClear: number }) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -105,7 +115,8 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
   const from = phone ? -12 : 12;
   const motion = reduced ? { opacity: t } : { opacity: t, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] };
   const place = phone
-    ? { top: insets.top + 12, alignSelf: 'center' as const, width: Math.min(398, layout.width - 32) }
+    ? // 8 under the prices pill while it shows, so two messages never touch.
+      { top: Math.max(insets.top + 12, topClear > 0 ? topClear + 8 : 0), alignSelf: 'center' as const, width: Math.min(398, layout.width - 32) }
     : { bottom: 24 + insets.bottom, right: 24, width: 360 };
 
   return (

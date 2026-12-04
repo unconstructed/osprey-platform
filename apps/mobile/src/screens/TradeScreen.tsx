@@ -86,8 +86,9 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   if (mode === 'live') {
     return (
       <ScreenFrame name="Trade" mode={mode} onModeChange={onModeChange}>
-        <Section n="01" title="Trade" flush={!phone} meta={<Meta>Live</Meta>}>
-          <Card padded style={styles.prose}>
+        {/* Capped as a whole, so the label row ends where the card does. */}
+        <Section n="01" title="Trade" flush={!phone} meta={<Meta>Live</Meta>} style={styles.prose}>
+          <Card padded>
             <Text style={text.heading}>Live trades come later</Text>
             <Text style={[text.body, styles.gap8]}>They will use test money on Base Sepolia. Until then, practise with pretend money in Demo.</Text>
             <Button label="Switch to Demo" variant="secondary" fit haptic="select" onPress={() => onModeChange('demo')} style={styles.gap24} />

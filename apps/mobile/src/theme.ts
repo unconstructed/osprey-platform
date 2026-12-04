@@ -7,7 +7,6 @@ import { Easing, StyleSheet } from 'react-native';
 // 48 pt touch targets, and orange only for "act" or "live".
 
 const palette = {
-  page: '#DCD9D2', // around the app on wide web screens
   paper: '#ECEAE4',
   surface: '#F6F5F1',
   sunk: '#E3E0D9',
@@ -60,7 +59,6 @@ export const color = {
   skeletonDark: 'rgba(156,153,143,0.25)',
   inkWash: 'rgba(26,26,24,0.06)',
   lossWash: 'rgba(181,65,15,0.12)',
-  accentWash: 'rgba(244,88,28,0.12)',
   /** Sunk at 60%: the hover tint for rows and text buttons. */
   hoverWash: 'rgba(227,224,217,0.6)',
   /** Sunk at 0%, so a highlight can fade in from nothing. */

@@ -30,6 +30,11 @@ type DemoState = {
   /** Saves and reads that failed this session. Each one goes up by one, so the UI can say so every time, retries included. */
   saveFailures: number;
   loadFailures: number;
+  /**
+   * Goes up by one each time a retry opens the stored account in place of the one in
+   * memory, so the UI can treat its trades as old ones and say the in-memory ones went.
+   */
+  reopened: number;
 };
 
 const DemoContext = createContext<DemoState | null>(null);
@@ -53,6 +58,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [saveFailed, setSaveFailed] = useState(false);
   const [saveFailures, setSaveFailures] = useState(0);
   const [loadFailures, setLoadFailures] = useState(0);
+  const [reopened, setReopened] = useState(0);
   // The latest account, so two quick trades never both start from the same one.
   const latest = useRef<PaperAccount | null>(null);
   // False until the device has been read (or the person starts over): until then a save
@@ -90,6 +96,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         setLoadFailed(false);
         const stored = parse(raw);
         if (stored) {
+          if (latest.current) setReopened((n) => n + 1);
           latest.current = stored;
           setAccount(stored);
         } else {
@@ -145,8 +152,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [save]);
 
   const value = useMemo(
-    () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave, saveFailures, loadFailures }),
-    [account, trade, reset, loadFailed, load, saveFailed, retrySave, saveFailures, loadFailures],
+    () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave, saveFailures, loadFailures, reopened }),
+    [account, trade, reset, loadFailed, load, saveFailed, retrySave, saveFailures, loadFailures, reopened],
   );
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }

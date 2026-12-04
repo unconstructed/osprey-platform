@@ -62,7 +62,7 @@ const COLUMNS_AT = 600;
  * across. Below about 960 those three columns are too narrow for a strategy's name.
  */
 const GOLDEN_AT = 960;
-/** Between the bar and the first content: the balance on phones, the label rows from tablet up. */
+/** Between the bar and the first content: the balance on narrow phones, the label rows when there are columns. */
 const TOP_GAP = 16;
 
 /**
@@ -79,6 +79,11 @@ export function homeShape(layout: Layout) {
     topGap: TOP_GAP,
     /** The balance display's top margin: below the bar on phones, below its column's label row when wide. */
     displayTop: cols ? SECTION_HEAD : TOP_GAP,
+    /**
+     * Above the first row of columns: the gap under the app bar on a wide phone. From
+     * tablet up the padding under the fixed header already leaves it.
+     */
+    rowTop: cols && layout.kind === 'phone' ? TOP_GAP : 0,
     chartHeight,
     displayHeight: displayTextHeight(layout.cardPad) + chartHeight,
   };
@@ -123,7 +128,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   // Phones: the app bar scrolls with the page. Tablet and desktop: a fixed header.
   const phone = layout.kind === 'phone';
   // Wide content: two rows of columns, everything on a desktop above the fold.
-  const { cols, golden, displayTop, chartHeight } = homeShape(layout);
+  const { cols, golden, displayTop, rowTop, chartHeight } = homeShape(layout);
   // The signal card's width, known before layout, so its first frame is already right.
   const signalWidth = cols ? (layout.contentWidth - layout.cardGap) / (golden ? 2.618 : 2) : layout.contentWidth;
   const [scrollY] = useState(() => new Animated.Value(0));
@@ -439,7 +444,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
       {row(
         // Each column as tall as what's in it, so a card that grows or goes away resizes its
         // column (the web only reports a resize, never a move) and the moon follows.
-        { alignItems: 'flex-start' },
+        { alignItems: 'flex-start', marginTop: rowTop },
         <>
           {col(golden ? 1.618 : 1, <>{balanceBlock}{threeAcross ? null : <>{strategies}{holdingsBlock}</>}</>)}
           {col(1, <>{prompt}{signalBlock}{threeAcross ? null : guardrailsBlock}</>)}
