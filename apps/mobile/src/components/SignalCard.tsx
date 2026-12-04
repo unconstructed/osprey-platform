@@ -61,7 +61,7 @@ export function SignalCard(props: Props) {
 }
 
 /** Narrower than this inside, the card drops the word "Expires" and puts Why in line, so nothing is cut. */
-const TIGHT = 316;
+const TIGHT = 312;
 
 function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo }: Props) {
   const hot = lastMinute(secondsLeft, paused);
@@ -103,7 +103,7 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
         // WalletPrompt's "Log in with email" is this view's one orange button.
         <View style={styles.liveRow}>
           <Text style={[text.readout, styles.liveNote]}>Live trades come later.</Text>
-          <TextButton label="Switch to Demo" onPress={onSwitchToDemo} haptic="select" style={styles.liveAction} />
+          <TextButton label="Switch to Demo" onPress={onSwitchToDemo} haptic="select" />
         </View>
       ) : (
         <>
@@ -228,9 +228,9 @@ const styles = StyleSheet.create({
   skip: { flex: 1, paddingHorizontal: 0 },
   approve: { flex: 1.618, paddingHorizontal: 0 },
   note: { marginTop: 8 },
+  // The text button reaches 8 into the gap, so its label sits 16 from the note (or under it, when wrapped).
   liveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 12 },
   liveNote: { color: color.ink },
-  liveAction: { marginLeft: 0 },
   done: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   doneText: { flex: 1 },
   doneBody: { marginTop: 4 },

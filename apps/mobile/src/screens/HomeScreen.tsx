@@ -363,7 +363,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
         { marginTop: cols ? layout.cardGap : 0, alignItems: golden ? 'stretch' : 'flex-start' },
         <>
           {col(1, <>{strategies}{golden ? null : holdingsBlock}</>)}
-          {golden ? col(1, holdingsBlock) : null}
+          {golden && holdingsBlock ? col(1, holdingsBlock) : null}
           {col(1, guardrailsBlock)}
         </>,
       )}
