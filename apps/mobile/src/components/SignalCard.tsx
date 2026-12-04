@@ -50,6 +50,7 @@ export function SignalCard({
   onApprove,
   onSkip,
   onDismiss,
+  primary = true,
 }: {
   approval: Approval;
   /** Set once decided on this screen. */
@@ -62,6 +63,8 @@ export function SignalCard({
   onApprove: () => void;
   onSkip: () => void;
   onDismiss: () => void;
+  /** The screen's one orange action. In a list only the first waiting card's Approve is; the rest are ink. */
+  primary?: boolean;
 }) {
   const now = useNow(outcome === null);
   const left = secondsLeft(approval, now);
@@ -112,7 +115,7 @@ export function SignalCard({
         <Button
           label="Approve trade"
           icon="approve"
-          variant="primary"
+          variant={primary ? 'primary' : 'ink'}
           onPress={onApprove}
           loading={busy}
           disabled={!!approveReason}

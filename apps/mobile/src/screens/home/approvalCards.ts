@@ -53,3 +53,8 @@ export function approvalTitle(a: Pick<Approval, 'side' | 'usd' | 'coin'>): strin
 export function closesCard(status: number): boolean {
   return status >= 400 && status < 500;
 }
+
+/** The card whose Approve is the screen's one orange action: the first still waiting (null when none is). */
+export function leadId(cards: readonly ApprovalCard[]): string | null {
+  return cards.find((c) => c.outcome === null)?.approval.id ?? null;
+}

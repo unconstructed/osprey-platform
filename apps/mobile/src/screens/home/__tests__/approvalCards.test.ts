@@ -1,7 +1,7 @@
 import type { Approval, Fill } from '@osprey/shared';
 
 import approvalsFixture from '../../../../../../packages/shared/fixtures/api/approvals.json';
-import { amountChange, approvalCards, approvalTitle, closesCard, homeCards, secondsLeft, type ApprovalCard } from '../approvalCards';
+import { amountChange, approvalCards, approvalTitle, closesCard, homeCards, leadId, secondsLeft, type ApprovalCard } from '../approvalCards';
 
 const [btc, eth] = approvalsFixture as Approval[];
 const fill = { id: 'f1', coin: 'BTC', side: 'buy', qty: 0.0072, price: 50000, usd: 360, fee: 1.08 } as Fill;
@@ -27,6 +27,14 @@ describe('approval cards', () => {
     const done = (id: string): ApprovalCard => ({ approval: { ...btc, id }, outcome: { kind: 'skipped' } });
     const shown = homeCards([done('d1'), wait('w1'), done('d2'), wait('w2'), wait('w3'), wait('w4')], 3);
     expect(shown.map((c) => c.approval.id)).toEqual(['d1', 'w1', 'd2', 'w2', 'w3']);
+  });
+
+  it('give the orange Approve to the first card still waiting, and none when nothing waits', () => {
+    const wait = (id: string): ApprovalCard => ({ approval: { ...btc, id }, outcome: null });
+    const done = (id: string): ApprovalCard => ({ approval: { ...btc, id }, outcome: { kind: 'skipped' } });
+    expect(leadId([done('d1'), wait('w1'), wait('w2')])).toBe('w1');
+    expect(leadId([done('d1')])).toBeNull();
+    expect(leadId([])).toBeNull();
   });
 
   it('say why an approved trade filled at another amount than asked', () => {
