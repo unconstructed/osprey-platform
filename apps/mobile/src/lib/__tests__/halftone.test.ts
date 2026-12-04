@@ -1,4 +1,4 @@
-import { dotRadius, halftonePath } from '../halftone';
+import { dotRadius, fadeBefore, halftonePath } from '../halftone';
 
 describe('halftone', () => {
   it('shrinks dots with distance from the centre', () => {
@@ -23,5 +23,24 @@ describe('halftone', () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(30);
     });
+  });
+
+  it('shrinks dots towards a cut edge, and drops them past it', () => {
+    const box = { width: 200, height: 200 };
+    const plain = halftonePath(100, 100, 60, 6, 2.8, 0.6, box);
+    const faded = halftonePath(100, 100, 60, 6, 2.8, 0.6, box, undefined, fadeBefore(110, 24));
+    const xs = [...faded.matchAll(/M(-?[\d.]+) /g)].map((m) => Number(m[1]));
+    expect(faded.length).toBeLessThan(plain.length);
+    // Every dot ends before the edge (its left side is at x - r).
+    xs.forEach((x) => expect(x).toBeLessThan(110));
+  });
+
+  it('fadeBefore runs from 1 down to 0 at the edge', () => {
+    const f = fadeBefore(100, 50);
+    expect(f(40)).toBeGreaterThanOrEqual(1);
+    expect(f(75)).toBeCloseTo(0.5);
+    expect(f(100)).toBe(0);
+    expect(fadeBefore(100, 0)(99)).toBe(1);
+    expect(fadeBefore(100, 0)(101)).toBe(0);
   });
 });

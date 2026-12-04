@@ -234,7 +234,7 @@ export function useRun() {
       setPending((n) => n + 1);
       try {
         const result = await fn();
-        if (opts.success) toast.show(opts.success);
+        if (opts.success) toast.show(opts.success, 'success');
         return result;
       } catch (e) {
         toast.show(toApiError(e).message, 'error');

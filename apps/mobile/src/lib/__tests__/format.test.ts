@@ -59,3 +59,13 @@ describe('times and waits', () => {
     expect(formatWhen(new Date(2026, 10, 28, 9, 5).toISOString(), now, true)).toBe('28 Nov 09:05');
   });
 });
+
+describe('readsAsLoss', () => {
+  it('is true only for figures that start with a minus', () => {
+    const { formatSignedPct, formatSignedUsd, readsAsLoss } = jest.requireActual('../format');
+    expect(readsAsLoss(formatSignedUsd(-5))).toBe(true);
+    expect(readsAsLoss(formatSignedUsd(-0.001))).toBe(false);
+    expect(readsAsLoss(formatSignedPct(-0.0001, 2))).toBe(false);
+    expect(readsAsLoss(formatSignedPct(3))).toBe(false);
+  });
+});
