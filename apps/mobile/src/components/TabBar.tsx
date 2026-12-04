@@ -1,13 +1,16 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { color, font } from '../theme';
+import { NATIVE_DRIVER, usePressScale, useReducedMotion } from '../hooks/motion';
+import { color, duration, ease, font, radius, size, z } from '../theme';
 import { Icon, type IconName } from './Icon';
+import { Tap } from './ui';
 
-export const TAB_BAR_HEIGHT = 56;
+export const TAB_BAR_HEIGHT = size.tabBar;
 
 export type Tab = 'home' | 'strategies' | 'trade' | 'activity' | 'account';
 
-const TABS: { tab: Tab; label: string; icon: IconName }[] = [
+export const TABS: readonly { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'home', label: 'Home', icon: 'home' },
   { tab: 'strategies', label: 'Strategies', icon: 'strategies' },
   { tab: 'trade', label: 'Trade', icon: 'trade' },
@@ -15,42 +18,131 @@ const TABS: { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'account', label: 'Account', icon: 'account' },
 ];
 
-/** Bottom tab bar. Tabs whose screens don't exist yet are dimmed. */
+/** Tabs whose screens aren't built yet. They read as unavailable, and a tap says so. */
+export const LATER: readonly Tab[] = ['strategies'];
+
+const WEB = Platform.OS === 'web';
+
+/** A frosted backdrop on the web. Phones get no backdrop blur, so their bars stay near-solid. */
+export const webBlur: ViewStyle | null = WEB ? ({ backdropFilter: 'blur(16px) saturate(1.4)' } as ViewStyle) : null;
+
+/** Bars over scrolling content: translucent and blurred on the web, near-solid on phones. */
+export const barGlass: ViewStyle = { backgroundColor: WEB ? color.tabBar : color.tabBarSolid, ...webBlur };
+
+const PAD = 4;
+const MARK = 16;
+
+/** Phones: the bottom tab bar, 60 tall plus the home indicator. */
 export function TabBar({
-  bottomInset,
   current,
-  ready,
   onSelect,
+  unseenActivity = false,
+  bottomInset,
 }: {
-  bottomInset: number;
   current: Tab;
-  ready: readonly Tab[];
   onSelect: (tab: Tab) => void;
+  /** A Demo trade has happened since Activity was last open. */
+  unseenActivity?: boolean;
+  bottomInset: number;
 }) {
+  const reduced = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const index = TABS.findIndex((t) => t.tab === current);
+  const tabWidth = (width - 2 * PAD) / TABS.length;
+  const target = PAD + index * tabWidth + tabWidth / 2 - MARK / 2;
+
+  // One accent mark that slides to the chosen tab, with a little overshoot.
+  const [x] = useState(() => new Animated.Value(0));
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!width || index < 0) return;
+    if (!placed.current || reduced) {
+      placed.current = true;
+      x.setValue(target);
+      return;
+    }
+    const a = Animated.timing(x, { toValue: target, duration: duration.toggle, easing: ease.overshoot, useNativeDriver: NATIVE_DRIVER });
+    a.start();
+    return () => a.stop();
+  }, [target, width, index, reduced, x]);
+
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}>
-      {TABS.map(({ tab, label, icon }) => {
-        const selected = tab === current;
-        const enabled = ready.includes(tab);
-        const tint = selected ? color.ink : color.ink2;
-        return (
-          <Pressable
-            key={tab}
-            onPress={() => onSelect(tab)}
-            disabled={!enabled}
-            accessibilityRole="tab"
-            accessibilityState={{ selected, disabled: !enabled }}
-            style={[styles.tab, !enabled && styles.later]}
-          >
-            {selected ? <View style={styles.dot} /> : null}
-            <Icon name={icon} size={24} color={tint} />
-            <Text style={[styles.label, { color: tint }]}>{label}</Text>
-          </Pressable>
-        );
-      })}
+    <View
+      accessibilityRole="tablist"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[styles.bar, barGlass, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}
+    >
+      {TABS.map((t) => (
+        <TabItem
+          key={t.tab}
+          {...t}
+          selected={t.tab === current}
+          later={LATER.includes(t.tab)}
+          dot={t.tab === 'activity' && unseenActivity}
+          onPress={() => onSelect(t.tab)}
+        />
+      ))}
+      {width > 0 && index >= 0 ? <Animated.View style={[styles.mark, { transform: [{ translateX: x }] }]} /> : null}
     </View>
   );
 }
+
+function TabItem({
+  label,
+  icon,
+  selected,
+  later,
+  dot,
+  onPress,
+}: {
+  label: string;
+  icon: IconName;
+  selected: boolean;
+  later: boolean;
+  dot: boolean;
+  onPress: () => void;
+}) {
+  const press = usePressScale();
+  const tint = selected ? color.ink : color.ink2;
+  return (
+    <Tap
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      feedback="none"
+      hoverOverlay={color.hoverWash}
+      unavailable={later}
+      accessibilityRole="tab"
+      accessibilityLabel={dot ? `${label}, new trades` : label}
+      accessibilityHint={later ? 'Not built yet' : undefined}
+      accessibilityState={{ selected }}
+      aria-selected={selected}
+      style={[styles.tab, later && styles.later]}
+    >
+      <Animated.View style={[styles.group, press.style]}>
+        <View>
+          <Icon name={icon} size={24} color={tint} strokeWidth={selected ? 2 : 1.5} />
+          {dot ? <View style={styles.dot} /> : null}
+        </View>
+        <Text style={[styles.label, { color: tint }, selected && styles.labelOn]} numberOfLines={1}>
+          {label}
+        </Text>
+      </Animated.View>
+    </Tap>
+  );
+}
+
+/** The small "new" dot on a nav icon: ink, not accent (nothing to act on). */
+export const navDot: ViewStyle = {
+  position: 'absolute',
+  top: -1,
+  right: -3,
+  width: 6,
+  height: 6,
+  borderRadius: 3,
+  backgroundColor: color.ink,
+  boxShadow: `0 0 0 1.5px ${color.surface}`,
+};
 
 const styles = StyleSheet.create({
   bar: {
@@ -58,14 +150,18 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    zIndex: z.nav,
     flexDirection: 'row',
-    paddingHorizontal: 4,
-    backgroundColor: color.tabBar,
+    alignItems: 'center',
+    paddingHorizontal: PAD,
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  tab: { flex: 1, height: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  later: { opacity: 0.35 },
-  dot: { position: 'absolute', top: 2, width: 4, height: 4, borderRadius: 2, backgroundColor: color.accent },
+  tab: { flex: 1, height: 52, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  group: { alignItems: 'center', gap: 4 },
+  later: { opacity: 0.45 },
+  dot: navDot,
+  mark: { position: 'absolute', pointerEvents: 'none', top: 0, left: 0, width: MARK, height: 2, borderRadius: 1, backgroundColor: color.accent },
   label: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
+  labelOn: { fontFamily: font.monoMedium },
 });

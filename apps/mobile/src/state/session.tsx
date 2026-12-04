@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AccountMode } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { ScrollView } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 
 import type { Tab } from '../components/TabBar';
 import type { Fill } from '../lib/paper';
@@ -44,7 +44,7 @@ type Session = {
   focus: Focus | null;
   clearFocus: () => void;
   /** The active screen's ScrollView attaches here, so tapping its tab again scrolls it to the top. */
-  scrollRef: RefObject<ScrollView | null>;
+  scrollRef: RefObject<ScrollViewInstance | null>;
 
   range: RangeKey;
   setRange: (range: RangeKey) => void;
@@ -97,7 +97,7 @@ const union = (a: readonly EarnedStep[], b: readonly EarnedStep[]) => STEPS.filt
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<AccountMode>('demo');
   const [nav, setNav] = useState<{ tab: Tab; focus: Focus | null }>({ tab: 'home', focus: null });
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [range, setRange] = useState<RangeKey>('1D');
   const [seenFillCount, setSeenFillCount] = useState<number | null>(null);
 

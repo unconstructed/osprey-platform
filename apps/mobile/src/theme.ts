@@ -69,6 +69,8 @@ export const color = {
   /** A stronger light wash, so pressing on a dark surface looks different from hovering. */
   onDisplayPress: 'rgba(237,235,229,0.2)',
   onDisplayClear: 'rgba(237,235,229,0)',
+  /** Surface at 98%: bars on phones, which get no backdrop blur. */
+  tabBarSolid: 'rgba(246,245,241,0.98)',
 } as const;
 
 const FIXED_TINT: Partial<Record<Coin, string>> = { BTC: color.accent, ETH: color.sage, USDC: color.graphite };

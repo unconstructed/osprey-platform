@@ -185,6 +185,11 @@ export type TapProps = Omit<PressableProps, 'style' | 'children'> & {
   lift?: boolean;
   /** A wash laid over the whole target while a mouse is over it. */
   hoverOverlay?: string;
+  /**
+   * Reads as disabled to screen readers but still takes presses, so a tap can say why
+   * (a tab for something not built yet). Draw the dimmed look yourself.
+   */
+  unavailable?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode | ((state: TapState) => ReactNode);
 };
@@ -198,6 +203,7 @@ export function Tap({
   dark = false,
   lift = false,
   hoverOverlay,
+  unavailable = false,
   style,
   children,
   disabled,
@@ -279,8 +285,8 @@ export function Tap({
       {...rest}
       {...webOnly(dark ? { dataSet: { ring: 'dark' } } : {})}
       disabled={off}
-      aria-disabled={off || undefined}
-      accessibilityState={{ ...accessibilityState, disabled: off }}
+      aria-disabled={off || unavailable || undefined}
+      accessibilityState={{ ...accessibilityState, disabled: off || unavailable }}
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}

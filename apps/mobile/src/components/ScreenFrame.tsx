@@ -1,40 +1,157 @@
 import type { AccountMode } from '@osprey/shared';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Children, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppBar } from './AppBar';
+import { useKeyboardShown, useLayout } from '../hooks/layout';
+import { useSession } from '../state/session';
+import { color, size, text, z } from '../theme';
+import { AppBar, PageHeader, useHeaderHeight } from './AppBar';
 import { Footer } from './Footer';
-import { TAB_BAR_HEIGHT } from './TabBar';
+import { PaperGrid } from './PaperGrid';
+import { barGlass, TAB_BAR_HEIGHT } from './TabBar';
 
-/** A plain screen: the app bar, its sections, the footer. Home has its own, with the orrery. */
-export function ScreenFrame({
-  name,
-  mode,
-  onModeChange,
-  children,
-}: {
+export { PageHeader, useHeaderHeight } from './AppBar';
+
+// The frame every plain screen sits in. Phones: the app bar and the title scroll
+// with the content, and a pinned bar keeps the main action in the thumb zone above
+// the tab bar. Tablet and desktop: a fixed header with the title and the main action
+// top right, and the content in a centred column up to 1280 wide.
+
+type Props = {
+  /** Short name, for the footer tag and the default title. */
   name: string;
+  title?: string;
   mode: AccountMode;
   onModeChange: (mode: AccountMode) => void;
+  /** Tablet and desktop: the screen's main action, top right in the header. */
+  action?: ReactNode;
+  /** Phones: the screen's main action, pinned above the tab bar. */
+  pinned?: ReactNode;
   children: ReactNode;
-}) {
+};
+
+export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, children }: Props) {
+  const layout = useLayout();
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const keyboard = useKeyboardShown() && Platform.OS !== 'web';
+  const { scrollRef } = useSession();
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [pinnedHeight, setPinnedHeight] = useState(0);
+  const phone = layout.kind === 'phone';
+  const heading = title ?? name;
+
+  const measure = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = e.nativeEvent.layout;
+    setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
+  };
+
+  if (phone) {
+    const pinnedPad = pinned ? pinnedHeight : 0;
+    return (
+      <View style={styles.fill}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.fill}
+          contentContainerStyle={styles.grow}
+          showsVerticalScrollIndicator={false}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+        >
+          <View
+            onLayout={measure}
+            style={[styles.grow, { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad + pinnedPad, paddingHorizontal: layout.gutter }]}
+          >
+            <PaperGrid width={box.width} height={box.height} />
+            <AppBar mode={mode} onModeChange={onModeChange} />
+            <Text style={[text.title, styles.title]} accessibilityRole="header">
+              {heading}
+            </Text>
+            {children}
+            <Footer screen={name} />
+          </View>
+        </ScrollView>
+        {pinned ? (
+          // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.
+          <KeyboardAvoidingView
+            behavior="padding"
+            onLayout={(e) => setPinnedHeight(e.nativeEvent.layout.height)}
+            style={[styles.pinned, barGlass, { bottom: keyboard ? 0 : TAB_BAR_HEIGHT + insets.bottom, paddingHorizontal: layout.gutter }]}
+          >
+            <View style={styles.pinnedInner}>{pinned}</View>
+          </KeyboardAvoidingView>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
-    <ScrollView
-      style={styles.fill}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}
-    >
-      <AppBar mode={mode} onModeChange={onModeChange} unread={false} />
-      {children}
-      <Footer screen={name} />
-    </ScrollView>
+    <View style={styles.fill}>
+      <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
+        <View onLayout={measure} style={[styles.grow, { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }]}>
+          <PaperGrid width={box.width} height={box.height} moon />
+          <Container>
+            {children}
+            <Footer screen={name} />
+          </Container>
+        </View>
+      </ScrollView>
+      <PageHeader title={heading} mode={mode} onModeChange={onModeChange} action={action} />
+    </View>
+  );
+}
+
+/** The content column: up to 1280 wide, centred, inside the gutters. */
+export function Container({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { gutter } = useLayout();
+  return <View style={[styles.container, { paddingHorizontal: gutter }, style]}>{children}</View>;
+}
+
+/**
+ * Side by side once the content is at least `minWidth` wide (each child takes
+ * `ratios[i]` shares, 1 by default), stacked as they are below that. Start each
+ * column's first Section with `flush`.
+ */
+export function Columns({
+  children,
+  ratios,
+  minWidth = 600,
+  align = 'flex-start',
+}: {
+  children: ReactNode;
+  ratios?: readonly number[];
+  minWidth?: number;
+  align?: ViewStyle['alignItems'];
+}) {
+  const { contentWidth, cardGap } = useLayout();
+  const items = Children.toArray(children);
+  if (contentWidth < minWidth) return <>{items}</>;
+  return (
+    <View style={[styles.columns, { columnGap: cardGap, alignItems: align }]}>
+      {items.map((child, i) => (
+        <View key={i} style={{ flex: ratios?.[i] ?? 1, minWidth: 0 }}>
+          {child}
+        </View>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: 16 },
+  grow: { flexGrow: 1 },
+  title: { marginTop: 16 },
+  pinned: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: z.nav,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+  },
+  pinnedInner: { paddingVertical: 16 },
+  container: { width: '100%', maxWidth: size.container, alignSelf: 'center' },
+  columns: { flexDirection: 'row' },
 });

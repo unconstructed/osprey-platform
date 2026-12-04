@@ -2,45 +2,152 @@ import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono'
 import { InterTight_300Light, InterTight_400Regular, InterTight_500Medium } from '@expo-google-fonts/inter-tight';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TabBar, type Tab } from './src/components/TabBar';
-import { FrameWidthProvider } from './src/hooks/layout';
+import { Container } from './src/components/ScreenFrame';
+import { SideNav } from './src/components/SideNav';
+import { OfflinePill } from './src/components/StateView';
+import { barGlass, LATER, TabBar, type Tab } from './src/components/TabBar';
+import { ToastProvider, useToast } from './src/components/Toast';
+import { useKeyboardShown, useLayout } from './src/hooks/layout';
+import { useReducedMotion } from './src/hooks/motion';
+import { haptics } from './src/lib/haptics';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { ActivityScreen } from './src/screens/ActivityScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { TradeScreen } from './src/screens/TradeScreen';
-import { DemoProvider } from './src/state/demo';
+import { DemoProvider, useDemo } from './src/state/demo';
 import { PricesProvider } from './src/state/prices';
 import { SessionProvider, useSession } from './src/state/session';
-import { color } from './src/theme';
+import { color, radius, size, z } from './src/theme';
 import { WalletProvider } from './src/wallet/WalletProvider';
 
-const READY: Tab[] = ['home', 'trade', 'activity', 'account'];
+const WEB = Platform.OS === 'web';
 
-// On a wide web screen the app keeps phone width, centred, and shared components size
-// themselves to that column. Remove both together when the tablet rail and the
-// desktop sidebar land.
-const APP_MAX_WIDTH = 480;
-
-/** The screens and the tab bar. Demo first: it works without logging in. */
+/** The active screen and the navigation for this width: a tab bar, a rail or a sidebar. Demo first: it works without logging in. */
 function Shell() {
+  const layout = useLayout();
   const insets = useSafeAreaInsets();
-  const { tab, navigate, mode, setMode } = useSession();
+  const reduced = useReducedMotion();
+  const toast = useToast();
+  const { tab, navigate, mode, setMode, scrollRef, seenFillCount, setSeenFillCount } = useSession();
+  const { account, saveFailed, loadFailed, retrySave, retryLoad } = useDemo();
+  // The tab bar would ride up on the keyboard: hide it while typing (phones only; the web can't tell).
+  const keyboard = useKeyboardShown() && !WEB;
+
+  // Activity's "new" dot: Demo trades since Activity was last open. While it's open
+  // everything counts as seen; after a Demo reset the count starts again.
+  const fills = account ? account.fills.length : null;
+  useEffect(() => {
+    if (fills === null) return;
+    if (seenFillCount === null || fills < seenFillCount || (tab === 'activity' && fills !== seenFillCount)) setSeenFillCount(fills);
+  }, [fills, seenFillCount, tab, setSeenFillCount]);
+  const unseen = tab !== 'activity' && fills !== null && seenFillCount !== null && fills > seenFillCount;
+
+  // The device didn't keep the Demo account: say so, with a way to try again.
+  useEffect(() => {
+    if (saveFailed) toast.show({ text: 'Trade done, but not saved on this device.', tone: 'error', action: { label: 'Try again', onPress: retrySave } });
+  }, [saveFailed, retrySave, toast]);
+  useEffect(() => {
+    if (loadFailed) toast.show({ text: "Your Demo account didn't open.", tone: 'error', action: { label: 'Try again', onPress: retryLoad } });
+  }, [loadFailed, retryLoad, toast]);
+
+  // One handler for the tab bar, the rail and the sidebar. The open tab again: back to the top.
+  const onSelect = useCallback(
+    (t: Tab) => {
+      if (LATER.includes(t)) {
+        toast.show({ text: 'Strategies come later.', tone: 'info' });
+        return;
+      }
+      if (t === tab) {
+        scrollRef.current?.scrollTo({ y: 0, animated: !reduced });
+        return;
+      }
+      haptics.select();
+      navigate(t);
+    },
+    [tab, navigate, scrollRef, reduced, toast],
+  );
+
   const props = { mode, onModeChange: setMode };
+  const screen =
+    tab === 'trade' ? (
+      <TradeScreen {...props} />
+    ) : tab === 'activity' ? (
+      <ActivityScreen {...props} />
+    ) : tab === 'account' ? (
+      <AccountScreen {...props} />
+    ) : (
+      <HomeScreen {...props} />
+    );
+
+  if (layout.kind === 'phone') {
+    return (
+      <View style={styles.main}>
+        {screen}
+        {/* Content scrolling under the status bar fades behind this. */}
+        <View style={[styles.scrim, { height: insets.top }]} />
+        <View style={[styles.pill, { top: insets.top + 56 }]}>
+          <OfflinePill />
+        </View>
+        {keyboard ? null : <TabBar current={tab} onSelect={onSelect} unseenActivity={unseen} bottomInset={insets.bottom} />}
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.app}>
-      {tab === 'trade' ? (
-        <TradeScreen {...props} />
-      ) : tab === 'activity' ? (
-        <ActivityScreen {...props} />
-      ) : tab === 'account' ? (
-        <AccountScreen {...props} />
-      ) : (
-        <HomeScreen {...props} />
-      )}
-      <TabBar bottomInset={insets.bottom} current={tab} ready={READY} onSelect={(t: Tab) => navigate(t)} />
+    <View style={styles.row}>
+      <SideNav collapsed={layout.kind === 'tablet'} current={tab} onSelect={onSelect} unseenActivity={unseen} />
+      <View style={styles.main}>
+        {screen}
+        <View style={[styles.pill, { top: insets.top + size.header + 8 }]}>
+          <OfflinePill />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** While the fonts load: the app's outline in plain shapes, never a blank screen. */
+function BootSkeleton() {
+  const layout = useLayout();
+  const insets = useSafeAreaInsets();
+  const blocks = (
+    <View style={{ gap: layout.cardGap }}>
+      <View style={styles.bootDisplay} />
+      <View style={styles.bootCard} />
+      <View style={styles.bootCard} />
+    </View>
+  );
+
+  if (layout.kind === 'phone') {
+    return (
+      <View style={styles.main}>
+        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: layout.gutter }}>
+          <View style={styles.bootBar}>
+            <View style={styles.bootMark} />
+          </View>
+          <View style={styles.bootGap}>{blocks}</View>
+        </View>
+        <View style={[styles.bootTabs, barGlass, { height: size.tabBar + insets.bottom }]} />
+      </View>
+    );
+  }
+
+  const rail = layout.kind === 'tablet';
+  return (
+    <View style={styles.row}>
+      <View style={[rail ? styles.bootRail : styles.bootSidebar, { paddingTop: insets.top + (rail ? 16 : 0) }]}>
+        <View style={rail ? styles.bootMarkBoxRail : styles.bootMarkBoxSide}>
+          <View style={styles.bootMark} />
+        </View>
+      </View>
+      <View style={styles.main}>
+        <View style={[styles.bootHeader, { height: size.header + insets.top }]} />
+        <Container style={styles.bootContent}>{blocks}</Container>
+      </View>
     </View>
   );
 }
@@ -57,14 +164,14 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {/* If the fonts fail to load, show the app in the system font rather than nothing. */}
       <WalletProvider>
         <PricesProvider>
           <DemoProvider>
             <SessionProvider>
-              <FrameWidthProvider value={APP_MAX_WIDTH}>
-                <View style={styles.page}>{loaded || error ? <Shell /> : null}</View>
-              </FrameWidthProvider>
+              <ToastProvider>
+                {/* If the fonts fail to load, show the app in the system font rather than nothing. */}
+                <View style={styles.page}>{loaded || error ? <Shell /> : <BootSkeleton />}</View>
+              </ToastProvider>
             </SessionProvider>
           </DemoProvider>
         </PricesProvider>
@@ -74,6 +181,30 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.page },
-  app: { flex: 1, width: '100%', maxWidth: APP_MAX_WIDTH, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' },
+  page: { flex: 1, backgroundColor: color.paper },
+  row: { flex: 1, flexDirection: 'row' },
+  main: { flex: 1, backgroundColor: color.paper, overflow: 'hidden' },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: z.nav,
+    pointerEvents: 'none',
+    backgroundColor: color.tabBar,
+    ...(WEB ? barGlass : null),
+  },
+  pill: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: z.popover, pointerEvents: 'box-none', paddingHorizontal: 16 },
+  bootBar: { height: size.appBar, justifyContent: 'center' },
+  bootMark: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
+  bootGap: { marginTop: 16 },
+  bootDisplay: { height: 220, borderRadius: radius.card, backgroundColor: color.display },
+  bootCard: { height: 120, borderRadius: radius.card, backgroundColor: color.vellum, borderWidth: 1, borderColor: color.cardBorder },
+  bootTabs: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: color.line },
+  bootRail: { width: size.rail, height: '100%', borderRightWidth: 1, borderRightColor: color.line, ...barGlass },
+  bootSidebar: { width: size.sidebar, height: '100%', borderRightWidth: 1, borderRightColor: color.line, backgroundColor: color.surface },
+  bootMarkBoxRail: { width: size.rail, height: 48, alignItems: 'center', justifyContent: 'center' },
+  bootMarkBoxSide: { height: size.header, justifyContent: 'center', paddingHorizontal: 24 },
+  bootHeader: { borderBottomWidth: 1, borderBottomColor: color.line },
+  bootContent: { paddingTop: 24 },
 });
