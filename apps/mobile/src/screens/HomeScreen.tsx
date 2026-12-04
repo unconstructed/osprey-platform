@@ -32,7 +32,7 @@ import { SIGNAL, SIGNAL_CARD } from '../mock';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
 import { useSession, useSignalCountdown } from '../state/session';
-import { coinTints, color } from '../theme';
+import { coinTints, color, size } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
 import type { Wallet } from '../wallet/types';
 
@@ -222,7 +222,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const guardrailsRef = useRef<ViewInstance>(null);
   const signalRef = useRef<ViewInstance>(null);
   const setupRef = useRef<ViewInstance>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [page, setPage] = useState({ width: 0, height: 0 });
   const [display, setDisplay] = useState<Box | null>(null);
   const [guardrails, setGuardrails] = useState<Box | null>(null);
 
@@ -236,7 +236,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   // just below whatever covers the top of the page.
   const cover = phone ? insets.top : headerHeight;
   const setupGap = cols ? layout.cardGap : layout.sectionGap;
-  const laidOut = size.height > 0;
+  const laidOut = page.height > 0;
   useEffect(() => {
     if (focus === null || !laidOut) return;
     const target = focus === 'setup' ? setupRef.current : signalRef.current;
@@ -379,21 +379,23 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
           collapsable={false}
           onLayout={(e) => {
             const { width, height } = e.nativeEvent.layout;
-            setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
+            setPage((p) => (p.width === width && p.height === height ? p : { width, height }));
             measureAnchors();
           }}
         >
-          <PaperGrid width={size.width} height={size.height} />
+          <PaperGrid width={page.width} height={page.height} />
           <OrreryBackground
-            width={size.width}
-            height={size.height}
+            width={page.width}
+            height={page.height}
             display={display}
-            guardrailsY={guardrails?.y ?? null}
+            guardrails={guardrails}
             scrollY={scrollY}
             still={still}
             planets={planets}
             pulse={pulse}
-            grid={false}
+            // Wide: the sky ends halfway across the gap after the balance column, clear of the signal.
+            skyWidth={cols && display ? display.x + display.width + layout.cardGap / 2 : null}
+            planetsTop={phone ? insets.top + 8 + size.appBar : 0}
           />
           {/* The same element at every width, so crossing a breakpoint keeps what's inside. */}
           <Container
