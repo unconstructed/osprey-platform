@@ -77,12 +77,13 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
 | `cash-first` | Cash-first | BTC, ETH, USDC | 70 | 20 | 15 | false |
 | `steady` | Steady | BTC, ETH, USDC | 20 | 60 | 35 | false |
 | `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | true |
-| `bold` | Bold | BTC, ETH, SOL, LINK, AAVE, UNI, AERO, AVAX, USDC | 0 | 50 | 60 | false |
-| `explorer` | Explorer | every coin in `COINS` | 0 | 50 | 75 | false |
+| `bold` | Bold | BTC, ETH, SOL, LINK, AAVE, UNI, AERO, AVAX, USDC | 0 | 70 | 60 | false |
+| `explorer` | Explorer | every coin in `COINS` | 0 | 70 | 75 | false |
 
   Owner-approved values (from the lab's `config/risk_levels.yaml`): Steady's coins, 20, 60, 35; Bold's 60. Every
   other value is a placeholder and listed in that level's `placeholderFields`. Levels are ordered as in the table
-  (index = how much risk). Each level also has `forWho` (one plain sentence).
+  (index = how much risk). Each level also has `forWho` (one plain sentence). Bold's and Explorer's one-coin cap is
+  70 (owner, 2026-12-04), so no level is stricter on one coin than a lower one; still a placeholder for the lab.
 - `fixtures/api/*.json`: example responses written by the API's tests; a TS test checks they match `api.ts`
   (`satisfies`), so the two halves can't drift.
 

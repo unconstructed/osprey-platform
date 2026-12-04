@@ -38,7 +38,7 @@
     "forWho": "For people who accept large falls and want a wider choice of coins.",
     "coins": ["BTC", "ETH", "SOL", "LINK", "AAVE", "UNI", "AERO", "AVAX", "USDC"],
     "minCashPct": 0,
-    "maxCoinPct": 50,
+    "maxCoinPct": 70,
     "drawdownBudgetPct": 60,
     "stopLossRequired": false,
     "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "stopLossRequired"]
@@ -49,7 +49,7 @@
     "forWho": "For experienced people who want any coin we offer and accept very large falls.",
     "coins": ["BTC", "ETH", "USDC", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "LTC", "AAVE", "UNI", "AERO"],
     "minCashPct": 0,
-    "maxCoinPct": 50,
+    "maxCoinPct": 70,
     "drawdownBudgetPct": 75,
     "stopLossRequired": false,
     "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "drawdownBudgetPct", "stopLossRequired"]

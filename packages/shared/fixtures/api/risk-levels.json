@@ -76,7 +76,7 @@
       "USDC"
     ],
     "minCashPct": 0,
-    "maxCoinPct": 50,
+    "maxCoinPct": 70,
     "drawdownBudgetPct": 60,
     "stopLossRequired": false,
     "placeholderFields": [
@@ -106,7 +106,7 @@
       "AERO"
     ],
     "minCashPct": 0,
-    "maxCoinPct": 50,
+    "maxCoinPct": 70,
     "drawdownBudgetPct": 75,
     "stopLossRequired": false,
     "placeholderFields": [

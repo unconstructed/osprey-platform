@@ -83,11 +83,11 @@ class Level:
 
 # The levels' limits from docs/alpha-spec.md section 4, kept here as constants so this package stays free of I/O.
 # Keep in step with packages/shared/risk-levels.json. Owner-approved: Steady 20/60. Placeholders: Balanced 10/70,
-# Bold 0/50.
+# Bold 0/70 (owner, 2026-12-04: no level is stricter on one coin than a lower one).
 LEVELS: dict[str, Level] = {
     "steady": Level(min_cash_pct=20, max_coin_pct=60),
     "balanced": Level(min_cash_pct=10, max_coin_pct=70),
-    "bold": Level(min_cash_pct=0, max_coin_pct=50),
+    "bold": Level(min_cash_pct=0, max_coin_pct=70),
 }
 
 
