@@ -10,74 +10,12 @@ the blockchain.
 
 ## The layers
 
-```mermaid
-flowchart TB
-  subgraph L1["1. Application: what people use"]
-    direction TB
-    mobile["Mobile app<br/>iOS and Android"]
-    web["Web app<br/>same code"]
-    local[("Phone storage<br/>Demo portfolio")]
-    admin["Admin dashboard<br/>for you"]
-  end
+![Osprey's layers, from the app down to the blockchain](architecture/osprey-architecture.svg)
 
-  subgraph L2["2. Hosting: where it runs"]
-    direction TB
-    testing["Testing today<br/>Expo Go, from your build server"]
-    stores["App Store and Google Play<br/>built with Expo EAS"]
-    webhost["Web hosting"]
-    door["Front door<br/>domain, HTTPS, firewall"]
-    servers["Servers<br/>run our services"]
-  end
-
-  subgraph L3["3. Our services"]
-    direction TB
-    api["App API<br/>the app's only way in"]
-    account["Account services<br/>Permissions, Ramps,<br/>Notifications"]
-    deciders["Deciders<br/>Nautilus engine: strategies<br/>Rules: customer rules, Hold this mix"]
-    trading["Trading<br/>Trade router, Risk engine,<br/>Chain watcher"]
-  end
-
-  subgraph L4["4. Data"]
-    direction TB
-    pg[("Postgres<br/>the database")]
-    redis[("Redis<br/>signals, live prices")]
-    queue[("Trade queue")]
-    secrets[("Secret store<br/>keys")]
-    archive[("Locked archive<br/>ledger copies")]
-  end
-
-  subgraph L5["5. Outside services"]
-    direction TB
-    privy["Privy<br/>login, wallets"]
-    prices["Coinbase<br/>prices"]
-    rpc["RPC provider<br/>blockchain access"]
-    zerox["0x<br/>swap routes"]
-    ramps["Coinbase Onramp,<br/>MoonPay: cash in, out"]
-    push["Expo push<br/>notifications"]
-  end
-
-  subgraph L6["6. Blockchain"]
-    direction TB
-    base[("Base<br/>customer wallets and coins")]
-  end
-
-  L1 -->|"runs on"| L2
-  L2 -.->|"front door passes requests in"| L3
-  L3 -.->|"read and write"| L4
-  L3 -.->|"API calls"| L5
-  L1 -->|"today: login, prices, balances"| L5
-  L5 -->|"wallets, swaps, balances"| L6
-
-  classDef built fill:#d8f3dc,stroke:#2d6a4f,color:#111
-  classDef partial fill:#fff3c4,stroke:#b7791f,color:#111
-  classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
-  class mobile,web,local,testing,prices,rpc,base built
-  class servers,pg,redis,queue,secrets,privy partial
-  class admin,stores,webhost,door,api,account,deciders,trading,archive,zerox,ramps,push planned
-```
-
-**Green:** built and working. **Yellow:** partly built, or set up but not used yet. **Grey dashed:** planned.
-**Solid arrow:** happens today. **Dotted arrow:** planned.
+**Visio file:** [osprey-architecture.vsdx](architecture/osprey-architecture.vsdx). Download it and open it in Visio or
+Visio for the web. Both the Visio file and the picture above are made by
+[`build_diagram.py`](architecture/build_diagram.py). To change them, edit that script and run
+`python3 docs/architecture/build_diagram.py`. Changes made in Visio itself are lost the next time the script runs.
 
 | Layer | What's in it | Today |
 |---|---|---|
@@ -87,27 +25,6 @@ flowchart TB
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the phone. The AWS dev pieces are set up, but nothing uses them |
 | **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push | Privy (web login), Coinbase prices, the free public RPC |
 | **6. Blockchain** | Base | Sepolia testnet only |
-
-## Where each layer runs
-
-| Layer | AWS (the lab's plan) | Simpler option (not decided) |
-|---|---|---|
-| 2. Hosting | ECS Fargate, a load balancer and firewall (WAF) | One server running Docker, with a simple front door (to choose) |
-| 3. Our services | Containers on ECS | Containers on that server |
-| 4. Data | RDS (Postgres), ElastiCache (Redis), SQS (queue), Secrets Manager and KMS, S3 with Object Lock | Supabase (Postgres, with the queue inside it), Redis (Valkey) on the server, a locked-down `.env`, storage with a write-once lock |
-| 1, 5 and 6 | The same either way: the app ships through the app stores (Expo EAS), and the outside services and Base don't change | |
-
-Before real money, the auto-trading key needs a safer home than a `.env` file.
-
-## Three rules everything follows
-
-1. **We never hold customer money.** Each customer owns their wallet, inside Privy. Our servers can only make the
-   swaps a customer's auto-trading permission allows, and can never send money out of a wallet.
-2. **The chef decides, the waiter serves.** Nautilus decides *what* to trade, once per strategy, on its own pretend
-   account. The trade router turns that one decision into one right-sized trade per customer. Nautilus never
-   touches a customer's wallet.
-3. **The app never touches the database.** It talks only to the App API, which checks the Privy login token and
-   returns only that customer's rows (Postgres Row-Level Security).
 
 <details>
 <summary><b>More detail: step-by-step flows, and who reads and writes what</b></summary>
@@ -325,11 +242,12 @@ Update this page **in the same commit** as any change that:
 - changes who reads or writes a store, or what it holds;
 - adds a flow, or changes a flow's steps;
 - moves a piece from planned to built (turn its box green, make its arrow solid, update the Today column);
-- changes where a layer runs.
+- changes where a layer runs (the drawing's "Where it runs" box).
 
 Then update **Last checked** at the top. If the lab's `technical.md` changes the design, update this page to match
 and say which lab commit it follows. Check that the diagrams still draw (GitHub shows an error box in place of a
 broken one).
 
-Keep the layer diagram at this level: one box per service or group. Step-by-step detail goes in the collapsed
-section.
+The layer drawing: edit the data at the top of `docs/architecture/build_diagram.py`, run it, and commit the script
+with both files it writes. Keep the drawing at this level, one box per service. Step-by-step detail goes in the
+collapsed section.

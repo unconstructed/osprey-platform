@@ -21,6 +21,8 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 6. **Keep the map current.** `docs/architecture.md` shows every piece of the system, how they connect and who reads
    and writes what. A change that adds, removes or renames a service, data store or outside service, changes a
    flow or who reads or writes what, or moves a piece from planned to built updates that page in the same commit.
+   Its layer drawing (`docs/architecture/osprey-architecture.vsdx`, for Visio, and an `.svg` preview) is made by
+   `docs/architecture/build_diagram.py`: edit the script and run it, never the drawing.
 
 ## Layout
 
@@ -28,7 +30,8 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
 osprey-platform/
 ├── apps/mobile/        # Expo (React Native, TypeScript): iOS and Android
 ├── packages/shared/    # types shared by the app and, later, the services
-├── docs/architecture.md  # how every piece fits together: diagrams, flows, reads and writes (rule 6)
+├── docs/architecture.md  # how every piece fits together: layer drawing, flows, reads and writes (rule 6)
+├── docs/architecture/  # the Visio drawing, its .svg preview, and build_diagram.py, which makes both
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
 ```
