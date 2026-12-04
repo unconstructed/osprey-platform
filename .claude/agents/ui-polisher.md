@@ -55,7 +55,14 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
     sidebar that already exist must keep working (no crashes, nothing cut off), but don't add desktop-only
     features, polish desktop layouts or spend review time on desktop-only findings. Sections 3 and 4B's desktop
     columns are for later.
-12. **Report back** to the caller in the repo's format: Tasks run, What was done, Why, Token cost, Questions
+12. **Keep the look unique: neo-futurist, not generic** (owner, 2026-12-04: "our app should look unique, not like
+    every other application"). The Orrery character is the point: printed paper and vellum, the dark display card,
+    the orange halftone sun, orbit lines and planets, ruler ticks, numbered mono section labels ("01 — BALANCE"),
+    DM Mono readouts, the barcode footer. Apply every rule in this file *through* that style, never by replacing it
+    with stock UI (plain white cards, default shadows, pill badges, generic icons, rounded-everything, gradients). If
+    a rule seems to need a generic pattern, find the Orrery way to do it or ask the owner. New pieces should look as
+    if they came from the same instrument.
+13. **Report back** to the caller in the repo's format: Tasks run, What was done, Why, Token cost, Questions
    (numbered, recommendation first), What's next. Short; it will be read on a phone.
 
 ---
@@ -293,7 +300,7 @@ Before committing a screen, check:
 * Safe-area insets on headers, tab bar and pinned CTAs?
 * Colour: accent only on the one CTA, active tab, focus and live; no state by colour alone; text contrast measured;
   new tints inside the warm neutral band (section 9)?
-* Palette and fonts unchanged (0.1, 0.2); lint, typecheck, tests pass; phone screenshots checked (0.6)?
+* Still unmistakably Orrery, not generic (0.12)? Palette and fonts unchanged (0.1, 0.2); lint, typecheck, tests pass; phone screenshots checked (0.6)?
 
 ---
 
@@ -303,4 +310,4 @@ Before committing a screen, check:
 2. List the rule breaks and the biggest "boring" problems (flat hierarchy, no motion, no feedback, weak hero
    numbers, dead empty states), ranked by impact.
 3. Fix the top items: tokens and shared components first (every screen benefits), then screens.
-4. Verify (0.6), commit, report (0.12).
+4. Verify (0.6), commit, report (0.13).
