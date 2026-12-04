@@ -79,7 +79,8 @@ export function usePressScale() {
   const onPressIn = useCallback(() => to(reduced ? 0.7 : 0.97, duration.press), [to, reduced]);
   const onPressOut = useCallback(() => to(1, duration.release), [to]);
   const style = useMemo(() => (reduced ? { opacity: value } : { transform: [{ scale: value }] }), [reduced, value]);
-  return { style, onPressIn, onPressOut };
+  /** `value` is the raw scale (or opacity, when reduced), for components that build their own transform. */
+  return { style, onPressIn, onPressOut, value, reduced };
 }
 
 /**
