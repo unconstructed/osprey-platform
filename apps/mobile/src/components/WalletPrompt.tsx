@@ -1,36 +1,168 @@
-import { StyleSheet, Text } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { text } from '../theme';
+import { useLoop } from '../hooks/motion';
+import { color, size, text } from '../theme';
 import type { Wallet } from '../wallet/types';
-import { Button, Card } from './ui';
+import { ProgressRing, SuccessMark } from './Celebrate';
+import { Icon } from './Icon';
+import { Button, Card, Skeleton, TextButton } from './ui';
 
-/** What to show in place of the wallet until the user is logged in and it exists. */
-export function WalletPrompt({ wallet }: { wallet: Wallet }) {
-  if (wallet.status === 'in') return null;
+// What shows in place of the wallet until the person is logged in and it exists:
+// checking the login, the invitation to log in, the wallet being made, and a short
+// "Wallet ready" once it is.
+
+const OPENING_MS = 8000;
+const SLOW_MS = 10_000;
+const READY_MS = 1500;
+
+/**
+ * Log in, and whether the login window is opening: true from the press until the
+ * status leaves 'out', or for 8 seconds (the person may close the window).
+ */
+export function useLogin(wallet: Wallet): { login: () => void; opening: boolean } {
+  const [pressedAt, setPressedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (pressedAt === null) return;
+    const id = setTimeout(() => setPressedAt(null), OPENING_MS);
+    return () => clearTimeout(id);
+  }, [pressedAt]);
+  const out = wallet.status === 'out';
+  return {
+    login: () => {
+      if (wallet.status !== 'out') return;
+      setPressedAt(Date.now());
+      wallet.login();
+    },
+    opening: out && pressedAt !== null,
+  };
+}
+
+export function WalletPrompt({
+  wallet,
+  onUseDemo,
+  showAction = true,
+}: {
+  wallet: Wallet;
+  /** Switch to Demo, offered when login can't happen here or is slow. */
+  onUseDemo?: () => void;
+  /** False when the screen already has its own Log in button. */
+  showAction?: boolean;
+}) {
+  const { login, opening } = useLogin(wallet);
+
+  // A moment of "Wallet ready" when a login finishes here (not when one is restored).
+  const [last, setLast] = useState(wallet.status);
+  const [ready, setReady] = useState(false);
+  if (last !== wallet.status) {
+    setLast(wallet.status);
+    setReady(wallet.status === 'in' && (last === 'out' || last === 'creating'));
+  }
+  useEffect(() => {
+    if (!ready) return;
+    const id = setTimeout(() => setReady(false), READY_MS);
+    return () => clearTimeout(id);
+  }, [ready]);
+
+  if (wallet.status === 'in') {
+    if (!ready) return null;
+    return (
+      <Card padded>
+        <View style={styles.row} aria-live="polite" accessibilityLiveRegion="polite">
+          <SuccessMark size={40} />
+          <Text style={[text.heading, styles.flex]}>Wallet ready on Base Sepolia</Text>
+        </View>
+      </Card>
+    );
+  }
+
   return (
     <Card padded>
-      {wallet.status === 'out' ? (
+      {wallet.status === 'loading' ? (
+        <Checking onUseDemo={onUseDemo} />
+      ) : wallet.status === 'out' ? (
         <>
-          <Text style={text.heading}>Log in to see your wallet</Text>
-          <Text style={[text.body, styles.gap8]}>
-            Log in with your email. A wallet is made for you on Base Sepolia, a test network: test money only.
+          <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+            <Icon name="account" size={48} strokeWidth={1} color={color.ink2} />
+          </View>
+          <Text style={[text.heading, styles.gap16]} accessibilityRole="header">
+            Your own test wallet, made from your email
           </Text>
-          <Button label="Log in with email" variant="primary" onPress={wallet.login} style={styles.gap16} />
+          <Text style={[text.body, styles.gap8, styles.prose]}>Log in with email. We make you a test wallet on Base Sepolia.</Text>
+          {showAction ? (
+            <Button label="Log in with email" variant="primary" onPress={login} loading={opening} fit style={styles.gap16} />
+          ) : null}
         </>
       ) : wallet.status === 'creating' ? (
         <>
-          <Text style={text.heading}>Making your wallet</Text>
+          <View style={styles.row}>
+            <Turning />
+            <Text style={[text.heading, styles.flex]}>Making your wallet</Text>
+          </View>
           <Text style={[text.body, styles.gap8]}>This takes a few seconds.</Text>
-          <Button label="Log out" variant="ghost" onPress={wallet.logout} style={styles.gap16} />
+          <Button label="Log out" variant="ghost" onPress={wallet.logout} fit style={styles.gap16} />
         </>
       ) : (
-        <Text style={text.body}>{wallet.status === 'loading' ? 'Checking your login.' : wallet.reason}</Text>
+        <>
+          <Text style={[text.body, styles.prose]}>{wallet.reason}</Text>
+          {onUseDemo ? <Button label="Switch to Demo" variant="secondary" onPress={onUseDemo} fit style={styles.gap16} /> : null}
+        </>
       )}
     </Card>
+  );
+}
+
+/** Checking the login: the logged-in card's outline, then a way forward if it's slow. */
+function Checking({ onUseDemo }: { onUseDemo?: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(id);
+  }, []);
+
+  if (!slow) {
+    return (
+      <View accessibilityLabel="Checking your login" accessibilityRole="progressbar" aria-busy>
+        <Skeleton width={160} height={12} />
+        <Skeleton width={280} height={16} style={[styles.gap16, styles.fitWidth]} />
+        <Skeleton width="100%" height={48} radius={8} style={styles.gap16} />
+      </View>
+    );
+  }
+  return (
+    <View aria-live="polite" accessibilityLiveRegion="polite">
+      <Text style={text.name}>Login is taking longer than usual.</Text>
+      <Text style={[text.body, styles.gap8]}>Check your connection, then try again.</Text>
+      <View style={styles.actions}>
+        {Platform.OS === 'web' ? (
+          // Privy can't be restarted from inside the page; a reload starts it again.
+          <Button label="Try again" variant="ghost" onPress={() => window.location.reload()} fit />
+        ) : null}
+        {onUseDemo ? <TextButton label="Use Demo" onPress={onUseDemo} style={styles.useDemo} /> : null}
+      </View>
+    </View>
+  );
+}
+
+/** A quarter ring turning, while the wallet is made. Still under reduced motion. */
+function Turning() {
+  const t = useLoop(1200, true);
+  const rotate = t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  return (
+    <Animated.View style={{ transform: [{ rotate }] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <ProgressRing value={0.25} size={24} stroke={2.5} />
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  prose: { maxWidth: size.prose },
+  icon: { opacity: 0.6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  flex: { flex: 1 },
+  actions: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16 },
+  useDemo: { marginHorizontal: 0 },
+  fitWidth: { maxWidth: '100%' },
 });
