@@ -1,17 +1,20 @@
 import type { Rule } from '@osprey/shared';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Led, Loaded, ModeBadge, PlaceholderBadge, Section } from '../../components/ui';
+import { Appear, Button, Card, ConfirmSheet, Led, Loaded, Meta, ModeBadge, PlaceholderBadge, Section, Tap } from '../../components/ui';
+import { useLayout } from '../../hooks/layout';
+import { usePullToRefresh } from '../../hooks/refresh';
 import { formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { ruleSummary } from './logic';
+import { deleteRuleFacts, ruleSummary } from './logic';
 import { shared } from './parts';
+import { RuleCardsSkeleton, TemplatesSkeleton } from './skeletons';
 
 export const AFTER_RULE_CHANGE: ApiKey[] = ['rules', 'activity', 'approvals'];
 
@@ -23,6 +26,13 @@ export function RulesScreen() {
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<Rule | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const refresh = usePullToRefresh(
+    () => {
+      void rules.refresh();
+      void templates.refresh();
+    },
+    rules.refreshing || templates.refreshing,
+  );
 
   const setStatus = async (rule: Rule, status: Rule['status']) => {
     setWorking(rule.id);
@@ -35,25 +45,31 @@ export function RulesScreen() {
   };
 
   return (
-    <ScreenFrame title="Rules">
-      <Section n="01" title="Your rules">
-        <Loaded q={rules} label="Loading your rules">
+    <ScreenFrame title="Rules" refresh={refresh}>
+      <Section
+        n="01"
+        title="Your rules"
+        meta={rules.data?.length ? <Meta>{`${rules.data.filter((r) => r.status === 'active').length} of ${rules.data.length} on`}</Meta> : undefined}
+      >
+        <Loaded q={rules} label="Loading your rules" skeleton={<RuleCardsSkeleton />}>
           {(list) =>
             list.length === 0 ? (
               <Card padded>
-                <Text style={text.body}>No rules yet. Pick one below: it buys with your free cash when a coin falls, and sells with a stop-loss.</Text>
+                <Text style={text.name}>No rules yet</Text>
+                <Text style={[text.body, shared.gap4]}>A rule buys with your free cash when a coin falls, and sells at its stop-loss. Pick a kind below.</Text>
               </Card>
             ) : (
               <View style={shared.stack}>
-                {list.map((rule) => (
-                  <RuleCard
-                    key={rule.id}
-                    rule={rule}
-                    busy={working === rule.id}
-                    onOpen={() => nav.push({ name: 'rule', id: rule.id })}
-                    onToggle={() => void setStatus(rule, rule.status === 'active' ? 'paused' : 'active')}
-                    onDelete={() => setDeleting(rule)}
-                  />
+                {list.map((rule, i) => (
+                  <Appear key={rule.id} index={i}>
+                    <RuleCard
+                      rule={rule}
+                      busy={working === rule.id}
+                      onOpen={() => nav.push({ name: 'rule', id: rule.id })}
+                      onToggle={() => void setStatus(rule, rule.status === 'active' ? 'paused' : 'active')}
+                      onDelete={() => setDeleting(rule)}
+                    />
+                  </Appear>
                 ))}
               </View>
             )
@@ -62,7 +78,7 @@ export function RulesScreen() {
       </Section>
 
       <Section n="02" title="New rule" meta={<PlaceholderBadge label="Placeholder ranges" />}>
-        <Loaded q={templates} label="Loading the rule types">
+        <Loaded q={templates} label="Loading the rule types" skeleton={<TemplatesSkeleton />}>
           {(list) => (
             <View style={shared.stack}>
               {list.map((t) => (
@@ -81,8 +97,9 @@ export function RulesScreen() {
       <ConfirmSheet
         visible={deleting !== null}
         title={deleting ? `Delete “${deleting.name}”?` : ''}
-        body="It stops for good and its approvals are cancelled. Coins it bought stay in your free pool and nothing is sold, so its stop-loss no longer watches them."
-        confirmLabel="Delete"
+        body={deleting ? deleteRuleFacts(deleting) : undefined}
+        confirmLabel="Delete rule"
+        cancelLabel="Keep rule"
         danger
         busy={busy}
         onCancel={() => setDeleting(null)}
@@ -92,30 +109,46 @@ export function RulesScreen() {
   );
 }
 
+/** One rule: its light and mode, name, what it does, its lots and last trade; then Pause and Delete. */
 function RuleCard({ rule, busy, onOpen, onToggle, onDelete }: { rule: Rule; busy: boolean; onOpen: () => void; onToggle: () => void; onDelete: () => void }) {
+  const { cardPad } = useLayout();
   const on = rule.status === 'active';
   const lots = rule.lots.length;
   return (
-    <Card padded>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${rule.name}, open`}>
+    <Card style={styles.clip}>
+      <Tap
+        onPress={onOpen}
+        feedback="highlight"
+        insetRing
+        accessibilityRole="button"
+        accessibilityLabel={`${rule.name}, ${on ? 'on' : 'paused'}. ${ruleSummary(rule.template, rule.params)} Open`}
+        style={{ padding: cardPad, paddingBottom: 12 }}
+      >
         <View style={shared.between}>
           <View style={shared.head}>
             <Led on={on} tint={on ? color.accent : color.mustard} />
-            <Text style={text.label}>{on ? 'On' : 'Paused'}</Text>
+            <Text style={[text.label, shared.ink]}>{on ? 'On' : 'Paused'}</Text>
             <ModeBadge mode={rule.mode} />
           </View>
           <Icon name="chevron" color={color.ink2} />
         </View>
-        <Text style={[text.heading, shared.gap8]}>{rule.name}</Text>
-        <Text style={[text.body, shared.gap4]}>{ruleSummary(rule.template, rule.params)}</Text>
-        <Text style={[text.fine, shared.gap8]}>
+        <Text style={[text.heading, shared.gap12]}>{rule.name}</Text>
+        <Text style={[text.body, styles.summary]} numberOfLines={2}>
+          {ruleSummary(rule.template, rule.params)}
+        </Text>
+        <Text style={[text.small, shared.gap12]}>
           {`${lots ? `${lots} open ${lots === 1 ? 'lot' : 'lots'}` : 'No open lots'} · ${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
         </Text>
-      </Pressable>
-      <View style={[shared.buttons, shared.gap16]}>
+      </Tap>
+      <View style={[shared.buttons, { paddingHorizontal: cardPad, paddingBottom: cardPad, paddingTop: 4 }]}>
         <Button label={on ? 'Pause' : 'Resume'} icon={on ? 'pause' : 'play'} variant="secondary" onPress={onToggle} loading={busy} style={shared.grow} />
         <Button label="Delete" variant="ghost" onPress={onDelete} style={shared.grow} />
       </View>
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+  summary: { marginTop: 4, fontSize: 14, lineHeight: 20 },
+});

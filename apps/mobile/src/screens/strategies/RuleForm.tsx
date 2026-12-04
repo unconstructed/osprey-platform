@@ -1,6 +1,6 @@
 import type { Rule, RuleTemplate, TradeCoin } from '@osprey/shared';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
@@ -9,7 +9,7 @@ import { levelCutNote, overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
-import { color, text } from '../../theme';
+import { color, radius, shadow, text } from '../../theme';
 import { defaultRuleName, paramSteps, paramText, permissionNeed, ruleProblem, ruleSummary, type RuleParams } from './logic';
 import { ModeChoice, permissionText, shared, type Mode } from './parts';
 
@@ -18,19 +18,31 @@ export type RuleValues = { params: RuleParams; mode: Mode; name: string };
 const STOP_LOSS_WHY =
   'Required on every rule. Each buy is sold if the price falls this far below what it paid, so one fall can’t take more than this from that buy.';
 
+/** What the rule builder hands its screen: the sections to show, and what the pinned button needs. */
+export type RuleFormParts = {
+  /** The form's sections. */
+  fields: ReactNode;
+  values: RuleValues;
+  /** Why it can't be sent yet, or null. */
+  problem: string | null;
+  submit: () => void;
+  /** Back to the values it started with. */
+  reset: () => void;
+};
+
 /**
  * The rule builder: the coin, each setting in steps (or an amount), the stop-loss (required, and it says why), mode
- * and name. Used to make a rule and to change one.
+ * and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
+ * button needs, so the screen can keep that button in the thumb zone.
  */
 export function RuleForm({
   template,
   coins,
   initial,
   n,
-  submitLabel,
-  busy,
   disabledReason,
   onSubmit,
+  children,
 }: {
   template: RuleTemplate;
   /** The coins of your level. */
@@ -38,11 +50,10 @@ export function RuleForm({
   initial: RuleValues;
   /** The first section's number. */
   n: number;
-  submitLabel: string;
-  busy: boolean;
   /** Why the button is off (beyond the form's own checks), such as "Nothing changed yet." */
   disabledReason?: (values: RuleValues) => string | null;
   onSubmit: (values: RuleValues) => void;
+  children: (parts: RuleFormParts) => ReactNode;
 }) {
   const nav = useNav();
   const { me } = useSession();
@@ -68,8 +79,15 @@ export function RuleForm({
   const values = { params, mode, name };
   const problem = ruleProblem(template, params) ?? disabledReason?.(values) ?? null;
   const num = (n: number) => String(n).padStart(2, '0');
+  const initialUsd = usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '';
+  const reset = () => {
+    setParams(initial.params);
+    setMode(initial.mode);
+    setName(initial.name);
+    setUsdText(initialUsd);
+  };
 
-  return (
+  const fields = (
     <>
       <Section n={num(n)} title="Coin">
         <Card padded>
@@ -159,13 +177,23 @@ export function RuleForm({
       <Section n={num(n + 4)} title="Name">
         <Card padded>
           <TextField label="Name (optional)" value={name} onChange={setName} placeholder={coin ? defaultRuleName(template.template, params) : 'A name for this rule'} maxLength={60} />
-          {!problem ? <Text style={[text.body, shared.gap16]}>{ruleSummary(template.template, params)}</Text> : null}
-          <Button label={submitLabel} variant="primary" onPress={() => onSubmit(values)} loading={busy} disabledReason={problem} style={shared.gap16} />
+          {!problem ? (
+            <View style={[styles.readout, shared.gap16]}>
+              <Text style={text.small}>What it does</Text>
+              <Text style={[text.body, shared.ink, shared.gap4]}>{ruleSummary(template.template, params)}</Text>
+            </View>
+          ) : null}
         </Card>
       </Section>
     </>
   );
+
+  return children({ fields, values, problem, submit: () => onSubmit(values), reset });
 }
+
+const styles = StyleSheet.create({
+  readout: { padding: 12, borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset },
+});
 
 /** A rule's values for the form. */
 export const valuesOf = (rule: Rule): RuleValues => ({ params: rule.params, mode: rule.mode, name: rule.name });
