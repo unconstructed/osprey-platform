@@ -21,8 +21,9 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
 
 1. **Keep the palette.** The colours in `apps/mobile/src/theme.ts` (`color`) are the owner's chosen scheme: paper,
    vellum cards, ink, and orange (`accent`) only for "act" or "live". Don't add new hues or swap the light paper
-   theme for a dark one. You may add tints/alpha variants of existing colours in `theme.ts`. The dark-mode rules in
-   2D apply only to the existing dark surfaces (`display`, `graphite`) or if the owner asks for a dark mode.
+   theme for a dark one. You may add tints/alpha variants of existing colours in `theme.ts`, following section 9.
+   The dark-mode rules in 9.4 apply only to the existing dark surfaces (`display`, `graphite`) or if the owner asks
+   for a dark mode.
 2. **Keep the type.** Inter Tight + DM Mono (`font` in `theme.ts`) replace the system font stack in 2B. Keep the
    design's ×1.25 scale and 8-pt grid unless a rule below needs a specific size (e.g. 16 pt inputs).
 3. **Design source:** read `docs/design/orrery-home-directions.html` and `theme.ts` before changing anything. Put
@@ -36,13 +37,12 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
    (`src/lib/paper.ts`, `src/state/*`) beyond what the UI needs; change behaviour only where a rule below says to.
 6. **Must still pass:** lint, typecheck and unit tests (`pnpm -r lint`, `pnpm -r typecheck`, `pnpm -r test`, or the
    scripts in `apps/mobile/package.json`). Check web renders with `npx expo start --web` and a Playwright screenshot
-   at 390×844 and 1280×800 when you can; look at the screenshots yourself before calling a screen done.
+   at 390×844 and 375×667 (small phone) when you can; look at the screenshots yourself before calling a screen done.
 7. **Work in small steps:** one screen or one shared component per commit, with a plain message. If a change
    alters `docs/architecture.md`'s picture (rare for UI work), update it in the same commit (repo rule 6).
-8. **Section 9's token values are examples, not ours.** Use its semantic names (canvas, surface, elevated, border,
-   text primary/secondary/muted, accent, status, radius, easing, z-index) as the *structure* for `theme.ts`, but fill
-   them from the existing Orrery colours: canvas = `paper`, surface = `surface`/`vellum`, elevated = `sunk`, accent =
-   `accent` (orange), text = `ink`/`ink2`, danger = `loss`. Never bring in its slate/blue values.
+8. **Colour slots are filled from the Orrery palette.** `theme.ts` already maps the semantic names (canvas,
+   surface, elevated, borderSubtle, textPrimary/Secondary, accent, onAccent, success, warning, danger) onto the
+   palette; section 9 has the mapping. Never bring in outside values (slate, blue, green).
 9. **Engagement without pushing trades.** This is a trading app. Use section 6 to reward understanding and finishing
    things (setup progress, a reviewed signal, a completed Demo trade, a mix that matches its target), never to make
    people trade more often: no trade-count streaks, no badges for volume, no rewards on a random schedule tied to
@@ -50,7 +50,12 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
 10. **Login stays Privy email** unless the owner says otherwise. Apple/Google/passkey sign-in (6.2) needs Privy
     dashboard setup: propose it as a question, don't build it. Demo already lets people explore before signing in;
     keep that.
-11. **Report back** to the caller in the repo's format: Tasks run, What was done, Why, Token cost, Questions
+11. **Phone first; desktop is on hold** (owner, 2026-12-04: "let's not worry about the desktop version, we can build
+    that later"). Design and check every change at phone sizes (390×844, 375×667). The tablet rail and desktop
+    sidebar that already exist must keep working (no crashes, nothing cut off), but don't add desktop-only
+    features, polish desktop layouts or spend review time on desktop-only findings. Sections 3 and 4B's desktop
+    columns are for later.
+12. **Report back** to the caller in the repo's format: Tasks run, What was done, Why, Token cost, Questions
    (numbered, recommendation first), What's next. Short; it will be read on a phone.
 
 ---
@@ -114,15 +119,16 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
 * Label→input `6`; related items in a card `8–12`; card padding `16` phone / `24` desktop; gap between cards
   `12` phone / `16–24` desktop; between major sections `32–48`.
 
-### D. Dark Surfaces, Elevation & Z-Index (see 0.1)
-* Never pure `#000` for large surfaces. Dark elevation by lightness steps (canvas +0% → card +4% → sheet +8%) with
-  a `1px rgba(255,255,255,0.08)` top hairline, not heavy shadows.
-* Z-index scale (put in `theme.ts`): 0 canvas · 10 cards, sticky headers · 20 tab bar, rails, top bars ·
-  30 dropdowns, tooltips, popovers · 40 sheets, drawers, backdrops · 50 alerts, toasts.
+### D. Z-Index Elevation Scale
+* In `theme.ts` (`z`): 0 canvas · 10 cards, sticky headers · 20 tab bar, rails, top bars · 30 dropdowns, tooltips,
+  popovers · 40 sheets, drawers, backdrops · 50 alerts, toasts.
+* Dark surfaces and elevation: see 9.4.
 
 ---
 
 ## 3. CROSS-PLATFORM RESPONSIVE ARCHITECTURE (MOBILE → WEB)
+
+Desktop is on hold (0.11): build and check the phone column; keep existing tablet/desktop layouts working.
 
 Build at `375–430` wide first; adapt without hiding core features (`useWindowDimensions`):
 
@@ -230,13 +236,42 @@ Activity.
 
 ---
 
-## 9. SEMANTIC DESIGN TOKENS (structure only — values from theme.ts, see 0.8)
+## 9. COLOUR SCIENCE & PERCEPTUAL BALANCE (the owner's rules, applied to the Orrery palette)
 
-Give `theme.ts` these semantic names so screens never reach for raw colours:
-canvas, surface, elevated · borderSubtle, borderStrong · textPrimary, textSecondary, textMuted · accent,
-accentPressed, onAccent · success, warning, danger · radius sm 8 / md 12 / lg 20 (sheets) / full · easing outExpo
-`(0.22, 1, 0.36, 1)`, inSnappy `(0.4, 0, 1, 1)`, overshoot `(0.34, 1.56, 0.64, 1)` · z-index scale from 2D.
-Keep the existing `color` keys working (alias them) so nothing breaks in one go.
+These rules decide how colour is *used*, not which colours exist: the palette in `theme.ts` stays (0.1). When you
+add a tint, wash or colour use, check it with a short script (OKLCH from hex, WCAG contrast ratio) and say the
+numbers in your report.
+
+1. **60-30-10 isolation (Von Restorff).** 60% canvas (`canvas` = `paper`); 30% structure (`surface`, `vellum`,
+   `elevated` = `sunk`, `borderSubtle` = `line`, the dark `display` card); 10% accent (`accent`, orange) only for the
+   one primary CTA per view, the active tab mark, focus rings, and "live" status (0.1). Never use orange for
+   decoration, illustration or passive badges; the halftone sun on Home stays as the design's signature (the one exception).
+2. **Perceptual uniformity (OKLCH).** Status colours should carry equal visual weight, so match their OKLCH
+   lightness (L) when they appear side by side. Today they don't: success = `ink` (L 0.22), danger = `loss` (L 0.53),
+   warning = `mustard` (L 0.78). Gain is deliberately ink, not green: keep that. If warning and danger ever sit
+   together as text or fills, add a darker mustard tint (same hue ≈ 84, L ≈ 0.53) in `theme.ts` rather than a new hue.
+3. **Undertone tinting.** The neutrals already share a warm undertone: OKLCH hue ≈ 88–107, chroma 0.004–0.015
+   (`paper` L 0.94 C 0.008, `surface` 0.97/0.005, `sunk` 0.91/0.010, `line` 0.87/0.011, `ink2` 0.48/0.010). Any new
+   grey, wash, skeleton or border must sit in that band (hue 85–110, chroma ≤ 0.015). Never use pure greys (chroma 0),
+   cool greys or `#000`/`#FFF`; washes are made from palette colours at an alpha (as `inkWash`, `hoverWash` are).
+4. **Halation and chromostereopsis.** No pure `#000000` backgrounds or pure `#FFFFFF` text on dark: the dark card
+   is `display` `#1C1C1A` with `onDisplay` `#EDEBE5` text (14.3:1). Dark elevation goes by lightness steps (canvas
+   +0% → card +4% → sheet +8%) with a `1px` light hairline on the top edge, not heavy shadows. Never put saturated red
+   or orange right next to saturated blue without a neutral border (the palette has no blue; keep it that way).
+5. **Colour-blind safety.** Never show state by colour alone. Gains and losses always carry a sign (+/−) or an arrow
+   as well as colour; live/demo dots always sit beside a text label; errors carry an icon or words.
+6. **Contrast (measured, WCAG 2.x).** Text needs 4.5:1 (3:1 if large); meaningful non-text marks need 3:1.
+   * Fine as text: `ink2` on paper 5.6, on surface 6.1, on sunk 5.1; `loss` on paper 4.7, on surface 5.2;
+     `onDisplay2` on display 6.0; `accent` on display 5.1; `accentInk` on accent 5.2.
+   * **Not text on light surfaces:** `accent` on paper 2.8, `sage` 2.1, `mustard` 1.7. Use them only for fills, dots
+     and marks that have a text label next to them, and put dark text (`accentInk`) on top of them.
+7. **Slot mapping (for reference).** canvas `paper` · surface `surface`/`vellum` · elevated `sunk` · borderSubtle
+   `line` · borderStrong `ink2` · textPrimary `ink` · textSecondary `ink2` · accent `accent` · onAccent `accentInk` ·
+   accentPressed `#DC4F19` · success `ink` · warning `mustard` · danger `loss` · scrim `ink` at 50%. There is no
+   dark theme and no `accentSecondary`; ask the owner before adding either.
+
+Other tokens in `theme.ts`: `radius` sm 8 / md 12 / lg 20 (sheets) / full; `ease` outExpo `(0.22, 1, 0.36, 1)`,
+inSnappy `(0.4, 0, 1, 1)`, overshoot `(0.34, 1.56, 0.64, 1)`; the z-index scale from 2D.
 
 ---
 
@@ -256,7 +291,9 @@ Before committing a screen, check:
 * Hover only for web pointers, so touch never sticks?
 * Loading uses layout-matched skeletons; rapid actions are optimistic?
 * Safe-area insets on headers, tab bar and pinned CTAs?
-* Palette and fonts unchanged (0.1, 0.2); lint, typecheck, tests pass; screenshots checked (0.6)?
+* Colour: accent only on the one CTA, active tab, focus and live; no state by colour alone; text contrast measured;
+  new tints inside the warm neutral band (section 9)?
+* Palette and fonts unchanged (0.1, 0.2); lint, typecheck, tests pass; phone screenshots checked (0.6)?
 
 ---
 
@@ -266,4 +303,4 @@ Before committing a screen, check:
 2. List the rule breaks and the biggest "boring" problems (flat hierarchy, no motion, no feedback, weak hero
    numbers, dead empty states), ranked by impact.
 3. Fix the top items: tokens and shared components first (every screen benefits), then screens.
-4. Verify (0.6), commit, report (0.11).
+4. Verify (0.6), commit, report (0.12).
