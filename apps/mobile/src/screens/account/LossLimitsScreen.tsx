@@ -7,6 +7,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
+import { SavedBar, useSavedFlash } from './parts';
 import { LOSS_LIMIT_OPTIONS, lossLimitsPatch, lossLimitsSummary, pauseText, withCurrent, type LossLimit } from './logic';
 
 // Daily and weekly loss limits (PUT /me/limits). When one is hit, everything automatic pauses until you resume.
@@ -19,9 +20,12 @@ export function LossLimitsScreen() {
   const [weekly, setWeekly] = useState<LossLimit>(limits.weeklyLossLimitPct as LossLimit);
   const patch = lossLimitsPatch(limits, { daily, weekly });
   const byLossLimit = me.pause.paused && me.pause.reason !== 'user';
+  const [saved, flash] = useSavedFlash();
 
   async function save() {
-    if (patch) await run(() => api.setLimits(patch), { invalidates: ['me', 'activity'], success: 'Loss limits saved.' });
+    if (!patch) return;
+    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'activity'], success: 'Loss limits saved.' });
+    if (done) flash();
   }
   async function resume() {
     await run(api.resumeTrading, { success: 'Trading is back on.' });
@@ -29,7 +33,22 @@ export function LossLimitsScreen() {
   }
 
   return (
-    <ScreenFrame title="Loss limits">
+    <ScreenFrame
+      title="Loss limits"
+      pinned={
+        saved ? (
+          <SavedBar label="Loss limits saved" />
+        ) : (
+          <Button
+            label="Save loss limits"
+            variant="primary"
+            onPress={() => void save()}
+            loading={busy}
+            disabledReason={patch ? null : 'Nothing changed yet.'}
+          />
+        )
+      }
+    >
       <Section n="01" title="Loss limits" meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
           <Text style={text.body}>Pick how far your account may fall before Osprey stops all automatic trading. Off means no limit.</Text>
@@ -53,14 +72,6 @@ export function LossLimitsScreen() {
             />
             <Text style={[text.fine, styles.gap4]}>Counted from its value at the start of the week (Monday, UTC).</Text>
           </View>
-          <Button
-            label="Save loss limits"
-            variant="primary"
-            onPress={() => void save()}
-            loading={busy}
-            disabledReason={patch ? null : 'Nothing changed yet.'}
-            style={styles.gap24}
-          />
         </Card>
       </Section>
 
@@ -81,7 +92,7 @@ export function LossLimitsScreen() {
             <Text style={[text.body, styles.gap8]}>{pauseText(me.pause).detail}</Text>
             <Button
               label="Resume trading"
-              variant="primary"
+              variant="ink"
               icon="play"
               onPress={() => void resume()}
               loading={busy}
@@ -98,5 +109,4 @@ const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  gap24: { marginTop: 24 },
 });

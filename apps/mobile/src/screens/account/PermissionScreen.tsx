@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun, type ApiKey } from '../../api/hooks';
+import { useApi, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, PlaceholderBadge, Row, Section } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
+import { FormSkeleton } from '../strategies/skeletons';
 import { color, text } from '../../theme';
 import {
   capsText,
@@ -24,6 +25,7 @@ import {
   reminderText,
   smallerCap,
 } from './logic';
+import { SavedBar, useSavedFlash } from './parts';
 
 // The auto-trading permission (simulated for the alpha): what Auto-trade may do without asking each time.
 
@@ -33,19 +35,27 @@ const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 const SIMULATED =
   'Simulated for the alpha: a pretend version of the permission your Privy wallet will give Osprey later. No real wallet permission is set, and it only covers pretend money.';
 
+const TITLE = 'Auto-trading permission';
+
 export function PermissionScreen() {
   const q = useApi('permission', api.getPermission);
-  return (
-    <ScreenFrame title="Auto-trading permission">
-      <Loaded q={q} label="Loading the permission">
-        {/* A new answer (granted, revoked, new caps) starts the form again from it. */}
-        {(p) => <PermissionBody key={`${p.status}:${p.grantedAt}:${p.maxPerTradeUsd}:${p.maxPerDayUsd}`} p={p} />}
-      </Loaded>
-    </ScreenFrame>
-  );
+  // Lives here, not in the form: a grant brings a new answer, which starts the form again.
+  const [granted, flash] = useSavedFlash();
+  const p = q.data;
+  if (!p) {
+    return (
+      <ScreenFrame title={TITLE}>
+        <Loaded q={q} label="Loading the permission" skeleton={<FormSkeleton label="Loading the permission" sections={2} />}>
+          {() => null}
+        </Loaded>
+      </ScreenFrame>
+    );
+  }
+  // A new answer (granted, revoked, new caps) starts the form again from it.
+  return <PermissionBody key={`${p.status}:${p.grantedAt}:${p.maxPerTradeUsd}:${p.maxPerDayUsd}`} q={q} p={p} granted={granted} onGranted={flash} />;
 }
 
-function PermissionBody({ p }: { p: Permission }) {
+function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>; p: Permission; granted: boolean; onGranted: () => void }) {
   const { me } = useSession();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'grant' | 'revoke' | null>(null);
@@ -72,11 +82,12 @@ function PermissionBody({ p }: { p: Permission }) {
       setSheet(null);
       return;
     }
-    await run(() => api.grantPermission({ maxPerTradeUsd: trade, maxPerDayUsd: day }), {
+    const done = await run(() => api.grantPermission({ maxPerTradeUsd: trade, maxPerDayUsd: day }), {
       invalidates: CHANGES,
       success: active ? 'Permission renewed for 90 days.' : 'Auto-trading permission is on.',
     });
     setSheet(null);
+    if (done) onGranted();
   }
   async function revoke() {
     await run(api.revokePermission, { invalidates: CHANGES, success: 'Auto-trading permission is off.' });
@@ -84,7 +95,22 @@ function PermissionBody({ p }: { p: Permission }) {
   }
 
   return (
-    <>
+    <ScreenFrame
+      title={TITLE}
+      pinned={
+        granted ? (
+          <SavedBar label="Permission on" />
+        ) : (
+          <Button
+            label={active ? 'Grant again for 90 days' : 'Grant permission'}
+            variant="primary"
+            onPress={() => setSheet('grant')}
+            disabledReason={capsReason}
+          />
+        )
+      }
+    >
+      <Loaded q={q}>{() => null}</Loaded>
       <Section n="01" title="Permission" meta={<Meta led={<Led on={status.on} />}>{status.label}</Meta>}>
         <Card>
           <View style={styles.pad}>
@@ -111,7 +137,7 @@ function PermissionBody({ p }: { p: Permission }) {
               <Row label="Used today" detail="Auto-trade fills today" value={formatUsd(p.usedTodayUsd)} />
               {p.grantedAt ? <Row label="Granted" value={formatDay(p.grantedAt)} /> : null}
               <View style={styles.pad}>
-                <Button label="Revoke" variant="danger" onPress={() => setSheet('revoke')} />
+                <Button label="Revoke permission" variant="danger" onPress={() => setSheet('revoke')} />
               </View>
             </>
           ) : null}
@@ -163,14 +189,7 @@ function PermissionBody({ p }: { p: Permission }) {
               Trading is paused. The permission only works once you resume.
             </Text>
           ) : null}
-          <Button
-            label={active ? 'Grant again for 90 days' : 'Grant permission'}
-            variant="primary"
-            onPress={() => setSheet('grant')}
-            disabledReason={capsReason}
-            style={styles.gap24}
-          />
-          <Text style={[text.fine, styles.gap8]}>{SIMULATED}</Text>
+          <Text style={[text.fine, styles.gap16]}>{SIMULATED}</Text>
         </Card>
       </Section>
 
@@ -178,7 +197,8 @@ function PermissionBody({ p }: { p: Permission }) {
         visible={sheet === 'grant'}
         title={active ? 'Grant it again?' : 'Allow auto-trading?'}
         body={`Osprey may swap ${listCoins(p.allowedCoins)} for you, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days. Money can never leave your wallet. Simulated for the alpha.`}
-        confirmLabel={active ? 'Grant again' : 'Allow'}
+        confirmLabel={active ? 'Grant again' : 'Allow auto-trading'}
+        cancelLabel="Not now"
         busy={busy}
         onConfirm={() => void grant()}
         onCancel={() => setSheet(null)}
@@ -187,13 +207,14 @@ function PermissionBody({ p }: { p: Permission }) {
         visible={sheet === 'revoke'}
         title="Revoke the permission?"
         body="Auto-trade strategies, rules and buys stop trading until you grant it again. Approve-each-trade keeps working, and nothing is sold."
-        confirmLabel="Revoke"
+        confirmLabel="Revoke permission"
+        cancelLabel="Keep it on"
         danger
         busy={busy}
         onConfirm={() => void revoke()}
         onCancel={() => setSheet(null)}
       />
-    </>
+    </ScreenFrame>
   );
 }
 
@@ -213,5 +234,4 @@ const styles = StyleSheet.create({
   bullet: { flexDirection: 'row', gap: 8, marginTop: 8 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  gap24: { marginTop: 24 },
 });

@@ -8,6 +8,7 @@ import { Button, Card, Choice, Meta, OptionalAmountField, Section } from '../../
 import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
+import { SavedBar, useSavedFlash } from './parts';
 import { formatCap, LIMIT_MAX_USD, LIMIT_MIN_USD, limitsPatch, limitsSummary, optionalAmount, SLIPPAGE_OPTIONS, withCurrent } from './logic';
 
 // The most per trade, the most per day and slippage (PUT /me/limits). The trade and day limits are optional: none
@@ -26,6 +27,7 @@ export function LimitsScreen() {
   const [perTrade, setPerTrade] = useState(() => asText(limits.maxPerTradeUsd));
   const [perDay, setPerDay] = useState(() => asText(limits.maxPerDayUsd));
   const [slippage, setSlippage] = useState(limits.slippagePct);
+  const [saved, flash] = useSavedFlash();
 
   const form = { maxPerTradeUsd: optionalAmount(tradeOn, perTrade), maxPerDayUsd: optionalAmount(dayOn, perDay), slippagePct: slippage };
   const patch = limitsPatch(limits, form);
@@ -37,11 +39,22 @@ export function LimitsScreen() {
         : null;
 
   async function save() {
-    if (patch) await run(() => api.setLimits(patch), { invalidates: ['me', 'permission', 'activity'], success: 'Limits saved.' });
+    if (!patch) return;
+    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'permission', 'activity'], success: 'Limits saved.' });
+    if (done) flash();
   }
 
   return (
-    <ScreenFrame title="Limits">
+    <ScreenFrame
+      title="Limits"
+      pinned={
+        saved ? (
+          <SavedBar label="Limits saved" />
+        ) : (
+          <Button label="Save limits" variant="primary" onPress={() => void save()} loading={busy} disabledReason={reason} />
+        )
+      }
+    >
       <Section n="01" title="Limits" meta={<Meta>Every trade</Meta>}>
         <Card padded>
           <Text style={text.body}>
@@ -87,14 +100,6 @@ export function LimitsScreen() {
               Default 2%.
             </Text>
           </View>
-          <Button
-            label="Save limits"
-            variant="primary"
-            onPress={() => void save()}
-            loading={busy}
-            disabledReason={reason}
-            style={styles.gap24}
-          />
         </Card>
       </Section>
 
@@ -119,5 +124,4 @@ const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  gap24: { marginTop: 24 },
 });
