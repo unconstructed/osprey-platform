@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, Empty, Loaded, Section } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
 import { levelCutNote, overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -39,30 +39,44 @@ export function RecurringEditScreen({ id }: { id?: string }) {
   const levels = useApi('riskLevels', api.getRiskLevels);
   const nav = useNav();
   const title = id ? 'Change recurring buy' : 'New recurring buy';
+  const rb = id ? list.data?.find((r) => r.id === id) : undefined;
 
-  if (!id) {
-    return (
-      <ScreenFrame title={title}>
-        <Loaded q={levels} label="Loading your coins">
-          {(lv) => <RecurringForm levels={lv} />}
-        </Loaded>
-      </ScreenFrame>
-    );
-  }
+  // Loaded: the form brings its own frame, so it can pin Save in the thumb zone.
+  if (levels.data && (!id || rb)) return <RecurringForm title={title} levels={levels.data} existing={rb} />;
   return (
     <ScreenFrame title={title}>
-      <Loaded q={list}>
-        {(all) => {
-          const rb = all.find((r) => r.id === id);
-          if (!rb) return <Empty title="This recurring buy is gone" body="It may have been deleted." action={{ label: 'Back to recurring buys', onPress: nav.back }} />;
-          return <Loaded q={levels}>{(lv) => <RecurringForm levels={lv} existing={rb} />}</Loaded>;
-        }}
-      </Loaded>
+      {id ? (
+        <Loaded q={list} skeleton={<FormSkeleton />}>
+          {() => (rb ? null : <Empty title="This recurring buy is gone" body="It may have been deleted." action={{ label: 'Back to recurring buys', onPress: nav.back }} />)}
+        </Loaded>
+      ) : null}
+      {!id || rb ? (
+        <Loaded q={levels} skeleton={<FormSkeleton />}>
+          {() => null}
+        </Loaded>
+      ) : null}
     </ScreenFrame>
   );
 }
 
-function RecurringForm({ levels, existing }: { levels: RiskLevel[]; existing?: RecurringBuy }) {
+/** While the form's facts load: its three cards, sized like the real ones. */
+function FormSkeleton() {
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Loading your coins" aria-busy>
+      {[120, 140, 96].map((h, i) => (
+        <View key={i} style={i > 0 ? styles.gap32 : null}>
+          <Skeleton width={120} height={12} />
+          <Card padded style={styles.gap8}>
+            <Skeleton width="40%" height={12} />
+            <Skeleton width="100%" height={h - 40} radius={12} style={styles.gap8} />
+          </Card>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function RecurringForm({ title, levels, existing }: { title: string; levels: RiskLevel[]; existing?: RecurringBuy }) {
   const { me } = useSession();
   const nav = useNav();
   const { run, busy } = useRun();
@@ -90,8 +104,20 @@ function RecurringForm({ levels, existing }: { levels: RiskLevel[]; existing?: R
     if (done) nav.back();
   };
 
+  // Save is the screen's one action, pinned in the thumb zone (above the keyboard while typing the amount).
+  const pinned = (
+    <Button
+      label={existing ? 'Save changes' : 'Set up buy'}
+      accessibilityLabel={existing ? 'Save changes' : 'Set up recurring buy'}
+      variant="primary"
+      onPress={() => void save()}
+      loading={busy}
+      disabledReason={amountError ?? (body ? (coins.length === 0 ? 'Your risk level has no coins to buy.' : null) : 'Enter an amount.')}
+    />
+  );
+
   return (
-    <>
+    <ScreenFrame title={title} pinned={pinned}>
       <Section n="01" title="What to buy">
         <Card padded>
           {coins.length > 0 ? (
@@ -145,17 +171,8 @@ function RecurringForm({ levels, existing }: { levels: RiskLevel[]; existing?: R
         </Card>
       </Section>
 
-      <View style={styles.gap32}>
-        <Button
-          label={existing ? 'Save changes' : 'Set up recurring buy'}
-          variant="primary"
-          onPress={() => void save()}
-          loading={busy}
-          disabledReason={amountError ?? (body ? (coins.length === 0 ? 'Your risk level has no coins to buy.' : null) : 'Enter an amount.')}
-        />
-        <Text style={[text.fine, styles.gap8]}>Pretend money only. You can pause or delete it any time.</Text>
-      </View>
-    </>
+      <Text style={[text.fine, styles.gap16]}>Pretend money only. You can pause or delete it any time.</Text>
+    </ScreenFrame>
   );
 }
 

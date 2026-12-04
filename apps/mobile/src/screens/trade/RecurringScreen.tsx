@@ -6,7 +6,8 @@ import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, Section } from '../../components/ui';
+import { Notice } from '../../components/StateView';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, Section, Skeleton } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import { runState, runText } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -42,19 +43,29 @@ export function RecurringScreen() {
     if (ok) setDeleting(null);
   };
 
+  // With buys listed, Add is the screen's one action, pinned in the thumb zone. With none, the empty state offers it.
+  const pinned =
+    q.data && q.data.length > 0 ? <Button label="Add recurring buy" variant="primary" onPress={() => nav.push({ name: 'recurringEdit' })} /> : undefined;
+
   return (
-    <ScreenFrame title="Recurring buys">
+    <ScreenFrame title="Recurring buys" pinned={pinned}>
       <Section n="01" title="Your recurring buys">
         {me.pause.paused ? (
-          <Text style={[text.fine, styles.warn]}>Pause everything is on, so no recurring buy runs until you resume trading in Account. A buy that falls due while paused is skipped, not made up later.</Text>
+          <Notice
+            tone="warn"
+            title="Paused with everything"
+            body="No recurring buy runs until you resume trading in Account. A buy that falls due while paused is skipped, not made up later."
+            style={styles.gapBelow}
+          />
         ) : null}
-        <Loaded q={q}>
+        <Loaded q={q} skeleton={<RecurringSkeleton />}>
           {(list) =>
             list.length === 0 ? (
               <Empty
+                icon="refresh"
                 title="No recurring buys yet"
                 body="Buy a coin with pretend money every hour, day, week or month, on its own or after your OK each time."
-                action={{ label: 'Set up a recurring buy', onPress: () => nav.push({ name: 'recurringEdit' }) }}
+                action={{ label: 'Set up a recurring buy', onPress: () => nav.push({ name: 'recurringEdit' }), variant: 'primary' }}
               />
             ) : (
               <View style={styles.list}>
@@ -79,12 +90,6 @@ export function RecurringScreen() {
         </Loaded>
       </Section>
 
-      {q.data && q.data.length > 0 ? (
-        <Section n="02" title="Add">
-          <Button label="Add a recurring buy" variant="primary" onPress={() => nav.push({ name: 'recurringEdit' })} />
-        </Section>
-      ) : null}
-
       <Text style={[text.fine, styles.gap16]}>
         Pretend money. Each run is a buy at the live price with the 0.3% fee. Auto-trade needs the auto-trading permission in Account;
         Approve each trade waits 30 minutes for your OK on Home.
@@ -94,7 +99,8 @@ export function RecurringScreen() {
         visible={deleting !== null}
         title="Delete this recurring buy?"
         body={deleting ? `${describeBuy(deleting)}: ${describeSchedule(deleting, localOffsetMinutes())}. It stops for good, and anything waiting for your OK is cancelled.` : undefined}
-        confirmLabel="Delete"
+        confirmLabel="Delete buy"
+        cancelLabel="Keep buy"
         danger
         busy={busy}
         onConfirm={() => void remove()}
@@ -146,13 +152,33 @@ function RecurringCard({
   );
 }
 
+/** While the list loads: two buy cards, sized like the real ones. */
+function RecurringSkeleton() {
+  return (
+    <View style={styles.list} accessibilityRole="progressbar" accessibilityLabel="Loading your recurring buys" aria-busy>
+      {[0, 1].map((i) => (
+        <Card key={i} padded>
+          <Skeleton width="60%" height={20} />
+          <Skeleton width="80%" height={14} style={styles.gap8} />
+          <Skeleton width="50%" height={12} style={styles.gap16} />
+          <View style={[styles.buttons, styles.gap16]}>
+            {[0, 1, 2].map((k) => (
+              <Skeleton key={k} width="31%" height={48} radius={8} />
+            ))}
+          </View>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  gapBelow: { marginBottom: 8 },
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
   grow: { flex: 1 },
   list: { gap: 8 },
-  warn: { marginBottom: 8, color: color.loss },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
