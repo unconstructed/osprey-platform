@@ -18,6 +18,7 @@ import { Tap, webOnly } from './ui';
 //
 // On the web, closing gives focus back to whatever had it when the sheet opened (a
 // tile, say), so a keyboard user carries on from their place, not the top of the page.
+// If that can't take it back (gone, or now disabled), focus goes to returnFocusRef.
 
 type Focusable = { focus?: () => void } | null;
 
@@ -82,6 +83,11 @@ class SheetDrag {
   }
 }
 
+/** Web: an element on the page a keyboard user can carry on from (not the page itself, not a switched-off control). */
+function canFocus(el: Element | null): el is HTMLElement {
+  return el instanceof HTMLElement && el !== document.body && el.isConnected && el.getAttribute('aria-disabled') !== 'true';
+}
+
 export type SheetProps = {
   visible: boolean;
   /** Close asked for: the close button, the scrim, a drag down, Escape or Android back. */
@@ -95,6 +101,8 @@ export type SheetProps = {
   children?: ReactNode;
   /** Focused once the sheet has arrived (an amount field, say). */
   initialFocusRef?: RefObject<Focusable>;
+  /** Web: focused as the sheet goes if what opened it can't take focus back (gone, or now disabled). */
+  returnFocusRef?: RefObject<Focusable>;
   /**
    * Phones only: heights the sheet rests at, as fractions of the tallest it may be,
    * like [0.5, 1]. It opens at the first, drags between them, and goes to the tallest
@@ -103,7 +111,7 @@ export type SheetProps = {
   snap?: readonly number[];
 };
 
-export function Sheet({ visible, onClose, onClosed, kind, title, footer, children, initialFocusRef, snap }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, kind, title, footer, children, initialFocusRef, returnFocusRef, snap }: SheetProps) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -127,9 +135,9 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
   const drag = ctl.drag;
   const [sheetHeight, setSheetHeight] = useState(0);
 
-  const latest = useRef({ onClose, onClosed, initialFocusRef });
+  const latest = useRef({ onClose, onClosed, initialFocusRef, returnFocusRef });
   useEffect(() => {
-    latest.current = { onClose, onClosed, initialFocusRef };
+    latest.current = { onClose, onClosed, initialFocusRef, returnFocusRef };
   });
 
   // Web: what had focus as the sheet opened. A layout effect, so it runs before the
@@ -146,8 +154,9 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
     if (!WEB || mounted || typeof document === 'undefined') return;
     const el = opener.current;
     opener.current = null;
-    const lost = document.activeElement === null || document.activeElement === document.body;
-    if (el && el.isConnected && lost) el.focus();
+    if (canFocus(document.activeElement)) return;
+    if (canFocus(el)) el.focus();
+    if (!canFocus(document.activeElement)) latest.current.returnFocusRef?.current?.focus?.();
   }, [mounted]);
 
   useEffect(() => {

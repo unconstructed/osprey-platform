@@ -41,7 +41,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const twoCols = layout.contentWidth >= TWO_COLUMNS;
   const table = twoCols && tableFits(layout.contentWidth, layout.cardGap, layout.cardPad);
   const { navigate, seenFillCount } = useSession();
-  const { account, reset, loadFailed, retryLoad } = useDemo();
+  const { account, reset, loadFailed, retryLoad, saveFailures } = useDemo();
   const { quotes, loading: pricesLoading } = usePrices();
   const toast = useToast();
   // Trades made since Activity was last open, read once as it opens (the shell counts
@@ -67,7 +67,11 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [facts, setFacts] = useState('');
   const keepRef = useRef<ViewInstance>(null);
+  // Web: where focus lands after a reset, since Start over is off by then.
+  const tryRef = useRef<ViewInstance>(null);
   const didReset = useRef(false);
+  // Save failures counted as Reset Demo was pressed, to tell whether the device kept the new account.
+  const failuresAtReset = useRef(0);
   const askReset = () => {
     if (!account) return;
     setFacts(resetFacts(account.fills.length, total, { unread: loadFailed, startUsd: DEMO_START_USD }));
@@ -76,6 +80,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const keepDemo = () => setConfirmOpen(false);
   const confirmReset = () => {
     haptics.warn();
+    failuresAtReset.current = saveFailures;
     reset();
     didReset.current = true;
     setConfirmOpen(false);
@@ -84,6 +89,8 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const onConfirmClosed = () => {
     if (!didReset.current) return;
     didReset.current = false;
+    // Not kept on the device: the shell's error, with its Try again, stays up instead.
+    if (saveFailures > failuresAtReset.current) return;
     toast.show({ text: `Demo reset to ${formatUsd(DEMO_START_USD, 0)}`, tone: 'success' });
   };
 
@@ -121,7 +128,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   );
 
   let list: ReactNode;
-  if (!account) list = <RowsSkeleton />;
+  if (!account) list = <RowsSkeleton table={table} pad={layout.cardPad} />;
   else if (unread) {
     // Not "your log is empty": the saved trades may well be there. The notice above retries.
     list = (
@@ -137,6 +144,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
           title="Your trade log starts here"
           body="Every Demo trade lands here with its price and fee, newest first."
           action={{ label: 'Try a trade', onPress: () => navigate('trade') }}
+          actionRef={tryRef}
         />
       </Card>
     );
@@ -194,8 +202,8 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
         <Text style={text.body}>
           You started with {formatUsd(account?.startUsd ?? DEMO_START_USD, 0)} of pretend money. It stays on this device.
         </Text>
-        {/* Tablet and desktop have it top right in the header instead: one Start over per screen. */}
-        {phone ? <Button label="Start over" variant="ghost" fit disabled={!resettable} onPress={askReset} style={styles.gap16} /> : null}
+        {/* Off while there is nothing to start over, so a first visit has no destructive action. */}
+        <Button label="Start over" variant="ghost" fit disabled={!resettable} onPress={askReset} style={styles.gap16} />
       </Card>
     </Section>
   );
@@ -204,13 +212,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const resetButton = <Button key="reset" label="Reset Demo" variant="danger" onPress={confirmReset} />;
 
   return (
-    <ScreenFrame
-      name="Activity"
-      mode={mode}
-      onModeChange={onModeChange}
-      // Off while there is nothing to start over, so a first visit has no destructive action.
-      action={<Button label="Start over" variant="ghost" disabled={!resettable} onPress={askReset} />}
-    >
+    <ScreenFrame name="Activity" mode={mode} onModeChange={onModeChange}>
       <Sheet
         visible={confirmOpen}
         onClose={keepDemo}
@@ -218,6 +220,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
         kind="confirm"
         title="Start Demo over?"
         initialFocusRef={keepRef}
+        returnFocusRef={tryRef}
         footer={
           // Side by side on the modal, Keep on the left. Stacked on a phone's sheet, Keep
           // at the bottom, where the thumb rests.
@@ -352,21 +355,57 @@ function Fact({
   );
 }
 
-/** Three rows' outline (mark, name, detail, amount) while the account opens. */
-function RowsSkeleton() {
-  const { cardPad } = useLayout();
+/**
+ * The list's outline while the account opens, in the shape it will take: a day
+ * heading, then three rows (phone rows with the coin's mark, or the wide table's
+ * columns under its head), so nothing moves when the trades arrive.
+ */
+function RowsSkeleton({ table, pad }: { table: boolean; pad: number }) {
+  const cell = (width: number, bar: number) => (
+    <View style={[styles.skelCell, { width }]}>
+      <Skeleton width={bar} height={12} />
+    </View>
+  );
   return (
     <Card>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={[styles.row, { paddingHorizontal: cardPad }, i > 0 && styles.rule]}>
-          <Skeleton width={32} height={32} radius={16} />
-          <View style={styles.grow}>
-            <Skeleton width={120} height={16} />
-            <Skeleton width={180} height={12} style={styles.gap8} />
-          </View>
-          <Skeleton width={72} height={16} />
+      {table ? <TableHead /> : null}
+      <View style={[styles.day, { paddingHorizontal: pad }]}>
+        <View style={styles.skelLabel}>
+          <Skeleton width={48} height={12} />
         </View>
-      ))}
+      </View>
+      {[0, 1, 2].map((i) =>
+        table ? (
+          <View key={i} style={[styles.tableRow, { paddingHorizontal: pad }, i > 0 && styles.rule]}>
+            <View style={styles.tableCells}>
+              <View style={[styles.skelLine, { width: COL.when }]}>
+                <Skeleton width={36} height={12} />
+              </View>
+              <View style={[styles.skelLine, styles.grow]}>
+                <Skeleton width={96} height={16} />
+              </View>
+              {cell(COL.qty, 88)}
+              {cell(COL.price, 64)}
+              {cell(COL.fee, 40)}
+              {cell(COL.cash, 64)}
+            </View>
+          </View>
+        ) : (
+          <View key={i} style={[styles.row, { paddingHorizontal: pad }, i > 0 && styles.rule]}>
+            <Skeleton width={32} height={32} radius={16} />
+            <View style={styles.grow}>
+              <View style={[styles.line, styles.skelLine]}>
+                <Skeleton width={120} height={16} style={styles.shrink} />
+                <Skeleton width={72} height={16} />
+              </View>
+              <View style={[styles.line, styles.skelLine, styles.gap4]}>
+                <Skeleton width={152} height={12} style={styles.shrink} />
+                <Skeleton width={36} height={12} />
+              </View>
+            </View>
+          </View>
+        ),
+      )}
     </Card>
   );
 }
@@ -382,6 +421,9 @@ function worthNow(fill: Fill, unsold: ReadonlySet<string>, prices: Prices): Wort
 const nowLine = (now: WorthNow) => `Now ${formatUsd(now.valueUsd)} · ${formatSignedPct(now.changePct, 2)}`;
 
 const isDown = (pct: number) => Number(pct.toFixed(2)) < 0;
+
+/** Keeps a phrase on one line when its text wraps. */
+const nbsp = (s: string) => s.replace(/ /g, '\u00a0');
 
 /** What a screen reader hears for a trade. */
 function fillLabel(fill: Fill, now: WorthNow | null): string {
@@ -527,9 +569,10 @@ function FillRow({
                   {cash}
                 </Text>
               </View>
-              <View style={[styles.line, styles.gap4]}>
-                <Text style={[text.fine, styles.shrink]} numberOfLines={1}>
-                  {`${qty} at ${formatPrice(fill.price)}`}
+              {/* Wraps on narrow phones rather than cutting the price: "0.0951 BTC" over "at $105,234.56". */}
+              <View style={[styles.line, styles.detailLine, styles.gap4]}>
+                <Text style={[text.fine, styles.shrink]} numberOfLines={2}>
+                  {`${nbsp(qty)} ${nbsp(`at ${formatPrice(fill.price)}`)}`}
                 </Text>
                 <Text style={[text.small, styles.time]}>{clockTime(fill.at)}</Text>
               </View>
@@ -569,9 +612,14 @@ const styles = StyleSheet.create({
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   lastRow: { borderBottomLeftRadius: INNER, borderBottomRightRadius: INNER },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  time: { fontVariant: ['tabular-nums'] },
+  // Level with the first line of the detail beside it, also when that wraps to two.
+  detailLine: { alignItems: 'flex-start' },
+  time: { lineHeight: 20, fontVariant: ['tabular-nums'] },
   day: { paddingTop: 16, paddingBottom: 4 },
   fresh: { backgroundColor: color.sunk },
+  skelLine: { height: 20, justifyContent: 'center' },
+  skelLabel: { height: 16, justifyContent: 'center' },
+  skelCell: { height: 20, justifyContent: 'center', alignItems: 'flex-end' },
   tableHead: { height: 40, flexDirection: 'row', alignItems: 'center', gap: COL_GAP, borderBottomWidth: 1, borderBottomColor: color.line },
   tableRow: { minHeight: 48, paddingVertical: 8, justifyContent: 'center' },
   tableCells: { flexDirection: 'row', alignItems: 'center', gap: COL_GAP },

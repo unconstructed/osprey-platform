@@ -58,8 +58,10 @@ function Shell() {
     toldSave.current = saveFailures;
     const again = retrying.current === 'save';
     retrying.current = null;
+    // No trades yet: what wasn't kept is a Demo reset (or a first open), not a trade.
+    const first = fills ? 'Trade done, but not saved on this device.' : 'Demo account not saved on this device.';
     toast.show({
-      text: again ? 'Still not saved on this device.' : 'Trade done, but not saved on this device.',
+      text: again ? 'Still not saved on this device.' : first,
       tone: 'error',
       action: {
         label: 'Try again',
@@ -69,7 +71,7 @@ function Shell() {
         },
       },
     });
-  }, [saveFailures, retrySave, toast]);
+  }, [saveFailures, fills, retrySave, toast]);
   useEffect(() => {
     if (loadFailures <= toldLoad.current) return;
     toldLoad.current = loadFailures;

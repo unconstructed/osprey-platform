@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, type Ref } from 'react';
+import { Animated, StyleSheet, Text, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
@@ -18,6 +18,7 @@ export function EmptyState({
   title,
   body,
   action,
+  actionRef,
   secondary,
   style,
 }: {
@@ -25,6 +26,8 @@ export function EmptyState({
   title: string;
   body: string;
   action?: { label: string; onPress: () => void; variant?: ButtonVariant };
+  /** The action's button itself, to focus it. */
+  actionRef?: Ref<ViewInstance>;
   secondary?: { label: string; onPress: () => void };
   style?: StyleProp<ViewStyle>;
 }) {
@@ -42,6 +45,7 @@ export function EmptyState({
       </Text>
       {action ? (
         <Button
+          ref={actionRef}
           label={action.label}
           variant={action.variant ?? 'primary'}
           onPress={action.onPress}
