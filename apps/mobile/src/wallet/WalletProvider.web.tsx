@@ -1,4 +1,4 @@
-import { PrivyProvider, usePrivy } from '@privy-io/react-auth';
+import { PrivyProvider, useModalStatus, usePrivy } from '@privy-io/react-auth';
 import type { ReactNode } from 'react';
 import { baseSepolia } from 'viem/chains';
 
@@ -28,8 +28,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
 export function useWallet(): Wallet {
   const { ready, authenticated, user, login, logout } = usePrivy();
+  const { isOpen } = useModalStatus();
   if (!ready) return { status: 'loading' };
-  if (!authenticated || !user) return { status: 'out', login: () => login() };
+  if (!authenticated || !user) return { status: 'out', login: () => login(), windowOpen: isOpen };
   const email = user.email?.address ?? null;
   const signOut = () => void logout();
   const address = user.wallet?.address;

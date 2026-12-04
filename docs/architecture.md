@@ -235,7 +235,7 @@ No strategy code is ever copied between the repos.
 
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
-| **Device storage** (built: the phone, or the browser on the web) | Demo cash, holdings and trades (`osprey.demo.v1`) | App | App |
+| **Device storage** (built: the phone, or the browser on the web) | Demo cash, holdings and trades (`osprey.demo.v1`); Getting started progress (`osprey.setup.v1`); web only, the open tab and Live/Demo across the slow-login reload, read once (`osprey.place.v1`, session storage) | App | App |
 | **Privy** (partly built) | The login, the wallet and its keys, the auto-trading signer and policy | App (login, adding our signer, approvals, sends and cash-outs), Permissions (the policy), Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |
 | **Base blockchain** (testnet) | Each customer's coins. The truth for balances | Privy (swaps, sends), ramp partners (USDC in) | App, Trade router, Rules, Chain watcher, through the RPC provider |
 | **Postgres** (set up, unused) | Users, settings, rules and mixes (versioned), subscriptions, permissions, signals, approvals, trades, ledger (append-only), audit log, price history | API, Permissions, Trade router, Chain watcher, Ramps | API (for the app), Trade router, Risk engine, Rules, Admin |
