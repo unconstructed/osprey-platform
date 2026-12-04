@@ -44,19 +44,32 @@ export function useLogin(wallet: Wallet): { login: () => void; opening: boolean 
 }
 
 /**
- * True once a login check has been running longer than usual (10 s). Pass whether it
- * is running now; the clock starts when it starts, so the balance (which says "Login
- * is slow") and this prompt (which offers a way forward) change at the same moment.
+ * When the current login check started, for the whole app: not for each screen, so
+ * opening another tab never starts the wait again. Null while nothing is being checked.
  */
-export function useSlowLogin(checking: boolean): boolean {
-  const [state, setState] = useState({ checking, slow: false });
-  if (state.checking !== checking) setState({ checking, slow: false });
+let checkingSince: number | null = null;
+
+function loginCheckStart(checking: boolean): number | null {
+  if (!checking) checkingSince = null;
+  else if (checkingSince === null) checkingSince = Date.now();
+  return checkingSince;
+}
+
+/**
+ * True once the login check has been running longer than usual (10 s), timed from when
+ * it started, not from when this screen opened. So the balance (which says "Login is
+ * slow") and the prompt (which offers a way forward) agree on every screen.
+ */
+export function useSlowLogin(wallet: Wallet): boolean {
+  const since = loginCheckStart(wallet.status === 'loading');
+  // The check this screen knows has been slow. Already slow on arrival: no wait at all.
+  const [slowFor, setSlowFor] = useState<number | null>(() => (since !== null && Date.now() - since >= SLOW_MS ? since : null));
   useEffect(() => {
-    if (!checking) return;
-    const id = setTimeout(() => setState((s) => ({ ...s, slow: true })), SLOW_MS);
+    if (since === null) return;
+    const id = setTimeout(() => setSlowFor(since), Math.max(0, since + SLOW_MS - Date.now()));
     return () => clearTimeout(id);
-  }, [checking]);
-  return checking && state.slow;
+  }, [since]);
+  return since !== null && slowFor === since;
 }
 
 export function WalletPrompt({
@@ -74,6 +87,7 @@ export function WalletPrompt({
   style?: StyleProp<ViewStyle>;
 }) {
   const { login, opening } = useLogin(wallet);
+  const slow = useSlowLogin(wallet);
   const { mode, setMode } = useSession();
   // Only a way forward while in Live: in Demo there's nothing to switch to.
   const toDemo = mode === 'live' ? (onUseDemo ?? (() => setMode('demo'))) : undefined;
@@ -104,7 +118,7 @@ export function WalletPrompt({
   return (
     <Card padded style={style}>
       {wallet.status === 'loading' ? (
-        <Checking onUseDemo={toDemo} />
+        <Checking slow={slow} onUseDemo={toDemo} />
       ) : wallet.status === 'out' ? (
         <>
           <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -138,9 +152,8 @@ export function WalletPrompt({
 }
 
 /** Checking the login: the logged-in card's outline, then a way forward if it's slow. */
-function Checking({ onUseDemo }: { onUseDemo?: () => void }) {
+function Checking({ slow, onUseDemo }: { slow: boolean; onUseDemo?: () => void }) {
   const { reload } = useSession();
-  const slow = useSlowLogin(true);
 
   if (!slow) {
     return (

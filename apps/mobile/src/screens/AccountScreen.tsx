@@ -7,7 +7,7 @@ import { Columns, ScreenFrame } from '../components/ScreenFrame';
 import { SetupCard } from '../components/SetupCard';
 import { EmptyState, Notice } from '../components/StateView';
 import { useToast } from '../components/Toast';
-import { Button, Card, Led, Meta, MoneyText, Section, Skeleton, Tap, TextButton } from '../components/ui';
+import { Button, Card, Led, Meta, MoneyText, Section, SinceStartText, Skeleton, Tap, TextButton } from '../components/ui';
 import { useLogin, WalletPrompt } from '../components/WalletPrompt';
 import { BASE_SEPOLIA } from '../config';
 import { useLayout } from '../hooks/layout';
@@ -17,7 +17,6 @@ import {
   balancedWidth,
   balancesNotice,
   balancesView,
-  demoSince,
   sectionNumbers,
   walletMeta,
   type AccountSection,
@@ -26,6 +25,7 @@ import {
 import { announce } from '../lib/announce';
 import { formatAgo, formatQty, formatUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
+import { sinceStart } from '../lib/insights';
 import { accountValue } from '../lib/paper';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
@@ -396,7 +396,7 @@ function DemoRow({ mode, onModeChange }: Props) {
   // memory says nothing about it, so no figures.
   const unread = loadFailed && (account?.fills.length ?? 0) === 0;
   const total = account && !unread ? accountValue(account.cash, account.qty, priceMap) : null;
-  const since = account && total !== null ? demoSince(total, account.startUsd) : null;
+  const since = account && total !== null ? sinceStart(total, account.startUsd) : null;
   // Waiting on the account, or on the first prices for coins it holds: a skeleton, not a dash.
   const loading = !account || (!unread && total === null && pricesLoading);
   const sayOpened = useSayDemoOpened(unread);
@@ -417,7 +417,7 @@ function DemoRow({ mode, onModeChange }: Props) {
             />
           </View>
           {since ? (
-            <Text style={[text.readout, since.down && styles.loss]}>{since.text}</Text>
+            <SinceStartText changeUsd={since.changeUsd} changePct={since.changePct} />
           ) : loading ? (
             <Skeleton width={160} height={12} style={styles.lineSkeleton} />
           ) : (
@@ -483,6 +483,5 @@ const styles = StyleSheet.create({
   demoText: { flexGrow: 1, flexShrink: 1, minWidth: 200, gap: 4 },
   demoValue: { height: 28, justifyContent: 'center' },
   demoNumber: { fontFamily: font.medium, fontSize: 20, lineHeight: 28, letterSpacing: -0.2, color: color.ink },
-  loss: { color: color.loss },
   lineSkeleton: { marginVertical: 2 },
 });

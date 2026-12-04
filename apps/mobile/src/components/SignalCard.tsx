@@ -70,7 +70,7 @@ export function SignalCard(props: Props) {
   );
 }
 
-/** Narrower than this inside, the card says "13:55 left" and puts Why in line, so nothing is cut. */
+/** Narrower than this inside, the card puts Why in line, so nothing is cut. */
 const TIGHT = 312;
 
 function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo, onResume, cardWidth }: Props) {
@@ -96,7 +96,8 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
         <View style={styles.timer} accessible accessibilityLabel={paused ? 'Paused' : `Expires in ${countdown}`}>
           {/* Orange on the icon and the hairline only: small orange text is too faint to read. */}
           <Icon name="clock" size={12} strokeWidth={2} color={hot ? color.accent : color.ink2} />
-          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : tight ? `${countdown} left` : `Expires ${countdown}`}</Text>
+          {/* "13:55 left", never "Expires 13:55", which reads like a time of day. */}
+          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : `${countdown} left`}</Text>
         </View>
       </View>
       <Text style={[text.title, styles.title]}>{ACTION}</Text>

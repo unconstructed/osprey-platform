@@ -1,7 +1,5 @@
 import type { Wallet } from '../wallet/types';
 import type { WalletBalances } from './chain';
-import { formatSignedPct, formatSignedUsd } from './format';
-import { sinceStart } from './insights';
 
 // What the Account screen shows for the login, the test wallet's balances and the
 // Demo account. Plain functions, so every state can be tested without a screen.
@@ -90,16 +88,6 @@ export function sectionNumbers(columns: AccountSection[][]): Partial<Record<Acco
     n[key] = String(i + 1).padStart(2, '0');
   });
   return n;
-}
-
-/**
- * The Demo account against what it started with, in one line: "+$12.30 · +0.12% since
- * start". `down` follows the dollars as shown, so "$0.00" is never in the loss colour.
- */
-export function demoSince(total: number, startUsd: number): { text: string; down: boolean } {
-  const { changeUsd, changePct } = sinceStart(total, startUsd);
-  const usd = formatSignedUsd(changeUsd);
-  return { text: `${usd} · ${formatSignedPct(changePct, 2)} since start`, down: usd.startsWith('−') };
 }
 
 /**

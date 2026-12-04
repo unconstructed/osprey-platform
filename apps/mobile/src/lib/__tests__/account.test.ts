@@ -1,4 +1,4 @@
-import { accountColumns, BALANCES_NOTICE, balancedWidth, balancesNotice, balancesView, demoSince, sectionNumbers, walletMeta } from '../account';
+import { accountColumns, BALANCES_NOTICE, balancedWidth, balancesNotice, balancesView, sectionNumbers, walletMeta } from '../account';
 
 describe('walletMeta', () => {
   it('says Checking, unlit, while the login is being checked', () => {
@@ -105,22 +105,6 @@ describe('sectionNumbers', () => {
   it('leaves no gaps for sections that are not shown', () => {
     expect(sectionNumbers([['setup', 'wallet', 'demo']])).toEqual({ setup: '01', wallet: '02', demo: '03' });
     expect(sectionNumbers([['wallet'], ['money', 'demo']])).toEqual({ wallet: '01', money: '02', demo: '03' });
-  });
-});
-
-describe('demoSince', () => {
-  it('signs a gain and keeps it out of the loss colour', () => {
-    expect(demoSince(10_012.3, 10_000)).toEqual({ text: '+$12.30 · +0.12% since start', down: false });
-  });
-
-  it('signs a loss and marks it down', () => {
-    expect(demoSince(9_950, 10_000)).toEqual({ text: '−$50.00 · −0.50% since start', down: true });
-  });
-
-  it('shows no change without a sign or the loss colour', () => {
-    expect(demoSince(10_000, 10_000)).toEqual({ text: '$0.00 · 0.00% since start', down: false });
-    // Less than half a cent down rounds to nothing.
-    expect(demoSince(9_999.996, 10_000).down).toBe(false);
   });
 });
 

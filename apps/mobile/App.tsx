@@ -11,13 +11,13 @@ import { SideNav } from './src/components/SideNav';
 import { OfflinePill } from './src/components/StateView';
 import { barGlass, LATER, TabBar, type Tab } from './src/components/TabBar';
 import { ToastProvider, useToast } from './src/components/Toast';
-import { Skeleton } from './src/components/ui';
+import { SECTION_HEAD, Skeleton } from './src/components/ui';
 import { useKeyboardShown, useLayout } from './src/hooks/layout';
 import { useReducedMotion } from './src/hooks/motion';
 import { haptics } from './src/lib/haptics';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { ActivityScreen } from './src/screens/ActivityScreen';
-import { HomeScreen } from './src/screens/HomeScreen';
+import { HomeScreen, homeShape } from './src/screens/HomeScreen';
 import { TradeScreen } from './src/screens/TradeScreen';
 import { DemoProvider, useDemo } from './src/state/demo';
 import { PricesProvider } from './src/state/prices';
@@ -90,9 +90,15 @@ function Shell() {
       },
     });
   }, [loadFailures, retryLoad, toast]);
+  // Saved again after a failure, however it came (this toast's Try again, the receipt's,
+  // or a later save): say so. It also replaces a "not saved" toast still waiting behind
+  // a sheet, so that one never shows after the problem has gone.
+  const saveWasFailing = useRef(false);
   useEffect(() => {
-    if (saveFailed || retrying.current !== 'save') return;
-    retrying.current = null;
+    const was = saveWasFailing.current;
+    saveWasFailing.current = saveFailed;
+    if (saveFailed || !was) return;
+    if (retrying.current === 'save') retrying.current = null;
     toast.show({ text: 'Saved on this device.', tone: 'success' });
   }, [saveFailed, toast]);
   useEffect(() => {
@@ -141,7 +147,9 @@ function Shell() {
         {screen}
         {/* Phones: content scrolling under the status bar fades behind this. */}
         {phone ? <View style={[styles.scrim, { height: insets.top }]} /> : null}
-        <View style={[styles.pill, { top: insets.top + (phone ? 56 : size.header + 8) }]}>
+        {/* Just under the app bar on phones, 8 under the header from tablet up. Each screen's
+            PillRoom (ScreenFrame.tsx) opens room for it there, so it never covers content. */}
+        <View style={[styles.pill, { top: insets.top + (phone ? 8 + size.appBar : size.header + 8) }]}>
           <OfflinePill />
         </View>
         {phone && !keyboard ? <TabBar current={tab} onSelect={onSelect} unseenActivity={unseen} bottomInset={insets.bottom} /> : null}
@@ -150,17 +158,56 @@ function Shell() {
   );
 }
 
-/** While the fonts load: Home's outline in pulsing shapes, never a blank screen. */
+/** Roughly how tall Home's cards are with phone padding, so the boot outline lands where they will. */
+const BOOT_CARD = { signal: 216, setup: 152, lower: 200 } as const;
+
+/**
+ * While the fonts load: Home's outline in pulsing shapes, never a blank screen. The same
+ * columns and starting points as Home (homeShape), so nothing jumps when it arrives.
+ */
 function BootSkeleton() {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
-  const blocks = (
-    <View style={{ gap: layout.cardGap }}>
-      <Skeleton width="100%" height={221} radius={radius.card} style={styles.bootDisplay} />
-      <Skeleton width="100%" height={48} radius={radius.key} />
-      <Skeleton width="100%" height={120} radius={radius.card} style={styles.bootSection} />
-      <Skeleton width="100%" height={120} radius={radius.card} />
-    </View>
+  const home = homeShape(layout);
+  // Wider padding (24 from tablet up) makes each card taller by what it adds, top and bottom.
+  const card = (height: number, marginTop: number) => (
+    <Skeleton width="100%" height={height + 2 * (layout.cardPad - 16)} radius={radius.card} style={{ marginTop }} />
+  );
+  // The balance display in its own dark colour, and the range keys 8 under it.
+  const balance = (
+    <>
+      <Skeleton width="100%" height={home.displayHeight} radius={radius.card} style={[styles.bootDisplay, { marginTop: home.displayTop }]} />
+      <Skeleton width="100%" height={48} radius={radius.key} style={styles.bootKeys} />
+    </>
+  );
+  // Each column starts with a label row (SECTION_HEAD), as on Home.
+  const blocks = home.cols ? (
+    <>
+      <View style={[styles.bootGrid, { columnGap: layout.cardGap }]}>
+        <View style={[styles.bootCol, { flex: home.golden ? 1.618 : 1 }]}>
+          {balance}
+          {home.golden ? null : card(BOOT_CARD.lower, layout.sectionGap + SECTION_HEAD)}
+        </View>
+        <View style={[styles.bootCol, { flex: 1 }]}>
+          {card(BOOT_CARD.signal, SECTION_HEAD)}
+          {card(BOOT_CARD.setup, layout.cardGap)}
+        </View>
+      </View>
+      {home.golden ? (
+        <View style={[styles.bootGrid, { columnGap: layout.cardGap, marginTop: layout.cardGap }]}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={[styles.bootCol, { flex: 1 }]}>
+              {card(BOOT_CARD.lower, SECTION_HEAD)}
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
+  ) : (
+    <>
+      {balance}
+      {card(BOOT_CARD.signal, layout.sectionGap + SECTION_HEAD)}
+    </>
   );
 
   if (layout.kind === 'phone') {
@@ -187,7 +234,7 @@ function BootSkeleton() {
       </View>
       <View style={styles.main}>
         <View style={[styles.bootHeader, { height: size.header + insets.top }]} />
-        <Container style={styles.bootContent}>{blocks}</Container>
+        <Container style={{ paddingTop: home.topGap }}>{blocks}</Container>
       </View>
     </View>
   );
@@ -238,14 +285,14 @@ const styles = StyleSheet.create({
   pill: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: z.popover, pointerEvents: 'box-none', paddingHorizontal: 16 },
   bootBar: { height: size.appBar, justifyContent: 'center' },
   bootMark: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
-  // Where Home's balance display sits (40 below the bar), in its own dark colour.
-  bootDisplay: { marginTop: 40, backgroundColor: color.display },
-  bootSection: { marginTop: 20 },
+  bootDisplay: { backgroundColor: color.display },
+  bootKeys: { marginTop: 8 },
+  bootGrid: { flexDirection: 'row', alignItems: 'flex-start' },
+  bootCol: { minWidth: 0 },
   bootTabs: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: color.line },
   bootRail: { width: size.rail, height: '100%', borderRightWidth: 1, borderRightColor: color.line, ...barGlass },
   bootSidebar: { width: size.sidebar, height: '100%', borderRightWidth: 1, borderRightColor: color.line, backgroundColor: color.surface },
   bootMarkBoxRail: { width: size.rail, height: 48, alignItems: 'center', justifyContent: 'center' },
   bootMarkBoxSide: { height: size.header, justifyContent: 'center', paddingHorizontal: 24 },
   bootHeader: { borderBottomWidth: 1, borderBottomColor: color.line },
-  bootContent: { paddingTop: 24 },
 });

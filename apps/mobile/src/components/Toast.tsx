@@ -10,7 +10,8 @@ import { Tap, TextButton } from './ui';
 
 // One short message at a time: top centre on phones (clear of the tab bar and pinned
 // buttons), bottom right on wider screens. A new toast replaces the current one.
-// Toasts can't show above an open Sheet; see Sheet.tsx.
+// A toast can't show above an open Sheet (it is its own window on phones), so while
+// one is open toasts wait, and the latest shows, with its full time, once it has gone.
 
 export type ToastSpec = {
   text: string;
@@ -18,10 +19,15 @@ export type ToastSpec = {
   action?: { label: string; onPress: () => void };
 };
 
-type ToastApi = { show: (t: ToastSpec) => void; hide: () => void };
+type ToastApi = {
+  show: (t: ToastSpec) => void;
+  hide: () => void;
+  /** Toasts wait until this is let go (a Sheet holds them while it is on screen). Returns the release. */
+  hold: () => () => void;
+};
 
 // Without a provider (tests, previews) toasts do nothing rather than crash.
-const ToastContext = createContext<ToastApi>({ show: () => undefined, hide: () => undefined });
+const ToastContext = createContext<ToastApi>({ show: () => undefined, hide: () => undefined, hold: () => () => undefined });
 
 type Shown = ToastSpec & { id: number };
 
@@ -29,17 +35,28 @@ let nextId = 1;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Shown | null>(null);
+  // Open sheets. A toast waits while there are any: its timer starts when it shows.
+  const [holds, setHolds] = useState(0);
   const api = useMemo<ToastApi>(
     () => ({
       show: (t) => setToast({ ...t, id: nextId++ }),
       hide: () => setToast(null),
+      hold: () => {
+        setHolds((n) => n + 1);
+        let held = true;
+        return () => {
+          if (!held) return;
+          held = false;
+          setHolds((n) => n - 1);
+        };
+      },
     }),
     [],
   );
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <ToastHost toast={toast} onHide={api.hide} />
+      <ToastHost toast={holds > 0 ? null : toast} onHide={api.hide} />
     </ToastContext.Provider>
   );
 }
@@ -119,8 +136,9 @@ function ToastHost({ toast, onHide }: { toast: Shown | null; onHide: () => void 
             label={shown.action.label}
             tone="onDisplay"
             onPress={() => {
-              shown.action?.onPress();
+              // Hide first, so a toast the action shows (a retry that fails again) stays up.
               onHide();
+              shown.action?.onPress();
             }}
             style={[styles.action, stack && styles.actionStack]}
           />

@@ -6,10 +6,10 @@ import { CoinRows, CoinTiles, type CoinItem } from '../components/CoinList';
 import { OrderSheet } from '../components/OrderSheet';
 import { ScreenFrame } from '../components/ScreenFrame';
 import { Notice } from '../components/StateView';
-import { Button, Card, Led, Meta, MoneyText, Section, Skeleton } from '../components/ui';
+import { Button, Card, Led, Meta, MoneyText, Section, SinceStartText, Skeleton } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { pricesDown, usePriceHealth } from '../hooks/prices';
-import { formatAgo, formatSignedPct, formatSignedUsd, formatUsd } from '../lib/format';
+import { formatAgo, formatUsd } from '../lib/format';
 import { marketPulse, sinceBought, sinceStart, type Change } from '../lib/insights';
 import { FEE_PCT, pulseText } from '../lib/order';
 import { accountValue } from '../lib/paper';
@@ -201,13 +201,8 @@ function MoneyCard({
   wide: boolean;
   helperBeside: boolean;
 }) {
-  const down = since !== null && since.changeUsd <= -0.005;
   const sinceLine =
-    since !== null ? (
-      <Text style={[text.readout, styles.gap4, down && styles.loss, !wide && styles.right]} numberOfLines={1}>
-        {`${formatSignedUsd(since.changeUsd)} · ${formatSignedPct(since.changePct, 2)} since start`}
-      </Text>
-    ) : null;
+    since !== null ? <SinceStartText changeUsd={since.changeUsd} changePct={since.changePct} style={[styles.gap4, !wide && styles.right]} /> : null;
   const helper = (
     // Two sentences, two lines, at every width.
     <Text style={[text.fine, helperBeside ? styles.helperBeside : styles.gap16]}>{`Real Coinbase prices.\nEach trade pays a ${FEE_PCT} fee.`}</Text>
@@ -253,7 +248,6 @@ const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
   gap24: { marginTop: 24 },
-  loss: { color: color.loss },
   right: { textAlign: 'right' },
   prose: { maxWidth: size.prose },
   notice: { marginBottom: 12 },

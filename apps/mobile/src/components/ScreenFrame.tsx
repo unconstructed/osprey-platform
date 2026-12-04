@@ -1,16 +1,16 @@
 import type { AccountMode } from '@osprey/shared';
-import { Children, useEffect, useState, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Children, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Animated, KeyboardAvoidingView, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardShown, useLayout } from '../hooks/layout';
-import { useReducedMotion } from '../hooks/motion';
+import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { pricesDown, usePriceHealth } from '../hooks/prices';
 import { useSession } from '../state/session';
 import { color, duration, ease, size, text, z } from '../theme';
 import { AppBar, PageHeader, useHeaderHeight } from './AppBar';
 import { Footer } from './Footer';
-import { PaperGrid } from './PaperGrid';
+import { PaperGrid, PaperMoon } from './PaperGrid';
 import { barGlass, TAB_BAR_HEIGHT } from './TabBar';
 
 export { PageHeader, useHeaderHeight } from './AppBar';
@@ -21,19 +21,32 @@ export { PageHeader, useHeaderHeight } from './AppBar';
 // top right, and the content in a centred column up to 1280 wide.
 
 /**
- * Phones: room opened under the app bar while the shell's prices pill shows there, so it
- * never covers the title. "Prices are late" is one line; the offline message takes two.
+ * The shell's prices pill (App.tsx): how far below the bar it sits (the app bar on
+ * phones, the fixed header from tablet up) and how tall it is. The offline message
+ * takes two lines on phones and one from tablet up; "Prices are late" has a 44 pt Try again.
  */
-const PILL_ROOM = { late: 40, offline: 56 } as const;
+const PILL = { below: { phone: 0, wide: 8 }, late: 46, offline: { phone: 50, wide: 36 } } as const;
+/** Clear space between the pill and whatever comes after it. */
+const PILL_CLEAR = 16;
 
-/** A gap that opens (and closes) under the app bar while prices are late or offline. Height can't use the native driver. */
-function PillRoom() {
+/**
+ * A gap that opens (and closes) under the bar while the shell's prices pill shows there,
+ * so it never covers the top of the page at any width. `gap` is the space the page
+ * already leaves between the bar and its first content. Height can't use the native driver.
+ */
+export function PillRoom({ gap }: { gap: number }) {
   const reduced = useReducedMotion();
   const health = usePriceHealth();
+  const phone = useLayout().kind === 'phone';
   const open = pricesDown(health);
+  // Rounded up to the 8 pt grid.
+  const roomFor = (h: 'late' | 'offline') => {
+    const pill = h === 'late' ? PILL.late : phone ? PILL.offline.phone : PILL.offline.wide;
+    return Math.max(0, Math.ceil(((phone ? PILL.below.phone : PILL.below.wide) + pill + PILL_CLEAR - gap) / 8) * 8);
+  };
   // The last size stays while it closes, so it folds from where it was.
-  const [room, setRoom] = useState<number>(health === 'offline' ? PILL_ROOM.offline : PILL_ROOM.late);
-  const want = health === 'offline' ? PILL_ROOM.offline : health === 'late' ? PILL_ROOM.late : room;
+  const [room, setRoom] = useState<number>(() => roomFor(health === 'offline' ? 'offline' : 'late'));
+  const want = health === 'offline' || health === 'late' ? roomFor(health) : room;
   if (want !== room) setRoom(want);
   const [t] = useState(() => new Animated.Value(open ? 1 : 0));
   useEffect(() => {
@@ -48,6 +61,9 @@ function PillRoom() {
   }, [open, reduced, t]);
   return <Animated.View style={{ height: t.interpolate({ inputRange: [0, 1], outputRange: [0, room] }) }} />;
 }
+
+/** The space ScreenFrame leaves between the bar and its first content: the phone title's margin, or the wide top padding. */
+const TOP_GAP = { phone: 16, wide: 24 } as const;
 
 type Props = {
   /** Short name, for the footer tag and the default title. */
@@ -69,6 +85,11 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
   const keyboard = useKeyboardShown() && Platform.OS !== 'web';
   const { scrollRef } = useSession();
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const onScroll = useMemo(
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER }),
+    [scrollY],
+  );
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const phone = layout.kind === 'phone';
   const heading = title ?? name;
@@ -83,8 +104,14 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
   const pinnedPad = phone && pinned ? pinnedHeight : 0;
   return (
     <View style={styles.fill}>
-      <ScrollView
+      <PaperGrid width={box.width} scrollY={scrollY} />
+      {/* First in the tree, though drawn on top: keyboard focus and screen readers meet
+          the title, Live/Demo, the bell and the header action before the content. */}
+      {phone ? null : <PageHeader title={heading} mode={mode} onModeChange={onModeChange} action={action} />}
+      <Animated.ScrollView
         ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         style={styles.fill}
         contentContainerStyle={styles.grow}
         showsVerticalScrollIndicator={!phone}
@@ -98,12 +125,12 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
             styles.grow,
             phone
               ? { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad + pinnedPad, paddingHorizontal: layout.gutter }
-              : { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad },
+              : { paddingTop: headerHeight + TOP_GAP.wide, paddingBottom: layout.bottomPad },
           ]}
         >
-          <PaperGrid width={box.width} height={box.height} moon={!phone} />
+          {phone ? null : <PaperMoon width={box.width} height={box.height} />}
           {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
-          {phone ? <PillRoom /> : null}
+          <PillRoom gap={phone ? TOP_GAP.phone : TOP_GAP.wide} />
           {phone ? (
             <Text style={[text.title, styles.title]} accessibilityRole="header">
               {heading}
@@ -114,7 +141,7 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
             <Footer screen={name} />
           </Container>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
       {phone && pinned ? (
         // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.
         <KeyboardAvoidingView
@@ -125,7 +152,6 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
           <View style={styles.pinnedInner}>{pinned}</View>
         </KeyboardAvoidingView>
       ) : null}
-      {phone ? null : <PageHeader title={heading} mode={mode} onModeChange={onModeChange} action={action} />}
     </View>
   );
 }
@@ -172,7 +198,7 @@ export function Columns({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
-  title: { marginTop: 16 },
+  title: { marginTop: TOP_GAP.phone },
   pinned: {
     position: 'absolute',
     left: 0,

@@ -25,6 +25,12 @@ export function formatSignedPct(value: number, decimals = 1): string {
   return `${v > 0 ? '+' : v < 0 ? MINUS : ''}${Math.abs(v).toFixed(decimals)}%`;
 }
 
+/**
+ * True when a figure formatted here reads as a loss: it starts with a minus. One rule for
+ * the loss colour everywhere, so a change that rounds to "$0.00" or "0.00%" never shows in it.
+ */
+export const readsAsLoss = (formatted: string): boolean => formatted.startsWith(MINUS);
+
 /** A coin price: cents above $1, four decimals below ("$0.1834"). */
 export function formatPrice(value: number): string {
   return formatUsd(value, Math.abs(value) >= 1 ? 2 : 4);

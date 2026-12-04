@@ -4,14 +4,14 @@ import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBar, PageHeader, useHeaderHeight } from '../components/AppBar';
-import { BalanceDisplay, type BalanceNote } from '../components/BalanceDisplay';
+import { BalanceDisplay, displayTextHeight, type BalanceNote } from '../components/BalanceDisplay';
 import { Footer } from '../components/Footer';
 import { GuardrailsCard } from '../components/GuardrailsCard';
 import { HoldingsCard, holdingsMeta, withShares, type HoldingsState } from '../components/HoldingsCard';
 import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
 import { PaperGrid } from '../components/PaperGrid';
 import { RangeKeys } from '../components/RangeKeys';
-import { Container } from '../components/ScreenFrame';
+import { Container, PillRoom } from '../components/ScreenFrame';
 import { SetupCard } from '../components/SetupCard';
 import { SignalCard, signalMeta } from '../components/SignalCard';
 import { StrategiesCard, strategiesMeta } from '../components/StrategiesCard';
@@ -20,12 +20,14 @@ import { useSlowLogin, WalletPrompt } from '../components/WalletPrompt';
 import { Led, Meta, Section, SECTION_HEAD } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
+import { usePriceHealth } from '../hooks/prices';
 import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
 import { change24hPct } from '../lib/coinbase';
 import { formatUsd } from '../lib/format';
 import { sinceBought, type Change } from '../lib/insights';
 import { haptics } from '../lib/haptics';
+import type { Layout } from '../lib/layout';
 import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
 import { boughtSummary, signalWhy } from '../lib/signal';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
@@ -60,6 +62,27 @@ const COLUMNS_AT = 600;
  * across. Below about 960 those three columns are too narrow for a strategy's name.
  */
 const GOLDEN_AT = 960;
+/** Between the bar and the first content: the balance on phones, the label rows from tablet up. */
+const TOP_GAP = 16;
+
+/**
+ * Home's outline at this layout, which the boot skeleton draws too: columns or not, the
+ * golden split, where the content starts, and the balance display's chart and height.
+ */
+export function homeShape(layout: Layout) {
+  const cols = layout.contentWidth >= COLUMNS_AT;
+  // The chart: shorter on short phones, taller on desktop. The text above it is 136 (144 from tablet up).
+  const chartHeight = layout.kind === 'desktop' ? 120 : layout.short ? 64 : 84;
+  return {
+    cols,
+    golden: layout.contentWidth >= GOLDEN_AT,
+    topGap: TOP_GAP,
+    /** The balance display's top margin: below the bar on phones, below its column's label row when wide. */
+    displayTop: cols ? SECTION_HEAD : TOP_GAP,
+    chartHeight,
+    displayHeight: displayTextHeight(layout.cardPad) + chartHeight,
+  };
+}
 /** Holdings rows narrower than this put each coin's symbol under its name. */
 const COMPACT_HOLDINGS_BELOW = 340;
 
@@ -100,8 +123,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   // Phones: the app bar scrolls with the page. Tablet and desktop: a fixed header.
   const phone = layout.kind === 'phone';
   // Wide content: two rows of columns, everything on a desktop above the fold.
-  const cols = layout.contentWidth >= COLUMNS_AT;
-  const golden = layout.contentWidth >= GOLDEN_AT;
+  const { cols, golden, displayTop, chartHeight } = homeShape(layout);
   // The signal card's width, known before layout, so its first frame is already right.
   const signalWidth = cols ? (layout.contentWidth - layout.cardGap) / (golden ? 2.618 : 2) : layout.contentWidth;
   const [scrollY] = useState(() => new Animated.Value(0));
@@ -155,7 +177,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
   // What the balance says when it has no number or no chart: never "loading" for ever.
   // A slow login says so at the same moment the login card below offers a way forward.
-  const slowLogin = useSlowLogin(live && wallet.status === 'loading');
+  const slowLogin = useSlowLogin(wallet) && live;
   let status: string | undefined;
   let note: BalanceNote | null = null;
   if (balanceUsd === null) {
@@ -171,8 +193,6 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   }
   // A Demo with no trades yet hasn't changed: say what it is instead.
   const zeroText = !live && account && account.fills.length === 0 ? `Ready · ${formatUsd(account.startUsd, 0)} of pretend money` : 'No change yet';
-  // The chart: shorter on short phones, taller on desktop. The text above it is 136 (144 from tablet up).
-  const chartHeight = layout.kind === 'desktop' ? 120 : layout.short ? 64 : 84;
   const tints = useMemo(() => coinTints([...holdings.map((h) => h.coin), ...pending]), [holdings, pending]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
 
@@ -197,8 +217,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     return out;
   }, [live, account, priceMap]);
 
-  // Approve fills at the live price, so it waits for one.
-  const priced = !prices.offline && !prices.browserOffline && quotes[SIGNAL.coin] !== undefined;
+  // Approve fills at the live price, so it waits for one: not late, not offline (as the order sheet does).
+  const priced = usePriceHealth() === 'live' && quotes[SIGNAL.coin] !== undefined;
 
   /** Why the signal's fixed amount can't be met from this Demo account, or null if it can. */
   function shortfall(): string | null {
@@ -289,7 +309,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const waiting = signal.state === 'waiting';
   const balanceBlock = (
     <>
-      <View ref={displayRef} onLayout={measureAnchors} style={{ marginTop: cols ? SECTION_HEAD : 16 }}>
+      <View ref={displayRef} onLayout={measureAnchors} style={{ marginTop: displayTop }}>
         <BalanceDisplay
           mode={mode}
           balanceUsd={balanceUsd}
@@ -415,6 +435,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const body = cols ? (
     <>
       {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+      <PillRoom gap={TOP_GAP} />
       {row(
         // Each column as tall as what's in it, so a card that grows or goes away resizes its
         // column (the web only reports a resize, never a move) and the moon follows.
@@ -440,6 +461,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   ) : (
     <>
       {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+      <PillRoom gap={TOP_GAP} />
       {balanceBlock}
       {prompt}
       {signalBlock}
@@ -452,7 +474,10 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
   return (
     <View style={styles.fill}>
-      {/* The content is at least the window's height, so the grid and ruler reach the bottom. */}
+      <PaperGrid width={page.width} scrollY={scrollY} />
+      {/* First in the tree, though drawn on top: focus and screen readers meet the title first. */}
+      {phone ? null : <PageHeader title="Home" mode={mode} onModeChange={onModeChange} />}
+      {/* The content is at least the window's height, so the background reaches the bottom. */}
       <Animated.ScrollView
         ref={scrollRef}
         onScroll={onScroll}
@@ -470,7 +495,6 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             measureAnchors();
           }}
         >
-          <PaperGrid width={page.width} height={page.height} />
           <OrreryBackground
             width={page.width}
             height={page.height}
@@ -490,14 +514,13 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
               phone
                 ? { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }
                 : // 16, not 24: the grid starts with a label row, and the whole dashboard fits a 1280 x 800 screen.
-                  { paddingTop: headerHeight + 16, paddingBottom: layout.bottomPad }
+                  { paddingTop: headerHeight + TOP_GAP, paddingBottom: layout.bottomPad }
             }
           >
             {body}
           </Container>
         </View>
       </Animated.ScrollView>
-      {phone ? null : <PageHeader title="Home" mode={mode} onModeChange={onModeChange} />}
     </View>
   );
 }

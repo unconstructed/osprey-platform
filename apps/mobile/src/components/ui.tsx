@@ -21,6 +21,7 @@ import Svg, { Line } from 'react-native-svg';
 
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useAppear, useLoop, usePressScale, useReducedMotion, useTweenedNumber } from '../hooks/motion';
+import { formatSignedPct, formatSignedUsd, readsAsLoss } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { card, color, duration, ease, focusRing, font, glow, radius, shadow, text } from '../theme';
 import { Icon, type IconName } from './Icon';
@@ -658,6 +659,23 @@ export function MoneyText({
   );
 }
 
+/**
+ * "−$0.15 · 0.00% since start": each figure in the loss colour only when it reads as a
+ * loss, so a percent that rounds to nothing never shows in it beside a dollar loss.
+ */
+export function SinceStartText({ changeUsd, changePct, style }: { changeUsd: number; changePct: number; style?: StyleProp<TextStyle> }) {
+  const usd = formatSignedUsd(changeUsd);
+  const pct = formatSignedPct(changePct, 2);
+  return (
+    <Text style={[text.readout, style]} numberOfLines={1}>
+      <Text style={readsAsLoss(usd) ? styles.loss : null}>{usd}</Text>
+      {' · '}
+      <Text style={readsAsLoss(pct) ? styles.loss : null}>{pct}</Text>
+      {' since start'}
+    </Text>
+  );
+}
+
 /** Fades its children up into place once, 25 ms after the item before (`index`). */
 export function Appear({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const appear = useAppear(index);
@@ -739,5 +757,6 @@ const styles = StyleSheet.create({
   coin: { backgroundColor: color.sunk, alignItems: 'center', justifyContent: 'center' },
   coinText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, color: color.ink },
   tabular: { fontVariant: ['tabular-nums'] },
+  loss: { color: color.loss },
   fold: { overflow: 'hidden' },
 });

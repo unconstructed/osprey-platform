@@ -12,7 +12,7 @@ import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
 import { haptics } from '../lib/haptics';
 import { canStartOver, cashMoved, clockTime, freshFillIds, resetFacts, tradeCount, unsoldBuyIds } from '../lib/activity';
-import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatStarted, formatUsd } from '../lib/format';
+import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatStarted, formatUsd, readsAsLoss } from '../lib/format';
 import { feesPaid, fillNow, groupByDay, sinceStart, type Change } from '../lib/insights';
 import { accountValue, DEMO_START_USD, type Fill, type Prices } from '../lib/paper';
 import { useDemo } from '../state/demo';
@@ -292,7 +292,8 @@ function SoFar({
   /** A narrow column: the facts one under another instead of side by side. */
   stacked: boolean;
 }) {
-  const down = since !== null && since.changeUsd <= -0.005;
+  // Coloured as shown, so "$0.00" never reads as a loss.
+  const down = since !== null && readsAsLoss(formatSignedUsd(since.changeUsd));
   return (
     <Card padded>
       {/* As tall as the figure's line, so nothing moves when it arrives. */}
@@ -306,7 +307,7 @@ function SoFar({
         />
       </View>
       {since ? (
-        // Coloured by its own rounding, so "0.00%" never shows in the loss colour.
+        // Coloured by its own rounding (the rule Trade and Account share), so "0.00%" never shows in the loss colour.
         <Text style={[text.readout, styles.gap4, isDown(since.changePct) && styles.loss]} numberOfLines={1}>
           {`${formatSignedPct(since.changePct, 2)} since start`}
         </Text>
@@ -420,7 +421,8 @@ function worthNow(fill: Fill, unsold: ReadonlySet<string>, prices: Prices): Wort
 /** "Now $497.12 · −0.58%", for a buy whose coins are all still held. */
 const nowLine = (now: WorthNow) => `Now ${formatUsd(now.valueUsd)} · ${formatSignedPct(now.changePct, 2)}`;
 
-const isDown = (pct: number) => Number(pct.toFixed(2)) < 0;
+/** A percent change as shown (two decimals) reads as a loss: the rule every screen shares. */
+const isDown = (pct: number) => readsAsLoss(formatSignedPct(pct, 2));
 
 /** Keeps a phrase on one line when its text wraps. */
 const nbsp = (s: string) => s.replace(/ /g, '\u00a0');

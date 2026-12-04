@@ -62,7 +62,7 @@ function SignalRow({ paused }: { paused: boolean }) {
       <View style={styles.body}>
         <Text style={text.label}>{SIGNAL_CARD.strategyName}</Text>
         <Text style={[text.heading, styles.title]}>{ACTION}</Text>
-        <Text style={text.readout}>{paused ? 'On hold while trading is paused' : `Expires ${formatCountdown(seconds)}`}</Text>
+        <Text style={text.readout}>{paused ? 'On hold while trading is paused' : `${formatCountdown(seconds)} left`}</Text>
       </View>
     </View>
   );

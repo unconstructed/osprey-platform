@@ -9,6 +9,7 @@ import {
   formatStarted,
   formatUsd,
   formatWhen,
+  readsAsLoss,
   splitUsd,
 } from '../format';
 
@@ -27,6 +28,14 @@ describe('format', () => {
     expect(formatSignedPct(1.27, 2)).toBe('+1.27%');
     expect(formatSignedPct(-0.003, 2)).toBe('0.00%');
     expect(formatSignedUsd(-0.001)).toBe('$0.00');
+  });
+
+  it('reads a figure as a loss only when it shows a minus', () => {
+    expect(readsAsLoss(formatSignedUsd(-0.15))).toBe(true);
+    expect(readsAsLoss(formatSignedPct(-0.0015, 2))).toBe(false);
+    expect(readsAsLoss(formatSignedPct(-0.5, 2))).toBe(true);
+    expect(readsAsLoss(formatSignedUsd(-0.004))).toBe(false);
+    expect(readsAsLoss(formatSignedUsd(12.3))).toBe(false);
   });
 
   it('splits a balance into whole dollars and cents', () => {

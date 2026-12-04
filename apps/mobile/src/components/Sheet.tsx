@@ -7,14 +7,16 @@ import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { snapHeights, snapMove, snapRelease } from '../lib/snap';
 import { color, duration, ease, radius, shadow, size, text } from '../theme';
 import { Icon } from './Icon';
+import { useToast } from './Toast';
 import { Tap, webOnly } from './ui';
 
 // One component for every overlay. On phones it is a bottom sheet you can drag
 // down; on tablet and desktop a 'panel' is a right-hand drawer and a 'confirm' is
 // a small centred modal (destructive confirmations only).
 //
-// Toasts can't sit above an open Sheet: it lives in its own Modal layer. While a
-// sheet is open, show results inline in it, and fire any toast from onClosed.
+// Toasts can't sit above an open Sheet: it lives in its own Modal layer. So while a
+// sheet is on screen it holds toasts back, and any toast fired meanwhile shows once
+// it has gone. Show results people need now inline in the sheet.
 //
 // On the web, closing gives focus back to whatever had it when the sheet opened (a
 // tile, say), so a keyboard user carries on from their place, not the top of the page.
@@ -129,6 +131,10 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
   // so a late clean-up can never unmount a sheet that has just reopened.
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
+
+  // Toasts wait while the sheet is on screen, exit included.
+  const { hold } = useToast();
+  useEffect(() => (mounted ? hold() : undefined), [mounted, hold]);
 
   const [t] = useState(() => new Animated.Value(0));
   const [ctl] = useState(() => new SheetDrag());

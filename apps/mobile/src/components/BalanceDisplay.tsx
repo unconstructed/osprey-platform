@@ -31,6 +31,9 @@ import { Label, Led, Meta, Skeleton, TextButton } from './ui';
 /** The text block's height with phone padding (16). Wider padding adds what it adds. */
 export const DISPLAY_TEXT_HEIGHT = 136;
 const PHONE_PAD = 16;
+
+/** The text block's height with this card padding. */
+export const displayTextHeight = (cardPad: number) => DISPLAY_TEXT_HEIGHT + cardPad - PHONE_PAD;
 const PING_EASING = Easing.out(Easing.quad);
 const REVEAL_MS = 400;
 /** How far a finger moves sideways before a drag on the chart counts as a scrub. */
@@ -71,7 +74,7 @@ export function BalanceDisplay({
   const [scrub, setScrub] = useState<number | null>(null);
   // Inset like every other card: 16 on phones, 24 from tablet up.
   const { cardPad } = useLayout();
-  const textHeight = DISPLAY_TEXT_HEIGHT + cardPad - PHONE_PAD;
+  const textHeight = displayTextHeight(cardPad);
   const demo = mode === 'demo';
   const label = demo ? 'Demo' : 'Live';
   // A Live/Demo switch crossfades the numbers instead of counting from one to the other.

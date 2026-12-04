@@ -28,6 +28,7 @@ import { SuccessMark } from './Celebrate';
 import { ChangeText, PriceTag } from './CoinList';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
+import { Notice } from './StateView';
 import { Button, Segmented, Tap, TextButton } from './ui';
 
 // Buy or sell one coin with pretend money at the live price: a bottom sheet on
@@ -47,7 +48,8 @@ const SIDES = [
 /** Taps this soon after a fill are ignored, so a double tap on Buy can't also close the receipt. */
 const SETTLE_MS = 400;
 
-type Done = { fill: Fill; cash: number; heldQty: number; at: number };
+/** `failures`: how many saves had failed before this fill, so the receipt can tell a retry that failed again. */
+type Done = { fill: Fill; cash: number; heldQty: number; at: number; failures: number };
 /** `failure` is shown only while the prices it was about are still the latest (`failedAt`). */
 type Form = { side: Side; amount: string; checking: boolean; failure: string | null; failedAt: number | null; done: Done | null };
 const FRESH: Form = { side: 'buy', amount: '100', checking: false, failure: null, failedAt: null, done: null };
@@ -66,7 +68,7 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
   const layout = useLayout();
   const prices = usePrices();
   const health = usePriceHealth();
-  const { account, trade } = useDemo();
+  const { account, trade, saveFailed, saveFailures, retrySave } = useDemo();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // A fresh form for each opening and each coin. The form lives here, above the Sheet,
@@ -128,7 +130,13 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
       haptics.warn();
       return;
     }
-    const done: Done = { fill: result.fill, cash: result.account.cash, heldQty: result.account.qty[coin] ?? 0, at: Date.now() };
+    const done: Done = {
+      fill: result.fill,
+      cash: result.account.cash,
+      heldQty: result.account.qty[coin] ?? 0,
+      at: Date.now(),
+      failures: saveFailures,
+    };
     setForm((f) => ({ ...f, done, failure: null }));
     const copy = filledCopy(done.fill, done);
     announce(`${copy.title}. ${copy.insight}`);
@@ -151,7 +159,7 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
         : null;
 
   const body = form.done ? (
-    <DoneView done={form.done} />
+    <DoneView done={form.done} unsaved={saveFailed} again={saveFailures - form.done.failures > 1} onRetrySave={retrySave} />
   ) : (
     <View>
       <View style={styles.quote}>
@@ -375,8 +383,12 @@ function Receipt({
   );
 }
 
-/** The receipt after a fill: the mark, what changed, and where the account stands. */
-function DoneView({ done }: { done: Done }) {
+/**
+ * The receipt after a fill: the mark, what changed, and where the account stands. If
+ * the device didn't keep the account, it says so here, with a way to try again: a
+ * toast can't show over the sheet.
+ */
+function DoneView({ done, unsaved, again, onRetrySave }: { done: Done; unsaved: boolean; again: boolean; onRetrySave: () => void }) {
   const copy = filledCopy(done.fill, done);
   return (
     <View style={styles.done}>
@@ -386,6 +398,14 @@ function DoneView({ done }: { done: Done }) {
       </Text>
       <Text style={[text.body, styles.doneText]}>{copy.insight}</Text>
       <Text style={[text.label, styles.doneText]}>{copy.meta}</Text>
+      {unsaved ? (
+        <Notice
+          tone="error"
+          body={again ? 'Still not saved on this device.' : 'Not saved on this device.'}
+          action={{ label: 'Try again', onPress: onRetrySave }}
+          style={styles.unsaved}
+        />
+      ) : null}
     </View>
   );
 }
@@ -434,5 +454,6 @@ const styles = StyleSheet.create({
   done: { alignItems: 'center', paddingVertical: 24 },
   doneTitle: { marginTop: 16, textAlign: 'center' },
   doneText: { marginTop: 8, textAlign: 'center', maxWidth: 360 },
+  unsaved: { marginTop: 24, alignSelf: 'stretch' },
   doneActions: { flexDirection: 'row', alignItems: 'center', gap: 24 },
 });
