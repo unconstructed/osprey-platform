@@ -1,5 +1,5 @@
 import type { Bank } from '@osprey/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
@@ -15,16 +15,38 @@ import { CASH_CHANGES, TransferList, useBank } from './BankParts';
 /** The pretend bank: link or unlink it, add cash, cash out, and the transfers. Other tabs push it too. */
 export function BankScreen() {
   const q = useBank();
+  const { run, busy } = useRun();
+  const [name, setName] = useState('Pretend Bank');
+  const [last4, setLast4] = useState('');
+  const nameProblem = name.trim().length === 0 ? 'Pick a name for your pretend bank.' : null;
+  const digitsProblem = last4Problem(last4);
+  const link = () => void run(() => api.linkBank({ name: name.trim(), last4 }), { invalidates: CASH_CHANGES, success: 'Pretend bank linked.' });
+  // Not linked yet: Link is the screen's one action, pinned in the thumb zone (above the keyboard while typing).
+  const pinned =
+    q.data && !q.data.linked ? (
+      <Button
+        label="Link pretend bank"
+        variant="primary"
+        onPress={link}
+        loading={busy}
+        disabledReason={nameProblem ?? (digitsProblem ? 'Enter four made-up digits.' : null)}
+      />
+    ) : undefined;
   return (
-    <ScreenFrame title="Pretend bank">
+    <ScreenFrame title="Pretend bank" pinned={pinned}>
       <Loaded q={q} label="Loading your pretend bank">
-        {(bank) => <BankBody bank={bank} />}
+        {(bank) => (
+          <BankBody
+            bank={bank}
+            form={<LinkForm name={name} last4={last4} onName={setName} onLast4={setLast4} digitsProblem={digitsProblem} />}
+          />
+        )}
       </Loaded>
     </ScreenFrame>
   );
 }
 
-function BankBody({ bank }: { bank: Bank }) {
+function BankBody({ bank, form }: { bank: Bank; form: ReactNode }) {
   const nav = useNav();
   const { run, busy } = useRun();
   const [unlinking, setUnlinking] = useState(false);
@@ -55,7 +77,7 @@ function BankBody({ bank }: { bank: Bank }) {
             </View>
           </Card>
         ) : (
-          <LinkForm />
+          form
         )}
       </Section>
 
@@ -67,8 +89,9 @@ function BankBody({ bank }: { bank: Bank }) {
       <ConfirmSheet
         visible={unlinking}
         title="Unlink your pretend bank?"
-        body="You can link one again any time. Transfers already on their way still arrive. Pretend money only."
-        confirmLabel="Unlink"
+        body={linked ? `${linked.name} ••${linked.last4} goes from Osprey. Transfers already on their way still arrive, and you can link a bank again any time. Pretend money only.` : undefined}
+        confirmLabel="Unlink bank"
+        cancelLabel="Keep bank"
         danger
         busy={busy}
         onConfirm={() => void unlink()}
@@ -78,40 +101,37 @@ function BankBody({ bank }: { bank: Bank }) {
   );
 }
 
-function LinkForm() {
-  const { run, busy } = useRun();
-  const [name, setName] = useState('Pretend Bank');
-  const [last4, setLast4] = useState('');
-  const nameProblem = name.trim().length === 0 ? 'Pick a name for your pretend bank.' : null;
-  const digitsProblem = last4Problem(last4);
-  const link = () =>
-    void run(() => api.linkBank({ name: name.trim(), last4 }), { invalidates: CASH_CHANGES, success: 'Pretend bank linked.' });
+function LinkForm({
+  name,
+  last4,
+  onName,
+  onLast4,
+  digitsProblem,
+}: {
+  name: string;
+  last4: string;
+  onName: (t: string) => void;
+  onLast4: (t: string) => void;
+  digitsProblem: string | null;
+}) {
   return (
     <Card padded>
       <Text style={text.heading}>Link a pretend bank</Text>
       <Text style={[text.body, styles.gap8]}>{`Pick any name and four made-up digits. ${PRETEND_BANK_NOTE}`}</Text>
       <View style={styles.gap16}>
-        <TextField label="Bank name" value={name} onChange={setName} maxLength={40} placeholder="Pretend Bank" />
+        <TextField label="Bank name" value={name} onChange={onName} maxLength={40} placeholder="Pretend Bank" />
       </View>
       <View style={styles.gap16}>
         <TextField
           label="Last 4 digits (made up)"
           value={last4}
-          onChange={(t) => setLast4(t.replace(/\D/g, '').slice(0, 4))}
+          onChange={(t) => onLast4(t.replace(/\D/g, '').slice(0, 4))}
           keyboardType="number-pad"
           maxLength={4}
           placeholder="1234"
           error={last4.length > 0 ? digitsProblem : null}
         />
       </View>
-      <Button
-        label="Link pretend bank"
-        variant="primary"
-        onPress={link}
-        loading={busy}
-        disabledReason={nameProblem ?? (digitsProblem ? 'Enter four made-up digits.' : null)}
-        style={styles.gap16}
-      />
     </Card>
   );
 }

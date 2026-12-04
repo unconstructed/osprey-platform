@@ -1,9 +1,13 @@
 import type { Transfer } from '@osprey/shared';
 import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { invalidate, useApi, type ApiKey } from '../../api/hooks';
-import { Card, Empty, Row } from '../../components/ui';
+import { SuccessMark } from '../../components/Celebrate';
+import { Card, Empty, Led, Row } from '../../components/ui';
+import { announce } from '../../lib/announce';
+import { text } from '../../theme';
 import { anyPending, transferAmount, transferStatus, transferTitle } from './bank';
 
 // The pretend bank's shared pieces: the bank (polled while a transfer is on its way) and the transfers list.
@@ -50,10 +54,39 @@ export function TransferList({ transfers, limit }: { transfers: Transfer[]; limi
   if (transfers.length === 0) return <Empty title="No transfers yet" body="Pretend cash you add or take out shows here." />;
   const shown = limit ? transfers.slice(0, limit) : transfers;
   return (
-    <Card>
+    <Card style={styles.clip}>
       {shown.map((t, i) => (
-        <Row key={t.id} first={i === 0} label={transferTitle(t)} detail={`${transferStatus(t, now)} · pretend`} value={transferAmount(t)} />
+        <Row
+          key={t.id}
+          first={i === 0}
+          label={transferTitle(t)}
+          detail={`${transferStatus(t, now)} · pretend`}
+          value={transferAmount(t)}
+          // On its way: a blinking light beside the words.
+          right={t.status === 'pending' ? <Led on blink /> : undefined}
+        />
       ))}
     </Card>
   );
 }
+
+/** After cash moves: the drawn check (with a light haptic), what happened, and when it lands. */
+export function CashReceipt({ title, body }: { title: string; body: string }) {
+  useEffect(() => announce(`${title}. ${body}`), [title, body]);
+  return (
+    <View>
+      <View style={styles.head}>
+        <SuccessMark size={40} />
+        <Text style={[text.heading, styles.grow]}>{title}</Text>
+      </View>
+      <Text style={[text.body, styles.gap16]}>{body}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap16: { marginTop: 16 },
+  grow: { flex: 1 },
+  clip: { overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+});
