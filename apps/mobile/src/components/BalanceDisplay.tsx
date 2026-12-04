@@ -21,7 +21,7 @@ import { chartPaths, nearestIndex, type ChartPaths } from '../lib/chart';
 import { formatDay, formatSignedPct, formatSignedUsd, formatUsd, formatWhen, splitUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import type { RangeKey } from '../lib/ranges';
-import { color, duration, ease, font, radius, text } from '../theme';
+import { color, duration, ease, font, radius, shadow, text } from '../theme';
 import { Label, Led, Meta, Skeleton, TextButton } from './ui';
 
 // The dark balance display: a 136-tall text block (144 from tablet up, where cards
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     backgroundColor: color.display,
     overflow: 'hidden',
-    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
+    boxShadow: shadow.displayEdge,
   },
   head: { height: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   balance: { height: 56, marginTop: 12, flexDirection: 'row', alignItems: 'baseline' },

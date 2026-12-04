@@ -148,7 +148,8 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: color.accent,
+    // Ink, like the tab bar's dot: a badge is a notice, and orange is kept for act and live.
+    backgroundColor: color.ink,
     boxShadow: `0 0 0 2px ${color.surface}`,
   },
   header: {

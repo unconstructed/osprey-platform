@@ -344,7 +344,8 @@ const LOOKS: Record<Exclude<ButtonVariant, 'ink'>, Look> = {
   primary: { bg: color.accent, fg: color.onAccent, overlay: color.inkWash },
   secondary: { bg: color.ink, fg: color.onDisplay, overlay: color.onDisplayWash },
   ghost: { bg: 'transparent', fg: color.ink, border: color.borderStrong, overlay: color.sunk },
-  danger: { bg: color.danger, fg: color.onDanger, overlay: color.onDisplayWash },
+  // Hover darkens: a light wash would take the label under 4.5:1 on the loss colour.
+  danger: { bg: color.danger, fg: color.onDanger, overlay: color.inkWash },
 };
 
 /**
