@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import { NATIVE_DRIVER, useFadeIn, useReducedMotion } from '../hooks/motion';
+import { announce } from '../lib/announce';
 import { formatCountdown, formatUsd } from '../lib/format';
 import type { Fill } from '../lib/paper';
 import { lastMinute, orderRef, windowLeft } from '../lib/signal';
@@ -47,15 +48,18 @@ type Props = {
 };
 
 export function SignalCard(props: Props) {
-  const { state } = props;
-  // Only a decision made while this card watched gets the celebration: coming back to
-  // a signal reviewed earlier just shows it done.
-  const [sawWaiting, setSawWaiting] = useState(state === 'waiting');
-  if (state === 'waiting' && !sawWaiting) setSawWaiting(true);
+  const { state, live } = props;
+  // Only a signal that closes here, in the same account, while this card watches, gets
+  // the celebration (and is read out). Coming back to one reviewed earlier, or switching
+  // between Live and Demo, just shows it done.
+  const [seen, setSeen] = useState({ live, state, justClosed: false });
+  if (seen.live !== live || seen.state !== state) {
+    setSeen({ live, state, justClosed: seen.live === live && seen.state === 'waiting' && state !== 'waiting' });
+  }
   const fade = useFadeIn(state);
   return (
     <Animated.View style={{ opacity: fade }}>
-      {state === 'waiting' ? <Waiting {...props} /> : <Closed {...props} state={state} celebrate={sawWaiting} />}
+      {state === 'waiting' ? <Waiting {...props} /> : <Closed {...props} state={state} justClosed={seen.justClosed} />}
     </Animated.View>
   );
 }
@@ -81,13 +85,15 @@ function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, on
           </View>
         </View>
         <View style={styles.timer} accessible accessibilityLabel={paused ? 'Paused' : `Expires in ${countdown}`}>
+          {/* Orange on the icon and the hairline only: small orange text is too faint to read. */}
           <Icon name="clock" size={12} strokeWidth={2} color={hot ? color.accent : color.ink2} />
           <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : tight ? countdown : `Expires ${countdown}`}</Text>
         </View>
       </View>
       <Text style={[text.title, styles.title]}>{ACTION}</Text>
       {tight ? (
-        <Text style={[text.body, styles.whyInline]} numberOfLines={2}>
+        // Three lines here: the "Why" in front takes room the sentence needs.
+        <Text style={[text.body, styles.whyInline]} numberOfLines={3}>
           <Text style={styles.whyKey}>{'Why  '}</Text>
           {why}
         </Text>
@@ -172,16 +178,21 @@ function Closed({
   fill,
   bought,
   live,
-  celebrate,
+  justClosed,
   onReset,
   onSeeActivity,
-}: Props & { state: Exclude<SignalState, 'waiting'>; celebrate: boolean }) {
+}: Props & { state: Exclude<SignalState, 'waiting'>; justClosed: boolean }) {
   const copy = closedCopy(state, fill, bought, live);
   // Reviewing is the thing done: approved and skipped both get the mark. Running out of time doesn't.
-  const play = celebrate && state !== 'expired';
+  const play = justClosed && state !== 'expired';
+  // Read out once, when it closes here. Decided on mount, like the mark.
+  const [said] = useState(() => (justClosed ? `${copy.title}. ${copy.body}` : null));
+  useEffect(() => {
+    if (said) announce(said);
+  }, [said]);
   return (
     <Card padded>
-      <View style={styles.done} aria-live="polite" accessibilityLiveRegion="polite">
+      <View style={styles.done}>
         <SuccessMark glyph={copy.glyph} play={play} haptic={play} />
         <View style={styles.doneText}>
           <Text style={text.heading} accessibilityRole="header">
@@ -216,7 +227,7 @@ const styles = StyleSheet.create({
   tagText: { lineHeight: 14 },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabular: { fontVariant: ['tabular-nums'] },
-  hot: { color: color.accent },
+  hot: { fontFamily: font.monoMedium, color: color.ink },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },
   whyKey: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 24, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
@@ -236,5 +247,6 @@ const styles = StyleSheet.create({
   doneBody: { marginTop: 4 },
   doneMeta: { marginTop: 8 },
   // The text buttons line up with the words above them, 16 apart.
-  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, marginTop: 8, marginBottom: -8, marginLeft: 56 },
+  // Wrapped onto two lines, the targets keep 8 between them.
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, rowGap: 8, marginTop: 8, marginBottom: -8, marginLeft: 56 },
 });

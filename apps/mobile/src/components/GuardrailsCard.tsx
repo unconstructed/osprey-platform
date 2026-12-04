@@ -9,7 +9,8 @@ import { color, duration, ease, font, shadow, text } from '../theme';
 import { Button, Card } from './ui';
 
 // The safety limits and the pause. Running, Pause is an outlined button; once
-// paused, Resume is the orange one (Approve is off then, so it's still the only one).
+// paused, Resume is the orange one where it can be the only one (Approve is off then),
+// and ink where the screen already has its orange button (Live's login or test money).
 
 /** Lit meter segments turn to the loss colour once this much of the limit is used. */
 const WARN_AT = 0.8;
@@ -17,11 +18,14 @@ const WARN_AT = 0.8;
 export function GuardrailsCard({
   paused,
   onTogglePause,
+  primary = true,
   compact = false,
   style,
 }: {
   paused: boolean;
   onTogglePause: () => void;
+  /** Resume may be the screen's orange button. False: it is ink instead. */
+  primary?: boolean;
   /** A narrow card (three across on desktop): a shorter name, so the limit fits on its line, and tighter gaps. */
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -73,6 +77,7 @@ export function GuardrailsCard({
           icon={paused ? 'play' : 'pause'}
           variant="ghost"
           toggledOn={paused}
+          onVariant={primary ? 'primary' : 'secondary'}
           onPress={toggle}
         />
       </Animated.View>

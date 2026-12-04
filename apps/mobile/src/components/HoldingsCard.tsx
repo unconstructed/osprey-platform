@@ -40,6 +40,7 @@ export function HoldingsCard({
   planets = [],
   onPressCoin,
   onRetry,
+  retrying = false,
   onGetTestMoney,
   style,
 }: {
@@ -56,6 +57,8 @@ export function HoldingsCard({
   planets?: readonly Coin[];
   onPressCoin?: (coin: Coin) => void;
   onRetry?: () => void;
+  /** A Try again is reading the wallet: its button spins and ignores presses. */
+  retrying?: boolean;
   onGetTestMoney?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -63,7 +66,7 @@ export function HoldingsCard({
   if (state === 'failed') {
     return (
       <Card padded style={style}>
-        <Notice tone="error" body="Your wallet didn't load." action={onRetry ? { label: 'Try again', onPress: onRetry } : undefined} />
+        <Notice tone="error" body="Your wallet didn't load." action={onRetry ? { label: 'Try again', onPress: onRetry, loading: retrying } : undefined} />
       </Card>
     );
   }
@@ -135,7 +138,9 @@ function Ready({
         ))}
       </View>
       {onlyCash && demo ? (
-        <Text style={[text.fine, styles.hint]}>All cash for now. Coins you buy show up here, sized by share, and as planets in the sky above.</Text>
+        <Text style={[text.fine, styles.hint]} numberOfLines={2}>
+          All cash for now. Coins you buy show here and as planets.
+        </Text>
       ) : null}
       <View style={styles.legend}>
         {shares.map((h) => (
@@ -288,9 +293,9 @@ const styles = StyleSheet.create({
   last: { borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   hint: { marginTop: 12 },
   legend: { marginTop: 8 },
-  // 44 tall: each row is a target. The highlight reaches 8 into the card's padding.
-  item: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8 },
-  skeletonRow: { height: 44, justifyContent: 'center' },
+  // 48 tall: each row is a target. The highlight reaches 8 into the card's padding.
+  item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8 },
+  skeletonRow: { height: 48, justifyContent: 'center' },
   swatch: { width: 12, height: 12, borderRadius: 2 },
   name: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, lineHeight: 20, color: color.ink },
   symbol: { fontFamily: font.mono, fontSize: 11, letterSpacing: 0.66, color: color.ink2 },

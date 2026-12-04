@@ -11,8 +11,9 @@ import { Led } from './ui';
 // drawer from tablet up. Reading only: nothing here starts or trades anything, and
 // pausing stays in Guardrails, where it stops everything at once.
 
-export function strategyStatus(s: Strategy, paused: boolean): string {
-  if (!s.on) return 'Paused by you';
+/** Running, Paused (everything is), or Paused by you. `short`: "Off" for the last, where room is tight. */
+export function strategyStatus(s: Strategy, paused: boolean, short = false): string {
+  if (!s.on) return short ? 'Off' : 'Paused by you';
   return paused ? 'Paused' : 'Running';
 }
 

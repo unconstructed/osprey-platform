@@ -175,6 +175,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     else if (!balances) holdingsState = walletRead.failed ? 'failed' : 'loading';
     else holdingsState = holdings.length === 0 && pending.length === 0 ? 'empty' : 'ready';
   } else holdingsState = account ? 'ready' : 'loading';
+  // Held coins still waiting for their first price are loading, not late (and Cash isn't 100%).
+  if (holdingsState === 'ready' && pending.length > 0 && prices.loading) holdingsState = 'loading';
   // In Demo, each coin's change since it was bought.
   const changes = useMemo(() => {
     const out: Partial<Record<Coin, Change | null>> = {};
@@ -189,7 +191,23 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   // Approve fills at the live price, so it waits for one.
   const priced = !prices.offline && !prices.browserOffline && quotes[SIGNAL.coin] !== undefined;
 
-  // A failed approval says why, with a way to try again. Nothing changed, so no celebration.
+  /** Why the signal's fixed amount can't be met from this Demo account, or null if it can. */
+  function shortfall(): string | null {
+    if (!account) return null;
+    const need = formatUsd(SIGNAL_CARD.amountUsd, 0);
+    if (SIGNAL.direction === 'buy') {
+      return account.cash < SIGNAL_CARD.amountUsd ? `You have ${formatUsd(account.cash)} in cash. This signal needs ${need}.` : null;
+    }
+    const price = priceMap[SIGNAL.coin];
+    if (price === undefined) return null;
+    const held = (account.qty[SIGNAL.coin] ?? 0) * price;
+    return held < SIGNAL_CARD.amountUsd ? `You have ${formatUsd(held)} of ${SIGNAL.coin}. This signal sells ${need}.` : null;
+  }
+
+  // A toast's Try again runs the newest approve, so it sees prices that came in after it showed.
+  const approveRef = useRef<() => void>(() => undefined);
+
+  // A failed approval says why. Nothing changed, so no celebration.
   function approve() {
     const result = trade({ coin: SIGNAL.coin, side: SIGNAL.direction, usd: SIGNAL_CARD.amountUsd });
     if (result.ok) {
@@ -197,8 +215,18 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
       return;
     }
     haptics.warn();
-    toast.show({ text: result.reason, tone: 'error', action: { label: 'Try again', onPress: approve } });
+    // Too little money: the amount is fixed, so trying again can't help. Say what it needs.
+    const short = shortfall();
+    if (short) {
+      toast.show({ text: short, tone: 'error' });
+      return;
+    }
+    // Prices late or the account still opening: trying again can work.
+    toast.show({ text: result.reason, tone: 'error', action: { label: 'Try again', onPress: () => approveRef.current() } });
   }
+  useEffect(() => {
+    approveRef.current = approve;
+  });
   const skip = () => decide('skipped');
 
   // Why this signal, from the market right now; and after an approval, what the account holds.
@@ -308,7 +336,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const grow = golden ? styles.grow : null;
   const strategies = (
     <Section n="03" title="Strategies" flush={cols} style={stretch} meta={<Meta>{strategiesMeta(paused)}</Meta>}>
-      <StrategiesCard paused={paused} style={grow} />
+      <StrategiesCard paused={paused} compact={golden} style={grow} />
     </Section>
   );
   const holdingsBlock = holdingsState ? (
@@ -329,6 +357,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
         planets={planetCoins}
         onPressCoin={pulsePlanet}
         onRetry={walletRead.refresh}
+        retrying={walletRead.refreshing}
         onGetTestMoney={() => navigate('account')}
         style={grow}
       />
@@ -337,7 +366,8 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   const guardrailsBlock = (
     <Section n="05" title="Guardrails" flush={cols} style={stretch} meta={<Meta>{paused ? 'Paused' : 'Armed'}</Meta>}>
       <View ref={guardrailsRef} onLayout={measureAnchors} collapsable={false} style={grow}>
-        <GuardrailsCard paused={paused} onTogglePause={togglePaused} compact={golden} style={grow} />
+        {/* Live has its own orange button (Log in, or Get test money), so Resume stays ink there. */}
+        <GuardrailsCard paused={paused} onTogglePause={togglePaused} primary={!live} compact={golden} style={grow} />
       </View>
     </Section>
   );
@@ -373,10 +403,18 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
   return (
     <View style={styles.fill}>
-      <Animated.ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+      {/* The content is at least the window's height, so the grid and ruler reach the bottom. */}
+      <Animated.ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.grow}
+      >
         <View
           ref={contentRef}
           collapsable={false}
+          style={styles.grow}
           onLayout={(e) => {
             const { width, height } = e.nativeEvent.layout;
             setPage((p) => (p.width === width && p.height === height ? p : { width, height }));

@@ -341,7 +341,8 @@ const LOOKS: Record<Exclude<ButtonVariant, 'ink'>, Look> = {
 /**
  * 48 pt button. One primary (orange) per screen or sheet; the rest are secondary
  * (ink), ghost (outlined) or danger (loss colour, destructive only). 'ink' is the
- * old name for secondary. Pass `toggledOn` to make it a toggle that turns orange while on.
+ * old name for secondary. Pass `toggledOn` to make it a toggle that turns orange while on
+ * (or `onVariant` while on, when another orange button already shares the view).
  */
 export function Button({
   label,
@@ -351,6 +352,7 @@ export function Button({
   disabled = false,
   loading = false,
   toggledOn,
+  onVariant = 'primary',
   fit = false,
   haptic,
   style,
@@ -364,6 +366,8 @@ export function Button({
   /** Keeps its width, shows a spinner and ignores presses. */
   loading?: boolean;
   toggledOn?: boolean;
+  /** The look while toggled on. */
+  onVariant?: 'primary' | 'secondary';
   /** On tablet and desktop, size to the label (at least 200) instead of filling the row. */
   fit?: boolean;
   haptic?: keyof typeof haptics;
@@ -372,7 +376,7 @@ export function Button({
 }) {
   const { kind } = useLayout();
   const labelOpacity = useLabelFade(loading);
-  const look = LOOKS[toggledOn ? 'primary' : variant === 'ink' ? 'secondary' : variant];
+  const look = LOOKS[toggledOn ? onVariant : variant === 'ink' ? 'secondary' : variant];
   const isToggle = toggledOn !== undefined;
   return (
     <Tap

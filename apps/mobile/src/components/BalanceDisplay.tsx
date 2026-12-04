@@ -31,6 +31,8 @@ import { Label, Led, Meta, Skeleton, TextButton } from './ui';
 export const DISPLAY_TEXT_HEIGHT = 136;
 const PING_EASING = Easing.out(Easing.quad);
 const REVEAL_MS = 400;
+/** How far a finger moves sideways before a drag on the chart counts as a scrub. */
+const SCRUB_SLOP = 6;
 
 /** In place of the change row: something went wrong (with a way to try again), or there's nothing to show. */
 export type BalanceNote = { text: string; onRetry?: () => void; busy?: boolean };
@@ -73,7 +75,8 @@ export function BalanceDisplay({
   const points = period?.values.length ?? 0;
   const scrubIndex = scrub !== null && scrub < points ? scrub : null;
   const scrubValue = scrubIndex !== null && period ? period.values[scrubIndex] : null;
-  const loading = balanceUsd === null && !status;
+  // A failure (a note) shows the dim dash, never a skeleton that keeps pulsing.
+  const loading = balanceUsd === null && !status && !note;
 
   const summary =
     balanceUsd === null
@@ -227,9 +230,11 @@ class Scrubber {
     if (this.count > 1) this.onScrub(nearestIndex(x, this.count, this.width));
   }
 
+  // A finger landing takes nothing: a page scroll that starts on the chart never ticks
+  // or flashes a past value. Only a sideways drag past the slop starts the scrub (and its tick).
   readonly pan = PanResponder.create({
-    onStartShouldSetPanResponder: () => this.count > 1,
-    onMoveShouldSetPanResponder: (_, g) => this.count > 1 && Math.abs(g.dx) > Math.abs(g.dy),
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, g) => this.count > 1 && Math.abs(g.dx) > SCRUB_SLOP && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: (e: GestureResponderEvent) => {
       haptics.select();
       this.at(e.nativeEvent.locationX);
