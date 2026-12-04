@@ -19,10 +19,25 @@ describe('sanitizeAmount', () => {
     expect(Number(sanitizeAmount('1.2.3'))).not.toBeNaN();
   });
 
-  it('drops anything that is not a digit or a dot', () => {
+  it('drops anything that is not a digit, a dot or a comma', () => {
     expect(sanitizeAmount('$1,000')).toBe('1000');
     expect(sanitizeAmount('12a b')).toBe('12');
     expect(sanitizeAmount('-5')).toBe('5');
+  });
+
+  it('reads a comma with 1 or 2 digits after it as the decimal point', () => {
+    expect(sanitizeAmount('12,5')).toBe('12.5');
+    expect(sanitizeAmount('0,99')).toBe('0.99');
+    expect(sanitizeAmount('1,000')).toBe('1000');
+    expect(sanitizeAmount('1,000.50')).toBe('1000.50');
+    expect(sanitizeAmount('1,234,56')).toBe('1234.56');
+  });
+
+  it('keeps a comma just typed only where the keypad uses it for decimals', () => {
+    expect(sanitizeAmount('12,', ',')).toBe('12.');
+    expect(sanitizeAmount('12,', '.')).toBe('12');
+    // Typed key by key on a comma keypad: "12," then "12.5", never "125".
+    expect(sanitizeAmount(`${sanitizeAmount('12,', ',')}5`, ',')).toBe('12.5');
   });
 
   it('keeps at most two decimals', () => {
@@ -73,8 +88,8 @@ describe('validateOrder', () => {
   });
 
   it('needs something to sell, and caps a sell at what it is worth', () => {
-    expect(validateOrder(check({ side: 'sell' }))).toBe('You hold no BTC yet');
-    expect(validateOrder(check({ side: 'sell', usd: null }))).toBe('You hold no BTC yet');
+    expect(validateOrder(check({ side: 'sell' }))).toBe('Buy BTC first to sell it');
+    expect(validateOrder(check({ side: 'sell', usd: null }))).toBe('Buy BTC first to sell it');
     // 0.002 BTC at $49,850 is $99.70.
     const held = check({ side: 'sell', heldQty: 0.002, price: 49_850 });
     expect(validateOrder({ ...held, usd: 100 })).toBe('You can sell up to $99.70');
@@ -129,11 +144,9 @@ describe('previewOrder and receiptLines', () => {
 });
 
 describe('orderLabel', () => {
-  it('names the amount only when it can be placed', () => {
-    expect(orderLabel('BTC', 'buy', 100, true)).toBe('Buy $100.00 of BTC');
-    expect(orderLabel('ETH', 'sell', 1_250.5, true)).toBe('Sell $1,250.50 of ETH');
-    expect(orderLabel('BTC', 'buy', 50_000, false)).toBe('Buy BTC');
-    expect(orderLabel('BTC', 'sell', null, true)).toBe('Sell BTC');
+  it('is a verb and the coin, in 2 words', () => {
+    expect(orderLabel('BTC', 'buy')).toBe('Buy BTC');
+    expect(orderLabel('ETH', 'sell')).toBe('Sell ETH');
   });
 });
 

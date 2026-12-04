@@ -4,6 +4,7 @@ import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useLayout } from '../hooks/layout';
 import { useFadeIn } from '../hooks/motion';
+import { usePriceHealth, type PriceHealth } from '../hooks/prices';
 import { announce } from '../lib/announce';
 import { change24hPct } from '../lib/coinbase';
 import { formatUsd } from '../lib/format';
@@ -20,7 +21,7 @@ import {
 } from '../lib/order';
 import type { Fill, Side } from '../lib/paper';
 import { useDemo } from '../state/demo';
-import { usePrices } from '../state/prices';
+import { STALE_MS, usePrices } from '../state/prices';
 import { color, font, radius, text } from '../theme';
 import { SuccessMark } from './Celebrate';
 import { ChangeText, PriceTag } from './CoinList';
@@ -32,7 +33,8 @@ import { Button, Segmented, Tap, TextButton } from './ui';
 // phones, a right-hand drawer from tablet width up. The amount is checked when the
 // field is left or the button pressed; once it shows a problem, it is checked as you
 // type, so the message goes the moment it's fixed. A filled order turns the sheet into
-// its receipt, so a second tap can never place a second order.
+// its receipt, so a second tap can never place a second order. Late or missing prices
+// turn the button off and the receipt says why, with a way to fetch them again.
 
 const PRESETS = [25, 100, 500] as const;
 const SIDES = [
@@ -43,8 +45,9 @@ const SIDES = [
 const SETTLE_MS = 400;
 
 type Done = { fill: Fill; cash: number; heldQty: number; at: number };
-type Form = { side: Side; amount: string; checking: boolean; failure: string | null; done: Done | null };
-const FRESH: Form = { side: 'buy', amount: '100', checking: false, failure: null, done: null };
+/** `failure` is shown only while the prices it was about are still the latest (`failedAt`). */
+type Form = { side: Side; amount: string; checking: boolean; failure: string | null; failedAt: number | null; done: Done | null };
+const FRESH: Form = { side: 'buy', amount: '100', checking: false, failure: null, failedAt: null, done: null };
 
 type Props = {
   /** The coin to show. Kept while the sheet slides away, so it never empties on the way out. */
@@ -59,6 +62,7 @@ type Props = {
 export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: Props) {
   const layout = useLayout();
   const prices = usePrices();
+  const health = usePriceHealth();
   const { account, trade } = useDemo();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -76,14 +80,18 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
 
   const quote = prices.quotes[coin];
   const price = quote?.price ?? null;
-  const offline = prices.offline || prices.browserOffline;
-  const canTrade = price !== null && !offline;
+  const live = health === 'live';
   const cash = account?.cash ?? 0;
   const heldQty = account?.qty[coin] ?? 0;
   const { side } = form;
+  // Selling a coin you don't hold: no amount fixes that, so the receipt says it and the button rests.
+  const nothingHeld = side === 'sell' && !(heldQty > 0);
+  const canTrade = price !== null && live && !nothingHeld;
   const usd = parseAmount(form.amount);
   const problem = validateOrder({ coin, side, usd, cash, heldQty, price });
-  const error = form.checking ? problem : null;
+  const error = form.checking && !nothingHeld ? problem : null;
+  // Once prices are late or missing the receipt says so, so the line above the button steps aside.
+  const failure = form.failure !== null && form.failedAt === prices.updatedAt && live ? form.failure : null;
   const max = maxAmount({ side, cash, heldQty, price });
 
   const update = (next: Partial<Form>) =>
@@ -95,7 +103,14 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
     });
 
   const submit = () => {
-    if (form.done) return;
+    if (form.done || !canTrade) return;
+    // Prices can go late between two checks (a phone just woken): fetch again rather than be turned down.
+    if (prices.updatedAt === null || Date.now() - prices.updatedAt > STALE_MS) {
+      setForm((f) => ({ ...f, failure: 'Prices are late. Getting new ones.', failedAt: prices.updatedAt }));
+      prices.retry();
+      haptics.warn();
+      return;
+    }
     if (problem) {
       setForm((f) => ({ ...f, checking: true }));
       haptics.warn();
@@ -104,7 +119,7 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
     if (usd === null) return;
     const result = trade({ coin, side, usd });
     if (!result.ok) {
-      setForm((f) => ({ ...f, failure: result.reason }));
+      setForm((f) => ({ ...f, failure: result.reason, failedAt: prices.updatedAt }));
       haptics.warn();
       return;
     }
@@ -135,7 +150,14 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
   ) : (
     <View>
       <View style={styles.quote}>
-        <PriceTag price={quote?.price} loading={prices.loading} style={styles.price} skeleton={{ width: 112, height: 24 }} glyphSide="right" />
+        <PriceTag
+          price={quote?.price}
+          loading={prices.loading}
+          // Dimmed while it can't be traded on, so an old price never looks live.
+          style={[styles.price, price !== null && !live && styles.dim]}
+          skeleton={{ width: 112, height: 28 }}
+          glyphSide="right"
+        />
         {change !== null ? (
           <ChangeText pct={change} suffix=" today" />
         ) : !prices.loading ? (
@@ -158,7 +180,7 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
         prefix="$"
         value={form.amount}
         onChangeText={(t) => update({ amount: sanitizeAmount(t) })}
-        onBlur={() => setForm((f) => ({ ...f, checking: problem !== null }))}
+        onBlur={() => setForm((f) => ({ ...f, checking: problem !== null && !nothingHeld }))}
         error={error}
         hint={hint}
         inputRef={inputRef}
@@ -185,23 +207,33 @@ export function OrderSheet({ coin, visible, onClose, onClosed, onSeeActivity }: 
         />
       </View>
 
-      <Receipt coin={coin} side={side} usd={usd} price={price} loading={prices.loading} offline={offline} nothingHeld={side === 'sell' && !(heldQty > 0)} />
+      <Receipt
+        coin={coin}
+        side={side}
+        usd={usd}
+        price={price}
+        health={health}
+        nothingHeld={nothingHeld}
+        retrying={prices.fetching}
+        onRetry={prices.retry}
+        onBuyInstead={() => update({ side: 'buy' })}
+      />
     </View>
   );
 
   const footer = form.done ? (
     <View style={styles.doneActions}>
       <TextButton label="See in Activity" onPress={settled(onSeeActivity)} />
-      <Button label="Done" variant="secondary" onPress={settled(onClose)} style={styles.flex} />
+      <Button label="Back to coins" variant="secondary" onPress={settled(onClose)} style={styles.flex} />
     </View>
   ) : (
     <View>
       {/* Always mounted, so a screen reader is listening before the first message. */}
-      <Text style={[text.readout, styles.failure, !form.failure && styles.empty]} accessibilityLiveRegion="polite" aria-live="polite">
-        {form.failure ?? ''}
+      <Text style={[text.readout, styles.failure, !failure && styles.empty]} accessibilityLiveRegion="polite" aria-live="polite">
+        {failure ?? ''}
       </Text>
       <Button
-        label={orderLabel(coin, side, usd, problem === null)}
+        label={orderLabel(coin, side)}
         variant="primary"
         onPress={submit}
         disabled={!canTrade}
@@ -259,39 +291,67 @@ function Chip({
   );
 }
 
-/** What the order would give, in two lines, or why it can't be worked out yet. */
+type ReceiptAction = { label: string; onPress: () => void; loading?: boolean; haptic?: 'select' };
+
+/**
+ * What the order would give, in two lines, or why it can't be worked out yet, with the
+ * one thing that helps: fetch prices again, or switch to Buy.
+ */
 function Receipt({
   coin,
   side,
   usd,
   price,
-  loading,
-  offline,
+  health,
   nothingHeld,
+  retrying,
+  onRetry,
+  onBuyInstead,
 }: {
   coin: TradeCoin;
   side: Side;
   usd: number | null;
   price: number | null;
-  loading: boolean;
-  offline: boolean;
+  health: PriceHealth;
   nothingHeld: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+  onBuyInstead: () => void;
 }) {
+  const retry: ReceiptAction = { label: 'Try again', onPress: onRetry, loading: retrying };
   let lines: [string, string | null];
-  if (offline) lines = ['Prices are offline. Try again soon.', null];
-  else if (price === null) lines = [loading ? 'Getting the live price…' : 'This price is late. Try again soon.', null];
-  else if (nothingHeld) lines = [`You hold no ${coin} yet`, 'Nothing to sell'];
-  else if (usd === null || usd < 1) lines = ['You get —', `Fee ${FEE_PCT} of the amount`];
-  else lines = receiptLines(coin, side, usd, price);
+  let action: ReceiptAction | null = null;
+  // Messages read as plain text; a worked-out order reads as a figure.
+  let message = true;
+  if (health === 'offline') lines = ["You're offline", 'Trades wait for live prices'];
+  else if (health === 'late') {
+    lines = ['Prices are late', 'Trades wait for live prices'];
+    action = retry;
+  } else if (price === null) {
+    if (health === 'loading') lines = ['Getting the live price…', null];
+    else {
+      lines = [`No live price for ${coin} yet`, 'Trades wait for live prices'];
+      action = retry;
+    }
+  } else if (nothingHeld) {
+    lines = [`You hold no ${coin} yet`, 'Nothing to sell'];
+    action = { label: `Buy ${coin} instead`, onPress: onBuyInstead, haptic: 'select' };
+  } else {
+    message = false;
+    lines = usd === null || usd < 1 ? ['You get —', `Fee ${FEE_PCT} of the amount`] : receiptLines(coin, side, usd, price);
+  }
   return (
     <View style={styles.receipt}>
-      <Text style={lines[1] ? text.number : [text.readout, styles.ink]} numberOfLines={1}>
+      <Text style={message ? [text.readout, styles.ink] : text.number} numberOfLines={message ? 2 : 1}>
         {lines[0]}
       </Text>
       {lines[1] ? (
-        <Text style={[text.readout, styles.gap4]} numberOfLines={1}>
+        <Text style={[text.readout, styles.gap4]} numberOfLines={message ? 2 : 1}>
           {lines[1]}
         </Text>
+      ) : null}
+      {action ? (
+        <TextButton label={action.label} onPress={action.onPress} loading={action.loading} haptic={action.haptic} style={styles.receiptAction} />
       ) : null}
     </View>
   );
@@ -315,6 +375,7 @@ function DoneView({ done }: { done: Done }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   ink: { color: color.ink },
+  dim: { color: color.ink2 },
   gap4: { marginTop: 4 },
   gap24: { marginTop: 24 },
   disabled: { opacity: 0.45 },
@@ -348,6 +409,8 @@ const styles = StyleSheet.create({
     borderColor: color.line,
     borderStyle: 'dashed',
   },
+  // 44 tall: 4 above, and it reaches the receipt's padding below.
+  receiptAction: { marginTop: 4, marginBottom: -12 },
   failure: { color: color.loss, marginBottom: 8 },
   empty: { height: 0, marginBottom: 0 },
   done: { alignItems: 'center', paddingVertical: 24 },

@@ -14,12 +14,33 @@ const MIN = formatUsd(MIN_ORDER_USD, 0);
 /** "0.3%". */
 export const FEE_PCT = `${(FEE_RATE * 100).toFixed(1)}%`;
 
+/** The decimal mark this device's number keypad shows: "," in much of Europe and South America. */
+function localeDecimalMark(): '.' | ',' {
+  try {
+    return new Intl.NumberFormat().format(1.5).includes(',') ? ',' : '.';
+  } catch {
+    return '.';
+  }
+}
+const DECIMAL_MARK = localeDecimalMark();
+
 /**
- * What an amount field keeps of typed text: digits and the first dot, at most 2
+ * What an amount field keeps of typed text: digits and one decimal point, at most 2
  * decimals, no leading zeros. "1.2.3" becomes "1.23", ".5" becomes "0.5", "$1,000" "1000".
+ * With no dot, a comma followed by 1 or 2 digits is the decimal point ("12,5" is 12.5),
+ * as is a comma just typed on a keypad whose decimal mark is a comma; any other comma
+ * separates thousands and is dropped.
  */
-export function sanitizeAmount(input: string): string {
-  const kept = input.replace(/[^0-9.]/g, '');
+export function sanitizeAmount(input: string, decimalMark: '.' | ',' = DECIMAL_MARK): string {
+  let s = input.replace(/[^0-9.,]/g, '');
+  const comma = s.lastIndexOf(',');
+  if (comma !== -1 && !s.includes('.')) {
+    const after = s.length - comma - 1;
+    if ((after >= 1 && after <= 2) || (after === 0 && decimalMark === ',')) {
+      s = `${s.slice(0, comma)}.${s.slice(comma + 1)}`;
+    }
+  }
+  const kept = s.replace(/,/g, '');
   const dot = kept.indexOf('.');
   let whole = dot === -1 ? kept : kept.slice(0, dot);
   const decimals = dot === -1 ? null : kept.slice(dot + 1).replace(/\./g, '').slice(0, 2);
@@ -57,7 +78,7 @@ export function maxAmount({ side, cash, heldQty, price }: Pick<OrderCheck, 'side
  * Mirrors placeOrder's limits, so a valid form is never turned down for its amount.
  */
 export function validateOrder({ coin, side, usd, cash, heldQty, price }: OrderCheck): string | null {
-  if (side === 'sell' && !(heldQty > 0)) return `You hold no ${coin} yet`;
+  if (side === 'sell' && !(heldQty > 0)) return `Buy ${coin} first to sell it`;
   if (usd === null || !(usd >= MIN_ORDER_USD)) return `Enter ${MIN} or more`;
   if (side === 'buy') {
     if (cash < MIN_ORDER_USD) return `Your cash is under the ${MIN} minimum`;
@@ -85,10 +106,9 @@ export function receiptLines(coin: TradeCoin, side: Side, usd: number, price: nu
   return [`You get ${formatUsd(p.getUsd)}`, `Sells ≈ ${formatQty(p.qty)} ${coin} · fee ${formatUsd(p.fee)}`];
 }
 
-/** "Buy $100.00 of BTC", or just "Buy BTC" while the amount can't be placed. */
-export function orderLabel(coin: TradeCoin, side: Side, usd: number | null, valid: boolean): string {
-  const verb = side === 'buy' ? 'Buy' : 'Sell';
-  return valid && usd !== null ? `${verb} ${formatUsd(usd)} of ${coin}` : `${verb} ${coin}`;
+/** The order button: a verb and the coin, "Buy BTC". The amount sits in the field just above it. */
+export function orderLabel(coin: TradeCoin, side: Side): string {
+  return `${side === 'buy' ? 'Buy' : 'Sell'} ${coin}`;
 }
 
 /** What a filled order says: what changed, and where the account stands now. */

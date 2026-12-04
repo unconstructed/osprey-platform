@@ -8,18 +8,20 @@ import { ScreenFrame } from '../components/ScreenFrame';
 import { Notice } from '../components/StateView';
 import { Button, Card, Led, Meta, MoneyText, Section, Skeleton } from '../components/ui';
 import { useLayout } from '../hooks/layout';
+import { pricesDown, usePriceHealth } from '../hooks/prices';
 import { formatAgo, formatSignedPct, formatSignedUsd, formatUsd } from '../lib/format';
 import { marketPulse, sinceBought, sinceStart, type Change } from '../lib/insights';
 import { FEE_PCT, pulseText } from '../lib/order';
-import { accountValue, holdingsOf } from '../lib/paper';
+import { accountValue } from '../lib/paper';
 import { useDemo } from '../state/demo';
-import { pricesOf, STALE_MS, usePrices } from '../state/prices';
+import { pricesOf, usePrices } from '../state/prices';
 import { useSession } from '../state/session';
-import { coinTints, color, size, text } from '../theme';
+import { color, size, text } from '../theme';
 
 // Buy and sell any coin with pretend money at the live price: what you have, the
 // coins you hold, then every coin. A coin opens its order sheet (a drawer on wide
-// screens). Live trades come later.
+// screens). Live trades come later. When prices are late or offline, the shell's pill
+// says so and offers the one "Try again"; this screen only says what that means here.
 
 type Props = { mode: AccountMode; onModeChange: (mode: AccountMode) => void };
 
@@ -32,9 +34,8 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   const layout = useLayout();
   const phone = layout.kind === 'phone';
   const { navigate } = useSession();
-  const prices = usePrices();
-  const { quotes, loading } = prices;
-  const offline = prices.offline || prices.browserOffline;
+  const { quotes, loading } = usePrices();
+  const down = pricesDown(usePriceHealth());
   const { account } = useDemo();
 
   // The open coin, and the one the sheet shows (kept while it slides away).
@@ -48,12 +49,6 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   const since = account && total !== null ? sinceStart(total, account.startUsd) : null;
 
   const { mine, rest } = useMemo(() => {
-    const held = (c: TradeCoin) => (account?.qty[c] ?? 0) > 0;
-    // The same colours as Home's holdings: by value, then held coins with no price yet.
-    const tints = coinTints([
-      ...(account ? holdingsOf(account.cash, account.qty, priceMap).map((h) => h.coin) : []),
-      ...TRADE_COINS.filter((c) => held(c) && priceMap[c] === undefined),
-    ]);
     const items: CoinItem[] = TRADE_COINS.map((coin) => {
       const qty = account?.qty[coin] ?? 0;
       const price = priceMap[coin];
@@ -64,7 +59,6 @@ export function TradeScreen({ mode, onModeChange }: Props) {
         heldQty: qty,
         heldUsd: priced ? qty * price : null,
         sinceBought: priced && account ? sinceBought(account.fills, coin, qty, price) : null,
-        tint: tints[coin],
       };
     });
     return {
@@ -119,38 +113,36 @@ export function TradeScreen({ mode, onModeChange }: Props) {
       <CoinTiles items={items} loading={loading} cols={cols} width={layout.contentWidth} gap={layout.cardGap} selected={open} onOpen={openCoin} />
     );
 
-  // Above the first list: why trading can't happen right now, then the market in one line.
-  const pulse = offline ? null : pulseText(marketPulse(quotes));
-  const lead: ReactNode = (
-    <>
-      {offline ? (
-        <Notice
-          tone="error"
-          body="Prices are offline. Trades need live prices."
-          action={{ label: 'Try again', onPress: prices.retry, loading: prices.fetching }}
-          style={styles.notice}
-        />
-      ) : null}
-      {pulse ? (
-        <Text style={[text.readout, styles.pulse]} numberOfLines={1}>
-          {pulse}
-        </Text>
-      ) : loading ? (
-        <Skeleton width={160} height={12} style={styles.pulseSkeleton} />
-      ) : null}
-    </>
-  );
+  // Above the first list: what late prices mean here (the pill above has the retry).
+  const notice: ReactNode = down ? <Notice tone="error" body="Trades wait for live prices." style={styles.notice} /> : null;
+  // Above all coins: the whole market in one line, never above your own coins.
+  const pulse = down ? null : pulseText(marketPulse(quotes));
+  const pulseLine: ReactNode = pulse ? (
+    <Text style={[text.readout, styles.pulse]} numberOfLines={1}>
+      {pulse}
+    </Text>
+  ) : loading ? (
+    <Skeleton width={160} height={12} style={styles.pulseSkeleton} />
+  ) : null;
 
   return (
     <ScreenFrame name="Trade" mode={mode} onModeChange={onModeChange}>
       {/* Wide screens: the fixed header already gives the page its top space. */}
       <Section n="01" title="Pretend money" flush={!phone} meta={<Meta led={<Led on tint={color.mustard} />}>Demo</Meta>}>
-        <MoneyCard cash={account?.cash ?? null} total={total} since={since} wide={!phone} helperBeside={layout.contentWidth >= HELPER_BESIDE} />
+        <MoneyCard
+          cash={account?.cash ?? null}
+          total={total}
+          // A total waiting on prices that failed is a dash, not a skeleton that never ends.
+          totalLoading={loading || !account}
+          since={since}
+          wide={!phone}
+          helperBeside={layout.contentWidth >= HELPER_BESIDE}
+        />
       </Section>
 
       {mine.length > 0 ? (
         <Section n="02" title="Your coins" meta={<PriceStatus />}>
-          {lead}
+          {notice}
           {group(mine, false)}
         </Section>
       ) : null}
@@ -160,7 +152,8 @@ export function TradeScreen({ mode, onModeChange }: Props) {
         title="All coins"
         meta={mine.length > 0 ? <Meta>{`${rest.length} coins`}</Meta> : <PriceStatus />}
       >
-        {mine.length > 0 ? null : lead}
+        {mine.length > 0 ? null : notice}
+        {pulseLine}
         {group(rest, true)}
       </Section>
 
@@ -170,33 +163,36 @@ export function TradeScreen({ mode, onModeChange }: Props) {
 }
 
 /**
- * Where the prices stand: loading, offline, or when they last came in ("Updated 12s
- * ago", every 5 seconds). The light is lit only while prices are fresh, and glows once
- * each time new ones arrive.
+ * Where the prices stand, in the pill's words: loading, offline, late, or when they last
+ * came in ("Updated 12s ago", every 5 seconds). The light is lit only while prices are
+ * live, and glows once each time new ones arrive.
  */
 function PriceStatus() {
-  const { loading, offline, browserOffline, updatedAt } = usePrices();
+  const { updatedAt } = usePrices();
+  const health = usePriceHealth();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
   }, []);
-  if (loading || updatedAt === null) return <Meta led={<Led on={false} />}>{offline || browserOffline ? 'Prices offline' : 'Loading prices'}</Meta>;
-  if (offline || browserOffline) return <Meta led={<Led on={false} />}>Prices offline</Meta>;
-  const fresh = now - updatedAt <= STALE_MS;
-  return <Meta led={<Led on={fresh} pulseKey={updatedAt} />}>{`Updated ${formatAgo(updatedAt, now)}`}</Meta>;
+  if (health === 'offline') return <Meta led={<Led on={false} />}>Offline</Meta>;
+  if (updatedAt === null) return <Meta led={<Led on={false} />}>{health === 'late' ? 'Prices late' : 'Loading prices'}</Meta>;
+  return <Meta led={<Led on={health === 'live'} pulseKey={updatedAt} />}>{`Updated ${formatAgo(updatedAt, now)}`}</Meta>;
 }
 
 /** Cash to spend (big), the account's total beside it, and how it has done since the start. */
 function MoneyCard({
   cash,
   total,
+  totalLoading,
   since,
   wide,
   helperBeside,
 }: {
   cash: number | null;
   total: number | null;
+  /** Show a skeleton for a missing total only while it is on its way. */
+  totalLoading: boolean;
   since: Change | null;
   /** Tablet and desktop: the figures in fixed columns, left to right. */
   wide: boolean;
@@ -210,9 +206,8 @@ function MoneyCard({
       </Text>
     ) : null;
   const helper = (
-    <Text style={[text.fine, helperBeside ? styles.helperBeside : styles.gap16]} numberOfLines={2}>
-      Real prices from Coinbase. Each trade pays a {FEE_PCT} fee, like a real swap.
-    </Text>
+    // Two sentences, two lines, at every width.
+    <Text style={[text.fine, helperBeside ? styles.helperBeside : styles.gap16]}>{`Real Coinbase prices.\nEach trade pays a ${FEE_PCT} fee.`}</Text>
   );
   // Labels on one line, numbers on the next (on their baselines), so the two figures line up.
   const row = wide ? styles.rowWide : styles.rowPhone;
@@ -227,7 +222,7 @@ function MoneyCard({
           <MoneyText value={cash} format={(n) => formatUsd(n)} style={text.cash} skeleton={{ width: 140, height: 32 }} />
         </View>
         <View style={wide ? styles.colWide : null}>
-          <MoneyText value={total} format={(n) => formatUsd(n)} style={text.number} skeleton={{ width: 88, height: 16 }} />
+          <MoneyText value={total} format={(n) => formatUsd(n)} style={text.number} skeleton={totalLoading ? { width: 88, height: 16 } : undefined} />
         </View>
       </View>
       <View style={wide ? styles.sinceWide : styles.sincePhone}>{sinceLine}</View>

@@ -1,11 +1,13 @@
 import type { AccountMode } from '@osprey/shared';
-import { Children, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Children, useEffect, useState, type ReactNode } from 'react';
+import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardShown, useLayout } from '../hooks/layout';
+import { useReducedMotion } from '../hooks/motion';
+import { pricesDown, usePriceHealth } from '../hooks/prices';
 import { useSession } from '../state/session';
-import { color, size, text, z } from '../theme';
+import { color, duration, ease, size, text, z } from '../theme';
 import { AppBar, PageHeader, useHeaderHeight } from './AppBar';
 import { Footer } from './Footer';
 import { PaperGrid } from './PaperGrid';
@@ -17,6 +19,35 @@ export { PageHeader, useHeaderHeight } from './AppBar';
 // with the content, and a pinned bar keeps the main action in the thumb zone above
 // the tab bar. Tablet and desktop: a fixed header with the title and the main action
 // top right, and the content in a centred column up to 1280 wide.
+
+/**
+ * Phones: room opened under the app bar while the shell's prices pill shows there, so it
+ * never covers the title. "Prices are late" is one line; the offline message takes two.
+ */
+const PILL_ROOM = { late: 40, offline: 56 } as const;
+
+/** A gap that opens (and closes) under the app bar while prices are late or offline. Height can't use the native driver. */
+function PillRoom() {
+  const reduced = useReducedMotion();
+  const health = usePriceHealth();
+  const open = pricesDown(health);
+  // The last size stays while it closes, so it folds from where it was.
+  const [room, setRoom] = useState<number>(health === 'offline' ? PILL_ROOM.offline : PILL_ROOM.late);
+  const want = health === 'offline' ? PILL_ROOM.offline : health === 'late' ? PILL_ROOM.late : room;
+  if (want !== room) setRoom(want);
+  const [t] = useState(() => new Animated.Value(open ? 1 : 0));
+  useEffect(() => {
+    const a = Animated.timing(t, {
+      toValue: open ? 1 : 0,
+      duration: reduced ? duration.reduced : open ? duration.in : duration.out,
+      easing: open ? ease.outExpo : ease.inSnappy,
+      useNativeDriver: false,
+    });
+    a.start();
+    return () => a.stop();
+  }, [open, reduced, t]);
+  return <Animated.View style={{ height: t.interpolate({ inputRange: [0, 1], outputRange: [0, room] }) }} />;
+}
 
 type Props = {
   /** Short name, for the footer tag and the default title. */
@@ -72,6 +103,7 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
         >
           <PaperGrid width={box.width} height={box.height} moon={!phone} />
           {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+          {phone ? <PillRoom /> : null}
           {phone ? (
             <Text style={[text.title, styles.title]} accessibilityRole="header">
               {heading}

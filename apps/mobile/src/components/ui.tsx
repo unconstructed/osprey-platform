@@ -40,13 +40,15 @@ export function webOnly(attrs: Record<string, unknown>): object {
 // The keyboard focus ring, once, on the web only. The browser's own :focus-visible
 // rules mean a mouse click or a tap never shows it; Tab does. Field's inputs draw
 // their own focus border, so only they skip the browser's outline; every other
-// input (and any login form) keeps it.
+// input (and any login form) keeps it. data-ring "dark" lightens it; "inset" draws it
+// just inside the edge, for rows that fill a clipped card.
 if (WEB && typeof document !== 'undefined' && !document.getElementById('osprey-focus-ring')) {
   const el = document.createElement('style');
   el.id = 'osprey-focus-ring';
   el.textContent =
     `[tabindex]:focus-visible{outline:${focusRing.width}px solid ${focusRing.color};outline-offset:${focusRing.offset}px}` +
-    `[data-ring=dark]:focus-visible{outline-color:${focusRing.onDark}}` +
+    `[data-ring~=dark]:focus-visible{outline-color:${focusRing.onDark}}` +
+    `[data-ring~=inset]:focus-visible{outline-offset:-${focusRing.width}px}` +
     '[data-field]:focus-visible{outline:none}';
   document.head.appendChild(el);
 }
@@ -183,6 +185,8 @@ export type TapProps = Omit<PressableProps, 'style' | 'children'> & {
   dark?: boolean;
   /** Rise 1 pt while a mouse is over it. */
   lift?: boolean;
+  /** Draw the keyboard focus ring inside the edge (web), for rows a clipped card would cut. */
+  insetRing?: boolean;
   /** A wash laid over the whole target while a mouse is over it. */
   hoverOverlay?: string;
   /**
@@ -202,6 +206,7 @@ export function Tap({
   haptic,
   dark = false,
   lift = false,
+  insetRing = false,
   hoverOverlay,
   unavailable = false,
   style,
@@ -285,7 +290,7 @@ export function Tap({
   return (
     <AnimatedPressable
       {...rest}
-      {...webOnly(dark ? { dataSet: { ring: 'dark' } } : {})}
+      {...webOnly(dark || insetRing ? { dataSet: { ring: [dark && 'dark', insetRing && 'inset'].filter(Boolean).join(' ') } } : {})}
       disabled={off}
       aria-disabled={off || unavailable || undefined}
       accessibilityState={{ ...accessibilityState, disabled: off || unavailable }}

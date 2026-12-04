@@ -7,13 +7,14 @@ import { NATIVE_DRIVER, useReducedMotion, useTickFlash } from '../hooks/motion';
 import { change24hPct, type Quote } from '../lib/coinbase';
 import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../lib/format';
 import type { Change } from '../lib/insights';
-import { card, color, duration, ease, text } from '../theme';
+import { card, color, duration, ease, radius, text } from '../theme';
 import { Icon } from './Icon';
 import { Appear, Card, CoinMark, Skeleton, Tap, webOnly } from './ui';
 
 // The coins on the Trade screen: rows in one card on phones, a grid of tiles from
 // tablet width up. Prices flash the way they moved on each refresh, so the list
 // never looks frozen. Entrances run once, on mount; refreshes never replay them.
+// A coin you hold gets an ink ring (orange stays for things you can act on).
 
 export type CoinItem = {
   coin: TradeCoin;
@@ -24,8 +25,6 @@ export type CoinItem = {
   heldUsd: number | null;
   /** How the held coins have moved since they were bought. */
   sinceBought: Change | null;
-  /** The coin's colour on Home, for the ring that marks a held coin. */
-  tint?: string;
 };
 
 const DIALOG = webOnly({ 'aria-haspopup': 'dialog' });
@@ -53,7 +52,9 @@ function TickGlyph({ dir }: { dir: 'up' | 'down' }) {
 
 /**
  * A live price. Each new price washes its background (ink up, loss down) with a small
- * ▲ or ▼, fading over about 700 ms. While it loads, a skeleton; with none, a dim dash.
+ * ▲ or ▼, fading over about 700 ms. With reduced motion there's no wash, and the ▲ or ▼
+ * simply stays for the last move. While it loads, a skeleton; with none, a dim dash.
+ * Size the skeleton to the text's line height, less 4 (it has 2 above and below).
  */
 export function PriceTag({
   price,
@@ -69,6 +70,7 @@ export function PriceTag({
   /** Where the ▲ or ▼ shows: left of a right-aligned price, right of a left-aligned one. */
   glyphSide?: 'left' | 'right';
 }) {
+  const reduced = useReducedMotion();
   const { dir, opacity } = useTickFlash(price);
   if (price === undefined) {
     if (loading) return <Skeleton width={skeleton.width} height={skeleton.height} style={styles.skeletonGap} />;
@@ -86,7 +88,10 @@ export function PriceTag({
         ]}
       />
       {dir ? (
-        <Animated.View pointerEvents="none" style={[styles.glyph, glyphSide === 'left' ? styles.glyphLeft : styles.glyphRight, { opacity }]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.glyph, glyphSide === 'left' ? styles.glyphLeft : styles.glyphRight, { opacity: reduced ? 1 : opacity }]}
+        >
           <TickGlyph dir={dir} />
         </Animated.View>
       ) : null}
@@ -100,6 +105,8 @@ export function PriceTag({
 /** What a held coin is worth, or how much of it, when there's no price yet. */
 const holdText = (item: CoinItem) =>
   `You hold ${item.heldUsd !== null ? formatUsd(item.heldUsd) : `${formatQty(item.heldQty)} ${item.coin}`}`;
+
+const isLoss = (change: Change | null) => change !== null && change.changeUsd <= -0.005;
 
 function sinceText(change: Change | null) {
   return change ? `${formatSignedUsd(change.changeUsd)} since bought` : null;
@@ -119,7 +126,24 @@ function rowLabel(item: CoinItem) {
 // ---------------------------------------------------------------------------
 // Phones: rows in one card.
 
-function CoinRow({ item, loading, first, index, onPress }: { item: CoinItem; loading: boolean; first: boolean; index: number; onPress: () => void }) {
+/** The card's inner corners, so a row's highlight and focus ring follow the card's curve. */
+const INNER = radius.card - 1;
+
+function CoinRow({
+  item,
+  loading,
+  first,
+  last,
+  index,
+  onPress,
+}: {
+  item: CoinItem;
+  loading: boolean;
+  first: boolean;
+  last: boolean;
+  index: number;
+  onPress: () => void;
+}) {
   const { coin, quote } = item;
   const held = item.heldQty > 0;
   const change = quote ? change24hPct(quote) : null;
@@ -128,23 +152,31 @@ function CoinRow({ item, loading, first, index, onPress }: { item: CoinItem; loa
     <Appear index={index} style={!first && styles.rule}>
       <Tap
         feedback="highlight"
+        insetRing
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={rowLabel(item)}
         accessibilityHint="Opens buy and sell"
         {...DIALOG}
-        style={styles.row}
+        style={[styles.row, first && styles.firstRow, last && styles.lastRow]}
       >
-        <CoinMark coin={coin} size={32} ring={held ? item.tint : undefined} />
+        <CoinMark coin={coin} size={32} ring={held ? color.ink : undefined} />
         <View style={styles.rowName}>
           <Text style={text.name} numberOfLines={1}>
             {COIN_NAMES[coin]}
           </Text>
-          <Text style={[text.small, styles.gap2]} numberOfLines={1}>
-            {held ? `${coin} · ${holdText(item)}` : coin}
-          </Text>
+          {/* Held: what you hold, on its own line (the mark already names the coin), wrapping rather than cut. */}
+          {held ? (
+            <Text style={[text.readout, styles.ink, styles.gap2]} numberOfLines={2}>
+              {holdText(item)}
+            </Text>
+          ) : (
+            <Text style={[text.small, styles.gap2]} numberOfLines={1}>
+              {coin}
+            </Text>
+          )}
           {since ? (
-            <Text style={[text.readout, styles.gap2, since.changeUsd <= -0.005 && styles.loss]} numberOfLines={1}>
+            <Text style={[text.readout, styles.gap2, isLoss(since) && styles.loss]} numberOfLines={2}>
               {sinceText(since)}
             </Text>
           ) : null}
@@ -180,13 +212,14 @@ function MoreRow({ expanded, hidden, onPress }: { expanded: boolean; hidden: num
     <View style={styles.rule}>
       <Tap
         feedback="highlight"
+        insetRing
         onPress={onPress}
         haptic="select"
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
-        style={styles.more}
+        style={[styles.more, styles.lastRow]}
       >
         <Text style={text.action}>{label}</Text>
         <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
@@ -228,6 +261,7 @@ export function CoinRows({
           item={item}
           loading={loading}
           first={i === 0}
+          last={i === shown.length - 1 && !folds}
           // Rows shown by "Show more" stagger in from the first of them.
           index={folds && limit !== undefined && i >= limit ? i - limit : i}
           onPress={() => onOpen(item.coin)}
@@ -259,7 +293,7 @@ function CoinTile({
   const { coin, quote } = item;
   const held = item.heldQty > 0;
   const change = quote ? change24hPct(quote) : null;
-  const since = sinceText(item.sinceBought);
+  const since = item.sinceBought;
   return (
     <Appear index={index} style={{ width }}>
       <Tap
@@ -273,7 +307,7 @@ function CoinTile({
         style={[card.base, styles.tile, selected && styles.tileSelected]}
       >
         <View style={styles.tileHead}>
-          <CoinMark coin={coin} size={40} ring={held ? item.tint : undefined} />
+          <CoinMark coin={coin} size={40} ring={held ? color.ink : undefined} />
           <View style={styles.rowName}>
             <Text style={text.name} numberOfLines={1}>
               {COIN_NAMES[coin]}
@@ -284,7 +318,7 @@ function CoinTile({
           </View>
         </View>
         <View style={styles.tilePrice}>
-          <PriceTag price={quote?.price} loading={loading} style={text.cash} skeleton={{ width: 128, height: 32 }} glyphSide="right" />
+          <PriceTag price={quote?.price} loading={loading} style={text.cash} skeleton={{ width: 128, height: 36 }} glyphSide="right" />
         </View>
         {change !== null ? (
           <ChangeText pct={change} suffix=" today" style={styles.gap4} />
@@ -293,16 +327,12 @@ function CoinTile({
         ) : (
           <Text style={[text.readout, styles.gap4]}> </Text>
         )}
+        {/* Held: one line (a tile keeps to four facts), what you hold and how it's done since you bought. */}
         {held ? (
           <View style={styles.tileHeld}>
-            <Text style={[text.readout, styles.ink]} numberOfLines={1}>
+            <Text style={[text.readout, styles.ink]} numberOfLines={2}>
               {holdText(item)}
-            </Text>
-            <Text
-              style={[text.readout, styles.gap2, item.sinceBought && item.sinceBought.changeUsd <= -0.005 && styles.loss]}
-              numberOfLines={1}
-            >
-              {since ?? ' '}
+              {since ? <Text style={isLoss(since) ? styles.loss : styles.dim}>{` · ${formatSignedUsd(since.changeUsd)}`}</Text> : null}
             </Text>
           </View>
         ) : null}
@@ -311,7 +341,10 @@ function CoinTile({
   );
 }
 
-/** Coins as tiles, `cols` across `width`, all as tall as the tallest in their row. */
+/**
+ * Coins as tiles, `cols` across, all as tall as the tallest in their row. `width` is a
+ * first guess; the grid then measures itself, since a scrollbar can take some of it.
+ */
 export function CoinTiles({
   items,
   loading,
@@ -329,10 +362,11 @@ export function CoinTiles({
   selected: TradeCoin | null;
   onOpen: (coin: TradeCoin) => void;
 }) {
+  const [measured, setMeasured] = useState<number | null>(null);
   // Floored to a pixel, so rounding never pushes the last tile onto a new row.
-  const tileWidth = Math.floor((width - gap * (cols - 1)) / cols);
+  const tileWidth = Math.floor(((measured ?? width) - gap * (cols - 1)) / cols);
   return (
-    <View style={[styles.grid, { gap }]}>
+    <View style={[styles.grid, { gap }]} onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
       {items.map((item, i) => (
         <CoinTile
           key={item.coin}
@@ -358,6 +392,8 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   row: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  firstRow: { borderTopLeftRadius: INNER, borderTopRightRadius: INNER },
+  lastRow: { borderBottomLeftRadius: INNER, borderBottomRightRadius: INNER },
   rowName: { flex: 1, minWidth: 0 },
   skeletonGap: { marginVertical: 2 },
   changeSkeleton: { marginTop: 8 },

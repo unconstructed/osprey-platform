@@ -3,7 +3,8 @@ import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
-import { STALE_MS, usePrices } from '../state/prices';
+import { usePriceHealth } from '../hooks/prices';
+import { usePrices } from '../state/prices';
 import { color, duration, ease, radius, size, text } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Button, TextButton, type ButtonVariant } from './ui';
@@ -99,16 +100,9 @@ type PillMessage = 'offline' | 'late';
  * Its parent decides where it sits.
  */
 export function OfflinePill({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { browserOffline, offline, updatedAt, retry, fetching } = usePrices();
-  // Staleness can arrive with no new data, so look again every 10 seconds.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const late = offline || (updatedAt !== null && now - updatedAt > STALE_MS);
-  const message: PillMessage | null = browserOffline ? 'offline' : late ? 'late' : null;
+  const { retry, fetching } = usePrices();
+  const health = usePriceHealth();
+  const message: PillMessage | null = health === 'offline' ? 'offline' : health === 'late' ? 'late' : null;
 
   // The last message stays while the pill fades out; the current one always wins.
   const [last, setLast] = useState<PillMessage | null>(message);
