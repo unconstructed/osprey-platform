@@ -204,8 +204,9 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', gap: 4, marginTop: 16 },
   segment: { flex: 1, height: 6, borderRadius: 3, backgroundColor: color.sunk, overflow: 'hidden' },
   segmentFill: { flex: 1, backgroundColor: color.ink, transformOrigin: 'left' },
-  next: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 12, maxWidth: size.prose },
-  nextText: { flex: 1, minWidth: 160, color: color.ink },
+  // The sentence keeps a readable width; its action sits at the card's right edge.
+  next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 16, marginTop: 12 },
+  nextText: { flex: 1, minWidth: 160, maxWidth: size.prose, color: color.ink },
   strong: { fontFamily: font.medium },
   steps: { marginTop: 16, gap: 16 },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

@@ -237,8 +237,10 @@ export function Tap({
   };
   const handlePressOut = (e: GestureResponderEvent) => {
     setPressed(false);
-    if (feedback === 'scale') press.onPressOut();
-    if (feedback === 'highlight') washTo(hovered && !off ? 1 : 0, duration.release);
+    // Both settle whatever the feedback is now: a press can change it (a nav row that
+    // becomes the chosen one), and a wash left behind would show once it changes back.
+    press.onPressOut();
+    washTo(feedback === 'highlight' && hovered && !off ? 1 : 0, duration.release);
     onPressOut?.(e);
   };
   const handleHoverIn = (e: MouseEvent) => {
@@ -249,7 +251,7 @@ export function Tap({
   };
   const handleHoverOut = (e: MouseEvent) => {
     setHovered(false);
-    if (feedback === 'highlight') washTo(0, duration.hover);
+    washTo(0, duration.hover);
     if (lift || hoverOverlay) hoverTo(0);
     onHoverOut?.(e);
   };

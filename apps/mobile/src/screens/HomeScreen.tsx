@@ -225,11 +225,17 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
             planets={planets}
             grid={!wide}
           />
-          {wide ? (
-            <Container style={{ paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }}>{body}</Container>
-          ) : (
-            <View style={{ paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }}>{body}</View>
-          )}
+          {/* The same element at every width, so crossing a breakpoint keeps what's inside. */}
+          <Container
+            column={wide}
+            style={
+              wide
+                ? { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }
+                : { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad, paddingHorizontal: layout.gutter }
+            }
+          >
+            {body}
+          </Container>
         </View>
       </Animated.ScrollView>
       {wide ? <PageHeader title="Home" mode={mode} onModeChange={onModeChange} /> : null}

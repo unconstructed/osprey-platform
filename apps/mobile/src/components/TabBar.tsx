@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
+import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, usePressScale, useReducedMotion } from '../hooks/motion';
 import { color, duration, ease, font, radius, size, z } from '../theme';
 import { Icon, type IconName } from './Icon';
@@ -31,6 +32,9 @@ export const barGlass: ViewStyle = { backgroundColor: WEB ? color.tabBar : color
 
 const PAD = 4;
 const MARK = 16;
+// Below this width a tab is under 66 wide, too narrow for "STRATEGIES" at the usual
+// tracking (60 of type plus 0.6 a letter): it gets 0.2, which fits down to 320.
+const TIGHT_BELOW = 340;
 
 /** Phones: the bottom tab bar, 60 tall plus the home indicator. */
 export function TabBar({
@@ -46,6 +50,7 @@ export function TabBar({
   bottomInset: number;
 }) {
   const reduced = useReducedMotion();
+  const tight = useLayout().width < TIGHT_BELOW;
   const [width, setWidth] = useState(0);
   const index = TABS.findIndex((t) => t.tab === current);
   const tabWidth = (width - 2 * PAD) / TABS.length;
@@ -79,6 +84,7 @@ export function TabBar({
           selected={t.tab === current}
           later={LATER.includes(t.tab)}
           dot={t.tab === 'activity' && unseenActivity}
+          tight={tight}
           onPress={() => onSelect(t.tab)}
         />
       ))}
@@ -93,6 +99,7 @@ function TabItem({
   selected,
   later,
   dot,
+  tight,
   onPress,
 }: {
   label: string;
@@ -100,6 +107,7 @@ function TabItem({
   selected: boolean;
   later: boolean;
   dot: boolean;
+  tight: boolean;
   onPress: () => void;
 }) {
   const press = usePressScale();
@@ -124,7 +132,7 @@ function TabItem({
           <Icon name={icon} size={24} color={tint} strokeWidth={selected ? 2 : 1.5} />
           {dot ? <View style={styles.dot} /> : null}
         </View>
-        <Text style={[styles.label, { color: tint }, selected && styles.labelOn]} numberOfLines={1}>
+        <Text style={[styles.label, { color: tint }, selected && styles.labelOn, tight && styles.labelTight]} numberOfLines={1}>
           {label}
         </Text>
       </Animated.View>
@@ -158,10 +166,11 @@ const styles = StyleSheet.create({
     borderTopColor: color.line,
   },
   tab: { flex: 1, height: 52, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  group: { alignItems: 'center', gap: 4 },
+  group: { maxWidth: '100%', alignItems: 'center', gap: 4 },
   later: { opacity: 0.45 },
   dot: navDot,
   mark: { position: 'absolute', pointerEvents: 'none', top: 0, left: 0, width: MARK, height: 2, borderRadius: 1, backgroundColor: color.accent },
-  label: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
+  label: { maxWidth: '100%', fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
   labelOn: { fontFamily: font.monoMedium },
+  labelTight: { letterSpacing: 0.2 },
 });

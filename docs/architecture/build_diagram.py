@@ -153,7 +153,8 @@ GROUPS = [
     ]),
     G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
         I('dev_storage', 'Phone storage',
-          'osprey.demo.v1: Demo cash, holdings and trades; osprey.setup.v1: Getting started progress', BUILT,
+          'osprey.demo.v1: Demo cash, holdings and trades; osprey.setup.v1: Getting started progress; '
+          'osprey.place.v1 (web): the tab across a reload', BUILT,
           store=True),
         I('dev_session', 'Privy session', "the login, kept by Privy's SDK; keys stay inside Privy", PARTLY),
     ]),

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLayout } from '../hooks/layout';
 import { useSession } from '../state/session';
-import { color, font, radius, size, z } from '../theme';
+import { color, font, radius, size, text, z } from '../theme';
 import { Icon } from './Icon';
 import { NotificationsSheet } from './NotificationsSheet';
 import { barGlass } from './TabBar';
@@ -57,6 +57,7 @@ export function Bell() {
         accessibilityRole="button"
         accessibilityLabel={unread ? 'Notifications, 1 new' : 'Notifications'}
         aria-expanded={open}
+        hoverOverlay={color.hoverWash}
         style={styles.bell}
       >
         <Icon name="bell" color={color.ink} />
@@ -99,15 +100,11 @@ export function PageHeader({
 }) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
-  const big = layout.kind === 'desktop';
   return (
     <View style={[styles.header, WEB ? barGlass : styles.headerSolid, { paddingTop: insets.top, height: size.header + insets.top }]}>
       <View style={[styles.headerRow, { paddingHorizontal: layout.gutter }]}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          style={[styles.title, big ? { fontSize: 31, lineHeight: 40, letterSpacing: -0.62 } : { fontSize: 25, lineHeight: 32, letterSpacing: -0.5 }]}
-        >
+        {/* The same screen title as on phones (25, inside the 22 to 28 range), at every width. */}
+        <Text accessibilityRole="header" numberOfLines={1} style={[text.title, styles.title]}>
           {title}
         </Text>
         <View style={styles.right}>
@@ -141,6 +138,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    // Keeps the hover wash inside the circle.
+    overflow: 'hidden',
   },
   badge: {
     position: 'absolute',
@@ -157,7 +156,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    zIndex: z.sticky,
+    zIndex: z.nav,
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
@@ -172,5 +171,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
   },
-  title: { flexShrink: 1, fontFamily: font.medium, color: color.ink },
+  title: { flexShrink: 1 },
 });

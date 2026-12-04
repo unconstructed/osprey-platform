@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AccountMode } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { ScrollViewInstance } from 'react-native';
+import { Platform, type ScrollViewInstance } from 'react-native';
 
 import type { Tab } from '../components/TabBar';
 import type { Fill } from '../lib/paper';
+import { parsePlace } from '../lib/place';
 import type { RangeKey } from '../lib/ranges';
 import type { EarnedStep } from '../lib/setup';
 import { SIGNAL_CARD } from '../mock';
@@ -16,7 +17,9 @@ import { useDemo } from './demo';
 // approval window, and Getting started. UI state only: no money moves here.
 
 const SETUP_KEY = 'osprey.setup.v1';
+const PLACE_KEY = 'osprey.place.v1';
 const WINDOW_MS = SIGNAL_CARD.windowSecs * 1000;
+const WEB = Platform.OS === 'web';
 
 export type SignalState = 'waiting' | 'approved' | 'skipped' | 'expired';
 export type SignalDecision = { state: SignalState; fill: Fill | null };
@@ -73,6 +76,9 @@ type Session = {
   /** Demo trades counted when Activity was last open; null until the account loads. */
   seenFillCount: number | null;
   setSeenFillCount: (n: number) => void;
+
+  /** Web: reload the page and come back to this tab, in Live or Demo. Does nothing on phones. */
+  reload: () => void;
 };
 
 const SessionContext = createContext<Session | null>(null);
@@ -81,6 +87,25 @@ const WAITING: SignalDecision = { state: 'waiting', fill: null };
 const STEPS: readonly EarnedStep[] = ['review', 'trade', 'login'];
 
 type Clock = { paused: boolean; expiresAt: number | null; remainingMs: number };
+
+/** A fresh approval window (still frozen if trading is paused). */
+const restart = (c: Clock): Clock =>
+  c.paused ? { paused: true, expiresAt: null, remainingMs: WINDOW_MS } : { paused: false, expiresAt: Date.now() + WINDOW_MS, remainingMs: WINDOW_MS };
+
+/** Tabs a kept place may open (not the ones still to be built). */
+const PLACE_TABS: readonly Tab[] = ['home', 'trade', 'activity', 'account'];
+
+/** Web: the place kept by `reload`, read once and then forgotten, so a later reload starts fresh. */
+function takePlace() {
+  if (!WEB) return null;
+  try {
+    const raw = sessionStorage.getItem(PLACE_KEY);
+    sessionStorage.removeItem(PLACE_KEY);
+    return parsePlace(raw, PLACE_TABS);
+  } catch {
+    return null;
+  }
+}
 
 function parseSetup(raw: string | null): { earned: EarnedStep[]; dismissed: boolean } {
   try {
@@ -95,8 +120,9 @@ function parseSetup(raw: string | null): { earned: EarnedStep[]; dismissed: bool
 const union = (a: readonly EarnedStep[], b: readonly EarnedStep[]) => STEPS.filter((s) => a.includes(s) || b.includes(s));
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<AccountMode>('demo');
-  const [nav, setNav] = useState<{ tab: Tab; focus: Focus | null }>({ tab: 'home', focus: null });
+  const [kept] = useState(takePlace);
+  const [mode, setMode] = useState<AccountMode>(kept?.mode ?? 'demo');
+  const [nav, setNav] = useState<{ tab: Tab; focus: Focus | null }>({ tab: kept?.tab ?? 'home', focus: null });
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [range, setRange] = useState<RangeKey>('1D');
   const [seenFillCount, setSeenFillCount] = useState<number | null>(null);
@@ -136,8 +162,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [seen, setSeen] = useState<number | null>(null);
 
-  // The first Demo trade and the first login count as soon as they happen.
+  // The Demo decision belongs to one Demo account. When that account starts over (or
+  // another stored one opens), its trade is gone, so the signal comes back with a fresh
+  // window. The 'review' step stays earned.
   const { account } = useDemo();
+  const demoId = account?.startedAt ?? null;
+  const [decidedUnder, setDecidedUnder] = useState(demoId);
+  if (demoId !== null && demoId !== decidedUnder) {
+    setDecidedUnder(demoId);
+    if (decidedUnder !== null) {
+      setDecisions((d) => ({ ...d, demo: WAITING }));
+      setClock(restart);
+    }
+  }
+
+  // The first Demo trade and the first login count as soon as they happen.
   const wallet = useWallet();
   const traded = (account?.fills.length ?? 0) > 0;
   const loggedIn = wallet.status === 'in';
@@ -188,8 +227,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const resetSignal = useCallback(() => {
     setDecisions((d) => ({ ...d, [mode]: WAITING }));
-    setClock((c) => (c.paused ? { paused: true, expiresAt: null, remainingMs: WINDOW_MS } : { paused: false, expiresAt: Date.now() + WINDOW_MS, remainingMs: WINDOW_MS }));
+    setClock(restart);
   }, [mode]);
+
+  // Only the slow-login "Try again" reloads (see WalletPrompt). The tab and Live or Demo
+  // survive it; a private window that can't store them just reloads.
+  const reload = useCallback(() => {
+    if (!WEB) return;
+    try {
+      sessionStorage.setItem(PLACE_KEY, JSON.stringify({ tab: nav.tab, mode }));
+    } catch {
+      // Nothing kept: the page opens on Home, in Demo.
+    }
+    window.location.reload();
+  }, [nav.tab, mode]);
 
   const navigate = useCallback((tab: Tab, focus: Focus | null = null) => setNav({ tab, focus }), []);
   const clearFocus = useCallback(() => setNav((n) => (n.focus === null ? n : { ...n, focus: null })), []);
@@ -221,8 +272,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSetupSeen: setSeen,
       seenFillCount,
       setSeenFillCount,
+      reload,
     }),
-    [mode, nav, navigate, clearFocus, range, clock, togglePaused, signal, decide, resetSignal, earned, dismissed, loaded, seen, earn, dismissSetup, seenFillCount],
+    [mode, nav, navigate, clearFocus, range, clock, togglePaused, signal, decide, resetSignal, earned, dismissed, loaded, seen, earn, dismissSetup, seenFillCount, reload],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -12,10 +12,12 @@ import { Tap, webOnly } from './ui';
 // Wide screens: a 72 icon rail on tablets, a 240 sidebar on desktops. Same tabs, same
 // handler as the phone's tab bar, and exactly one of the three is ever drawn.
 
-const RAIL_ITEM = 64;
-// Narrower than the rail, so the hover wash stays off its hairline and the focus ring
-// (2 pt, 2 pt clear) has room on both sides.
-const RAIL_ITEM_WIDTH = size.rail - 12;
+// 56 tall with 8 clear between items. 62 wide: room for "STRATEGIES" (60 in DM Mono
+// at 10), while the hover wash stays off the rail's hairline and the focus ring (2 pt,
+// 2 pt clear) still fits on both sides.
+const RAIL_ITEM = 56;
+const RAIL_GAP = 8;
+const RAIL_ITEM_WIDTH = size.rail - 10;
 const ROW = 48;
 const ROW_GAP = 8;
 const BAR = 24;
@@ -36,7 +38,7 @@ export function SideNav({
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const index = TABS.findIndex((t) => t.tab === current);
-  const target = collapsed ? index * RAIL_ITEM + (RAIL_ITEM - BAR) / 2 : index * (ROW + ROW_GAP) + (ROW - ROW_BAR) / 2;
+  const target = collapsed ? index * (RAIL_ITEM + RAIL_GAP) + (RAIL_ITEM - BAR) / 2 : index * (ROW + ROW_GAP) + (ROW - ROW_BAR) / 2;
 
   // The accent bar slides to the chosen item, with a little overshoot.
   const [y] = useState(() => new Animated.Value(target));
@@ -75,7 +77,7 @@ export function SideNav({
         <View style={styles.markBox}>
           <Mark />
         </View>
-        <View accessibilityRole="tablist" {...webOnly({ 'aria-orientation': 'vertical' })} style={styles.list}>
+        <View accessibilityRole="tablist" {...webOnly({ 'aria-orientation': 'vertical' })} style={[styles.list, styles.railList]}>
           {items}
           {bar}
         </View>
@@ -135,12 +137,15 @@ function RailItem({ label, icon, selected, later, dot, onPress }: ItemProps) {
   );
 }
 
-/** Desktop: a row with the icon and the full label. */
+/** Desktop: a row with the icon and the full label. Its contents give a little under a press, like the rail's. */
 function SidebarItem({ label, icon, selected, later, dot, onPress }: ItemProps) {
+  const press = usePressScale();
   const tint = selected ? color.ink : color.ink2;
   return (
     <Tap
       onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       // The chosen row has its own background; the others wash under a mouse.
       feedback={selected ? 'none' : 'highlight'}
       unavailable={later}
@@ -150,11 +155,13 @@ function SidebarItem({ label, icon, selected, later, dot, onPress }: ItemProps) 
       aria-selected={selected}
       style={[styles.row, selected && styles.rowOn]}
     >
-      <NavIcon icon={icon} tint={tint} selected={selected} dot={dot} size={20} />
-      <Text style={[styles.rowLabel, { color: tint }]} numberOfLines={1}>
-        {label}
-      </Text>
-      {later ? <Text style={[text.label, styles.soon]}>Soon</Text> : null}
+      <Animated.View style={[styles.rowGroup, press.style]}>
+        <NavIcon icon={icon} tint={tint} selected={selected} dot={dot} size={20} />
+        <Text style={[styles.rowLabel, { color: tint }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {later ? <Text style={[text.label, styles.soon]}>Soon</Text> : null}
+      </Animated.View>
     </Tap>
   );
 }
@@ -169,9 +176,11 @@ const styles = StyleSheet.create({
   },
   markBox: { width: '100%', height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   list: { position: 'relative' },
+  railList: { gap: RAIL_GAP },
   railItem: { width: RAIL_ITEM_WIDTH, alignSelf: 'center', height: RAIL_ITEM, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  railGroup: { alignItems: 'center', gap: 4 },
-  railLabel: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.2, textTransform: 'uppercase' },
+  railGroup: { maxWidth: '100%', alignItems: 'center', gap: 4 },
+  // No extra tracking, so the longest label fits; with larger text it truncates, never overflows.
+  railLabel: { maxWidth: '100%', fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0, textTransform: 'uppercase' },
   railLabelOn: { fontFamily: font.monoMedium },
   railBar: {
     position: 'absolute',
@@ -197,14 +206,8 @@ const styles = StyleSheet.create({
   },
   brand: { height: size.header, justifyContent: 'center', paddingHorizontal: 24, marginBottom: 8 },
   rows: { marginHorizontal: 12, gap: ROW_GAP },
-  row: {
-    height: ROW,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-  },
+  row: { height: ROW, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.md },
+  rowGroup: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowOn: { backgroundColor: color.sunk },
   rowLabel: { flex: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 20 },
   soon: { fontSize: 11 },

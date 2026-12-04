@@ -14,29 +14,32 @@ import { Button, Card, FoldAway, Skeleton, TextButton } from './ui';
 // "Wallet ready" once it is. Keep it mounted through the login (it draws nothing once
 // the wallet is in), or that moment never shows.
 
+// Only a backstop, for a login window that never shows: it normally ends sooner.
 const OPENING_MS = 8000;
 const SLOW_MS = 10_000;
 const READY_MS = 1500;
 
 /**
  * Log in, and whether the login window is opening: true from the press until the
- * status leaves 'out', or for 8 seconds (the person may close the window).
+ * window shows (or the status leaves 'out'). Once it shows, the press is done, so
+ * closing the window without logging in leaves the button ready at once.
  */
 export function useLogin(wallet: Wallet): { login: () => void; opening: boolean } {
   const [pressedAt, setPressedAt] = useState<number | null>(null);
+  const shown = wallet.status === 'out' && wallet.windowOpen;
+  if (pressedAt !== null && shown) setPressedAt(null);
   useEffect(() => {
     if (pressedAt === null) return;
     const id = setTimeout(() => setPressedAt(null), OPENING_MS);
     return () => clearTimeout(id);
   }, [pressedAt]);
-  const out = wallet.status === 'out';
   return {
     login: () => {
       if (wallet.status !== 'out') return;
-      setPressedAt(Date.now());
+      if (!wallet.windowOpen) setPressedAt(Date.now());
       wallet.login();
     },
-    opening: out && pressedAt !== null,
+    opening: wallet.status === 'out' && pressedAt !== null && !shown,
   };
 }
 
@@ -120,6 +123,7 @@ export function WalletPrompt({
 
 /** Checking the login: the logged-in card's outline, then a way forward if it's slow. */
 function Checking({ onUseDemo }: { onUseDemo?: () => void }) {
+  const { reload } = useSession();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => setSlow(true), SLOW_MS);
@@ -141,8 +145,11 @@ function Checking({ onUseDemo }: { onUseDemo?: () => void }) {
       <Text style={[text.body, styles.gap8]}>Check your connection, then try again.</Text>
       <View style={styles.actions}>
         {Platform.OS === 'web' ? (
-          // Privy can't be restarted from inside the page; a reload starts it again.
-          <Button label="Try again" variant="ghost" onPress={() => window.location.reload()} fit />
+          // An exception to spec section 8 (row 4, "Try again refetches without a reload"):
+          // Privy has no restart, and remounting its provider would remount the prices, Demo
+          // and session inside it just the same. So this reloads, and the session brings the
+          // person back to the same tab, in Live or Demo.
+          <Button label="Try again" variant="ghost" onPress={reload} fit />
         ) : null}
         {onUseDemo ? <TextButton label="Use Demo" onPress={onUseDemo} style={styles.useDemo} /> : null}
       </View>

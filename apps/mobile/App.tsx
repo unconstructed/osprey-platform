@@ -127,28 +127,21 @@ function Shell() {
       <HomeScreen {...props} />
     );
 
-  if (layout.kind === 'phone') {
-    return (
-      <View style={styles.main}>
-        {screen}
-        {/* Content scrolling under the status bar fades behind this. */}
-        <View style={[styles.scrim, { height: insets.top }]} />
-        <View style={[styles.pill, { top: insets.top + 56 }]}>
-          <OfflinePill />
-        </View>
-        {keyboard ? null : <TabBar current={tab} onSelect={onSelect} unseenActivity={unseen} bottomInset={insets.bottom} />}
-      </View>
-    );
-  }
-
+  // One tree at every width: only the bars around the screen come and go. Crossing a
+  // breakpoint (a window resized, iPad Split View) keeps the screen where it is in the
+  // tree, so what's open or typed in it stays.
+  const phone = layout.kind === 'phone';
   return (
     <View style={styles.row}>
-      <SideNav collapsed={layout.kind === 'tablet'} current={tab} onSelect={onSelect} unseenActivity={unseen} />
+      {phone ? null : <SideNav collapsed={layout.kind === 'tablet'} current={tab} onSelect={onSelect} unseenActivity={unseen} />}
       <View style={styles.main}>
         {screen}
-        <View style={[styles.pill, { top: insets.top + size.header + 8 }]}>
+        {/* Phones: content scrolling under the status bar fades behind this. */}
+        {phone ? <View style={[styles.scrim, { height: insets.top }]} /> : null}
+        <View style={[styles.pill, { top: insets.top + (phone ? 56 : size.header + 8) }]}>
           <OfflinePill />
         </View>
+        {phone && !keyboard ? <TabBar current={tab} onSelect={onSelect} unseenActivity={unseen} bottomInset={insets.bottom} /> : null}
       </View>
     </View>
   );

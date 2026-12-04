@@ -47,66 +47,64 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
     setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
   };
 
-  if (phone) {
-    const pinnedPad = pinned ? pinnedHeight : 0;
-    return (
-      <View style={styles.fill}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.fill}
-          contentContainerStyle={styles.grow}
-          showsVerticalScrollIndicator={false}
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
+  // One tree at every width (only styles and the bars around it change), so the
+  // screen's own state, typed amounts included, survives crossing a breakpoint.
+  const pinnedPad = phone && pinned ? pinnedHeight : 0;
+  return (
+    <View style={styles.fill}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.fill}
+        contentContainerStyle={styles.grow}
+        showsVerticalScrollIndicator={!phone}
+        automaticallyAdjustKeyboardInsets={phone}
+        keyboardDismissMode={phone ? 'interactive' : 'none'}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View
+          onLayout={measure}
+          style={[
+            styles.grow,
+            phone
+              ? { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad + pinnedPad, paddingHorizontal: layout.gutter }
+              : { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad },
+          ]}
         >
-          <View
-            onLayout={measure}
-            style={[styles.grow, { paddingTop: insets.top + 8, paddingBottom: layout.bottomPad + pinnedPad, paddingHorizontal: layout.gutter }]}
-          >
-            <PaperGrid width={box.width} height={box.height} />
-            <AppBar mode={mode} onModeChange={onModeChange} />
+          <PaperGrid width={box.width} height={box.height} moon={!phone} />
+          {phone ? <AppBar mode={mode} onModeChange={onModeChange} /> : null}
+          {phone ? (
             <Text style={[text.title, styles.title]} accessibilityRole="header">
               {heading}
             </Text>
-            {children}
-            <Footer screen={name} />
-          </View>
-        </ScrollView>
-        {pinned ? (
-          // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.
-          <KeyboardAvoidingView
-            behavior="padding"
-            onLayout={(e) => setPinnedHeight(e.nativeEvent.layout.height)}
-            style={[styles.pinned, barGlass, { bottom: keyboard ? 0 : TAB_BAR_HEIGHT + insets.bottom, paddingHorizontal: layout.gutter }]}
-          >
-            <View style={styles.pinnedInner}>{pinned}</View>
-          </KeyboardAvoidingView>
-        ) : null}
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.fill}>
-      <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={styles.grow} keyboardShouldPersistTaps="handled">
-        <View onLayout={measure} style={[styles.grow, { paddingTop: headerHeight + 24, paddingBottom: layout.bottomPad }]}>
-          <PaperGrid width={box.width} height={box.height} moon />
-          <Container>
+          ) : null}
+          <Container column={!phone}>
             {children}
             <Footer screen={name} />
           </Container>
         </View>
       </ScrollView>
-      <PageHeader title={heading} mode={mode} onModeChange={onModeChange} action={action} />
+      {phone && pinned ? (
+        // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.
+        <KeyboardAvoidingView
+          behavior="padding"
+          onLayout={(e) => setPinnedHeight(e.nativeEvent.layout.height)}
+          style={[styles.pinned, barGlass, { bottom: keyboard ? 0 : TAB_BAR_HEIGHT + insets.bottom, paddingHorizontal: layout.gutter }]}
+        >
+          <View style={styles.pinnedInner}>{pinned}</View>
+        </KeyboardAvoidingView>
+      ) : null}
+      {phone ? null : <PageHeader title={heading} mode={mode} onModeChange={onModeChange} action={action} />}
     </View>
   );
 }
 
-/** The content column: up to 1280 wide, centred, inside the gutters. */
-export function Container({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/**
+ * The content column: up to 1280 wide, centred, inside the gutters. With `column`
+ * false (phones) it's a plain wrapper, so a screen can keep one tree at every width.
+ */
+export function Container({ children, style, column = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; column?: boolean }) {
   const { gutter } = useLayout();
-  return <View style={[styles.container, { paddingHorizontal: gutter }, style]}>{children}</View>;
+  return <View style={column ? [styles.container, { paddingHorizontal: gutter }, style] : style}>{children}</View>;
 }
 
 /**
