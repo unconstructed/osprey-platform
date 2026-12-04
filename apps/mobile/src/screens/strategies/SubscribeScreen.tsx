@@ -12,7 +12,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, listText, permissionNeed, startingEntries, startingText } from './logic';
+import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, mixText, ownMixTargets, permissionNeed, startingEntries, startingText } from './logic';
 import { AboveLevelNote, MODE_NAMES, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
 
 const MIN_ALLOCATION = 10;
@@ -23,7 +23,7 @@ export function SubscribeScreen({ slug }: { slug: string }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
   return (
-    <ScreenFrame title={done ? 'Started' : `Subscribe${q.data ? `: ${q.data.name}` : ''}`}>
+    <ScreenFrame title={done ? 'Started' : q.data?.own ? 'Set up your mix' : `Subscribe${q.data ? `: ${q.data.name}` : ''}`}>
       <Loaded q={q} label="Loading the strategy">
         {(s) => (done ? <Started strategy={s} {...done} /> : <SubscribeForm strategy={s} onDone={setDone} />)}
       </Loaded>
@@ -38,6 +38,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
   const nav = useNav();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
+  const levels = useApi('riskLevels', api.getRiskLevels);
   const { run } = useRun();
   const toast = useToast();
 
@@ -45,19 +46,25 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
   const [amount, setAmount] = useState('');
   const [usd, setUsd] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('approve');
-  const budget = s.lossLimitOptions[s.lossLimitOptions.length - 1];
-  const [lossLimit, setLossLimit] = useState<number | undefined>(budget);
+  const [picked, setLossLimit] = useState<number | undefined>(undefined); // undefined: the level's budget
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
 
+  // Your own mix's level, and so its loss limits, move with its settings.
+  const fit = levelFit(s, settings, levels.data);
+  const level = fit.level;
+  const lossOptions = fit.level ? fit.lossOptions : [];
+  const budget = lossOptions[lossOptions.length - 1];
+  const lossLimit = picked !== undefined && lossOptions.includes(picked) ? picked : budget;
   const free = account.data?.free.cash;
-  const above = isAboveLevel(s.level, me.riskLevel);
+  const above = level !== null && isAboveLevel(level, me.riskLevel);
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
   const custom = isCustom(s, settings);
   const grantCoins = permission.data ? coinsAfterGrant(permission.data.allowedCoins, s.coins) : [];
 
   const blocked =
     s.halted ? 'On hold right now, so it can’t be started.'
+    : fit.level === null ? fit.problem
     : free === undefined ? (account.error ? `Can't check your free cash: ${account.error.message}` : 'Checking your free cash…')
     : free < MIN_ALLOCATION ? `You need at least ${formatUsd(MIN_ALLOCATION)} of free cash. You have ${formatUsd(free)}.`
     : usd === null ? `Enter how much to put in: at least ${formatUsd(MIN_ALLOCATION)}.`
@@ -99,7 +106,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
 
   return (
     <>
-      <Section n="01" title="Settings" meta={<PlaceholderBadge label="Placeholder ranges" />}>
+      <Section n="01" title={s.own ? 'Your mix' : 'Settings'} meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
         <Card padded>
           <View style={shared.stack}>
             {s.settings.map((setting) => (
@@ -115,13 +122,26 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
               </View>
             ))}
           </View>
-          <Text style={[text.body, shared.gap16]}>
-            {custom
-              ? 'Custom settings: the app decides for you every 5 minutes, so you may trade differently from the model account.'
-              : 'Default settings: you follow the model account’s trades.'}
-          </Text>
-          {custom ? <Button label="Back to the defaults" variant="ghost" onPress={() => setSettings(defaultSettings(s))} style={shared.gap8} /> : null}
-          <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>
+          {s.own ? (
+            <>
+              <Text style={[text.body, shared.gap16, shared.ink]}>
+                {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
+              </Text>
+              <Text style={[text.fine, shared.gap8]}>
+                {fit.level === null ? fit.problem : 'The app checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={[text.body, shared.gap16]}>
+                {custom
+                  ? 'Custom settings: the app decides for you every 5 minutes, so you may trade differently from the model account.'
+                  : 'Default settings: you follow the model account’s trades.'}
+              </Text>
+              {custom ? <Button label="Back to the defaults" variant="ghost" onPress={() => setSettings(defaultSettings(s))} style={shared.gap8} /> : null}
+              <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>
+            </>
+          )}
         </Card>
       </Section>
 
@@ -162,9 +182,9 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
 
       <Section n="04" title="Loss limit" meta={<PlaceholderBadge />}>
         <Card padded>
-          <Choice<number> label="Pause it after a fall of" options={s.lossLimitOptions} value={lossLimit} unit="%" onChange={setLossLimit} />
+          <Choice<number> label="Pause it after a fall of" options={lossOptions} value={lossLimit} unit="%" onChange={setLossLimit} />
           <Text style={[text.body, shared.gap8]}>
-            {`When its value falls this far below its own peak, it pauses. Nothing is sold. ${budget !== undefined ? `${budget}% is the ${LEVEL_NAMES[s.level]} level’s budget for falls.` : ''}`}
+            {`When its value falls this far below its own peak, it pauses. Nothing is sold. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls.` : ''}`}
           </Text>
         </Card>
       </Section>
@@ -173,7 +193,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
         <Card padded>
           {above ? (
             <View style={{ marginBottom: 16 }}>
-              <AboveLevelNote level={s.level} mine={me.riskLevel} />
+              <AboveLevelNote level={level} mine={me.riskLevel} own={s.own} />
             </View>
           ) : null}
           <Text style={text.body}>
@@ -181,7 +201,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
           </Text>
           <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
           <Button
-            label={grant ? 'Grant permission for these coins' : 'Subscribe'}
+            label={grant ? 'Grant permission for these coins' : s.own ? 'Start your mix' : 'Subscribe'}
             variant="primary"
             onPress={press}
             loading={working}
@@ -197,17 +217,13 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
       <ConfirmSheet
         visible={sheet}
         title={grant ? 'Turn on auto-trading and start?' : `Start ${s.name}?`}
-        confirmLabel={grant ? 'Grant and start' : 'Subscribe'}
+        confirmLabel={grant ? 'Grant and start' : s.own ? 'Start your mix' : 'Subscribe'}
         busy={working}
         onCancel={() => setSheet(false)}
         onConfirm={() => void go(grant)}
       >
         <View style={shared.stack}>
-          {above ? (
-            <Text style={[text.body, shared.ink]}>
-              {`${s.name} is a ${LEVEL_NAMES[s.level]} strategy, above your ${LEVEL_NAMES[me.riskLevel]} level, so its value can swing more.`}
-            </Text>
-          ) : null}
+          {above ? <Text style={[text.body, shared.ink]}>{aboveLevelText(s, level, me.riskLevel)}</Text> : null}
           {grant && permission.data ? (
             <View>
               <Text style={text.label}>Auto-trading permission (pretend)</Text>

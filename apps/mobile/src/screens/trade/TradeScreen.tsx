@@ -181,7 +181,6 @@ function ScheduleRows() {
   const { me } = useSession();
   const pausedAll = me.pause.paused;
   const recurring = useApi('recurring', api.getRecurring);
-  const mix = useApi('holdMix', api.getHoldMix);
   const rb = recurring.data;
   const active = rb?.filter((r) => r.status === 'active').length ?? 0;
   const paused = (rb?.length ?? 0) - active;
@@ -192,18 +191,10 @@ function ScheduleRows() {
     : rb.length === 0
       ? 'Buy a coin every hour, day, week or month'
       : [active ? `${active} active${pausedAll ? ', paused with everything' : ''}` : null, paused ? `${paused} paused` : null].filter(Boolean).join(', ');
-  const m = mix.data;
-  const mixDetail = !m
-    ? mix.error
-      ? mix.error.message
-      : 'Loading'
-    : m.enabled
-      ? `${pausedAll ? 'On, paused with everything' : 'On'} · ${m.cryptoSharePct}% crypto · ${m.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`
-      : 'Off · keep BTC, ETH and cash at a mix you pick';
   return (
     <Card>
       <Row first label="Recurring buys" detail={recurringDetail} onPress={() => nav.push({ name: 'recurring' })} />
-      <Row label="Hold this mix" detail={mixDetail} onPress={() => nav.push({ name: 'holdMix' })} />
+      <Row label="Your own mix" detail="Keep BTC, ETH and cash at shares you pick, as a strategy" onPress={() => nav.push({ name: 'strategy', slug: 'own-mix' })} />
     </Card>
   );
 }

@@ -78,7 +78,6 @@ export function HomeScreen() {
   const strategies = useApi('strategies', api.getStrategies);
   const rules = useApi('rules', api.getRules);
   const recurring = useApi('recurring', api.getRecurring);
-  const holdMix = useApi('holdMix', api.getHoldMix);
   const paused = me.pause.paused;
 
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
@@ -101,8 +100,8 @@ export function HomeScreen() {
         : undefined;
 
   const waiting = approvals.data?.length ?? 0;
-  const fresh = nothingSetUp({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data, holdMix: holdMix.data });
-  const own = [rules, recurring, holdMix];
+  const fresh = nothingSetUp({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data });
+  const own = [rules, recurring];
   const ownError = own.find((q) => q.error && q.data === undefined)?.error;
 
   // Where things sit on the page, so the background can be drawn around them.
@@ -121,11 +120,11 @@ export function HomeScreen() {
       <Card padded>
         <Text style={text.heading}>Put your pretend money to work</Text>
         <Text style={[text.body, styles.gap8]}>
-          Pick a strategy to follow, hold a mix of BTC, ETH and cash, or add a simple rule. You choose whether each one
-          trades on its own or asks you first.
+          Pick a strategy to follow, set up your own mix of BTC, ETH and cash, or add a simple rule. You choose whether
+          each one trades on its own or asks you first.
         </Text>
         <Button label="Pick a strategy" variant="primary" onPress={() => push({ name: 'strategies' })} style={styles.gap16} />
-        <Button label="Set a mix" onPress={() => push({ name: 'holdMix' })} style={styles.gap8} />
+        <Button label="Set up your own mix" onPress={() => push({ name: 'strategy', slug: 'own-mix' })} style={styles.gap8} />
         <Button label="Add a rule" onPress={() => push({ name: 'rules' })} style={styles.gap8} />
       </Card>
     </Section>
@@ -213,15 +212,15 @@ export function HomeScreen() {
     <Section
       key="own"
       n={n2(num.own ?? 0)}
-      title="Rules and mix"
-      meta={rules.data && recurring.data ? <Meta>{automationsMeta(rules.data, holdMix.data, recurring.data)}</Meta> : undefined}
+      title="Rules and recurring buys"
+      meta={rules.data && recurring.data ? <Meta>{automationsMeta(rules.data, recurring.data)}</Meta> : undefined}
     >
-      {rules.data && recurring.data && holdMix.data ? (
-        <AutomationsCard rules={rules.data} holdMix={holdMix.data} recurring={recurring.data} paused={paused} permission={permission.data} />
+      {rules.data && recurring.data ? (
+        <AutomationsCard rules={rules.data} recurring={recurring.data} paused={paused} permission={permission.data} />
       ) : ownError ? (
         <ErrorBox error={ownError} onRetry={() => own.forEach((q) => void q.refresh())} retrying={own.some((q) => q.refreshing)} />
       ) : (
-        <Loading label="Loading rules and mix" />
+        <Loading label="Loading rules and recurring buys" />
       )}
     </Section>
   );

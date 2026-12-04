@@ -39,7 +39,6 @@ describe('fill details', () => {
     expect(poolLabel({ subscriptionId: null }, undefined, undefined)).toBe('Free pool');
     expect(poolLabel({ subscriptionId: subscriptions[0].id }, subscriptions, strategies)).toBe("Steady mix's share");
     expect(poolLabel({ subscriptionId: 'gone' }, subscriptions, strategies)).toBe("A strategy's share (since stopped)");
-    expect(sourceLabel('hold_mix')).toBe('Hold this mix');
     expect(sourceLabel('manual')).toBe('By hand');
     expect(exactQty(0.027735190123)).toBe('0.02773519');
     expect(exactQty(14.242857142857)).toBe('14.242857');

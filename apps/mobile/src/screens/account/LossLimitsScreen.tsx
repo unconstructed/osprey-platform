@@ -67,7 +67,7 @@ export function LossLimitsScreen() {
       <Section n="02" title="When one is hit">
         <Card padded>
           <Text style={text.body}>
-            Osprey pauses everything automatic: strategies, rules, recurring buys and hold this mix. It doesn&apos;t sell anything. You get
+            Osprey pauses everything automatic: strategies, rules and recurring buys. It doesn&apos;t sell anything. You get
             an inbox message, and trading stays paused until you resume it yourself, here or in Account. Cash you add or take out
             doesn&apos;t count as a loss.
           </Text>

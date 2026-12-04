@@ -3,6 +3,7 @@ import type {
   Coin,
   ModelAccount,
   Permission,
+  RiskLevel,
   RiskLevelId,
   Rule,
   RuleTemplate,
@@ -29,14 +30,63 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** True when `level` is above `mine` (a strategy that needs confirmAboveLevel, a level change that needs confirmAbove). */
 export const isAboveLevel = (level: RiskLevelId, mine: RiskLevelId): boolean => levelRank(level) > levelRank(mine);
 
+/** Loss limit choices: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
+export function lossLimitSteps(level: Pick<RiskLevel, 'drawdownBudgetPct'>): number[] {
+  const out: number[] = [];
+  for (let p = 5; p <= level.drawdownBudgetPct; p += 5) out.push(p);
+  return out;
+}
+
+/** Your own mix's shares (0 to 1) from its settings: the API's own_mix.targets_for. */
+export function ownMixTargets(settings: Record<string, number>): { BTC: number; ETH: number } {
+  const crypto = settings.cryptoSharePct ?? 0;
+  const btc = crypto * (settings.btcSplitPct ?? 0);
+  return { BTC: btc / 10_000, ETH: (crypto * 100 - btc) / 10_000 };
+}
+
+/** The least risky level whose coins and limits fit these shares (cash is the rest), or null: the API's lowest_fitting. */
+export function lowestFitting(targets: Partial<Record<TradeCoin, number>>, levels: readonly RiskLevel[]): RiskLevelId | null {
+  const held = (Object.entries(targets) as [TradeCoin, number][]).filter(([, s]) => s > 0);
+  const cash = 1 - held.reduce((sum, [, s]) => sum + s, 0);
+  const fits = (lv: RiskLevel) =>
+    cash * 100 >= lv.minCashPct - 1e-6 && held.every(([c, s]) => lv.coins.includes(c) && s * 100 <= lv.maxCoinPct + 1e-6);
+  return [...levels].sort((a, b) => levelRank(a.id) - levelRank(b.id)).find(fits)?.id ?? null;
+}
+
+export type LevelFit = { level: RiskLevelId; lossOptions: number[] } | { level: null; problem: string };
+
+/**
+ * A strategy's level and loss limit choices with these settings. Your own mix's come from its mix (`levels`: GET
+ * /risk-levels, undefined while loading); a mix no level allows can't be started.
+ */
+export function levelFit(s: Pick<Strategy, 'own' | 'level' | 'lossLimitOptions'>, settings: Record<string, number>, levels: readonly RiskLevel[] | undefined): LevelFit {
+  if (!s.own) return { level: s.level, lossOptions: s.lossLimitOptions };
+  if (!levels) return { level: null, problem: 'Checking the risk levels…' };
+  const targets = ownMixTargets(settings);
+  const id = lowestFitting(targets, levels);
+  const level = levels.find((l) => l.id === id);
+  return level
+    ? { level: level.id, lossOptions: lossLimitSteps(level) }
+    : { level: null, problem: `No risk level allows ${mixText(targets)}. Try a smaller crypto share, or a more even split of BTC and ETH.` };
+}
+
+/** The confirm sheet's line for a strategy, or your own mix, above your level (the API's confirm_needed). */
+export function aboveLevelText(s: Pick<Strategy, 'name' | 'own'>, level: RiskLevelId, mine: RiskLevelId): string {
+  const what = s.own ? `This mix is at the ${LEVEL_NAMES[level]} level` : `${s.name} is a ${LEVEL_NAMES[level]} strategy`;
+  return `${what}, above your ${LEVEL_NAMES[mine]} level, so its value can swing more.`;
+}
+
 /** A strategy's settings at their defaults. */
 export function defaultSettings(strategy: Pick<Strategy, 'settings'>): Record<string, number> {
   return Object.fromEntries(strategy.settings.map((s) => [s.key, s.default]));
 }
 
-/** True when the settings differ from the defaults (then the app decides every 5 minutes, not the model account). */
-export function isCustom(strategy: Pick<Strategy, 'settings'>, settings: Record<string, number>): boolean {
-  return strategy.settings.some((s) => (settings[s.key] ?? s.default) !== s.default);
+/**
+ * True when the app decides every 5 minutes rather than following the model account: Your own mix always, others when
+ * the settings differ from the defaults.
+ */
+export function isCustom(strategy: Pick<Strategy, 'settings' | 'own'>, settings: Record<string, number>): boolean {
+  return strategy.own || strategy.settings.some((s) => (settings[s.key] ?? s.default) !== s.default);
 }
 
 /** Only the fields of `next` that differ from `current`. */
@@ -102,10 +152,11 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
  * yet: the strategy's own rule decides); custom settings decide for themselves; while everything is paused nothing
  * trades, and the starting position isn't made later either.
  */
-export function startingText(strategy: Pick<Strategy, 'modelAccount'>, custom: boolean, paused: boolean): string {
+export function startingText(strategy: Pick<Strategy, 'modelAccount' | 'own'>, custom: boolean, paused: boolean): string {
   if (paused) {
     return "Everything is paused, so it holds cash for now. It takes its starting position at today's prices when you resume.";
   }
+  if (strategy.own) return 'It buys your mix at once, at today’s prices.';
   const ma = custom ? null : strategy.modelAccount;
   if (ma) {
     const mix = mixText(ma.targets);

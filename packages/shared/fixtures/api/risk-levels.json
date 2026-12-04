@@ -35,14 +35,6 @@
     "stopLossRequired": false,
     "placeholderFields": [
       "stopLossRequired"
-    ],
-    "holdMixMaxRebalancesPer30d": 2,
-    "holdMixCapChoices": [
-      1,
-      2,
-      4,
-      8,
-      null
     ]
   },
   {

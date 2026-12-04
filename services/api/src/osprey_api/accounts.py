@@ -20,7 +20,6 @@ from .models import (
     Account,
     Approval,
     Holding,
-    HoldMix,
     Pool,
     RecurringBuy,
     Rule,
@@ -95,9 +94,6 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
         for a in session.scalars(select(Approval).where(Approval.account_id == old.id, Approval.status == "pending")):
             a.status, a.decided_at, a.status_reason = "skipped", now, "Cancelled when you reset your account."
             ledger.close_approval_message(session, a.id, a.status)
-        hm = session.get(HoldMix, user.key)
-        if hm is not None:  # off, and its wait and reset clock start again with the new account
-            hm.enabled, hm.last_rebalance_at, hm.last_reset_at = False, None, None
         session.flush()
         new = open_account(session, user.key, now)
         ledger.add_entry(session, user_key=user.key, account_id=new.id, kind="account_reset", now=now,

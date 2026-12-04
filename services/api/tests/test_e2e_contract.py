@@ -1,5 +1,5 @@
 """Contract examples the other tests don't write: health, history, one strategy with its model account, the rule
-templates, a hold-mix rebalance and an error. packages/shared/src/contract.ts checks every fixture against api.ts."""
+templates and an error. packages/shared/src/contract.ts checks every fixture against api.ts."""
 
 from conftest import ENGINE_TOKEN, Env, save_fixture
 from fastapi.testclient import TestClient
@@ -20,12 +20,6 @@ def test_more_contract_examples(env: Env, user: TestClient) -> None:
     save_fixture("rule-templates", user.get("/api/rules/templates").json())
 
     assert user.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 500}).status_code == 200
-    assert user.put("/api/hold-mix", json={"cryptoSharePct": 40, "btcSplitPct": 50}).status_code == 200
-    rebalance = user.post("/api/hold-mix/rebalance").json()  # the mix defaults to Approve: two approvals wait
-    assert {(r["status"], r["approval"]["coin"], r["approval"]["side"], r["approval"]["source"])
-            for r in rebalance["results"]} == {("pending", "BTC", "buy", "hold_mix"), ("pending", "ETH", "buy",
-                                                                                         "hold_mix")}
-    save_fixture("hold-mix-rebalance", rebalance)
     env.advance(minutes=5)
     save_fixture("history", user.get("/api/account/history?range=1d").json())
 

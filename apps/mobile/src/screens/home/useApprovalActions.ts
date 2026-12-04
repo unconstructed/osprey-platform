@@ -9,7 +9,7 @@ import { approvalCards, approvalTitle, closesCard, type ApprovalCard, type Decid
 // Approve (after Face ID on the phone) and skip, for a list of SignalCards. The result or the error stays on the
 // card until the person dismisses it, for at most 5 minutes, and never past a Demo reset (a new account).
 
-const AFTER_DECISION: ApiKey[] = ['approvals', 'account', 'history', 'activity', 'inbox', 'subscriptions', 'rules', 'holdMix', 'permission'];
+const AFTER_DECISION: ApiKey[] = ['approvals', 'account', 'history', 'activity', 'inbox', 'subscriptions', 'rules', 'permission'];
 /** How long a decided card stays without Done. */
 export const DECIDED_MS = 5 * 60_000;
 

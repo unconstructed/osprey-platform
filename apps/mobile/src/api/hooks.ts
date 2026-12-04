@@ -20,7 +20,6 @@ export type ApiKey =
   | 'rules'
   | 'ruleTemplates'
   | 'recurring'
-  | 'holdMix'
   | 'permission'
   | 'bank'
   | 'inbox'
@@ -192,7 +191,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
 /** What a message in the inbox may mean changed on the server while the app looked elsewhere: an Auto fill, a
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
-  'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'holdMix', 'permission', 'bank',
+  'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
 ];
 
 /** True when the newest inbox message is one not seen before (not on the first load). */

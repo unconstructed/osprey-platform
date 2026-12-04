@@ -1,4 +1,4 @@
-"""The free pool: rules, recurring buys and hold this mix. Shared helpers for the three tools."""
+"""The free pool: rules and recurring buys. Shared helpers for the two tools."""
 
 from datetime import datetime
 
@@ -17,7 +17,7 @@ def dollars(cents: int) -> str:
 
 
 def has_pending(session: Session, user_key: str, source: str, source_id: str) -> bool:
-    """True while a trade from this rule, recurring buy or hold-this-mix waits for the user's OK."""
+    """True while a trade from this rule or recurring buy waits for the user's OK."""
     return session.scalars(select(Approval.id).where(
         Approval.user_key == user_key, Approval.source == source, Approval.source_id == source_id,
         Approval.status == "pending")).first() is not None

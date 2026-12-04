@@ -137,15 +137,6 @@ def test_free_pool_tools_run_on_the_scheduler(env: Env, user: TestClient) -> Non
     assert (f["ruleId"], f["side"]) == (drop["id"], "sell")
     assert f["qty"] * 1820 == pytest.approx((100 - 0.3) / 1880 * 1820, abs=0.01)  # the lot, to the cent
 
-    ok(user.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 50, "mode": "auto"}))
-    env.advance(minutes=5)
-    scheduler.run_job("hold_mix", env.clock.now())
-    prev = ok(user.post("/api/hold-mix/preview", json={"cryptoSharePct": 40, "btcSplitPct": 50}))
-    assert prev["current"]["BTC"] == pytest.approx(20, abs=0.2) and prev["current"]["ETH"] == pytest.approx(20, abs=0.2)
-    assert prev["outsideBand"] is False and all(t["usd"] < 10 for t in prev["trades"])  # only fee drift left
-    assert {f["source"] for f in fills(user)[:2]} == {"hold_mix"}
-    assert ok(user.get("/api/hold-mix"))["lastRebalanceAt"] == env.clock.now().isoformat().replace("+00:00", "Z")
-
 
 def test_controls_stop_automatic_trading(env: Env, user: TestClient) -> None:
     model_account(env)

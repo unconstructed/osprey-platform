@@ -1,4 +1,4 @@
-import type { HoldMix, Permission, RecurringBuy, Rule, TradeCoin } from '@osprey/shared';
+import type { Permission, RecurringBuy, Rule, TradeCoin } from '@osprey/shared';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -10,20 +10,19 @@ import { useNav } from '../../nav/nav';
 import type { Route } from '../../nav/routes';
 import { color, text } from '../../theme';
 import { describeSchedule, localOffsetMinutes } from '../trade/schedule';
-import { holdMixText } from './summary';
 
-// Your own tools on the free pool: rules, hold this mix and recurring buys, each with its mode. Tap to change one.
+// Your own tools on the free pool: rules and recurring buys, each with its mode. Tap to change one. (Your own mix is a
+// strategy, with its own share of the money.)
 
 type Line = { key: string; label: string; detail: string; mode: 'auto' | 'approve'; route: Route; placeholder?: boolean };
 type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
 
-const mixItem = (m: HoldMix): Runnable => ({ status: 'active', mode: m.mode, coins: ['BTC', 'ETH'] });
 const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: typeof r.params.coin === 'string' ? [r.params.coin as TradeCoin] : [] });
 const buyItem = (b: RecurringBuy): Runnable => ({ status: b.status, mode: b.mode, coins: [b.coin] });
 
-/** Rules, recurring buys and the mix as things that trade on their own (the mix only while it is on). */
-export function automationRunnables(rules: readonly Rule[], holdMix: HoldMix | undefined, recurring: readonly RecurringBuy[]): Runnable[] {
-  return [...(holdMix?.enabled ? [mixItem(holdMix)] : []), ...rules.map(ruleItem), ...recurring.map(buyItem)];
+/** Rules and recurring buys as things that trade on their own. */
+export function automationRunnables(rules: readonly Rule[], recurring: readonly RecurringBuy[]): Runnable[] {
+  return [...rules.map(ruleItem), ...recurring.map(buyItem)];
 }
 
 /** "On", "Paused by you", "Paused with everything", or blocked for want of the permission. */
@@ -32,32 +31,26 @@ function state(item: Runnable, paused: boolean, permission: PermissionView): str
   return t === 'Running' ? 'On' : t;
 }
 
-export function automationsMeta(rules: readonly Rule[], holdMix: HoldMix | undefined, recurring: readonly RecurringBuy[]): string {
-  const n = rules.length + recurring.length + (holdMix?.enabled ? 1 : 0);
+export function automationsMeta(rules: readonly Rule[], recurring: readonly RecurringBuy[]): string {
+  const n = rules.length + recurring.length;
   return n === 0 ? 'None yet' : `${n} set up`;
 }
 
 export function AutomationsCard({
   rules,
-  holdMix,
   recurring,
   paused,
   permission,
 }: {
   rules: readonly Rule[];
-  holdMix: HoldMix | undefined;
   recurring: readonly RecurringBuy[];
   paused: boolean;
   /** The auto-trading permission (undefined while it loads). */
   permission?: PermissionView;
 }) {
   const { push } = useNav();
-  const mixOn = !!holdMix?.enabled;
   const offset = localOffsetMinutes();
   const lines: Line[] = [
-    ...(holdMix?.enabled
-      ? [{ key: 'mix', label: 'Hold this mix', detail: `${holdMixText(holdMix)} · ${state(mixItem(holdMix), paused, permission)}`, mode: holdMix.mode, route: { name: 'holdMix' } as Route }]
-      : []),
     ...rules.map((r) => ({
       key: r.id,
       label: r.name,
@@ -74,7 +67,7 @@ export function AutomationsCard({
       route: { name: 'recurringEdit', id: b.id } as Route,
     })),
   ];
-  const blocked = anyNeedsPermission(automationRunnables(rules, holdMix, recurring), paused, permission);
+  const blocked = anyNeedsPermission(automationRunnables(rules, recurring), paused, permission);
   const badges = (l: Line): ReactNode => (
     <View style={styles.badges}>
       {l.placeholder ? <PlaceholderBadge /> : null}
@@ -89,13 +82,12 @@ export function AutomationsCard({
       ))}
       {lines.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={text.body}>No rules, mix or recurring buys yet.</Text>
+          <Text style={text.body}>No rules or recurring buys yet.</Text>
         </View>
       ) : null}
       {blocked ? <PermissionWarning style={styles.warning} /> : null}
       <View style={styles.links}>
-        {mixOn ? null : <Row first label="Set a mix" detail="Hold BTC, ETH and cash at a mix you pick" onPress={() => push({ name: 'holdMix' })} />}
-        <Row first={mixOn} label="Rules" detail="Buy the dip or a price drop, with a stop-loss" onPress={() => push({ name: 'rules' })} />
+        <Row first label="Rules" detail="Buy the dip or a price drop, with a stop-loss" onPress={() => push({ name: 'rules' })} />
         <Row label="Recurring buys" detail="Buy a set amount on a schedule" onPress={() => push({ name: 'recurring' })} />
       </View>
     </Card>

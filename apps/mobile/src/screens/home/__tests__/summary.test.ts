@@ -1,15 +1,13 @@
-import type { Account, HoldMix, Limits, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
 
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
-import holdMixFixture from '../../../../../../packages/shared/fixtures/api/hold-mix.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { holdMixText, lossToday, nothingSetUp, pauseText, poolsOf, strategyName } from '../summary';
+import { lossToday, nothingSetUp, pauseText, poolsOf, strategyName } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
 const strategies = strategiesFixture as Strategy[];
-const holdMix = holdMixFixture as HoldMix;
 const limits: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: null };
 
 describe('the daily loss limit on Home', () => {
@@ -55,17 +53,15 @@ describe('where the money sits', () => {
 
 describe('Get started', () => {
   it('shows only once every list has loaded empty and the mix is off', () => {
-    expect(nothingSetUp({ subscriptions: [], rules: [], recurring: [], holdMix })).toBe(true);
-    expect(nothingSetUp({ subscriptions: [], rules: [], recurring: [] })).toBe(false);
-    expect(nothingSetUp({ subscriptions, rules: [], recurring: [], holdMix })).toBe(false);
-    expect(nothingSetUp({ subscriptions: [], rules: [], recurring: [], holdMix: { ...holdMix, enabled: true } })).toBe(false);
+    expect(nothingSetUp({ subscriptions: [], rules: [], recurring: [] })).toBe(true);
+    expect(nothingSetUp({ subscriptions: [], rules: [] })).toBe(false);
+    expect(nothingSetUp({ subscriptions, rules: [], recurring: [] })).toBe(false);
   });
 });
 
 describe('plain words', () => {
-  it('names strategies, the mix and why trading is paused', () => {
+  it('names strategies and why trading is paused', () => {
     expect(strategyName('dip-buy-btc', strategies)).toBe('BTC dip buyer');
-    expect(holdMixText({ cryptoSharePct: 40, btcSplitPct: 60 })).toBe('40% crypto: 60% BTC, 40% ETH of it');
     expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Holdings stay as they are.');
     expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/Nothing is sold/);
   });

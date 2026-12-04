@@ -45,7 +45,6 @@ const SOURCE_LABEL: Record<Source, string> = {
   strategy: 'Strategy',
   rule: 'Rule',
   recurring: 'Recurring buy',
-  hold_mix: 'Hold this mix',
   dev: 'Developer test',
 };
 

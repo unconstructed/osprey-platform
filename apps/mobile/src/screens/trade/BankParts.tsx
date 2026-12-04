@@ -9,7 +9,7 @@ import { anyPending, transferAmount, transferStatus, transferTitle } from './ban
 // The pretend bank's shared pieces: the bank (polled while a transfer is on its way) and the transfers list.
 
 /** What moving cash changes. */
-export const CASH_CHANGES: ApiKey[] = ['bank', 'account', 'activity', 'inbox', 'history', 'holdMix'];
+export const CASH_CHANGES: ApiKey[] = ['bank', 'account', 'activity', 'inbox', 'history'];
 
 /** GET /bank, every 3 seconds while a transfer is pending. When one arrives, the account and activity refresh. */
 export function useBank() {

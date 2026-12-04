@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { BankScreen } from './BankScreen';
 import { CoinScreen } from './CoinScreen';
 import { DepositScreen } from './DepositScreen';
-import { HoldMixScreen } from './HoldMixScreen';
 import { RecurringEditScreen } from './RecurringEditScreen';
 import { RecurringScreen } from './RecurringScreen';
 import { TradeScreen } from './TradeScreen';
@@ -17,13 +16,12 @@ export type TradeRoute =
   | { name: 'coin'; coin: TradeCoin }
   | { name: 'recurring' }
   | { name: 'recurringEdit'; id?: string }
-  | { name: 'holdMix' }
   | { name: 'bank' }
   | { name: 'deposit' }
   | { name: 'withdraw' };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const TRADE_ROUTES = { trade: true, coin: true, recurring: true, recurringEdit: true, holdMix: true, bank: true, deposit: true, withdraw: true } satisfies Record<TradeRoute['name'], true>;
+export const TRADE_ROUTES = { trade: true, coin: true, recurring: true, recurringEdit: true, bank: true, deposit: true, withdraw: true } satisfies Record<TradeRoute['name'], true>;
 
 export function renderTradeRoute(route: TradeRoute): ReactNode {
   switch (route.name) {
@@ -35,8 +33,6 @@ export function renderTradeRoute(route: TradeRoute): ReactNode {
       return <RecurringScreen />;
     case 'recurringEdit':
       return <RecurringEditScreen id={route.id} />;
-    case 'holdMix':
-      return <HoldMixScreen />;
     case 'bank':
       return <BankScreen />;
     case 'deposit':

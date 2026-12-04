@@ -79,16 +79,16 @@ def test_signal_trade_is_dropped_when_the_price_moved_and_is_idempotent(env: Env
 def test_level_limits_cut_buys_down_then_block_and_sells_pass(env: Env, user: TestClient) -> None:
     for _ in range(2):
         assert user.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 2500}).status_code == 200
-    r = trade(env, user, source="hold_mix", source_id="hold_mix", usd_cents=200_000)  # Steady: a coin at most 60%
+    r = trade(env, user, usd_cents=200_000)  # a recurring buy uses the user's level, Steady: a coin at most 60%
     assert r.status == "filled" and r.fill is not None and 100_000 < r.fill.usd_cents < 101_000
     with env.session() as s:
         pool = accounts.free_pool(s, me(user)["accountId"])
         value = accounts.pool_value_cents(s, pool)
         btc = accounts.holdings(s, pool.id)["BTC"] * 50_000 / 10**10
         assert value is not None and 0.599 < btc / value <= 0.6
-    r = trade(env, user, source="hold_mix", source_id="hold_mix")
+    r = trade(env, user)
     assert r.status == "blocked" and r.code == "level_limit" and "at most 60% in one coin" in (r.reason or "")
-    assert trade(env, user, source="hold_mix", source_id="hold_mix", side="sell").status == "filled"
+    assert trade(env, user, side="sell").status == "filled"
     r = trade(env, user, coin="SOL")  # a recurring buy uses the user's level (Steady: BTC, ETH)
     assert r.status == "blocked" and r.code == "coin_not_allowed"
     assert user.post("/api/trades", json={"coin": "SOL", "side": "buy", "usd": 10}).status_code == 200  # by hand

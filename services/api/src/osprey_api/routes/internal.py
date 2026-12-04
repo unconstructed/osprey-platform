@@ -48,7 +48,8 @@ def utc(t: datetime) -> datetime:
 
 def known(slug: str) -> None:
     try:
-        by_slug(slug)
+        if by_slug(slug).spec.own:  # your own mix is decided by the API, never by the engine
+            raise KeyError(slug)
     except KeyError:
         raise not_found(f"No strategy called {slug!r}.") from None
 

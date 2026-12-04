@@ -138,42 +138,15 @@ def test_approved_lot_and_sell_to_zero_sells_are_sized_at_todays_price(env: Env)
     run(env)
     assert rule_now(user)["lots"] == []
 
-    # Hold this mix with ETH's target at 0 (Approve is the default): the sell sells all the ETH.
-    mix = env.device_client()
-    ok(mix.post("/api/trades", json={"coin": "ETH", "side": "buy", "usd": 1000}))
-    ok(mix.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 100}))
-    scheduler.run_job("hold_mix", env.advance(minutes=5))
-    [eth_sell] = [p for p in pending(mix) if p["coin"] == "ETH"]
-    env.advance(seconds=5)
-    env.set_price("ETH", 1_999)
-    assert ok(mix.post(f"/api/approvals/{eth_sell['id']}/approve"))["fill"]["side"] == "sell"
-    assert "ETH" not in ok(mix.get("/api/account"))["free"]["qty"]
-
 
 def test_a_failed_approve_is_a_400_and_saves_the_approval(env: Env, user: TestClient) -> None:
-    ok(user.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 50, "mode": "approve"}))
-    ok(user.post("/api/hold-mix/rebalance"))
+    model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
+    subscribe(user, strategy="steady-mix", mode="approve")
     a = pending(user)[0]
     env.advance(minutes=31)
     r = user.post(f"/api/approvals/{a['id']}/approve")
     assert r.status_code == 400 and r.json()["error"]["code"] == "expired"
     assert next(x for x in ok(user.get("/api/approvals")) if x["id"] == a["id"])["status"] == "expired"
-
-
-# --- hold this mix ---
-
-def test_reset_starts_the_hold_mix_wait_again(env: Env, user: TestClient) -> None:
-    ok(user.post("/api/permission/grant", json={}))
-    hm = ok(user.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 50,
-                                            "mode": "auto"}))
-    assert (hm["bandPct"], hm["capPer30d"]) == (50, 1)  # pool over $5,000
-    scheduler.run_job("hold_mix", env.advance(minutes=5))
-    assert ok(user.get("/api/hold-mix"))["lastRebalanceAt"] is not None
-    ok(user.post("/api/account/reset"))
-    assert ok(user.get("/api/hold-mix"))["lastRebalanceAt"] is None
-    ok(user.put("/api/hold-mix", json={"enabled": True}))
-    scheduler.run_job("hold_mix", env.advance(minutes=5))
-    assert ok(user.get("/api/account"))["free"]["qty"].get("BTC", 0) > 0  # the fresh account got its mix
 
 
 # --- the auto-trading permission ---
@@ -256,10 +229,10 @@ def page_all(user: TestClient, path: str) -> list[str]:
 
 
 def test_paging_keeps_entries_written_at_the_same_time(env: Env, user: TestClient) -> None:
-    ok(user.put("/api/hold-mix", json={"enabled": True, "cryptoSharePct": 40, "btcSplitPct": 50, "mode": "approve"}))
+    model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
     env.advance(seconds=1)
-    res = ok(user.post("/api/hold-mix/rebalance"))["results"]
-    assert [r["status"] for r in res] == ["pending", "pending"]  # two approvals written with the same `now`
+    subscribe(user, strategy="steady-mix", mode="approve")
+    assert len(pending(user)) == 2  # two approvals written with the same `now`
     for path in ("/api/activity", "/api/inbox"):
         assert page_all(user, path) == [e["id"] for e in ok(user.get(path, params={"limit": 200}))]
     assert user.get("/api/activity", params={"before": str(uuid.uuid4())}).status_code == 404

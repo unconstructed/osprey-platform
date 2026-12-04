@@ -1,7 +1,9 @@
-import type { ActivityEntry, Fill, RuleTemplate } from '@osprey/shared';
+import type { ActivityEntry, Fill, RiskLevel, RuleTemplate } from '@osprey/shared';
 
+import riskLevels from '../../../../../../packages/shared/risk-levels.json';
 import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-templates.json';
 import {
+  aboveLevelText,
   changedParams,
   changedSettings,
   coinsAfterGrant,
@@ -9,9 +11,13 @@ import {
   fillsOf,
   isAboveLevel,
   isCustom,
+  levelFit,
   listText,
+  lossLimitSteps,
+  lowestFitting,
   mixText,
   modelRecord,
+  ownMixTargets,
   paramSteps,
   permissionNeed,
   ruleProblem,
@@ -32,10 +38,46 @@ describe('levels', () => {
     expect(isAboveLevel('steady', 'steady')).toBe(false);
     expect(isAboveLevel('cash-first', 'balanced')).toBe(false);
   });
+  it('give a mix the least risky level it fits, like the API', () => {
+    const levels = riskLevels as RiskLevel[];
+    expect(lowestFitting({ BTC: 0.1, ETH: 0.1 }, levels)).toBe('cash-first');
+    expect(lowestFitting({ BTC: 0.24, ETH: 0.16 }, levels)).toBe('steady');
+    expect(lowestFitting({ BTC: 0.64, ETH: 0.16 }, levels)).toBe('balanced');
+    expect(lowestFitting({ BTC: 0.5, ETH: 0.5 }, levels)).toBe('bold');
+    expect(lowestFitting({ BTC: 1 }, levels)).toBeNull();
+    expect(lowestFitting({ SOL: 0.1 }, levels)).toBe('balanced');
+    expect(lossLimitSteps({ drawdownBudgetPct: 15 })).toEqual([5, 10, 15]);
+  });
+});
+
+describe('your own mix', () => {
+  const levels = riskLevels as RiskLevel[];
+  const own = { own: true, level: 'steady' as const, lossLimitOptions: [5, 10, 15, 20, 25, 30, 35] };
+  it('takes its level and loss limits from the mix', () => {
+    expect(ownMixTargets({ cryptoSharePct: 70, btcSplitPct: 30 })).toEqual({ BTC: 0.21, ETH: 0.49 });
+    expect(levelFit(own, { cryptoSharePct: 80, btcSplitPct: 80 }, levels)).toEqual({ level: 'balanced', lossOptions: [5, 10, 15, 20, 25, 30, 35, 40, 45] });
+    expect(levelFit(own, { cryptoSharePct: 100, btcSplitPct: 100 }, levels)).toEqual({
+      level: null,
+      problem: 'No risk level allows 100% BTC. Try a smaller crypto share, or a more even split of BTC and ETH.',
+    });
+    expect(levelFit(own, {}, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
+    expect(levelFit({ ...own, own: false }, { cryptoSharePct: 100, btcSplitPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
+  });
+  it('says why a confirm is needed', () => {
+    expect(aboveLevelText({ name: 'Your own mix', own: true }, 'balanced', 'steady')).toBe(
+      'This mix is at the Balanced level, above your Steady level, so its value can swing more.',
+    );
+    expect(aboveLevelText({ name: 'Momentum', own: false }, 'bold', 'steady')).toBe('Momentum is a Bold strategy, above your Steady level, so its value can swing more.');
+  });
+  it('is always decided by the app and buys the mix at once', () => {
+    expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
+    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('It buys your mix at once, at today’s prices.');
+  });
 });
 
 describe('strategy settings', () => {
   const strategy = {
+    own: false,
     settings: [
       { key: 'cryptoSharePct', label: '', help: '', unit: '%' as const, options: [20, 40, 60], default: 40 },
       { key: 'bandPct', label: '', help: '', unit: '%' as const, options: [30, 50], default: 30 },
@@ -85,7 +127,7 @@ describe('the model account', () => {
     expect(mixText({})).toBe('All cash');
   });
   it('says the starting position is taken on resume when everything is paused', () => {
-    expect(startingText({ modelAccount: null }, false, true)).toMatch(/takes its starting position at today's prices when you resume/);
+    expect(startingText({ modelAccount: null, own: false }, false, true)).toMatch(/takes its starting position at today's prices when you resume/);
   });
 });
 

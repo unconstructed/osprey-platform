@@ -1,4 +1,5 @@
-"""GET /strategies and /strategies/{slug}: the placeholder strategy cards, with the engine's model account."""
+"""GET /strategies and /strategies/{slug}: the placeholder strategy cards, with the engine's model account, and
+Your own mix (its loss limit options are for its default mix's level; the app works out a changed mix's)."""
 
 from datetime import datetime
 from typing import Any

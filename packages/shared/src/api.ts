@@ -7,7 +7,7 @@ export type Usd = number;
 export type Iso = string;
 
 export type RiskLevelId = 'cash-first' | 'steady' | 'balanced' | 'bold' | 'explorer';
-export type Source = 'manual' | 'strategy' | 'rule' | 'recurring' | 'hold_mix' | 'dev';
+export type Source = 'manual' | 'strategy' | 'rule' | 'recurring' | 'dev';
 export type Side = 'buy' | 'sell';
 
 /** Every error: HTTP 4xx with this body; `message` is written for the customer. */
@@ -82,7 +82,7 @@ export type ActivityKind =
   | 'approval_created' | 'approval_approved' | 'approval_skipped' | 'approval_expired'
   | 'cash_in' | 'cash_out'
   | 'subscription_started' | 'subscription_changed' | 'subscription_stopped'
-  | 'rule_changed' | 'hold_mix_changed'
+  | 'rule_changed'
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
   | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset';
 export type ActivityEntry = {
@@ -104,9 +104,13 @@ export type Strategy = {
   howItWorks: string[];
   risks: string[];
   coins: TradeCoin[];
-  placeholder: true;
+  /** False only for Your own mix. */
+  placeholder: boolean;
+  /** Your own mix: the user's own shares, no track record. Its real level comes from the settings (mixLevel). */
+  own: boolean;
   halted: boolean;
   settings: StrategySetting[];
+  /** For `level`; Your own mix's changed mix uses its own level's options. */
   lossLimitOptions: number[];
   modelAccount: ModelAccount | null;
 };
@@ -202,32 +206,6 @@ export type RecurringBuy = {
   status: 'active' | 'paused';
   nextRunAt: Iso;
 };
-export type HoldMix = {
-  enabled: boolean;
-  cryptoSharePct: number;
-  btcSplitPct: number;
-  bandPct: 30 | 50;
-  capPer30d: 1 | 2 | 4 | 8 | null;
-  resetDays: 90 | 180 | 365 | null;
-  mode: 'auto' | 'approve';
-  lastRebalanceAt: Iso | null;
-  nextAllowedAt: Iso | null;
-  label: RiskLevelId;
-  labelPlaceholder: true;
-};
-type MixCoin = 'BTC' | 'ETH' | 'USDC';
-export type HoldMixPreview = {
-  current: Record<MixCoin, number>;
-  target: Record<MixCoin, number>;
-  outsideBand: boolean;
-  trades: { coin: 'BTC' | 'ETH'; side: Side; usd: Usd; feeUsd: Usd }[];
-  totalFeeUsd: Usd;
-  defaults: { bandPct: 30 | 50; capPer30d: number };
-  label: RiskLevelId;
-  labelPlaceholder: true;
-  worstFallPct: null;
-};
-
 export type Permission = {
   status: 'none' | 'active' | 'revoked' | 'expired';
   allowedCoins: Coin[];
@@ -263,9 +241,6 @@ export type RiskLevel = {
   stopLossRequired: boolean;
   /** Fields whose values are placeholders, not yet set by the lab. */
   placeholderFields: string[];
-  /** Steady only (owner-approved). */
-  holdMixMaxRebalancesPer30d?: number;
-  holdMixCapChoices?: (number | null)[];
 };
 
 export type Quote = { price: number; at: Iso };

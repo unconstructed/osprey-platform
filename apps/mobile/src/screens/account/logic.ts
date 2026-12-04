@@ -59,7 +59,7 @@ export function capsText(trade: number | null, day: number | null): string {
 /** Whether trading is on, said plainly, and what a pause means. */
 export function pauseText(pause: PauseState, now = new Date()): { title: string; detail: string } {
   if (!pause.paused) {
-    return { title: 'Trading is on', detail: 'Strategies, rules, recurring buys and hold this mix can trade on their own.' };
+    return { title: 'Trading is on', detail: 'Strategies, rules and recurring buys can trade on their own.' };
   }
   const since = pause.since ? ` since ${formatWhen(pause.since, now)}` : '';
   const after = 'No automatic trades run until you resume. Nothing was sold.';

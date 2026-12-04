@@ -4,8 +4,8 @@
 // JSON imports widen string and number literals ('device' becomes string), so a fixture is checked against
 // Wide<T>: every field of T, with the right kind of value. NoExtra also refuses fields that T doesn't declare.
 import type {
-  Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, HoldMix, HoldMixPreview,
-  InboxMessage, Me, Permission, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy, SubmitResult,
+  Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
+  Me, Permission, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   Subscription, TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
@@ -16,9 +16,6 @@ import bank from '../fixtures/api/bank.json';
 import error from '../fixtures/api/error.json';
 import health from '../fixtures/api/health.json';
 import history from '../fixtures/api/history.json';
-import holdMixPreview from '../fixtures/api/hold-mix-preview.json';
-import holdMixRebalance from '../fixtures/api/hold-mix-rebalance.json';
-import holdMix from '../fixtures/api/hold-mix.json';
 import inbox from '../fixtures/api/inbox.json';
 import me from '../fixtures/api/me.json';
 import permission from '../fixtures/api/permission.json';
@@ -64,12 +61,6 @@ health satisfies Wide<Health>;
 true satisfies NoExtra<typeof health, Health>;
 history satisfies Wide<HistoryPoint[]>;
 true satisfies NoExtra<typeof history, HistoryPoint[]>;
-holdMixPreview satisfies Wide<HoldMixPreview>;
-true satisfies NoExtra<typeof holdMixPreview, HoldMixPreview>;
-holdMixRebalance satisfies Wide<{ results: SubmitResult[] }>;
-true satisfies NoExtra<typeof holdMixRebalance, { results: SubmitResult[] }>;
-holdMix satisfies Wide<HoldMix>;
-true satisfies NoExtra<typeof holdMix, HoldMix>;
 inbox satisfies Wide<InboxMessage[]>;
 true satisfies NoExtra<typeof inbox, InboxMessage[]>;
 me satisfies Wide<Me>;

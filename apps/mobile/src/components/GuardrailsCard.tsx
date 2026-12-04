@@ -14,7 +14,7 @@ import { Button, Card, ConfirmSheet } from './ui';
 // Your guardrails: the daily loss limit and what is lost today, the trade limits you set (none by default), and
 // Pause everything / Resume.
 
-const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'holdMix', 'activity', 'inbox'];
+const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'activity', 'inbox'];
 
 const PAUSE_BODY =
   'Every strategy, rule, recurring buy and the mix stop. Approvals waiting are cancelled and the auto-trading ' +

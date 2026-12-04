@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from osprey_api.risklevels import COINS, levels
+from osprey_api.risklevels import COINS, levels, lowest_fitting
 
 INDEX = Path(__file__).resolve().parents[3] / "packages" / "shared" / "src" / "index.ts"
 
@@ -19,7 +19,10 @@ def test_risk_levels() -> None:
     assert list(by_id) == ["cash-first", "steady", "balanced", "bold", "explorer"]
     steady = by_id["steady"]
     assert (steady["minCashPct"], steady["maxCoinPct"], steady["drawdownBudgetPct"]) == (20, 60, 35)
-    assert steady["holdMixMaxRebalancesPer30d"] == 2 and steady["holdMixCapChoices"] == [1, 2, 4, 8, None]
+    # a mix's level (Your own mix): the least risky one whose coins and limits it fits
+    mixes = ({"BTC": 0.1, "ETH": 0.1}, {"BTC": 0.24, "ETH": 0.16}, {"BTC": 0.64, "ETH": 0.16}, {"BTC": 0.5, "ETH": 0.5},
+             {"BTC": 1.0}, {"SOL": 0.1})
+    assert [lowest_fitting(m) for m in mixes] == ["cash-first", "steady", "balanced", "bold", None, "balanced"]
     assert by_id["bold"]["drawdownBudgetPct"] == 60 and "drawdownBudgetPct" not in by_id["bold"]["placeholderFields"]
     assert set(by_id["explorer"]["coins"]) == set(COINS)
     for lv in levels():

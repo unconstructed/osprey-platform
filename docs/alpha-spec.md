@@ -10,7 +10,7 @@ a pretend bank, the backend on the AWS dev box, the full build.
 A tester uses the app like a customer, with pretend money (10,000 USD to start) at live Coinbase prices:
 
 - picks a risk level, browses strategy cards, subscribes on **Auto-trade** or **Approve each trade**, changes a
-  strategy's settings, builds simple rules, holds a mix, sets up recurring buys;
+  strategy's settings, sets up their own mix, builds simple rules, sets up recurring buys;
 - gets suggestions from the **NautilusTrader engine**; approves or skips them (Approve), or they fill on their own,
   also while the app is closed (Auto-trade);
 - buys and sells by hand; links a **pretend bank**, adds cash and cashes out;
@@ -82,8 +82,7 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
 
   Owner-approved values (from the lab's `config/risk_levels.yaml`): Steady's coins, 20, 60, 35; Bold's 60. Every
   other value is a placeholder and listed in that level's `placeholderFields`. Levels are ordered as in the table
-  (index = how much risk). Each level also has `forWho` (one plain sentence). Steady also carries
-  `holdMixMaxRebalancesPer30d: 2` and `holdMixCapChoices: [1, 2, 4, 8, null]` (owner-approved).
+  (index = how much risk). Each level also has `forWho` (one plain sentence).
 - `fixtures/api/*.json`: example responses written by the API's tests; a TS test checks they match `api.ts`
   (`satisfies`), so the two halves can't drift.
 
@@ -93,7 +92,7 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
   risk level (default `steady`), limits, pause state, permission. A user has one **open account**; Reset closes it
   and opens a new one (old rows stay; the ledger is append-only).
 - An account starts with 10,000 USD of pretend cash. Its money is split into:
-  - the **free pool**: cash and coins the user trades by hand; recurring buys, rules and hold-this-mix also use it;
+  - the **free pool**: cash and coins the user trades by hand; recurring buys and rules also use it;
   - one **sleeve** per strategy subscription: on subscribe, `allocationUsd` of free cash moves into the sleeve;
     the strategy trades only inside its sleeve; on stop, the sleeve's cash and coins move back to the free pool
     (nothing is sold).
@@ -107,8 +106,8 @@ Every trade, of any source, goes through one function, `osprey_api.trading.route
 
 ```
 TradeIntent: account_id, pool ("free" | subscription_id), coin, side, usd,
-             source: manual | strategy | rule | recurring | hold_mix | dev,
-             source_id (subscription, rule, recurring buy or "hold_mix"), signal_id (optional),
+             source: manual | strategy | rule | recurring | dev,
+             source_id (subscription, rule or recurring buy), signal_id (optional),
              mode: "now" (manual) | "auto" | "approve", why (one plain-English line),
              price_at_decision (optional), expires_at (optional)
 SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (reason)
@@ -120,7 +119,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    - *Platform:* the kill switch is off; the price is fresh (90 s); for signal trades, the price is within the
      user's slippage limit (default 2%) of `price_at_decision`, else dropped ("The price moved too far").
    - *Strategy and risk level:* the strategy isn't halted; the coin is allowed by the level (the strategy's level
-     inside a sleeve; Steady for hold-this-mix, whose limits are Steady's; the user's level for rules and recurring
+     inside a sleeve, your own mix's from its mix; the user's level for rules and recurring
      buys; hand trades may use any coin in `COINS` and skip this layer); after a buy, the coin's share of the pool
      is at most `maxCoinPct` and cash at least `minCashPct` (buys are cut down to fit, or blocked under 1 USD; sells
      always pass).
@@ -131,7 +130,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
      (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps, if it
      has any. Without one, the trade is blocked and the inbox says how to turn it on.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
-   `expiresAt`, or 30 minutes for rules, recurring buys and hold-this-mix). Approving re-runs every check except the
+   `expiresAt`, or 30 minutes for rules and recurring buys). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
 4. Every outcome writes one ledger entry with the `why` line (blocked and dropped trades too, with the reason), and
    Auto fills, pending approvals, expiries and blocks also write an inbox message. A retry (catch-up, section 7, or
@@ -141,7 +140,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 ## 7. Strategies and the engine
 
 - `services/strategies` (`osprey_strategies`) holds the three **placeholder** strategies as pure decision
-  functions. Each module exports `SPEC` (slug, name, level, summary, howItWorks list, risks list, coins, settings)
+  functions, and Your own mix (`own_mix.py`, section 7), which stays in the platform when the lab's package arrives. Each module exports `SPEC` (slug, name, level, summary, howItWorks list, risks list, coins, settings)
   and `decide(history, settings, state, now) -> Decision | None`:
   - `history`: per coin, 5-minute bars (start `t` in unix seconds, `open`, `high`, `low`, `close`), oldest first;
   - `state`: a JSON-able dict the function may update (positions, high-water marks, last rotation);
@@ -196,8 +195,18 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   today's price (it had moved too far before).", "Retried: our check failed the first time.", "Retried: trading is back on.", "Retried: the
   strategy is back on.", then its own reason.
 - A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
+- **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
+  BTC, ETH and cash in the shares they pick: crypto share 10-100% and BTC's part of it 0-100%, both in steps of 10,
+  and a drift band of 10, 20, 30 or 50% of a coin's share. It trades back to the mix at the start, when the mix
+  changes, and when a coin leaves its band. It is never run by the engine (no model account, no track record, not a
+  placeholder of ours); the API decides it every 5 minutes like custom settings (`customSettings` is always true).
+  Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
+  16% ETH, 60% cash); a mix that fits no level is refused. Above the user's level it needs `confirmAboveLevel`, when
+  subscribing and when a change raises its level. Its loss limit choices go up to its level's budget, and a change to
+  a lower level brings a higher limit down to that budget. Its trades get its level's limits like any strategy's.
+  The old "at most N rebalances a month" and "reset every N days" options are gone.
 
-## 8. Rules, recurring buys and hold this mix (the free pool)
+## 8. Rules and recurring buys (the free pool)
 
 - **Recurring buys:** coin, usd, every `hour | day | week | month` (week: weekday; day/week/month: hour UTC).
   Runs when due, in its mode. "Your recurring buy: $25 of BTC every Friday." A run due while trading is paused is
@@ -212,18 +221,6 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   - Each buy opens a **lot** for the rule. A lot is sold when the price falls `stopLossPct` below its buy price
     (and, if set, rises `takeProfitPct` above it). Rules sell only their own lots, capped by what the free pool
     still holds.
-- **Hold this mix** (the user's own tool, not our strategy): the free pool held as `cryptoSharePct` crypto, split
-  `btcSplitPct` BTC / the rest ETH, the remainder USDC. Only mixes within Steady's limits are accepted (crypto
-  0-80% in steps of 5, split in steps of 10, each coin at most 60%), so the limits and the target never fight. Band `30` or `50` (% of each coin's target: target 30% BTC
-  at band 30 trades when BTC leaves 21-39%). Cap `1 | 2 | 4 | 8 | null` rebalances per 30 days (a wait of
-  ceil(30 / cap) days between band or reset trades). Default by pool size: up to 5,000 USD band 30 and cap 2,
-  above that band 50 and cap 1 (owner-approved). Optional reset every 90, 180 or 365 days. Checked every 5 minutes
-  in the alpha. Steady's limits (cash at least 20%, a coin at most 60%) are checked too, and a trade that fixes a
-  limit ignores the wait and the cap. The label (Steady, Balanced or Bold) is a **placeholder** from the crypto
-  share (up to 50% Steady, up to 80% Balanced, above Bold) until the lab's backtest decides it; the worst fall is
-  shown as "not available yet". The screen says: your own mix, not our strategy, no claim it beats anything.
-  Preview shows current vs target and the trades and fees a rebalance would make.
-
 ## 9. Customer controls
 
 - **Limits:** `maxPerTradeUsd` and `maxPerDayUsd` are the customer's own and optional: `null` is no limit, the
@@ -231,8 +228,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys,
-  hold-this-mix), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
+  off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
@@ -255,7 +251,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   cash. The screens say plainly that real ones come later through Coinbase or MoonPay.
 - **Ledger (Activity):** append-only (no update or delete code path; a test proves it). Kinds: `trade`, `blocked`,
   `dropped`, `approval_created`, `approval_approved`, `approval_skipped`, `approval_expired`, `cash_in`, `cash_out`,
-  `subscription_started`, `subscription_changed`, `subscription_stopped`, `rule_changed`, `hold_mix_changed`,
+  `subscription_started`, `subscription_changed`, `subscription_stopped`, `rule_changed`,
   `permission_granted`, `permission_revoked`, `permission_expired`, `paused`, `resumed`, `limits_changed`,
   `level_changed`, `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
 - **Inbox:** in-app messages (no push in the alpha) for Auto fills, approvals waiting and expired, blocks, limit
@@ -273,7 +269,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   (`/api/admin/*`): `Bearer <ADMIN_TOKEN>`. Unset token = endpoint refused. **Dev tools** (`/api/dev/*`, and
   `devTools: true` in `/api/me`) only when `DEV_TOOLS=1`.
 - **Scheduler jobs** (each callable directly with a `now` in tests): prices every 15 s; candles every 5 min;
-  custom-settings strategy runs, catch-up and recurring-buy retries, rules, hold-this-mix, value snapshots and loss
+  custom-settings strategy runs, catch-up and recurring-buy retries, rules, value snapshots and loss
   limits every 5 min (rules every minute); recurring buys, approval expiry, bank transfers and permission expiry every
   30 s.
 - **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
@@ -297,11 +293,11 @@ type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves:
   holdings: Holding[] };                       // every pool combined, biggest first
 type Fill = { id: string; at: Iso; coin: TradeCoin; side: 'buy' | 'sell'; qty: number; price: number;
   usd: Usd; fee: Usd; source: Source; why: string; subscriptionId: string | null; ruleId: string | null };
-type Source = 'manual' | 'strategy' | 'rule' | 'recurring' | 'hold_mix' | 'dev';
+type Source = 'manual' | 'strategy' | 'rule' | 'recurring' | 'dev';
 type ActivityEntry = { id: string; at: Iso; kind: ActivityKind; title: string; detail: string;
   why: string | null; fill: Fill | null; amountUsd: Usd | null };
 type Strategy = { slug: string; name: string; level: RiskLevelId; summary: string; howItWorks: string[];
-  risks: string[]; coins: TradeCoin[]; placeholder: true; halted: boolean; settings: StrategySetting[];
+  risks: string[]; coins: TradeCoin[]; placeholder: boolean; own: boolean; halted: boolean; settings: StrategySetting[];
   lossLimitOptions: number[]; modelAccount: ModelAccount | null };
 type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
   options: number[]; default: number };
@@ -318,13 +314,6 @@ type Rule = { id: string; template: 'buy_the_dip' | 'price_drop'; name: string; 
   lots: { coin: TradeCoin; qty: number; buyPrice: number; at: Iso }[]; lastRunAt: Iso | null };
 type RecurringBuy = { id: string; coin: TradeCoin; usd: Usd; every: 'hour' | 'day' | 'week' | 'month';
   weekday: number | null; hourUtc: number | null; mode: 'auto' | 'approve'; status: 'active' | 'paused'; nextRunAt: Iso };
-type HoldMix = { enabled: boolean; cryptoSharePct: number; btcSplitPct: number; bandPct: 30 | 50;
-  capPer30d: 1 | 2 | 4 | 8 | null; resetDays: 90 | 180 | 365 | null; mode: 'auto' | 'approve';
-  lastRebalanceAt: Iso | null; nextAllowedAt: Iso | null; label: RiskLevelId };
-type HoldMixPreview = { current: Record<'BTC' | 'ETH' | 'USDC', number>; target: Record<'BTC' | 'ETH' | 'USDC', number>;
-  outsideBand: boolean; trades: { coin: 'BTC' | 'ETH'; side: 'buy' | 'sell'; usd: Usd; feeUsd: Usd }[];
-  totalFeeUsd: Usd; defaults: { bandPct: 30 | 50; capPer30d: number }; label: RiskLevelId;
-  labelPlaceholder: true; worstFallPct: null };
 type Permission = { status: 'none' | 'active' | 'revoked' | 'expired'; allowedCoins: Coin[];
   maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null;  // null: no cap
   grantedAt: Iso | null; expiresAt: Iso | null; usedTodayUsd: Usd };
@@ -354,15 +343,12 @@ the last item you have):
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
 | `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, confirmAboveLevel? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status?, confirmAboveLevel? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
 | `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, params, mode }` | `Rule[]` · `Rule` |
 | `GET /recurring` · `POST` · `PATCH /recurring/{id}` · `DELETE` | `{ coin, usd, every, weekday?, hourUtc?, mode }` | `RecurringBuy[]` · `RecurringBuy` |
-| `GET /hold-mix` · `PUT /hold-mix` | `HoldMix` fields | `HoldMix` |
-| `POST /hold-mix/preview` | `{ cryptoSharePct, btcSplitPct, bandPct? }` | `HoldMixPreview` |
-| `POST /hold-mix/rebalance` | | `{ results: SubmitResult[] }` (one rebalance now, in its mode) |
 | `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd?, strategy? }` (caps left out or `null`: no cap; `strategy`: also cover that strategy's coins) | `Permission` (a grant also lets strategies catch up, section 7) |
 | `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
 | `POST /bank/deposit` · `/withdraw` · `/card` | `{ usd }` | `Bank` |
@@ -380,15 +366,14 @@ Five tabs, each with a simple in-tab stack (push and back) built on the existing
 shows the Privy wallet (web).
 
 - **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
-  skip, Face ID on the phone), active strategies, rules and the mix with their mode, guardrails (limits, lost
+  skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
 - **Strategies:** your level (change it: warning and confirm when raising), level filter, honest cards
   (placeholder badge, summary, risks, the model account's live record, "No backtest yet", "above your level"
   warning), detail with how it works, settings in steps, allocation, mode, loss limit, subscribe; manage a
-  subscription (settings, mode, allocation, pause, stop); the rule builder (two templates, stop-loss required) and
+  subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
-- **Trade:** buy and sell (today's screen), recurring buys, hold this mix (crypto share, BTC/ETH split, band, cap,
-  reset, mode, preview, save, rebalance now), add cash and cash out (pretend bank link, ACH, card).
+- **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,

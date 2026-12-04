@@ -50,6 +50,7 @@ class StrategySpec:
     settings: tuple[Setting, ...]
     history_hours: int  # how much 5-minute history decide() needs
     placeholder: bool = True
+    own: bool = False  # the customer's own mix: no track record, its level comes from the settings
 
     def to_json(self) -> dict[str, Any]:
         """The static part of the API's `Strategy` (camelCase)."""
@@ -62,6 +63,7 @@ class StrategySpec:
             "risks": list(self.risks),
             "coins": list(self.coins),
             "placeholder": self.placeholder,
+            "own": self.own,
             "settings": [
                 {"key": s.key, "label": s.label, "help": s.help, "unit": s.unit, "options": list(s.options),
                  "default": s.default}

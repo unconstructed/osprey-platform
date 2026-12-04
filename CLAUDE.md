@@ -40,7 +40,9 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
    test-ETH and test-USDC balances. Web: done (Privy's React SDK, `src/wallet/WalletProvider.web.tsx`; the public
    App ID is in `apps/mobile/src/config.ts`). Phone: waits for the development build (below).
 3. **"Hold this mix" screen:** pick a mix of BTC, ETH and USDC, see the current mix against the target, and a
-   preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent.
+   preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent. Since 2026-12-04
+   (owner) it is **Your own mix**, a strategy the customer sets up, its risk level taken from the mix
+   (`docs/alpha-spec.md` section 7).
 4. **Placeholder strategy signals:** a fake feed of signals in the schema of `docs/app/technical.md`, shown in
    the app. No real strategy, no trading.
 5. **Pretend trading (Demo):** 10,000 USD of pretend money kept on the device; buy and sell any coin in

@@ -1,4 +1,4 @@
-import type { Account, HoldMix, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
 
@@ -66,16 +66,10 @@ export type SetUp = {
   subscriptions?: readonly Subscription[];
   rules?: readonly Rule[];
   recurring?: readonly RecurringBuy[];
-  holdMix?: HoldMix;
 };
 
 /** True only when every list has loaded and nothing runs on its own yet: Home shows "Get started". */
-export function nothingSetUp({ subscriptions, rules, recurring, holdMix }: SetUp): boolean {
-  if (!subscriptions || !rules || !recurring || !holdMix) return false;
-  return subscriptions.length === 0 && rules.length === 0 && recurring.length === 0 && !holdMix.enabled;
-}
-
-/** "40% crypto: 60% BTC, 40% ETH of it". */
-export function holdMixText(m: Pick<HoldMix, 'cryptoSharePct' | 'btcSplitPct'>): string {
-  return `${m.cryptoSharePct}% crypto: ${m.btcSplitPct}% BTC, ${100 - m.btcSplitPct}% ETH of it`;
+export function nothingSetUp({ subscriptions, rules, recurring }: SetUp): boolean {
+  if (!subscriptions || !rules || !recurring) return false;
+  return subscriptions.length === 0 && rules.length === 0 && recurring.length === 0;
 }

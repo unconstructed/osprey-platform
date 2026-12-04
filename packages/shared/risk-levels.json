@@ -19,9 +19,7 @@
     "maxCoinPct": 60,
     "drawdownBudgetPct": 35,
     "stopLossRequired": false,
-    "placeholderFields": ["stopLossRequired"],
-    "holdMixMaxRebalancesPer30d": 2,
-    "holdMixCapChoices": [1, 2, 4, 8, null]
+    "placeholderFields": ["stopLossRequired"]
   },
   {
     "id": "balanced",

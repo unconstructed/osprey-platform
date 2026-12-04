@@ -12,8 +12,8 @@ import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { changedSettings, fillsOf, formatDay, isCustom, permissionNeed } from './logic';
-import { FillRows, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
+import { aboveLevelText, changedSettings, fillsOf, formatDay, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, mixText, ownMixTargets, permissionNeed } from './logic';
+import { AboveLevelNote, FillRows, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
 
 const MIN_ALLOCATION = 10;
 const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
@@ -69,7 +69,7 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
 
   return (
     <>
-      <Section n="01" title="Value" meta={<PlaceholderBadge />}>
+      <Section n="01" title="Value" meta={s.own ? undefined : <PlaceholderBadge />}>
         <Card padded>
           <View style={shared.between}>
             <View style={[shared.head, shared.grow]}>
@@ -84,7 +84,7 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
           </Text>
           {sub.pausedReason ? <Text style={[text.body, shared.gap8, shared.ink]}>{sub.pausedReason}</Text> : null}
           <Text style={[text.fine, shared.gap8]}>
-            {`Since ${formatDay(sub.createdAt)} · ${sub.customSettings ? 'custom settings, decided by the app every 5 minutes' : 'default settings, follows the model account'}`}
+            {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the app every 5 minutes` : sub.customSettings ? 'custom settings, decided by the app every 5 minutes' : 'default settings, follows the model account'}`}
           </Text>
         </Card>
       </Section>
@@ -139,17 +139,28 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
   );
 }
 
-/** Change settings, mode, allocation and loss limit; sends only what changed. */
+/**
+ * Change settings, mode, allocation and loss limit; sends only what changed. Your own mix moved above your level asks
+ * you to confirm, and moved to a lower one its loss limit comes down to that level's budget.
+ */
 function ChangeForm({ sub, strategy: s }: { sub: Subscription; strategy: Strategy }) {
   const nav = useNav();
+  const { me } = useSession();
   const { run, busy } = useRun();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
+  const levels = useApi('riskLevels', api.getRiskLevels);
   const [settings, setSettings] = useState(sub.settings);
   const [mode, setMode] = useState<Mode>(sub.mode);
   const [amount, setAmount] = useState(String(sub.allocationUsd));
-  const [lossLimit, setLossLimit] = useState(sub.lossLimitPct);
+  const [picked, setLossLimit] = useState(sub.lossLimitPct);
+  const [sheet, setSheet] = useState(false);
 
+  const fit = levelFit(s, settings, levels.data);
+  const was = levelFit(s, sub.settings, levels.data).level;
+  const lossOptions = fit.level ? fit.lossOptions : s.lossLimitOptions;
+  const lossLimit = lossOptions.includes(picked) ? picked : (lossOptions[lossOptions.length - 1] ?? picked);
+  const raise = fit.level !== null && fit.level !== was && isAboveLevel(fit.level, me.riskLevel);
   const free = account.data?.free.cash;
   const max = free !== undefined ? Math.round((sub.allocationUsd + free) * 100) / 100 : undefined;
   const { usd } = checkAmount(amount, { min: MIN_ALLOCATION, max });
@@ -159,11 +170,15 @@ function ChangeForm({ sub, strategy: s }: { sub: Subscription; strategy: Strateg
     ...(mode !== sub.mode ? { mode } : {}),
     ...(usd !== null && usd !== sub.allocationUsd ? { allocationUsd: usd } : {}),
     ...(lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
+    ...(raise ? { confirmAboveLevel: true } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
 
-  const save = () => run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE, success: 'Changes saved' });
+  const save = async () => {
+    await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE, success: 'Changes saved' });
+    setSheet(false);
+  };
   const reset = () => {
     setSettings(sub.settings);
     setMode(sub.mode);
@@ -172,7 +187,7 @@ function ChangeForm({ sub, strategy: s }: { sub: Subscription; strategy: Strateg
   };
 
   return (
-    <Section n="04" title="Change it" meta={<PlaceholderBadge label="Placeholder ranges" />}>
+    <Section n="04" title="Change it" meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
       <Card padded>
         <View style={shared.stack}>
           {s.settings.map((setting) => (
@@ -188,8 +203,15 @@ function ChangeForm({ sub, strategy: s }: { sub: Subscription; strategy: Strateg
             </View>
           ))}
           <Text style={text.fine}>
-            {isCustom(s, settings) ? 'Custom settings: the app decides every 5 minutes.' : 'Default settings: follows the model account.'}
+            {s.own
+              ? fit.level === null
+                ? fit.problem
+                : `${mixText(ownMixTargets(settings))} · ${LEVEL_NAMES[fit.level]} level`
+              : isCustom(s, settings)
+                ? 'Custom settings: the app decides every 5 minutes.'
+                : 'Default settings: follows the model account.'}
           </Text>
+          {raise && fit.level ? <AboveLevelNote level={fit.level} mine={me.riskLevel} own={s.own} /> : null}
         </View>
 
         <View style={shared.gap24}>
@@ -214,20 +236,31 @@ function ChangeForm({ sub, strategy: s }: { sub: Subscription; strategy: Strateg
         </View>
 
         <View style={shared.gap24}>
-          <Choice<number> label="Loss limit" options={s.lossLimitOptions} value={lossLimit} unit="%" onChange={setLossLimit} />
+          <Choice<number> label="Loss limit" options={lossOptions} value={lossLimit} unit="%" onChange={setLossLimit} />
           <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. Nothing is sold.</Text>
         </View>
 
         <Button
           label="Save changes"
           variant="primary"
-          onPress={() => void save()}
+          onPress={() => (raise ? setSheet(true) : void save())}
           loading={busy}
-          disabledReason={!dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : null}
+          disabledReason={
+            !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null
+          }
           style={shared.gap24}
         />
         {dirty ? <Button label="Undo changes" variant="ghost" onPress={reset} style={shared.gap8} /> : null}
       </Card>
+      <ConfirmSheet
+        visible={sheet}
+        title="Change your mix?"
+        body={fit.level ? aboveLevelText(s, fit.level, me.riskLevel) : undefined}
+        confirmLabel="Save changes"
+        busy={busy}
+        onCancel={() => setSheet(false)}
+        onConfirm={() => void save()}
+      />
     </Section>
   );
 }

@@ -50,25 +50,26 @@ def _drifted(weights: Mapping[str, float], then: Mapping[str, float], now: Mappi
     return {c: v / total for c, v in values.items()}
 
 
-def decide(
-    history: Mapping[str, Sequence[Bar]], settings: Mapping[str, Any], state: dict[str, Any], now: datetime
+def rebalance(
+    coins: Sequence[str], targets: dict[str, float], band_pct: int, history: Mapping[str, Sequence[Bar]],
+    state: dict[str, Any],
 ) -> Decision | None:
-    s = validate_settings(SPEC, settings)
+    """Trade to `targets` at the start, when they change, or when a coin drifts more than `band_pct` percent of its
+    share away from it. Shared with Your own mix."""
     prices: dict[str, float] = {}
-    for coin in SPEC.coins:
+    for coin in coins:
         bars = history.get(coin)
         if not bars:
             return None
         prices[coin] = bars[-1].close
-    targets = targets_for(s)
     if not state:
         reason = f"Starting position: {mix_text(targets)}"
     elif state["targets"] != targets:
         reason = f"Your settings changed, so it moved to {mix_text(targets)}"
     else:
         shares = _drifted(state["targets"], state["prices"], prices)
-        band = s["bandPct"] / 100
-        out = [c for c in SPEC.coins if abs(shares[c] - targets[c]) > band * targets[c]]
+        band = band_pct / 100
+        out = [c for c in coins if targets[c] > 0 and abs(shares[c] - targets[c]) > band * targets[c]]
         if not out:
             return None
         c = max(out, key=lambda c: abs(shares[c] - targets[c]) / targets[c])
@@ -77,3 +78,10 @@ def decide(
     state.clear()
     state.update(targets=targets, prices=prices)
     return Decision(dict(targets), reason)
+
+
+def decide(
+    history: Mapping[str, Sequence[Bar]], settings: Mapping[str, Any], state: dict[str, Any], now: datetime
+) -> Decision | None:
+    s = validate_settings(SPEC, settings)
+    return rebalance(SPEC.coins, targets_for(s), s["bandPct"], history, state)

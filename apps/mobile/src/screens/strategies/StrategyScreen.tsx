@@ -26,10 +26,10 @@ export function StrategyScreen({ slug }: { slug: string }) {
           const mine = subs.data?.filter((x) => x.strategy === s.slug) ?? [];
           return (
             <>
-              <Section n="01" title="Strategy" meta={<PlaceholderBadge />}>
+              <Section n="01" title="Strategy" meta={s.own ? undefined : <PlaceholderBadge />}>
                 <Card padded>
                   <View style={shared.head}>
-                    <LevelTag level={s.level} />
+                    {s.own ? <Text style={text.label}>Level comes from your mix</Text> : <LevelTag level={s.level} />}
                     {s.halted ? (
                       <View style={shared.head}>
                         <Led on tint={color.loss} />
@@ -39,8 +39,8 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   </View>
                   <Text style={[text.title, shared.gap8]}>{s.name}</Text>
                   <Text style={[text.body, shared.gap8]}>{s.summary}</Text>
-                  {s.summary.includes('Placeholder') ? null : <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>}
-                  {isAboveLevel(s.level, me.riskLevel) ? (
+                  {s.own || s.summary.includes('Placeholder') ? null : <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>}
+                  {!s.own && isAboveLevel(s.level, me.riskLevel) ? (
                     <View style={shared.gap16}>
                       <AboveLevelNote level={s.level} mine={me.riskLevel} />
                     </View>
@@ -70,14 +70,20 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="05" title="Model account">
+              <Section n="05" title={s.own ? 'Track record' : 'Model account'}>
                 <Card padded>
-                  <ModelRecordView ma={s.modelAccount} />
-                  {s.modelAccount ? <Text style={[text.body, shared.gap16]}>{`Holds now: ${mixText(s.modelAccount.targets)}.`}</Text> : null}
+                  {s.own ? (
+                    <Text style={text.body}>None: it’s your mix, not one of our strategies, so there is no model account or backtest.</Text>
+                  ) : (
+                    <>
+                      <ModelRecordView ma={s.modelAccount} />
+                      {s.modelAccount ? <Text style={[text.body, shared.gap16]}>{`Holds now: ${mixText(s.modelAccount.targets)}.`}</Text> : null}
+                    </>
+                  )}
                 </Card>
               </Section>
 
-              <Section n="06" title="Settings" meta={<PlaceholderBadge label="Placeholder ranges" />}>
+              <Section n="06" title="Settings" meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
                 <Card padded>
                   <Text style={text.body}>Each setting moves in steps. The dark step is the default; you pick yours when you subscribe.</Text>
                   {s.settings.map((setting) => (
@@ -90,7 +96,9 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   <View style={shared.gap24}>
                     <Text style={text.name}>Loss limit</Text>
                     <Text style={[text.fine, shared.gap4]}>
-                      {`Pauses the strategy when it falls this far below its own peak. Nothing is sold. Default ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
+                      {s.own
+                        ? 'Pauses it when it falls this far below its own peak. Nothing is sold. Its choices go up to your mix’s level’s budget for falls; these are for the default mix.'
+                        : `Pauses the strategy when it falls this far below its own peak. Nothing is sold. Default ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
                     </Text>
                     <StepsView setting={{ key: 'lossLimitPct', label: 'Loss limit', help: '', unit: '%', options: s.lossLimitOptions, default: s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0 }} />
                   </View>
@@ -107,10 +115,10 @@ export function StrategyScreen({ slug }: { slug: string }) {
                       ))}
                     </View>
                   ) : (
-                    <Text style={text.body}>Pick your settings, how much pretend money to put in, and how it trades.</Text>
+                    <Text style={text.body}>{s.own ? 'Pick your mix, how much pretend money to put in, and how it trades.' : 'Pick your settings, how much pretend money to put in, and how it trades.'}</Text>
                   )}
                   <Button
-                    label={mine.length ? 'Subscribe again' : 'Subscribe'}
+                    label={s.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
                     variant="primary"
                     onPress={() => nav.push({ name: 'subscribe', slug: s.slug })}
                     disabledReason={s.halted ? 'On hold right now, so it can’t be started.' : null}

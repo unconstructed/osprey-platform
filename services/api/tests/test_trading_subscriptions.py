@@ -39,8 +39,8 @@ def model_account(env: Env, slug: str, targets: dict[str, float]) -> None:
 
 def test_catalog_with_model_account(env: Env) -> None:
     cards = env.client.get("/api/strategies").json()
-    assert [c["slug"] for c in cards] == ["steady-mix", "dip-buy-btc", "momentum-bold"]
-    assert all(c["placeholder"] and not c["halted"] and c["modelAccount"] is None for c in cards)
+    assert [c["slug"] for c in cards] == ["steady-mix", "dip-buy-btc", "momentum-bold", "own-mix"]
+    assert all(c["placeholder"] != c["own"] and not c["halted"] and c["modelAccount"] is None for c in cards)
     assert cards[0]["lossLimitOptions"] == [5, 10, 15, 20, 25, 30, 35]
     assert env.client.post("/api/internal/model-accounts/steady-mix", json={}).status_code == 401
     model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
@@ -96,6 +96,43 @@ def test_above_level_needs_confirm_and_bad_requests(env: Env, user: TestClient) 
     assert err(lossLimitPct=65) == "bad_loss_limit"
     assert err(strategy="nope") == "unknown_strategy"
     assert subscribe(user, strategy="momentum-bold", confirmAboveLevel=True)["lossLimitPct"] == 60
+
+
+def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -> None:
+    add_bars(env, {"BTC": 50_000, "ETH": 2000})
+    user.post("/api/permission/grant")
+
+    def post(**body: object) -> dict:  # type: ignore[type-arg]
+        r = user.post("/api/subscriptions", json={"strategy": "own-mix", "allocationUsd": 1000, "mode": "auto"} | body)
+        assert r.status_code == 400, r.text
+        out: dict = r.json()["error"]  # type: ignore[type-arg]
+        return out
+
+    e = post(settings={"cryptoSharePct": 100, "btcSplitPct": 100})
+    assert e["code"] == "bad_settings" and e["message"].startswith("No risk level allows 100% BTC.")
+    e = post(settings={"cryptoSharePct": 80, "btcSplitPct": 80})  # 64% BTC, 16% ETH, 20% cash: Balanced
+    assert e["code"] == "confirm_needed" and e["message"].startswith("This mix is at the Balanced level, above your "
+                                                                     "Steady level")
+    assert post(settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=50,
+                confirmAboveLevel=True)["code"] == "bad_loss_limit"  # Balanced: at most 45%
+    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=45,
+                    confirmAboveLevel=True)
+    assert sub["customSettings"] is True and sub["lossLimitPct"] == 45
+    assert 637 < sub["sleeve"]["qty"]["BTC"] * 50_000 < 640  # Balanced's 70% cap, not Steady's 60%, applies
+    acts = user.get("/api/activity").json()
+    assert acts[2]["detail"].endswith("Your own mix, not tested by the lab.")
+
+    path = f"/api/subscriptions/{sub['id']}"
+    assert user.patch(path, json={"settings": {"cryptoSharePct": 90}}).json()["error"]["code"] == "bad_settings"
+    got = user.patch(path, json={"settings": {"cryptoSharePct": 40}}).json()  # 32% BTC, 8% ETH: Steady
+    assert got["lossLimitPct"] == 35 and got["settings"]["cryptoSharePct"] == 40
+    assert user.get("/api/activity").json()[0]["detail"] == "Settings changed; loss limit 35%, the most for the " \
+                                                              "Steady level."
+    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}}).json()["error"]["code"] == "confirm_needed"
+    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}, "confirmAboveLevel": True}).status_code == 200
+    r = env.client.post("/api/internal/signals", headers=ENGINE,
+                        json={"signals": [signal(env, "own-1", 0.5, strategy="own-mix")]})
+    assert r.status_code == 404  # the engine never runs your own mix
 
 
 def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:

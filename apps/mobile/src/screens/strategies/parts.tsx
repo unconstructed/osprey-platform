@@ -43,12 +43,12 @@ export function LevelTag({ level }: { level: RiskLevelId }) {
 }
 
 /** Said when a strategy's level is above yours. */
-export function AboveLevelNote({ level, mine }: { level: RiskLevelId; mine: RiskLevelId }) {
+export function AboveLevelNote({ level, mine, own = false }: { level: RiskLevelId; mine: RiskLevelId; own?: boolean }) {
   return (
     <View style={styles.warn} accessibilityRole="alert">
       <Led on tint={color.mustard} still />
       <Text style={[text.body, styles.warnText]}>
-        {`Above your level: a ${LEVEL_NAMES[level]} strategy, and your level is ${LEVEL_NAMES[mine]}. Its value can swing more, and you'll be asked to confirm.`}
+        {`Above your level: ${own ? 'this mix is' : 'a'} ${LEVEL_NAMES[level]}${own ? '' : ' strategy'}, and your level is ${LEVEL_NAMES[mine]}. Its value can swing more, and you'll be asked to confirm.`}
       </Text>
     </View>
   );

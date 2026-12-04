@@ -10,12 +10,12 @@ from .series import bars, upto
 
 
 def test_lineup():
-    assert [e.spec.slug for e in ALL] == ["steady-mix", "dip-buy-btc", "momentum-bold"]
+    assert [e.spec.slug for e in ALL] == ["steady-mix", "dip-buy-btc", "momentum-bold", "own-mix"]
     assert by_slug("momentum-bold").spec.level == "bold"
     with pytest.raises(KeyError):
         by_slug("nope")
     for e in ALL:
-        assert e.spec.placeholder and "Placeholder" in e.spec.summary and e.spec.level in LEVELS
+        assert e.spec.own or (e.spec.placeholder and "Placeholder" in e.spec.summary and e.spec.level in LEVELS)
         for s in e.spec.settings:
             assert s.default in s.options
 
@@ -38,7 +38,7 @@ def sample_settings(spec) -> list[dict]:
     return [dict(zip((s.key for s in spec.settings), c, strict=True)) for c in picks]
 
 
-@pytest.mark.parametrize("entry", ALL, ids=lambda e: e.spec.slug)
+@pytest.mark.parametrize("entry", [e for e in ALL if not e.spec.own], ids=lambda e: e.spec.slug)
 def test_guardrails_hold_on_random_markets(entry):
     spec, decide = entry
     level = LEVELS[spec.level]

@@ -68,7 +68,7 @@ def build_node(strategy: ModelAccountStrategy) -> LiveNode:
 
 
 def main(argv: list[str] | None = None) -> int:
-    slugs = ", ".join(e.spec.slug for e in ALL)
+    slugs = ", ".join(e.spec.slug for e in ALL if not e.spec.own)  # your own mix has no model account
     parser = argparse.ArgumentParser(prog="python -m osprey_engine", description="Run one placeholder strategy.")
     parser.add_argument("--strategy", default=os.environ.get("STRATEGY"), help=f"one of: {slugs} (or STRATEGY)")
     args = parser.parse_args(argv)
@@ -76,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"pick a strategy with --strategy or STRATEGY: {slugs}")
     try:
         entry = by_slug(args.strategy)
+        if entry.spec.own:
+            raise KeyError(args.strategy)
     except KeyError:
         parser.error(f"unknown strategy {args.strategy!r}; pick one of: {slugs}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

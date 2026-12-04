@@ -322,21 +322,6 @@ class RecurringBuy(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
-class HoldMix(Base):
-    __tablename__ = "hold_mix"
-    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
-    enabled: Mapped[bool] = mapped_column(default=False)
-    crypto_share_pct: Mapped[int] = mapped_column(default=40)
-    btc_split_pct: Mapped[int] = mapped_column(default=60)
-    band_pct: Mapped[int] = mapped_column(default=30)
-    cap_per_30d: Mapped[int | None] = mapped_column(default=2)
-    reset_days: Mapped[int | None] = mapped_column(default=None)
-    mode: Mapped[str] = mapped_column(String(8), default="approve")
-    last_rebalance_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
-    last_reset_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
-    updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
-
-
 class Permission(Base):
     """The pretend auto-trading permission (Privy signer and policy). One row per user."""
 

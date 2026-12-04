@@ -125,12 +125,11 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
 
 
 def _level_for(intent: TradeIntent, sub: Subscription | None, user: User) -> str | None:
-    """Whose limits apply: the strategy's level in a sleeve, Steady for hold-this-mix, the user's for rules and
+    """Whose limits apply: the strategy's level in a sleeve (your own mix's from its mix), the user's for rules and
     recurring buys. Hand trades (and dev trades in the free pool) may use any coin in COINS."""
     if sub is not None:
-        return by_slug(sub.strategy).spec.level
-    if intent.source == "hold_mix":
-        return "steady"
+        # A stored mix always fits a level (checked when set); "explorer" only guards against a future change
+        return risklevels.strategy_level(by_slug(sub.strategy).spec, sub.settings) or "explorer"
     if intent.source in ("rule", "recurring"):
         return user.risk_level
     return None

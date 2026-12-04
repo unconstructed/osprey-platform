@@ -162,7 +162,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'pause'}
         title="Pause everything?"
-        body="This stops every automatic trade: strategies, rules, recurring buys and hold this mix. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold. You can still trade by hand. Resume any time; then grant the permission again."
+        body="This stops every automatic trade: strategies, rules and recurring buys. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold. You can still trade by hand. Resume any time; then grant the permission again."
         confirmLabel="Pause everything"
         danger
         busy={busy}
@@ -172,7 +172,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'resume'}
         title="Resume trading?"
-        body="Strategies, rules, recurring buys and hold this mix can trade on their own again. Strategies catch up to their latest targets at today’s prices; recurring buys missed while paused are not made up. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
+        body="Strategies, rules and recurring buys can trade on their own again. Strategies catch up to their latest targets at today’s prices; recurring buys missed while paused are not made up. Auto-trade also needs the auto-trading permission: grant it again in Account if it was turned off."
         confirmLabel="Resume"
         busy={busy}
         onConfirm={() => void confirm()}
@@ -181,7 +181,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'reset'}
         title="Reset Demo?"
-        body="This closes your pretend account and opens a new one with $10,000 of pretend cash. Your strategies stop, your rules and recurring buys are removed, hold this mix turns off and trades waiting for approval are cancelled. Activity keeps the record of the old account. Pretend money only."
+        body="This closes your pretend account and opens a new one with $10,000 of pretend cash. Your strategies (your own mix too) stop, your rules and recurring buys are removed and trades waiting for approval are cancelled. Activity keeps the record of the old account. Pretend money only."
         confirmLabel="Reset Demo"
         danger
         busy={busy}

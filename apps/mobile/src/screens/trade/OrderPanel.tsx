@@ -15,7 +15,7 @@ import { describeFill, FEE_PCT, MIN_ORDER_USD, orderProblem, previewOrder } from
 const PRESETS = [25, 100, 500];
 
 /** What a hand trade changes, so other screens refresh. */
-export const TRADE_CHANGES = ['account', 'activity', 'history', 'holdMix'] as const;
+export const TRADE_CHANGES = ['account', 'activity', 'history'] as const;
 
 type Result = { fill: Fill } | { error: string };
 

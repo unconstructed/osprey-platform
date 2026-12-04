@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from ..models import Approval, Fill
 
-Source = Literal["manual", "strategy", "rule", "recurring", "hold_mix", "dev"]
+Source = Literal["manual", "strategy", "rule", "recurring", "dev"]
 Mode = Literal["now", "auto", "approve"]
 Side = Literal["buy", "sell"]
 Status = Literal["filled", "pending", "blocked", "dropped"]
@@ -23,7 +23,7 @@ class TradeIntent:
     source: Source
     why: str  # one plain-English line, shown with the trade
     mode: Mode = "now"  # now (manual) | auto | approve
-    source_id: str | None = None  # subscription, rule, recurring buy id, or "hold_mix"
+    source_id: str | None = None  # subscription, rule or recurring buy id
     source_name: str = ""  # shown on approvals, e.g. "Dip buy BTC (placeholder)"
     signal_id: str | None = None
     decision_key: str | None = None  # with source and source_id: one trade per decision

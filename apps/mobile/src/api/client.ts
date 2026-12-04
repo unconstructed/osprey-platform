@@ -7,8 +7,6 @@ import type {
   Bank,
   Health,
   HistoryPoint,
-  HoldMix,
-  HoldMixPreview,
   InboxMessage,
   Limits,
   Me,
@@ -20,7 +18,6 @@ import type {
   Rule,
   RuleTemplate,
   Strategy,
-  SubmitResult,
   Subscription,
   TradeCoin,
   TradeRequest,
@@ -189,16 +186,14 @@ export type SubscribeRequest = {
   /** Needed to subscribe to a strategy above your risk level. */
   confirmAboveLevel?: boolean;
 };
-export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>>;
+/** confirmAboveLevel: your own mix's new settings put it above your level, and you confirmed. */
+export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>> & { confirmAboveLevel?: boolean };
 
 export type RuleRequest = { template: Rule['template']; name?: string; params: Rule['params']; mode: Mode };
 export type RulePatch = Partial<RuleRequest> & { status?: Rule['status'] };
 
 export type RecurringRequest = Pick<RecurringBuy, 'coin' | 'usd' | 'every' | 'mode'> & { weekday?: number | null; hourUtc?: number | null };
 export type RecurringPatch = Partial<RecurringRequest> & { status?: RecurringBuy['status'] };
-
-export type HoldMixPatch = Partial<Pick<HoldMix, 'enabled' | 'cryptoSharePct' | 'btcSplitPct' | 'bandPct' | 'capPer30d' | 'resetDays' | 'mode'>>;
-export type HoldMixPreviewRequest = { cryptoSharePct: number; btcSplitPct: number; bandPct?: 30 | 50 };
 
 /** A cap left out or null is no cap (your own limits, if any, still apply). `strategy`: also cover the coins of the
  * strategy you are subscribing to now, so its starting position fills at once. */
@@ -254,12 +249,6 @@ export const getRecurring = () => request<RecurringBuy[]>('GET', '/recurring');
 export const createRecurring = (body: RecurringRequest) => request<RecurringBuy>('POST', '/recurring', body);
 export const updateRecurring = (id: string, patch: RecurringPatch) => request<RecurringBuy>('PATCH', `/recurring/${seg(id)}`, patch);
 export const deleteRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/recurring/${seg(id)}`);
-
-export const getHoldMix = () => request<HoldMix>('GET', '/hold-mix');
-export const saveHoldMix = (patch: HoldMixPatch) => request<HoldMix>('PUT', '/hold-mix', patch);
-export const previewHoldMix = (body: HoldMixPreviewRequest) => request<HoldMixPreview>('POST', '/hold-mix/preview', body);
-/** One rebalance now, in the mix's mode. */
-export const rebalanceHoldMix = () => request<{ results: SubmitResult[] }>('POST', '/hold-mix/rebalance');
 
 export const getPermission = () => request<Permission>('GET', '/permission');
 export const grantPermission = (caps: PermissionGrant = {}) => request<Permission>('POST', '/permission/grant', caps);

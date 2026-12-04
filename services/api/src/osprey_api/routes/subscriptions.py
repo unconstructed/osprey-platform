@@ -28,6 +28,7 @@ class PatchBody(BaseModel):
     allocationUsd: float | None = Field(None, gt=0, le=MAX_AMOUNT_USD)
     lossLimitPct: float | None = None
     status: Literal["active", "paused"] | None = None
+    confirmAboveLevel: bool = False
 
 
 @router.get("/subscriptions")
@@ -51,7 +52,7 @@ def change(sub_id: str, body: PatchBody, db: Db, user: CurrentUser) -> dict[str,
     sub = subs.get_own(db, user, sub_id)
     subs.update(db, user, sub, get_clock().now(), mode=body.mode, settings=body.settings,
                 allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd),
-                loss_limit_pct=body.lossLimitPct, status=body.status)
+                loss_limit_pct=body.lossLimitPct, status=body.status, confirm_above=body.confirmAboveLevel)
     return subs.sub_json(db, sub)
 
 

@@ -95,7 +95,7 @@ export function StrategiesScreen() {
         </View>
         <Loaded q={strategies} label="Loading strategies">
           {(list) => {
-            const shown = list.filter((s) => filter === 'all' || s.level === filter);
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
             if (!shown.length) {
               return <Empty title="None at this level yet" body={`There's no ${filter === 'all' ? '' : `${LEVEL_NAMES[filter]} `}strategy yet.`} action={{ label: 'Show all', onPress: () => setFilter('all') }} />;
             }
@@ -110,7 +110,18 @@ export function StrategiesScreen() {
         </Loaded>
       </Section>
 
-      <Section n="04" title="Rules" meta={<PlaceholderBadge />}>
+      <Section n="04" title="Your own mix">
+        <Card>
+          <Row
+            first
+            label="Build your own mix"
+            detail="BTC, ETH and cash in the shares you pick, kept there as prices move. Its risk level comes from your mix."
+            onPress={() => nav.push({ name: 'strategy', slug: 'own-mix' })}
+          />
+        </Card>
+      </Section>
+
+      <Section n="05" title="Rules" meta={<PlaceholderBadge />}>
         <Loaded q={rules} label="Loading your rules">
           {(list) => {
             const on = list.filter((r) => r.status === 'active').length;

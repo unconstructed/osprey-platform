@@ -9,13 +9,13 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, scheduler
 from ..errors import bad_request, not_found
-from ..models import Approval, HoldMix, Rule, RuleLot, SignalReceived
+from ..models import Approval, Rule, RuleLot, SignalReceived
 from ..money import MIN_ORDER_CENTS, value_cents_of
 from ..prices import get_prices
 from . import catchup, risk, router, signals
 from .intent import SubmitResult, TradeIntent
 
-DEFAULT_MINUTES = 30  # rules, recurring buys and hold-this-mix; signals use their own expiresAt
+DEFAULT_MINUTES = 30  # rules and recurring buys; signals use their own expiresAt
 EXPIRED = "This suggestion expired, so nothing was traded."
 NOT_NEEDED = "Your strategy no longer needs this trade, so nothing was traded."
 REPLACED = "The strategy made a newer decision for this coin, so this older trade was cancelled."
@@ -142,8 +142,7 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
 
 def _resized(session: Session, a: Approval, price: Decimal) -> int:
     """A strategy's trade is re-sized to its signal's target share now, capped at the approved amount (a sell to
-    zero sells everything). A rule's lot sell and a hold-this-mix sell to a target of 0 sell their coins at today's
-    price. Other trades keep their amount."""
+    zero sells everything). A rule's lot sell sells its coins at today's price. Other trades keep their amount."""
     if a.pool_key == "free" and a.side == "sell" and (q := _free_sell_qty(session, a)) is not None:
         return int(value_cents_of(q, price))
     sig = session.get(SignalReceived, a.signal_id) if a.signal_id and a.pool_key != "free" else None
@@ -156,18 +155,14 @@ def _resized(session: Session, a: Approval, price: Decimal) -> int:
 
 
 def _free_sell_qty(session: Session, a: Approval) -> int | None:
-    """The coins (qty_e12) a free-pool sell sells: a rule's lot (what the free pool still holds of it), or all of a
-    coin whose hold-this-mix target is 0. None for any other sell (it keeps its amount)."""
+    """The coins (qty_e12) a free-pool sell sells: a rule's lot (what the free pool still holds of it). None for any
+    other sell (it keeps its amount)."""
     held = accounts.holdings(session, accounts.free_pool(session, a.account_id).id).get(a.coin, 0)
     if a.source == "rule" and a.rule_id:
         rule = session.get(Rule, a.rule_id)
         lot_id = (rule.state or {}).get("selling", {}).get(a.id) if rule else None
         lot = session.get(RuleLot, lot_id) if lot_id else None
         return None if lot is None else min(lot.qty_e12, held)
-    if a.source == "hold_mix":
-        hm = session.get(HoldMix, a.user_key)
-        split = 0 if hm is None else hm.btc_split_pct if a.coin == "BTC" else 100 - hm.btc_split_pct
-        return held if hm is not None and hm.crypto_share_pct * split == 0 else None
     return None
 
 

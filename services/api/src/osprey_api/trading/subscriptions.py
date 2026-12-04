@@ -1,6 +1,7 @@
 """Strategy subscriptions: subscribe (a sleeve and the starting position), change, stop, and each one's loss limit.
 
-Default settings follow the engine's signals; custom settings are decided by the API (strategy_runner.py).
+Default settings follow the engine's signals; custom settings (and Your own mix, always) are decided by the API
+(strategy_runner.py).
 """
 
 import logging
@@ -9,7 +10,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from osprey_strategies import Bar, StrategySpec, by_slug, validate_settings
+from osprey_strategies import Bar, StrategySpec, by_slug, own_mix, validate_settings
 from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,6 +34,11 @@ def _m(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
+def _sentence(text: str) -> str:
+    """Capital first letter (keeping names like Steady as they are) and a full stop."""
+    return text[:1].upper() + text[1:] + "."
+
+
 def loss_limit_options(level_id: str) -> list[int]:
     """5, 10, ... up to the level's drawdown budget (placeholder steps)."""
     return list(range(5, int(risklevels.get_level(level_id)["drawdownBudgetPct"]) + 1, 5))
@@ -52,8 +58,31 @@ def _settings(spec: StrategySpec, settings: dict[str, Any] | None) -> dict[str, 
         raise bad_request("bad_settings", str(e)) from None
 
 
-def _loss_limit(spec: StrategySpec, pct: float | None) -> float:
-    options = loss_limit_options(spec.level)
+def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
+    """The strategy's risk level with these settings. Your own mix's comes from the mix, and one that fits no level
+    is refused."""
+    level = risklevels.strategy_level(spec, settings)
+    if level is None:
+        raise bad_request("bad_settings", f"No risk level allows {mix_text(own_mix.targets_for(settings))}. Try "
+                                          "a smaller crypto share, or a more even split of BTC and ETH.")
+    return level
+
+
+def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
+    """Decided by the API rather than following the engine: your own mix always, others with custom settings."""
+    return spec.own or settings != validate_settings(spec, None)
+
+
+def _confirm_above(spec: StrategySpec, level: str, user: User, confirm_above: bool) -> None:
+    if risklevels.rank(level) > risklevels.rank(user.risk_level) and not confirm_above:
+        lv, mine = risklevels.get_level(level)["name"], risklevels.get_level(user.risk_level)["name"]
+        what = f"This mix is at the {lv} level" if spec.own else f"{spec.name} is a {lv} strategy"
+        raise bad_request("confirm_needed", f"{what}, above your {mine} level, so its value can swing more. Please "
+                                            "confirm to go ahead.")
+
+
+def _loss_limit(level: str, pct: float | None) -> float:
+    options = loss_limit_options(level)
     if pct is None:
         return float(options[-1])
     if pct not in options:
@@ -98,11 +127,9 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
     if strategy_halted(session, spec.slug):
         raise bad_request("strategy_halted", f"{spec.name} is on hold right now, so it can't be started.")
     full = _settings(spec, settings)
-    limit = _loss_limit(spec, loss_limit_pct)
-    if risklevels.rank(spec.level) > risklevels.rank(user.risk_level) and not confirm_above:
-        lv, mine = risklevels.get_level(spec.level)["name"], risklevels.get_level(user.risk_level)["name"]
-        raise bad_request("confirm_needed", f"{spec.name} is a {lv} strategy, above your {mine} level, so its value "
-                                            "can swing more. Please confirm to go ahead.")
+    level = level_of(spec, full)
+    limit = _loss_limit(level, loss_limit_pct)
+    _confirm_above(spec, level, user, confirm_above)
     if allocation_cents < MIN_ALLOCATION_CENTS:
         raise bad_request("too_small", "Put at least $10 into a strategy.")
     acc = accounts.current_account(session, user.key, now)
@@ -112,7 +139,7 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
             raise bad_request("not_enough_cash", f"You have {_m(free.cash_cents)} of free cash.")
         sub = Subscription(user_key=user.key, account_id=acc.id, strategy=spec.slug, mode=mode,
                            allocation_cents=allocation_cents, settings=full,
-                           custom_settings=full != validate_settings(spec, None), loss_limit_pct=limit,
+                           custom_settings=_custom(spec, full), loss_limit_pct=limit,
                            created_at=now, peak_cents=allocation_cents, state={}, targets={})
         session.add(sub)
         session.flush()
@@ -120,7 +147,8 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
                          title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
-                                "Placeholder strategy, not tested by the lab.")
+                                + ("Your own mix, not tested by the lab." if spec.own
+                                   else "Placeholder strategy, not tested by the lab."))
         session.commit()
     starting_position(session, sub, now)
     return sub
@@ -195,10 +223,11 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
 
 def update(session: Session, user: User, sub: Subscription, now: datetime, *, mode: str | None = None,
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
-           loss_limit_pct: float | None = None, status: str | None = None) -> None:
+           loss_limit_pct: float | None = None, status: str | None = None, confirm_above: bool = False) -> None:
     """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
-    or status (active | paused). Turned back on, or switched to another mode, it catches up on the trades it is
-    owed. Commits."""
+    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`, and moved to a
+    lower level its loss limit comes down to that level's most. Turned back on, or switched to another mode, it
+    catches up on the trades it is owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
     trigger = None
@@ -210,13 +239,24 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
         if settings is not None:
             full = _settings(spec, {**sub.settings, **settings})
             if full != sub.settings:  # what the old settings' decisions left owed no longer applies
-                sub.settings, sub.custom_settings = full, full != validate_settings(spec, None)
+                level = level_of(spec, full)
+                if level != risklevels.strategy_level(spec, sub.settings):  # only your own mix's level can move
+                    _confirm_above(spec, level, user, confirm_above)
+                sub.settings, sub.custom_settings = full, _custom(spec, full)
                 catchup.forget(session, sub.id)
-                changes.append("settings changed" + (" (custom: the app decides for you every 5 minutes)"
+                changes.append("settings changed" + ("" if spec.own else
+                                                     " (custom: the app decides for you every 5 minutes)"
                                                      if sub.custom_settings else " (back to the defaults)"))
-        if loss_limit_pct is not None and loss_limit_pct != sub.loss_limit_pct:
-            sub.loss_limit_pct = _loss_limit(spec, loss_limit_pct)
-            changes.append(f"loss limit {sub.loss_limit_pct:g}%")
+                most = loss_limit_options(level)[-1]
+                if sub.loss_limit_pct > most and loss_limit_pct is None:
+                    sub.loss_limit_pct = float(most)
+                    changes.append(f"loss limit {most}%, the most for the "
+                                   f"{risklevels.get_level(level)['name']} level")
+        if loss_limit_pct is not None:  # checked even when unchanged: the settings may have lowered the level
+            limit = _loss_limit(level_of(spec, sub.settings), loss_limit_pct)
+            if limit != sub.loss_limit_pct:
+                sub.loss_limit_pct = limit
+                changes.append(f"loss limit {limit:g}%")
         if allocation_cents is not None and allocation_cents != sub.allocation_cents:
             _reallocate(session, sub, allocation_cents)
             changes.append(f"allocation {_m(allocation_cents)}")
@@ -229,7 +269,7 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             changes.append("paused" if status == "paused" else "running again")
         if changes:
             ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed",
-                             now=now, title=f"Changed {spec.name}", detail="; ".join(changes).capitalize() + ".",
+                             now=now, title=f"Changed {spec.name}", detail=_sentence("; ".join(changes)),
                              ref_id=sub.id)
         session.commit()
         if trigger is not None and sub.status == "active":
