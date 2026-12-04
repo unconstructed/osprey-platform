@@ -1,155 +1,105 @@
 # How Osprey fits together
 
-The whole system on one page: every piece, who talks to whom, and what each one reads and writes.
+The system in layers: what people use, where it runs, our services, the data, the outside services we call, and
+the blockchain.
 
 - **Last checked:** 2026-12-04, against this repo's code and the lab's plan (`unconstructed/osprey`,
-  `docs/app/technical.md` and `repos.md`, commit `a407f7b`).
-- **Detail lives in the lab's plan.** This page is the map; `technical.md` is the full design. If they disagree,
-  the plan wins and this page gets fixed.
+  `docs/app/technical.md` and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the
+  plan wins and this page gets fixed.
 - **Agents keep it current** (CLAUDE.md, rule 6). See [Keeping this page current](#keeping-this-page-current).
 
-**How to read the diagrams**
-
-| Look | Means |
-|---|---|
-| Green box | Built and working |
-| Yellow box | Partly built, or set up but not used yet |
-| Grey dashed box | Planned, not built |
-| Solid arrow | Happens today |
-| Dotted arrow | Planned |
-
-## 1. The whole system
-
-### 1a. The big picture
+## The layers
 
 ```mermaid
 flowchart TB
-  user(["Customer"])
-  app["Osprey app<br/>phone or web"]
-  partners["Outside services<br/>Coinbase prices, RPC provider, 0x swaps,<br/>Coinbase Onramp and MoonPay, Expo push"]
-  privy["Privy<br/>login, wallet, Face ID,<br/>enforces the auto-trading policy"]
-  chain[("Base blockchain<br/>the customer's wallet and coins")]
-  api["App API<br/>the app's only way into our servers"]
-  deciders["Deciders<br/>Nautilus engine: our strategies<br/>Rules service: customer rules, Hold this mix"]
-  trading["Trading<br/>Trade router, Risk engine,<br/>Permissions, Chain watcher"]
-  data[("Our data<br/>Postgres, Redis, trade queue,<br/>secret store, locked archive")]
-  lab["Strategy Lab repo<br/>approved strategies"]
+  subgraph L1["1. Application: what people use"]
+    direction TB
+    mobile["Mobile app<br/>iOS and Android"]
+    web["Web app<br/>same code"]
+    local[("Phone storage<br/>Demo portfolio")]
+    admin["Admin dashboard<br/>for you"]
+  end
 
-  user --> app
-  app -->|"prices, balances"| partners
-  app -->|"log in, sign"| privy
-  privy -->|"sends from the wallet"| chain
-  app -.->|"HTTPS with the login token"| api
-  api -.->|"permissions, approvals"| trading
-  api -.-> data
-  lab -.->|"pinned package"| deciders
-  deciders -.->|"signals"| trading
-  trading -.-> data
-  trading -.->|"quotes, push messages"| partners
-  trading -.->|"sign inside the policy"| privy
+  subgraph L2["2. Hosting: where it runs"]
+    direction TB
+    testing["Testing today<br/>Expo Go, from your build server"]
+    stores["App Store and Google Play<br/>built with Expo EAS"]
+    webhost["Web hosting"]
+    door["Front door<br/>domain, HTTPS, firewall"]
+    servers["Servers<br/>run our services"]
+  end
+
+  subgraph L3["3. Our services"]
+    direction TB
+    api["App API<br/>the app's only way in"]
+    account["Account services<br/>Permissions, Ramps,<br/>Notifications"]
+    deciders["Deciders<br/>Nautilus engine: strategies<br/>Rules: customer rules, Hold this mix"]
+    trading["Trading<br/>Trade router, Risk engine,<br/>Chain watcher"]
+  end
+
+  subgraph L4["4. Data"]
+    direction TB
+    pg[("Postgres<br/>the database")]
+    redis[("Redis<br/>signals, live prices")]
+    queue[("Trade queue")]
+    secrets[("Secret store<br/>keys")]
+    archive[("Locked archive<br/>ledger copies")]
+  end
+
+  subgraph L5["5. Outside services"]
+    direction TB
+    privy["Privy<br/>login, wallets"]
+    prices["Coinbase<br/>prices"]
+    rpc["RPC provider<br/>blockchain access"]
+    zerox["0x<br/>swap routes"]
+    ramps["Coinbase Onramp,<br/>MoonPay: cash in, out"]
+    push["Expo push<br/>notifications"]
+  end
+
+  subgraph L6["6. Blockchain"]
+    direction TB
+    base[("Base<br/>customer wallets and coins")]
+  end
+
+  L1 -->|"runs on"| L2
+  L2 -.->|"front door passes requests in"| L3
+  L3 -.->|"read and write"| L4
+  L3 -.->|"API calls"| L5
+  L1 -->|"today: login, prices, balances"| L5
+  L5 -->|"wallets, swaps, balances"| L6
 
   classDef built fill:#d8f3dc,stroke:#2d6a4f,color:#111
   classDef partial fill:#fff3c4,stroke:#b7791f,color:#111
   classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
-  class user,app,chain built
-  class partners,privy,data partial
-  class api,deciders,trading,lab planned
+  class mobile,web,local,testing,prices,rpc,base built
+  class servers,pg,redis,queue,secrets,privy partial
+  class admin,stores,webhost,door,api,account,deciders,trading,archive,zerox,ramps,push planned
 ```
 
-### 1b. The app side
+**Green:** built and working. **Yellow:** partly built, or set up but not used yet. **Grey dashed:** planned.
+**Solid arrow:** happens today. **Dotted arrow:** planned.
 
-```mermaid
-flowchart TB
-  app["Osprey app"]
-  local[("Demo portfolio<br/>saved on the device")]
-  prices["Coinbase Exchange<br/>free public prices"]
-  privy["Privy<br/>login and wallet"]
-  rpc["RPC provider"]
-  chain[("Base blockchain")]
-  api["App API<br/>checks the Privy token"]
-  pg[("Postgres<br/>only this customer's rows")]
-  perms["Permissions<br/>grant, renew, revoke auto-trading"]
-  rampsvc["Ramps service"]
-  rampco["Coinbase Onramp and MoonPay<br/>cash in and out, ID checks"]
-  admin["Admin dashboard<br/>halt, revoke, kill switch"]
+| Layer | What's in it | Today |
+|---|---|---|
+| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. An admin dashboard later | Built: Demo trading, live prices, web login |
+| **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: Expo Go on your phone, served from your build server |
+| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | None built yet |
+| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the phone. The AWS dev pieces are set up, but nothing uses them |
+| **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push | Privy (web login), Coinbase prices, the free public RPC |
+| **6. Blockchain** | Base | Sepolia testnet only |
 
-  app -->|"Demo trades"| local
-  app -->|"prices every 20 s"| prices
-  app -->|"log in, sign approvals"| privy
-  app -->|"read balances"| rpc
-  rpc --> chain
-  app -.->|"HTTPS with the Privy token"| api
-  api -.->|"check the token"| privy
-  api -.->|"read and write"| pg
-  api -.-> perms
-  perms -.->|"add or remove our signer and its policy"| privy
-  api -.-> rampsvc
-  rampsvc -.->|"sessions, webhooks"| rampco
-  rampco -.->|"USDC in and out"| chain
-  rampsvc -.->|"cash-in and cash-out records"| pg
-  admin -.-> api
+## Where each layer runs
 
-  classDef built fill:#d8f3dc,stroke:#2d6a4f,color:#111
-  classDef partial fill:#fff3c4,stroke:#b7791f,color:#111
-  classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
-  class app,local,prices,rpc,chain built
-  class privy,pg partial
-  class api,perms,rampsvc,rampco,admin planned
-```
+| Layer | AWS (the lab's plan) | Simpler option (not decided) |
+|---|---|---|
+| 2. Hosting | ECS Fargate, a load balancer and firewall (WAF) | One server running Docker, with a simple front door (to choose) |
+| 3. Our services | Containers on ECS | Containers on that server |
+| 4. Data | RDS (Postgres), ElastiCache (Redis), SQS (queue), Secrets Manager and KMS, S3 with Object Lock | Supabase (Postgres, with the queue inside it), Redis (Valkey) on the server, a locked-down `.env`, storage with a write-once lock |
+| 1, 5 and 6 | The same either way: the app ships through the app stores (Expo EAS), and the outside services and Base don't change | |
 
-### 1c. The trading side: the money path
+Before real money, the auto-trading key needs a safer home than a `.env` file.
 
-```mermaid
-flowchart TB
-  prices["Coinbase Exchange<br/>live prices"]
-  lab["Strategy Lab<br/>pinned strategy package"]
-  engine["Nautilus engine: the chef<br/>one node per strategy,<br/>trades a paper model account"]
-  rules["Rules service<br/>customer rules, Hold this mix"]
-  redis[("Redis<br/>signal stream, live prices")]
-  router["Trade router: the waiter<br/>skips repeats, finds subscribers"]
-  queue[("Trade queue<br/>one job per customer,<br/>failed jobs kept for review")]
-  workers["Trade router workers<br/>size each customer's trade"]
-  risk["Risk engine<br/>4 layers, fails closed"]
-  vault[("Secret store<br/>auto-trading key")]
-  zerox["0x Swap API<br/>quote with price protection"]
-  notify["Notifications<br/>push through Expo"]
-  app["Customer's app"]
-  privy["Privy<br/>checks the policy, signs"]
-  chain[("Base blockchain")]
-  watcher["Chain watcher<br/>confirms, reconciles"]
-  pg[("Postgres<br/>signals, approvals, trades, ledger")]
-  archive[("Locked archive")]
-
-  prices -.-> engine
-  lab -.->|"strategy code"| engine
-  lab -.->|"same decision code"| rules
-  engine -.->|"signal"| redis
-  redis -.-> router
-  rules -.->|"signal"| router
-  router -.-> queue
-  queue -.-> workers
-  workers -.->|"check"| risk
-  workers -.->|"quote"| zerox
-  vault -.->|"key, router only"| workers
-  workers -.->|"Auto: sign"| privy
-  workers -.->|"Approve: ask"| notify
-  notify -.->|"push"| app
-  app -.->|"Face ID: sign"| privy
-  privy -.->|"send the swap, gas paid by us"| chain
-  chain -.->|"confirmations, balances"| watcher
-  watcher -.->|"trade confirmed, ledger entry"| pg
-  router -.->|"save the signal"| pg
-  pg -.->|"regular exports"| archive
-
-  classDef built fill:#d8f3dc,stroke:#2d6a4f,color:#111
-  classDef partial fill:#fff3c4,stroke:#b7791f,color:#111
-  classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
-  class prices,app,chain built
-  class redis,queue,vault,pg,privy partial
-  class lab,engine,rules,router,workers,risk,zerox,notify,watcher,archive planned
-```
-
-**The three rules everything follows**
+## Three rules everything follows
 
 1. **We never hold customer money.** Each customer owns their wallet, inside Privy. Our servers can only make the
    swaps a customer's auto-trading permission allows, and can never send money out of a wallet.
@@ -159,23 +109,12 @@ flowchart TB
 3. **The app never touches the database.** It talks only to the App API, which checks the Privy login token and
    returns only that customer's rows (Postgres Row-Level Security).
 
-## 2. What exists today
+<details>
+<summary><b>More detail: step-by-step flows, and who reads and writes what</b></summary>
 
-| Piece | Status | Where |
-|---|---|---|
-| Osprey app: Home, Trade, Activity and Account screens | Built | `apps/mobile` |
-| **Demo:** 10,000 USD of pretend money, 12 coins at live prices, 0.3% placeholder fee | Built | `src/state/demo.tsx`, `src/lib/paper.ts` |
-| Live prices and charts from Coinbase's free public feed, refreshed every 20 seconds | Built | `src/lib/coinbase.ts`, `src/state/prices.tsx` |
-| **Live:** Privy email login and a Base Sepolia wallet, test ETH and test USDC balances | Built on **web** only. The phone waits for the development build | `src/wallet/`, `src/lib/chain.ts` |
-| Sample strategy signal, strategies and guardrails | Placeholder data | `src/mock.ts` |
-| Shared types: coin list, signal format | Built | `packages/shared` |
-| AWS dev: one server running Postgres and Valkey (Redis), a trade queue and failed-trade queue, a key and two secret slots, a network | Set up, **nothing uses it yet** (about 19 USD a month) | `infra/` |
-| Everything under "Our servers" | Planned | `services/` (not created yet) |
-| Hold this mix screen (step 3), placeholder signal feed (step 4) | Next | CLAUDE.md, "First version" |
+### Flows, step by step
 
-## 3. The flows, step by step
-
-### 3a. A Demo trade (built)
+#### A Demo trade (built)
 
 ```mermaid
 sequenceDiagram
@@ -195,7 +134,7 @@ sequenceDiagram
   Note over A,S: Pretend money only. Nothing leaves the phone except the price requests.
 ```
 
-### 3b. Log in and see the wallet (built on web; the server part is planned)
+#### Log in and see the wallet (built on web; the server part is planned)
 
 ```mermaid
 sequenceDiagram
@@ -217,7 +156,7 @@ sequenceDiagram
   API->>DB: find or create the user (Privy ID, wallet address)
 ```
 
-### 3c. Turn on Auto-trade (planned)
+#### Turn on Auto-trade (planned)
 
 ```mermaid
 sequenceDiagram
@@ -241,7 +180,7 @@ sequenceDiagram
   A->>P: remove the signer, effective at once
 ```
 
-### 3d. A strategy trade (planned): the main money path
+#### A strategy trade (planned): the main money path
 
 ```mermaid
 sequenceDiagram
@@ -286,7 +225,7 @@ sequenceDiagram
   Note over TR,Q: Late signal, or the price moved too far: dropped. A job that fails 5 times goes to the failed-trade queue for a person to review.
 ```
 
-### 3e. Hold this mix and customer rules (planned)
+#### Hold this mix and customer rules (planned)
 
 ```mermaid
 sequenceDiagram
@@ -308,12 +247,12 @@ sequenceDiagram
     RU->>RU: decide, using the lab's own decision code and live prices from Redis
     RU->>TR: signal, in the same format as a strategy signal
   end
-  Note over TR: From here it follows the strategy trade path (3d): risk checks, 0x quote, Auto or Approve.
+  Note over TR: From here it follows the strategy trade path above: risk checks, 0x quote, Auto or Approve.
 ```
 
 *Open in the plan:* whether the daily mix check runs in the rules service or in the trade router.
 
-### 3f. Cash in and cash out (planned)
+#### Cash in and cash out (planned)
 
 ```mermaid
 sequenceDiagram
@@ -343,7 +282,7 @@ sequenceDiagram
   Note over A,B: Cash-out is always the customer's own Face ID send, never an auto-trade.
 ```
 
-### 3g. A strategy from the lab to production (planned)
+#### A strategy from the lab to production (planned)
 
 ```mermaid
 flowchart LR
@@ -360,7 +299,7 @@ flowchart LR
 
 No strategy code is ever copied between the repos.
 
-## 4. Who reads and writes what
+### Who reads and writes what
 
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
@@ -376,33 +315,7 @@ No strategy code is ever copied between the repos.
 **Never stored by us:** private keys (Privy keeps them), ID documents, bank and card details (the ramp partners keep
 them).
 
-## 5. Outside services
-
-| Service | What we use it for | Called by | Status |
-|---|---|---|---|
-| **Privy** | Login, wallets, Face ID passkey, the auto-trading signer and policy, gas sponsorship | App now; API, Permissions, Trade router later | Web login works. Phone needs the development build |
-| **Coinbase Exchange** (public) | Live prices and charts | App now; Nautilus later | Working |
-| **RPC provider** | Reading balances, sending transactions | App now (the free public `sepolia.base.org`); a managed one such as Alchemy later | Working on testnet |
-| **0x Swap API** | The best swap route, with price protection | Trade router | Planned |
-| **Coinbase Onramp/Offramp, MoonPay** | Cash in and out, ID checks | Ramps service | Planned |
-| **Expo** | Push notifications, phone builds (EAS) | Notifications, the build | Planned |
-| **Base** | The blockchain the wallets live on | Everyone, through Privy or the RPC provider | Sepolia testnet only |
-
-## 6. Where it runs
-
-The boxes and arrows above do not change with the hosting choice. Only this table does.
-
-| Piece | Lab plan today (AWS) | Simpler option under discussion (not decided) |
-|---|---|---|
-| App API and the other services | ECS Fargate containers | Docker containers on one server |
-| Nautilus nodes | Long-running ECS services | Docker containers on the same server |
-| Postgres | RDS, standby copy in a second zone | Supabase |
-| Redis | ElastiCache | Valkey container on the server |
-| Trade queue | SQS, plus a failed-trade queue | A queue inside Postgres or Redis |
-| Secret store | Secrets Manager and KMS | A locked-down `.env` on the server. The auto-trading key needs a safer home before real money |
-| Locked archive | S3 with Object Lock | Any storage with a write-once lock |
-| In front of the API | Load balancer and firewall (WAF) | To choose |
-| Infrastructure code | `infra/` (Terraform) | Shrinks to the server set-up |
+</details>
 
 ## Keeping this page current
 
@@ -411,9 +324,12 @@ Update this page **in the same commit** as any change that:
 - adds, removes or renames a service, data store or outside service;
 - changes who reads or writes a store, or what it holds;
 - adds a flow, or changes a flow's steps;
-- moves a piece from planned to built (turn its box green, make its arrows solid, update section 2);
-- changes the hosting.
+- moves a piece from planned to built (turn its box green, make its arrow solid, update the Today column);
+- changes where a layer runs.
 
 Then update **Last checked** at the top. If the lab's `technical.md` changes the design, update this page to match
 and say which lab commit it follows. Check that the diagrams still draw (GitHub shows an error box in place of a
 broken one).
+
+Keep the layer diagram at this level: one box per service or group. Step-by-step detail goes in the collapsed
+section.
