@@ -252,7 +252,9 @@ numbers in your report.
 1. **60-30-10 isolation (Von Restorff).** 60% canvas (`canvas` = `paper`); 30% structure (`surface`, `vellum`,
    `elevated` = `sunk`, `borderSubtle` = `line`, the dark `display` card); 10% accent (`accent`, orange) only for the
    one primary CTA per view, the active tab mark, focus rings, and "live" status (0.1). Never use orange for
-   decoration, illustration or passive badges; the halftone sun on Home stays as the design's signature (the one exception).
+   decoration, illustration or passive badges. Agreed exceptions (owner, 2026-12-04): the halftone sun on Home, the
+   orange dot in the "osprey" wordmark (the logo), and BTC's orange tint in the mix bar, legend and orrery (every coin
+   is labelled). Notification badges are ink, not orange (owner chose this over the design's orange).
 2. **Perceptual uniformity (OKLCH).** Status colours should carry equal visual weight, so match their OKLCH
    lightness (L) when they appear side by side. Today they don't: success = `ink` (L 0.22), danger = `loss` (L 0.53),
    warning = `mustard` (L 0.78). Gain is deliberately ink, not green: keep that. If warning and danger ever sit

@@ -72,7 +72,8 @@ export const color = {
 } as const;
 
 const FIXED_TINT: Partial<Record<Coin, string>> = { BTC: color.accent, ETH: color.sage, USDC: color.graphite };
-const EXTRA_TINTS = [color.mustard, color.ink2, color.chartDim, '#B9B2A4', '#77706A'];
+// The two greys keep the paper's warm undertone (OKLCH hue 85-110, chroma 0.015 or less).
+const EXTRA_TINTS = [color.mustard, color.ink2, color.chartDim, '#B6B3AA', '#747169'];
 
 /**
  * Each coin's colour in the allocation bar, the legend and the orrery. BTC, ETH and
@@ -144,6 +145,8 @@ export const shadow = {
   drawer: '0 0 48px rgba(26,26,24,0.16)',
   modal: '0 16px 48px rgba(26,26,24,0.2)',
   toast: '0 8px 24px rgba(26,26,24,0.24)',
+  /** The dark display card's lit top edge: onDisplay at 8%, never pure white. */
+  displayEdge: 'inset 0 1px 0 rgba(237,235,229,0.08)',
 } as const;
 
 /** Soft glow for live status lights (75% of the colour). */

@@ -160,16 +160,18 @@ function NextRow({ step, offerLogin }: { step: SetupStep; offerLogin: boolean })
 
 function StepRow({ step, n, isNext, offerLogin }: { step: SetupStep; n: number; isNext: boolean; offerLogin: boolean }) {
   return (
-    <View style={[styles.step, !step.available && styles.later]}>
+    // A step that comes later: a dashed ring (planned, not drawn yet) and a quieter title,
+    // never a faded row, so its words stay readable.
+    <View style={styles.step}>
       {step.done ? (
         <SuccessMark size={24} play={false} haptic={false} />
       ) : (
-        <View style={styles.number}>
+        <View style={[styles.number, !step.available && styles.numberLater]}>
           <Text style={styles.numberText}>{n}</Text>
         </View>
       )}
       <View style={styles.stepText}>
-        <Text style={[text.name, step.done && styles.doneTitle]}>{step.title}</Text>
+        <Text style={[text.name, (step.done || !step.available) && styles.quietTitle]}>{step.title}</Text>
         <Text style={[text.fine, styles.detail]} numberOfLines={2}>
           {step.detail}
         </Text>
@@ -225,11 +227,11 @@ const styles = StyleSheet.create({
   strong: { fontFamily: font.medium },
   steps: { marginTop: 16, gap: 16 },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  later: { opacity: 0.45 },
   number: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: color.ink2, alignItems: 'center', justifyContent: 'center' },
+  numberLater: { borderStyle: 'dashed' },
   numberText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, color: color.ink2 },
   stepText: { flex: 1, gap: 2, maxWidth: size.prose },
-  doneTitle: { color: color.ink2 },
+  quietTitle: { color: color.ink2 },
   detail: { marginTop: 2 },
   allSet: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 });
