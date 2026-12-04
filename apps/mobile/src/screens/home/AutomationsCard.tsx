@@ -82,7 +82,10 @@ export function AutomationsCard({
       ))}
       {lines.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={text.body}>No rules or recurring buys yet.</Text>
+          <Text style={text.name}>Nothing of your own yet</Text>
+          <Text style={[text.fine, styles.gap4]} numberOfLines={2}>
+            Rules and recurring buys trade from the free pool. Add one below.
+          </Text>
         </View>
       ) : null}
       {blocked ? <PermissionWarning style={styles.warning} /> : null}
@@ -98,6 +101,7 @@ const styles = StyleSheet.create({
   card: { overflow: 'hidden' },
   badges: { alignItems: 'flex-end', gap: 4 },
   empty: { padding: 16 },
+  gap4: { marginTop: 4 },
   warning: { marginHorizontal: 16, marginBottom: 16 },
   links: { borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.sunk },
 });

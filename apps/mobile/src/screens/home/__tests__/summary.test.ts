@@ -3,7 +3,7 @@ import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { lossToday, nothingSetUp, pauseText, poolsOf, strategyName } from '../summary';
+import { justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
@@ -64,5 +64,28 @@ describe('plain words', () => {
     expect(strategyName('dip-buy-btc', strategies)).toBe('BTC dip buyer');
     expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Holdings stay as they are.');
     expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/Nothing is sold/);
+  });
+});
+
+describe('getting started on Home', () => {
+  it('waits for every list before saying whether anything is set up', () => {
+    expect(setUpState({ subscriptions: [], rules: [] })).toBe('loading');
+    expect(setUpState({ subscriptions: [], rules: [], recurring: [] })).toBe('fresh');
+    expect(setUpState({ subscriptions, rules: [], recurring: [] })).toBe('set');
+  });
+
+  it('celebrates only a set-up seen happening, never one found after a reload', () => {
+    expect(justSetUp('fresh', 'set')).toBe(true);
+    expect(justSetUp('loading', 'set')).toBe(false);
+    expect(justSetUp(null, 'set')).toBe(false);
+    expect(justSetUp('set', 'set')).toBe(false);
+    expect(justSetUp('fresh', 'loading')).toBe(false);
+  });
+
+  it('starts at 1 of 2: the account is already open', () => {
+    const steps = startSteps(10_000);
+    expect(steps.map((s) => s.done)).toEqual([true, false]);
+    expect(steps[0].detail).toBe('$10,000.00 to practise with, at live prices');
+    expect(startSteps(null)[0].detail).toBe('Pretend money at live prices');
   });
 });

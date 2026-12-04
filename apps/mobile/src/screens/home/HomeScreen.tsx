@@ -1,5 +1,5 @@
 import type { Coin, Holding } from '@osprey/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,12 +13,13 @@ import { HoldingsCard, holdingsMeta, withShares } from '../../components/Holding
 import { OrreryBackground, type Box, type Planet } from '../../components/OrreryBackground';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { RangeKeys } from '../../components/RangeKeys';
-import { PillRoom } from '../../components/ScreenFrame';
+import { PillRoom, refreshControl } from '../../components/ScreenFrame';
 import { SignalCard } from '../../components/SignalCard';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
-import { Button, Card, Empty, ErrorBox, Led, Loaded, Loading, Meta, Section, SECTION_HEAD } from '../../components/ui';
+import { Button, Empty, ErrorBox, Led, Loaded, Meta, Section, SECTION_HEAD } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
+import { usePullToRefresh } from '../../hooks/refresh';
 import { useScrollToTop } from '../../hooks/scrollTop';
 import { useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
 import { formatUsd } from '../../lib/format';
@@ -27,8 +28,10 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { coinTints, color, text } from '../../theme';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
-import { homeCards } from './approvalCards';
-import { nothingSetUp, poolsOf } from './summary';
+import { homeCards, leadId } from './approvalCards';
+import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
+import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
+import { justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
 
 // Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails.
@@ -59,7 +62,7 @@ const n2 = (n: number) => String(n).padStart(2, '0');
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
-  const { me, mode } = useSession();
+  const { me, mode, refreshMe } = useSession();
   const { push } = useNav();
   const [scrollY] = useState(() => new Animated.Value(0));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -103,9 +106,33 @@ export function HomeScreen() {
         : undefined;
 
   const waiting = approvals.data?.length ?? 0;
-  const fresh = nothingSetUp({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data });
+  const setUp = setUpState({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data });
+  const fresh = setUp === 'fresh';
+  // Something set up while Home watched: a short "You're set up" (set while rendering, as React suggests for state
+  // that follows other state). A reload in between (login, Demo reset) never counts.
+  const [lastSetUp, setLastSetUp] = useState<SetUpState | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
+  if (setUp !== lastSetUp) {
+    setLastSetUp(setUp);
+    setCelebrate(justSetUp(lastSetUp, setUp) || (celebrate && setUp === 'set'));
+  }
+  const endCelebration = useCallback(() => setCelebrate(false), []);
   const own = [rules, recurring];
   const ownError = own.find((q) => q.error && q.data === undefined)?.error;
+
+  // Pull to refresh (phones): everything on the page asks again.
+  const queries = [account, bank, approvals, permission, subs, strategies, rules, recurring];
+  const refresh = usePullToRefresh(
+    () => {
+      for (const q of queries) void q.refresh();
+      void history.refresh();
+      void refreshMe();
+    },
+    queries.some((q) => q.refreshing) || history.refreshing,
+  );
+  // The first card still waiting gets the orange Approve; the others are ink.
+  const shownApprovals = homeCards(actions.cards, HOME_APPROVALS);
+  const lead = leadId(shownApprovals);
 
   // Where things sit on the page, so the background can be drawn around them.
   const [width, setWidth] = useState(0);
@@ -119,17 +146,8 @@ export function HomeScreen() {
     : { approvals: 2, strategies: 3, own: 4, holdings: 5, guardrails: 6 };
 
   const getStarted = (
-    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>Nothing set up yet</Meta>}>
-      <Card padded>
-        <Text style={text.heading}>Put your pretend money to work</Text>
-        <Text style={[text.body, styles.gap8]}>
-          Pick a strategy to follow, set up your own mix of BTC, ETH and cash, or add a simple rule. You choose whether
-          each one trades on its own or asks you first.
-        </Text>
-        <Button label="Pick a strategy" variant="primary" onPress={() => push({ name: 'strategies' })} style={styles.gap16} />
-        <Button label="Set up your own mix" onPress={() => push({ name: 'strategy', slug: 'own-mix' })} style={styles.gap8} />
-        <Button label="Add a rule" onPress={() => push({ name: 'rules' })} style={styles.gap8} />
-      </Card>
+    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(startSteps(total))}</Meta>}>
+      <GetStartedCard valueUsd={total} />
     </Section>
   );
 
@@ -138,18 +156,19 @@ export function HomeScreen() {
       key="approvals"
       n={n2(num.approvals)}
       title="Approvals"
-      meta={<Meta led={<Led on={waiting > 0 && !paused} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>}
+      meta={
+        approvals.data ? (
+          <Meta led={<Led on={waiting > 0 && !paused} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
+        ) : undefined
+      }
     >
-      <Loaded q={approvals} label="Loading approvals">
+      <Loaded q={approvals} label="Loading approvals" skeleton={<ApprovalSkeleton />}>
         {() =>
           actions.cards.length === 0 ? (
-            <Empty
-              title="Nothing to approve"
-              body="When a strategy, rule or the mix set to Approve each trade suggests a trade, it waits here for your yes or no."
-            />
+            <Empty title="Nothing to approve" body="Anything set to Approve each trade asks here first, for your yes or no." />
           ) : (
             <View style={styles.stack}>
-              {homeCards(actions.cards, HOME_APPROVALS).map((c) => (
+              {shownApprovals.map((c) => (
                 <SignalCard
                   key={c.approval.id}
                   approval={c.approval}
@@ -157,6 +176,7 @@ export function HomeScreen() {
                   paused={paused}
                   busy={!!actions.busy[c.approval.id]}
                   note={actions.notes[c.approval.id]}
+                  primary={c.approval.id === lead}
                   onApprove={() => void actions.approve(c.approval)}
                   onSkip={() => void actions.skip(c.approval)}
                   onDismiss={() => actions.dismiss(c.approval.id)}
@@ -179,7 +199,7 @@ export function HomeScreen() {
       title="Strategies"
       meta={subs.data ? <Meta>{strategiesMeta(subs.data, paused, strategies.data, permission.data)}</Meta> : undefined}
     >
-      <Loaded q={subs} label="Loading strategies">
+      <Loaded q={subs} label="Loading strategies" skeleton={<RowsSkeleton label="Loading strategies" rows={1} rowHeight={80} />}>
         {(list) =>
           list.length === 0 ? (
             <Empty
@@ -223,14 +243,20 @@ export function HomeScreen() {
       ) : ownError ? (
         <ErrorBox error={ownError} onRetry={() => own.forEach((q) => void q.refresh())} retrying={own.some((q) => q.refreshing)} />
       ) : (
-        <Loading label="Loading rules and recurring buys" />
+        <RowsSkeleton label="Loading rules and recurring buys" rows={2} />
       )}
     </Section>
   );
 
   return (
     <View style={styles.fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Animated.ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl(refresh, insets.top + 8)}
+      >
         <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>
           <OrreryBackground
             width={width}
@@ -266,10 +292,11 @@ export function HomeScreen() {
               <Text style={[text.fine, styles.gap8]}>{`${formatUsd(account.data.pendingCashOutUsd)} on its way to your pretend bank.`}</Text>
             ) : null}
 
+            {!fresh && celebrate ? <SetUpDone onDone={endCelebration} /> : null}
             {fresh ? [getStarted, approvalsSection] : [approvalsSection, strategiesSection, ownSection]}
 
-            <Section n={n2(num.holdings)} title="Holdings" meta={<Meta>{holdingsMeta(holdings)}</Meta>}>
-              <Loaded q={account} label="Loading holdings">
+            <Section n={n2(num.holdings)} title="Holdings" meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
+              <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />}>
                 {(a) => <HoldingsCard holdings={a.holdings} tints={tints} pools={pools} onOpenPool={(id) => push({ name: 'subscription', id })} />}
               </Loaded>
             </Section>

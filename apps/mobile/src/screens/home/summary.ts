@@ -68,8 +68,46 @@ export type SetUp = {
   recurring?: readonly RecurringBuy[];
 };
 
+/** 'fresh': every list has loaded and nothing runs on its own yet. 'loading' until all three are in. */
+export type SetUpState = 'loading' | 'fresh' | 'set';
+
+export function setUpState({ subscriptions, rules, recurring }: SetUp): SetUpState {
+  if (!subscriptions || !rules || !recurring) return 'loading';
+  return subscriptions.length === 0 && rules.length === 0 && recurring.length === 0 ? 'fresh' : 'set';
+}
+
 /** True only when every list has loaded and nothing runs on its own yet: Home shows "Get started". */
-export function nothingSetUp({ subscriptions, rules, recurring }: SetUp): boolean {
-  if (!subscriptions || !rules || !recurring) return false;
-  return subscriptions.length === 0 && rules.length === 0 && recurring.length === 0;
+export function nothingSetUp(lists: SetUp): boolean {
+  return setUpState(lists) === 'fresh';
+}
+
+/**
+ * The moment something was set up while Home watched: straight from 'fresh' to 'set'. Never across a reload (a
+ * login, a mode switch), which passes through 'loading', so old news is never celebrated.
+ */
+export function justSetUp(before: SetUpState | null, now: SetUpState): boolean {
+  return before === 'fresh' && now === 'set';
+}
+
+export type StartStep = { key: 'account' | 'choose'; title: string; detail: string; done: boolean };
+
+/**
+ * "Get started" as two steps. The account is already open, so it starts at 1 of 2 (people finish what they've
+ * started); the second is choosing what runs on the money. Nothing here counts trades.
+ */
+export function startSteps(valueUsd: number | null): StartStep[] {
+  return [
+    {
+      key: 'account',
+      title: 'Pretend account ready',
+      detail: valueUsd === null ? 'Pretend money at live prices' : `${formatUsd(valueUsd)} to practise with, at live prices`,
+      done: true,
+    },
+    {
+      key: 'choose',
+      title: 'Choose what runs on it',
+      detail: 'A strategy, your own mix or a rule. Each can ask you first.',
+      done: false,
+    },
+  ];
 }
