@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { haptics } from '../lib/haptics';
@@ -9,7 +9,7 @@ import { useSession } from '../state/session';
 import { color, duration, ease, font, size, text } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
 import { ProgressRing, SuccessMark } from './Celebrate';
-import { Card, Skeleton, TextButton } from './ui';
+import { Card, FoldAway, Skeleton, TextButton } from './ui';
 import { useLogin } from './WalletPrompt';
 
 // "Getting started": a few steps that teach the app, starting at 1 of 4 because the
@@ -18,19 +18,21 @@ import { useLogin } from './WalletPrompt';
 // Its actions are never orange: each screen's primary button stays the one to press.
 
 type Variant = 'compact' | 'full';
+type Style = StyleProp<ViewStyle>;
 
-export function SetupCard({ variant }: { variant: Variant }) {
+/** `style` sits on the card (put its margin here), so nothing is left behind once it's gone. */
+export function SetupCard({ variant, style }: { variant: Variant; style?: Style }) {
   const { setup, dismissSetup } = useSession();
   const { account } = useDemo();
   const wallet = useWallet();
   const progress = setupSteps({ demoReady: account !== null, earned: setup.earned, wallet: wallet.status });
 
   if (setup.dismissed) return null;
-  if (!setup.loaded || account === null) return <SetupSkeleton />;
-  return <SetupBody variant={variant} progress={progress} onDismiss={dismissSetup} />;
+  if (!setup.loaded || account === null) return <SetupSkeleton style={style} />;
+  return <SetupBody variant={variant} progress={progress} onDismiss={dismissSetup} style={style} />;
 }
 
-function SetupBody({ variant, progress, onDismiss }: { variant: Variant; progress: SetupProgress; onDismiss: () => void }) {
+function SetupBody({ variant, progress, onDismiss, style }: { variant: Variant; progress: SetupProgress; onDismiss: () => void; style?: Style }) {
   const { setup, setSetupSeen } = useSession();
   const { done, total, complete } = progress;
   // On the first show this session, whatever is already done counts as seen: no party
@@ -52,10 +54,10 @@ function SetupBody({ variant, progress, onDismiss }: { variant: Variant; progres
     }
   }, [done, complete, setup.seen, setSetupSeen]);
 
-  if (complete) return <AllSet play={celebrated} onDone={onDismiss} />;
+  if (complete) return <AllSet play={celebrated} onDone={onDismiss} style={style} />;
 
   return (
-    <Card padded>
+    <Card padded style={style}>
       <Header done={done} total={total} />
       {variant === 'compact' ? (
         <>
@@ -163,33 +165,10 @@ function StepRow({ step, n, isNext }: { step: SetupStep; n: number; isNext: bool
 }
 
 /** "You're set up", for 3.5 seconds, then it folds away and doesn't come back. */
-function AllSet({ play, onDone }: { play: boolean; onDone: () => void }) {
-  const reduced = useReducedMotion();
-  const [t] = useState(() => new Animated.Value(1));
-  const [height, setHeight] = useState<number | null>(null);
-  useEffect(() => {
-    let a: Animated.CompositeAnimation | null = null;
-    const id = setTimeout(() => {
-      a = Animated.timing(t, { toValue: 0, duration: reduced ? duration.reduced : duration.in, easing: ease.outExpo, useNativeDriver: false });
-      a.start(({ finished }) => {
-        if (finished) onDone();
-      });
-    }, duration.toast);
-    return () => {
-      clearTimeout(id);
-      a?.stop();
-    };
-  }, [t, reduced, onDone]);
-
+function AllSet({ play, onDone, style }: { play: boolean; onDone: () => void; style?: Style }) {
   return (
-    <Animated.View
-      onLayout={(e) => {
-        const h = e.nativeEvent.layout.height;
-        if (height === null && h > 0) setHeight(h);
-      }}
-      style={[styles.fold, { opacity: t }, height !== null && { height: t.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }]}
-    >
-      <Card padded>
+    <FoldAway after={duration.toast} onDone={onDone}>
+      <Card padded style={style}>
         <View style={styles.allSet} aria-live="polite" accessibilityLiveRegion="polite">
           <SuccessMark size={40} play={play} haptic={play} />
           <View style={styles.headerText}>
@@ -198,13 +177,13 @@ function AllSet({ play, onDone }: { play: boolean; onDone: () => void }) {
           </View>
         </View>
       </Card>
-    </Animated.View>
+    </FoldAway>
   );
 }
 
-function SetupSkeleton() {
+function SetupSkeleton({ style }: { style?: Style }) {
   return (
-    <Card padded>
+    <Card padded style={style}>
       <View style={styles.header}>
         <View style={styles.headerText}>
           <Skeleton width={128} height={16} />
@@ -236,6 +215,5 @@ const styles = StyleSheet.create({
   stepText: { flex: 1, gap: 2, maxWidth: size.prose },
   doneTitle: { color: color.ink2 },
   detail: { marginTop: 2 },
-  fold: { overflow: 'hidden' },
   allSet: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 });

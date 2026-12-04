@@ -13,8 +13,11 @@ import { Tap, webOnly } from './ui';
 // handler as the phone's tab bar, and exactly one of the three is ever drawn.
 
 const RAIL_ITEM = 64;
-const ROW = 44;
-const ROW_GAP = 4;
+// Narrower than the rail, so the hover wash stays off its hairline and the focus ring
+// (2 pt, 2 pt clear) has room on both sides.
+const RAIL_ITEM_WIDTH = size.rail - 12;
+const ROW = 48;
+const ROW_GAP = 8;
 const BAR = 24;
 const ROW_BAR = 20;
 
@@ -164,9 +167,9 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: color.line,
   },
-  markBox: { width: size.rail, height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  markBox: { width: '100%', height: 48, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   list: { position: 'relative' },
-  railItem: { width: size.rail, height: RAIL_ITEM, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  railItem: { width: RAIL_ITEM_WIDTH, alignSelf: 'center', height: RAIL_ITEM, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   railGroup: { alignItems: 'center', gap: 4 },
   railLabel: { fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.2, textTransform: 'uppercase' },
   railLabelOn: { fontFamily: font.monoMedium },

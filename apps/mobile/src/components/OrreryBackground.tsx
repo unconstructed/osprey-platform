@@ -16,6 +16,8 @@ export type Planet = { orbit: number; radius: number; tint: string; startDeg: nu
 
 const ORBITS = [168, 214, 272, 346];
 const INNER_PERIOD_MS = 48_000;
+/** The design is drawn at 390 wide. Wider screens grow it a little, never so much the sun reaches the labels. */
+const MAX_SCALE = 1.25;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function OrreryBackground({
@@ -26,6 +28,7 @@ export function OrreryBackground({
   scrollY,
   still,
   planets,
+  grid = true,
 }: {
   width: number;
   height: number;
@@ -37,8 +40,10 @@ export function OrreryBackground({
   /** Reduced motion: no orbits turning, no parallax. */
   still: boolean;
   planets: Planet[];
+  /** The phone's print grid and ruler. Wide screens draw PaperGrid underneath instead. */
+  grid?: boolean;
 }) {
-  const k = width / 390;
+  const k = Math.min(width / 390, MAX_SCALE);
 
   const sky = useMemo(() => {
     if (!display || width === 0 || height === 0) return null;
@@ -138,8 +143,8 @@ export function OrreryBackground({
                 <Circle key={r} cx={moon.x} cy={moon.y} r={r} fill="none" stroke={color.ink} strokeOpacity={0.14} strokeWidth={0.75} />
               ))
             : null}
-          <Path d={paper.grid} stroke={color.ink} strokeOpacity={0.06} fill="none" />
-          <Path d={paper.ruler} stroke={color.ink} strokeOpacity={0.3} strokeWidth={1} fill="none" />
+          {grid ? <Path d={paper.grid} stroke={color.ink} strokeOpacity={0.06} fill="none" /> : null}
+          {grid ? <Path d={paper.ruler} stroke={color.ink} strokeOpacity={0.3} strokeWidth={1} fill="none" /> : null}
         </Svg>
       ) : null}
     </View>

@@ -23,8 +23,9 @@ export function PaperGrid({
   width: number;
   height: number;
   /**
-   * The moon sits beside the footer, which wide screens keep to 560, so it stays
-   * clear of every label. On phones it is cut to the right-hand gutter.
+   * The moon sits beside the footer, which wide screens keep to 560, and is left out
+   * where there isn't room for it beside that, so it stays clear of every label. On
+   * phones it is cut to the right-hand gutter.
    */
   moon?: boolean;
 }) {
@@ -49,8 +50,10 @@ export function PaperGrid({
     for (let y = 0; y <= height; y += 8) ruler += `M0 ${y}h${y % 64 === 0 ? 8 : y % 32 === 0 ? 5 : 3}`;
 
     let disc: { x: number; y: number; dots: string } | null = null;
-    if (moon) {
-      const x = phone ? width : right - MOON;
+    const x = phone ? width : right - MOON;
+    // Wide screens: only where its ring clears the footer's text column by 16 (content 720 wide or more).
+    const clear = phone || x - (MOON + 16) >= left + size.prose + 16;
+    if (moon && clear) {
       const y = height - layout.bottomPad - 80;
       const dots = halftonePath(x, y, MOON, 6, 2.2, 0.75, { width, height }, phone ? (px) => px < right + 2 : undefined);
       disc = { x, y, dots };

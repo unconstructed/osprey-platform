@@ -45,7 +45,7 @@ export function ModeSwitch({ mode, onModeChange }: { mode: AccountMode; onModeCh
   return <Segmented options={MODES} value={mode} onChange={onModeChange} accessibilityLabel="Account mode" shape="pill" style={styles.mode} />;
 }
 
-/** The bell. Its dot shows while a signal is waiting; it opens Notifications. */
+/** The bell. Its dot shows while the session's signal is waiting (the one Home shows); it opens Notifications. */
 export function Bell() {
   const { unread } = useSession();
   const [open, setOpen] = useState(false);
@@ -67,19 +67,8 @@ export function Bell() {
   );
 }
 
-/**
- * Phones: the wordmark, Live/Demo and the bell, at the top of each screen's scroll.
- * `unread` is no longer used: the bell reads the session itself.
- */
-export function AppBar({
-  mode,
-  onModeChange,
-}: {
-  mode: AccountMode;
-  onModeChange: (mode: AccountMode) => void;
-  /** @deprecated The bell reads the session. */
-  unread?: boolean;
-}) {
+/** Phones: the wordmark, Live/Demo and the bell, at the top of each screen's scroll. */
+export function AppBar({ mode, onModeChange }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void }) {
   return (
     <View style={styles.bar}>
       <Wordmark />

@@ -646,6 +646,43 @@ export function Appear({ index = 0, children, style }: { index?: number; childre
   return <Animated.View style={[appear, style]}>{children}</Animated.View>;
 }
 
+/**
+ * Shows its children for `after` ms, then folds them away (height and opacity, on the
+ * exit curve) and calls `onDone`, so what's below slides up instead of jumping. Put
+ * any margin inside, so it folds too. Reduced motion: the same in 100 ms.
+ */
+export function FoldAway({ after, onDone, children }: { after: number; onDone: () => void; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const [t] = useState(() => new Animated.Value(1));
+  const [height, setHeight] = useState<number | null>(null);
+  const [folding, setFolding] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setFolding(true), after);
+    return () => clearTimeout(id);
+  }, [after]);
+
+  useEffect(() => {
+    if (!folding) return;
+    const a = Animated.timing(t, { toValue: 0, duration: reduced ? duration.reduced : duration.out, easing: ease.inSnappy, useNativeDriver: false });
+    a.start(({ finished }) => {
+      if (finished) onDone();
+    });
+    return () => a.stop();
+  }, [folding, t, reduced, onDone]);
+
+  return (
+    <Animated.View
+      onLayout={(e) => {
+        if (!folding) setHeight(e.nativeEvent.layout.height);
+      }}
+      style={[styles.fold, { opacity: t }, folding && height !== null && { height: t.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   label: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelRule: { width: 12, height: 1 },
@@ -684,4 +721,5 @@ const styles = StyleSheet.create({
   coin: { backgroundColor: color.sunk, alignItems: 'center', justifyContent: 'center' },
   coinText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, color: color.ink },
   tabular: { fontVariant: ['tabular-nums'] },
+  fold: { overflow: 'hidden' },
 });

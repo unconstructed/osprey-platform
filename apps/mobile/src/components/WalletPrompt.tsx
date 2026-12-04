@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Animated, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useLoop } from '../hooks/motion';
+import { useSession } from '../state/session';
 import { color, size, text } from '../theme';
 import type { Wallet } from '../wallet/types';
 import { ProgressRing, SuccessMark } from './Celebrate';
 import { Icon } from './Icon';
-import { Button, Card, Skeleton, TextButton } from './ui';
+import { Button, Card, FoldAway, Skeleton, TextButton } from './ui';
 
 // What shows in place of the wallet until the person is logged in and it exists:
 // checking the login, the invitation to log in, the wallet being made, and a short
-// "Wallet ready" once it is.
+// "Wallet ready" once it is. Keep it mounted through the login (it draws nothing once
+// the wallet is in), or that moment never shows.
 
 const OPENING_MS = 8000;
 const SLOW_MS = 10_000;
@@ -42,14 +44,20 @@ export function WalletPrompt({
   wallet,
   onUseDemo,
   showAction = true,
+  style,
 }: {
   wallet: Wallet;
-  /** Switch to Demo, offered when login can't happen here or is slow. */
+  /** Switch to Demo, offered in Live when login can't happen here or is slow. Default: the session's switch. */
   onUseDemo?: () => void;
   /** False when the screen already has its own Log in button. */
   showAction?: boolean;
+  /** On the card (put its margin here), so nothing is left behind once it's gone. */
+  style?: StyleProp<ViewStyle>;
 }) {
   const { login, opening } = useLogin(wallet);
+  const { mode, setMode } = useSession();
+  // Only a way forward while in Live: in Demo there's nothing to switch to.
+  const toDemo = mode === 'live' ? (onUseDemo ?? (() => setMode('demo'))) : undefined;
 
   // A moment of "Wallet ready" when a login finishes here (not when one is restored).
   const [last, setLast] = useState(wallet.status);
@@ -58,28 +66,26 @@ export function WalletPrompt({
     setLast(wallet.status);
     setReady(wallet.status === 'in' && (last === 'out' || last === 'creating'));
   }
-  useEffect(() => {
-    if (!ready) return;
-    const id = setTimeout(() => setReady(false), READY_MS);
-    return () => clearTimeout(id);
-  }, [ready]);
+  const readyDone = useCallback(() => setReady(false), []);
 
   if (wallet.status === 'in') {
     if (!ready) return null;
     return (
-      <Card padded>
-        <View style={styles.row} aria-live="polite" accessibilityLiveRegion="polite">
-          <SuccessMark size={40} />
-          <Text style={[text.heading, styles.flex]}>Wallet ready on Base Sepolia</Text>
-        </View>
-      </Card>
+      <FoldAway after={READY_MS} onDone={readyDone}>
+        <Card padded style={style}>
+          <View style={styles.row} aria-live="polite" accessibilityLiveRegion="polite">
+            <SuccessMark size={40} />
+            <Text style={[text.heading, styles.flex]}>Wallet ready on Base Sepolia</Text>
+          </View>
+        </Card>
+      </FoldAway>
     );
   }
 
   return (
-    <Card padded>
+    <Card padded style={style}>
       {wallet.status === 'loading' ? (
-        <Checking onUseDemo={onUseDemo} />
+        <Checking onUseDemo={toDemo} />
       ) : wallet.status === 'out' ? (
         <>
           <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -105,7 +111,7 @@ export function WalletPrompt({
       ) : (
         <>
           <Text style={[text.body, styles.prose]}>{wallet.reason}</Text>
-          {onUseDemo ? <Button label="Switch to Demo" variant="secondary" onPress={onUseDemo} fit style={styles.gap16} /> : null}
+          {toDemo ? <Button label="Switch to Demo" variant="secondary" onPress={toDemo} fit style={styles.gap16} /> : null}
         </>
       )}
     </Card>

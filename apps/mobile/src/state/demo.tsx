@@ -27,6 +27,9 @@ type DemoState = {
   /** The last change couldn't be saved on the device. Cleared by the next save that works. */
   saveFailed: boolean;
   retrySave: () => void;
+  /** Saves and reads that failed this session. Each one goes up by one, so the UI can say so every time, retries included. */
+  saveFailures: number;
+  loadFailures: number;
 };
 
 const DemoContext = createContext<DemoState | null>(null);
@@ -48,6 +51,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<PaperAccount | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailures, setSaveFailures] = useState(0);
+  const [loadFailures, setLoadFailures] = useState(0);
   // The latest account, so two quick trades never both start from the same one.
   const latest = useRef<PaperAccount | null>(null);
   // False until the device has been read (or the person starts over): until then a save
@@ -60,7 +65,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         if (latest.current === next) setSaveFailed(false);
       },
       () => {
-        if (latest.current === next) setSaveFailed(true);
+        if (latest.current !== next) return;
+        setSaveFailed(true);
+        setSaveFailures((n) => n + 1);
       },
     );
   }, []);
@@ -98,6 +105,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       () => {
         if (canSave.current) return;
         setLoadFailed(true);
+        setLoadFailures((n) => n + 1);
         if (!latest.current) {
           const next = newPaperAccount(new Date());
           latest.current = next;
@@ -137,8 +145,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [save]);
 
   const value = useMemo(
-    () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave }),
-    [account, trade, reset, loadFailed, load, saveFailed, retrySave],
+    () => ({ account, trade, reset, loadFailed, retryLoad: load, saveFailed, retrySave, saveFailures, loadFailures }),
+    [account, trade, reset, loadFailed, load, saveFailed, retrySave, saveFailures, loadFailures],
   );
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }

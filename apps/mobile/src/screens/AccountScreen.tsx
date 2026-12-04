@@ -2,9 +2,11 @@ import type { AccountMode } from '@osprey/shared';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenFrame } from '../components/ScreenFrame';
+import { SetupCard } from '../components/SetupCard';
 import { WalletPrompt } from '../components/WalletPrompt';
 import { Button, Card, Led, Meta, Section } from '../components/ui';
 import { BASE_SEPOLIA } from '../config';
+import { useLayout } from '../hooks/layout';
 import { useWalletBalances } from '../hooks/useWalletBalances';
 import { formatQty } from '../lib/format';
 import { color, font, text } from '../theme';
@@ -18,10 +20,14 @@ export function AccountScreen({ mode, onModeChange }: Props) {
   const wallet = useWallet();
   const address = wallet.status === 'in' ? wallet.address : null;
   const { balances, failed, refresh } = useWalletBalances(address);
+  const { sectionGap, cardGap } = useLayout();
+  const loggedIn = wallet.status === 'in';
 
   return (
     <ScreenFrame name="Account" mode={mode} onModeChange={onModeChange}>
-      <Section n="01" title="Wallet" meta={<Meta led={<Led on={wallet.status === 'in'} />}>{wallet.status === 'in' ? 'Logged in' : 'Logged out'}</Meta>}>
+      <Section n="01" title="Wallet" meta={<Meta led={<Led on={loggedIn} />}>{loggedIn ? 'Logged in' : 'Logged out'}</Meta>}>
+        {/* Always first and always mounted, so a login that finishes here gets its "Wallet ready" (then it folds away). */}
+        <WalletPrompt wallet={wallet} style={loggedIn ? { marginBottom: cardGap } : undefined} />
         {wallet.status === 'in' ? (
           <Card padded>
             {wallet.email ? <Text style={text.label}>{wallet.email}</Text> : null}
@@ -33,9 +39,7 @@ export function AccountScreen({ mode, onModeChange }: Props) {
             <Text style={[text.fine, styles.gap8]}>Privy keeps the keys safe for you. Osprey never sees them.</Text>
             <Button label="Log out" variant="ghost" onPress={wallet.logout} style={styles.gap16} />
           </Card>
-        ) : (
-          <WalletPrompt wallet={wallet} />
-        )}
+        ) : null}
       </Section>
 
       {wallet.status === 'in' ? (
@@ -52,6 +56,8 @@ export function AccountScreen({ mode, onModeChange }: Props) {
           </Card>
         </Section>
       ) : null}
+
+      <SetupCard variant="full" style={{ marginTop: sectionGap }} />
     </ScreenFrame>
   );
 }

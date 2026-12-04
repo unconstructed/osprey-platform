@@ -2,7 +2,7 @@ import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono'
 import { InterTight_300Light, InterTight_400Regular, InterTight_500Medium } from '@expo-google-fonts/inter-tight';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import { SideNav } from './src/components/SideNav';
 import { OfflinePill } from './src/components/StateView';
 import { barGlass, LATER, TabBar, type Tab } from './src/components/TabBar';
 import { ToastProvider, useToast } from './src/components/Toast';
+import { Skeleton } from './src/components/ui';
 import { useKeyboardShown, useLayout } from './src/hooks/layout';
 import { useReducedMotion } from './src/hooks/motion';
 import { haptics } from './src/lib/haptics';
@@ -33,7 +34,7 @@ function Shell() {
   const reduced = useReducedMotion();
   const toast = useToast();
   const { tab, navigate, mode, setMode, scrollRef, seenFillCount, setSeenFillCount } = useSession();
-  const { account, saveFailed, loadFailed, retrySave, retryLoad } = useDemo();
+  const { account, saveFailed, loadFailed, saveFailures, loadFailures, retrySave, retryLoad } = useDemo();
   // The tab bar would ride up on the keyboard: hide it while typing (phones only; the web can't tell).
   const keyboard = useKeyboardShown() && !WEB;
 
@@ -46,13 +47,56 @@ function Shell() {
   }, [fills, seenFillCount, tab, setSeenFillCount]);
   const unseen = tab !== 'activity' && fills !== null && seenFillCount !== null && fills > seenFillCount;
 
-  // The device didn't keep the Demo account: say so, with a way to try again.
+  // The device didn't keep the Demo account: say so every time, with a way to try
+  // again, and confirm when a retry works. Keyed on each failure, not on the flag, so
+  // a retry that fails again (or a later trade that isn't saved) is never silent.
+  const retrying = useRef<'save' | 'load' | null>(null);
+  const toldSave = useRef(0);
+  const toldLoad = useRef(0);
   useEffect(() => {
-    if (saveFailed) toast.show({ text: 'Trade done, but not saved on this device.', tone: 'error', action: { label: 'Try again', onPress: retrySave } });
-  }, [saveFailed, retrySave, toast]);
+    if (saveFailures <= toldSave.current) return;
+    toldSave.current = saveFailures;
+    const again = retrying.current === 'save';
+    retrying.current = null;
+    toast.show({
+      text: again ? 'Still not saved on this device.' : 'Trade done, but not saved on this device.',
+      tone: 'error',
+      action: {
+        label: 'Try again',
+        onPress: () => {
+          retrying.current = 'save';
+          retrySave();
+        },
+      },
+    });
+  }, [saveFailures, retrySave, toast]);
   useEffect(() => {
-    if (loadFailed) toast.show({ text: "Your Demo account didn't open.", tone: 'error', action: { label: 'Try again', onPress: retryLoad } });
-  }, [loadFailed, retryLoad, toast]);
+    if (loadFailures <= toldLoad.current) return;
+    toldLoad.current = loadFailures;
+    const again = retrying.current === 'load';
+    retrying.current = null;
+    toast.show({
+      text: again ? "Your Demo account still didn't open." : "Your Demo account didn't open.",
+      tone: 'error',
+      action: {
+        label: 'Try again',
+        onPress: () => {
+          retrying.current = 'load';
+          retryLoad();
+        },
+      },
+    });
+  }, [loadFailures, retryLoad, toast]);
+  useEffect(() => {
+    if (saveFailed || retrying.current !== 'save') return;
+    retrying.current = null;
+    toast.show({ text: 'Saved on this device.', tone: 'success' });
+  }, [saveFailed, toast]);
+  useEffect(() => {
+    if (loadFailed || retrying.current !== 'load') return;
+    retrying.current = null;
+    toast.show({ text: 'Your Demo account is open.', tone: 'success' });
+  }, [loadFailed, toast]);
 
   // One handler for the tab bar, the rail and the sidebar. The open tab again: back to the top.
   const onSelect = useCallback(
@@ -110,15 +154,16 @@ function Shell() {
   );
 }
 
-/** While the fonts load: the app's outline in plain shapes, never a blank screen. */
+/** While the fonts load: Home's outline in pulsing shapes, never a blank screen. */
 function BootSkeleton() {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const blocks = (
     <View style={{ gap: layout.cardGap }}>
-      <View style={styles.bootDisplay} />
-      <View style={styles.bootCard} />
-      <View style={styles.bootCard} />
+      <Skeleton width="100%" height={221} radius={radius.card} style={styles.bootDisplay} />
+      <Skeleton width="100%" height={48} radius={radius.key} />
+      <Skeleton width="100%" height={120} radius={radius.card} style={styles.bootSection} />
+      <Skeleton width="100%" height={120} radius={radius.card} />
     </View>
   );
 
@@ -129,7 +174,7 @@ function BootSkeleton() {
           <View style={styles.bootBar}>
             <View style={styles.bootMark} />
           </View>
-          <View style={styles.bootGap}>{blocks}</View>
+          {blocks}
         </View>
         <View style={[styles.bootTabs, barGlass, { height: size.tabBar + insets.bottom }]} />
       </View>
@@ -197,9 +242,9 @@ const styles = StyleSheet.create({
   pill: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: z.popover, pointerEvents: 'box-none', paddingHorizontal: 16 },
   bootBar: { height: size.appBar, justifyContent: 'center' },
   bootMark: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
-  bootGap: { marginTop: 16 },
-  bootDisplay: { height: 220, borderRadius: radius.card, backgroundColor: color.display },
-  bootCard: { height: 120, borderRadius: radius.card, backgroundColor: color.vellum, borderWidth: 1, borderColor: color.cardBorder },
+  // Where Home's balance display sits (40 below the bar), in its own dark colour.
+  bootDisplay: { marginTop: 40, backgroundColor: color.display },
+  bootSection: { marginTop: 20 },
   bootTabs: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: color.line },
   bootRail: { width: size.rail, height: '100%', borderRightWidth: 1, borderRightColor: color.line, ...barGlass },
   bootSidebar: { width: size.sidebar, height: '100%', borderRightWidth: 1, borderRightColor: color.line, backgroundColor: color.surface },
