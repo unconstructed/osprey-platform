@@ -22,9 +22,11 @@ import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
+import { change24hPct } from '../lib/coinbase';
 import { formatUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { accountValue, holdingsOf, type Amounts, type Fill } from '../lib/paper';
+import { boughtSummary, signalWhy } from '../lib/signal';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
 import { useDemo } from '../state/demo';
 import { pricesOf, usePrices } from '../state/prices';
@@ -48,8 +50,6 @@ function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): 
 }
 
 const NO_FILLS: Fill[] = [];
-const LIVE_LATER = 'Live trades come later. Switch to Demo to try it with pretend money.';
-const NEEDS_PRICES = 'Approve needs live prices';
 const YEAR = 365 * 86_400;
 /** Content this wide or more is laid out in columns. */
 const COLUMNS_AT = 600;
@@ -98,7 +98,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
 
   // The signal, the pause and the chart range live in the session, so switching tabs
   // never resets them, and the bell and Getting started always agree with this screen.
-  const { scrollRef, focus, clearFocus, range, setRange, paused, togglePaused, signal, decide, resetSignal } = useSession();
+  const { scrollRef, focus, clearFocus, navigate, range, setRange, paused, togglePaused, signal, decide, resetSignal } = useSession();
   const live = mode === 'live';
 
   // Demo: pretend money at live prices.
@@ -168,6 +168,21 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
   }
   const skip = () => decide('skipped');
 
+  // Why this signal, from the market right now; and after an approval, what the account holds.
+  const quote = quotes[SIGNAL.coin];
+  const why = signalWhy(quote ? change24hPct(quote) : null, { coin: SIGNAL.coin, strategyName: SIGNAL_CARD.strategyName, dipPct: SIGNAL_CARD.dipPct });
+  const fill = signal.fill;
+  const bought =
+    signal.state === 'approved' && fill && account
+      ? boughtSummary({
+          coin: fill.coin,
+          heldUsd: (account.qty[fill.coin] ?? 0) * (priceMap[fill.coin] ?? fill.price),
+          totalUsd: demoValue ?? account.cash + (account.qty[fill.coin] ?? 0) * fill.price,
+          cashUsd: account.cash,
+          account: 'Demo',
+        })
+      : null;
+
   // --- Where things sit on the page, for the background and for "scroll to the signal". ---
   const contentRef = useRef<ViewInstance>(null);
   const displayRef = useRef<ViewInstance>(null);
@@ -236,12 +251,16 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
           <TimedSignalCard
             state={signal.state}
             paused={paused}
-            fill={signal.fill}
-            note={live ? LIVE_LATER : priced ? null : NEEDS_PRICES}
-            blocked={live || !priced}
+            fill={fill}
+            why={why}
+            live={live}
+            priced={priced}
+            bought={bought}
             onApprove={approve}
             onSkip={skip}
             onReset={resetSignal}
+            onSwitchToDemo={() => onModeChange('demo')}
+            onSeeActivity={() => navigate('activity')}
           />
         </Section>
       </View>

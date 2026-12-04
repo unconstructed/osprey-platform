@@ -1,137 +1,225 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
-import { formatCountdown, formatPrice, formatQty, formatUsd } from '../lib/format';
+import { NATIVE_DRIVER, useFadeIn, useReducedMotion } from '../hooks/motion';
+import { formatCountdown, formatUsd } from '../lib/format';
 import type { Fill } from '../lib/paper';
+import { lastMinute, orderRef, windowLeft } from '../lib/signal';
 import { SIGNAL, SIGNAL_CARD } from '../mock';
-import { color, font, text } from '../theme';
-import { Icon, type IconName } from './Icon';
-import { Button, Card } from './ui';
+import type { SignalState } from '../state/session';
+import { color, font, radius, text } from '../theme';
+import { SuccessMark } from './Celebrate';
+import { Icon } from './Icon';
+import { Button, Card, TextButton } from './ui';
 
-// One signal waiting for the user's yes or no. The signal is a sample; in Demo,
-// Approve fills it at the live price with pretend money.
+// One signal waiting for the person's yes or no. The signal is a sample; in Demo,
+// Approve fills it at the live price with pretend money. Reviewing it (approve or
+// skip) is what counts and gets the small celebration, never the buying.
 
-export type SignalState = 'waiting' | 'approved' | 'skipped' | 'expired';
+export type { SignalState };
 
-const amount = formatUsd(SIGNAL_CARD.amountUsd, 0);
-
-type Closed = { icon: IconName; title: string; body: string; meta: string };
-
-function closedView(state: Exclude<SignalState, 'waiting'>, fill: Fill | null): Closed {
-  if (state === 'approved' && fill) {
-    return {
-      icon: 'check',
-      title: 'Bought',
-      body: `${formatQty(fill.qty)} ${fill.coin} at ${formatPrice(fill.price)}, with pretend money. It's in Activity.`,
-      meta: `Order ${fill.id.slice(-6)} · market · ${formatUsd(fill.usd)} · fee ${formatUsd(fill.fee)}`,
-    };
-  }
-  if (state === 'skipped') {
-    return { icon: 'dash', title: 'Skipped', body: `${SIGNAL_CARD.strategyName} will wait for the next dip.`, meta: 'Signal closed · nothing bought' };
-  }
-  return { icon: 'dash', title: 'Expired', body: 'Signals never run late, so nothing was bought.', meta: 'Signal closed · timed out' };
-}
+const ACTION = `${SIGNAL.direction === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(SIGNAL_CARD.amountUsd, 0)} of ${SIGNAL.coin}`;
 
 export function signalMeta(state: SignalState, paused: boolean): string {
   if (state !== 'waiting') return '0 waiting';
   return paused ? 'On hold' : '1 waiting';
 }
 
-export function SignalCard({
-  state,
-  secondsLeft,
-  paused,
-  fill,
-  note,
-  blocked,
-  onApprove,
-  onSkip,
-  onReset,
-}: {
+type Props = {
   state: SignalState;
   secondsLeft: number;
   paused: boolean;
   /** The trade an approval made. */
   fill: Fill | null;
-  /** Why the last approval did nothing, or why Approve is off. */
-  note: string | null;
-  /** True when Approve can't trade here (Live, for now). */
-  blocked: boolean;
+  /** Why this signal, from the market now. */
+  why: string;
+  /** Live: no trades yet, so the buttons give way to a note and a way to Demo. */
+  live: boolean;
+  /** Live prices are in, so Approve can fill. */
+  priced: boolean;
+  /** After an approval: what the account holds now. */
+  bought: string | null;
   onApprove: () => void;
   onSkip: () => void;
   onReset: () => void;
-}) {
-  if (state !== 'waiting') {
-    const closed = closedView(state, fill);
-    return (
-      <Card padded>
-        <View style={styles.done}>
-          <View style={styles.doneIcon}>
-            <Icon name={closed.icon} color={color.accent} />
-          </View>
-          <View style={styles.doneText}>
-            <Text style={[text.heading, styles.doneTitle]}>{closed.title}</Text>
-            <Text style={[text.body, styles.doneBody]}>{closed.body}</Text>
-            <Text style={[text.label, styles.doneMeta]}>{closed.meta}</Text>
+  onSwitchToDemo: () => void;
+  onSeeActivity: () => void;
+};
+
+export function SignalCard(props: Props) {
+  const { state } = props;
+  // Only a decision made while this card watched gets the celebration: coming back to
+  // a signal reviewed earlier just shows it done.
+  const [sawWaiting, setSawWaiting] = useState(state === 'waiting');
+  if (state === 'waiting' && !sawWaiting) setSawWaiting(true);
+  const fade = useFadeIn(state);
+  return (
+    <Animated.View style={{ opacity: fade }}>
+      {state === 'waiting' ? <Waiting {...props} /> : <Closed {...props} state={state} celebrate={sawWaiting} />}
+    </Animated.View>
+  );
+}
+
+function Waiting({ secondsLeft, paused, why, live, priced, onApprove, onSkip, onSwitchToDemo }: Props) {
+  const hot = lastMinute(secondsLeft, paused);
+  return (
+    <Card padded style={styles.card}>
+      <Hairline left={windowLeft(secondsLeft, SIGNAL_CARD.windowSecs)} hot={hot} />
+      <View style={styles.top}>
+        <View style={styles.source}>
+          <Text style={[text.label, styles.name]} numberOfLines={1}>
+            {SIGNAL_CARD.strategyName}
+          </Text>
+          <View style={styles.tag}>
+            <Text style={[text.label, styles.tagText]}>Sample</Text>
           </View>
         </View>
-        <Pressable onPress={onReset} accessibilityRole="button" style={styles.textButton}>
-          <Text style={styles.textButtonText}>Show the signal again</Text>
-        </Pressable>
-      </Card>
-    );
-  }
-
-  return (
-    <Card padded>
-      <View style={styles.top}>
-        <Text style={text.label}>{SIGNAL_CARD.strategyName}</Text>
-        <View style={styles.timer}>
-          <Icon name="clock" size={12} strokeWidth={2} color={color.ink2} />
-          <Text style={text.label}>{paused ? 'Paused' : `Expires ${formatCountdown(secondsLeft)}`}</Text>
+        <View style={styles.timer} accessibilityLabel={paused ? 'Paused' : `Expires in ${formatCountdown(secondsLeft)}`}>
+          <Icon name="clock" size={12} strokeWidth={2} color={hot ? color.accent : color.ink2} />
+          <Text style={[text.label, styles.tabular, hot && styles.hot]}>{paused ? 'Paused' : `Expires ${formatCountdown(secondsLeft)}`}</Text>
         </View>
       </View>
-      <Text style={[text.title, styles.title]}>
-        {SIGNAL.direction === 'buy' ? 'Buy' : 'Sell'} {amount} of {SIGNAL.coin}
-      </Text>
+      <Text style={[text.title, styles.title]}>{ACTION}</Text>
       <View style={styles.why}>
         <Text style={styles.whyKey}>Why</Text>
-        <Text style={[text.body, styles.whyText]}>{SIGNAL.reason}</Text>
+        <Text style={[text.body, styles.whyText]} numberOfLines={2}>
+          {why}
+        </Text>
       </View>
-      {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
-      <View style={styles.actions}>
-        <Button label="Skip" variant="ghost" onPress={onSkip} disabled={paused} style={styles.skip} />
-        <Button label="Approve" icon="approve" variant="primary" onPress={onApprove} disabled={paused || blocked} style={styles.approve} />
+      {live ? (
+        // WalletPrompt's "Log in with email" is this view's one orange button.
+        <View style={styles.liveRow}>
+          <Text style={[text.readout, styles.liveNote]}>Live trades come later.</Text>
+          <TextButton label="Switch to Demo" onPress={onSwitchToDemo} haptic="select" style={styles.liveAction} />
+        </View>
+      ) : (
+        <>
+          {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
+          <View style={styles.actions}>
+            <Button label="Skip signal" variant="ghost" onPress={onSkip} disabled={paused} style={styles.skip} />
+            <Button
+              label="Approve signal"
+              icon="approve"
+              variant="primary"
+              onPress={onApprove}
+              disabled={paused || !priced}
+              style={styles.approve}
+            />
+          </View>
+          {!priced && !paused ? <Text style={[text.readout, styles.note]}>Approve needs live prices</Text> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** A 2 pt line along the card's top edge that runs down with the approval window. */
+function Hairline({ left, hot }: { left: number; hot: boolean }) {
+  const reduced = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(left));
+  useEffect(() => {
+    if (reduced) {
+      scale.setValue(left);
+      return;
+    }
+    // Each second glides to the next, so the line drains smoothly.
+    const a = Animated.timing(scale, { toValue: left, duration: 1000, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER });
+    a.start();
+    return () => a.stop();
+  }, [left, reduced, scale]);
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={[styles.hairline, hot ? styles.hairlineHot : styles.hairlineCalm, { transform: [{ scaleX: scale }] }]}
+    />
+  );
+}
+
+type ClosedCopy = { glyph: 'check' | 'dash'; title: string; body: string; meta: string | null };
+
+function closedCopy(state: Exclude<SignalState, 'waiting'>, fill: Fill | null, bought: string | null, live: boolean): ClosedCopy {
+  if (state === 'approved') {
+    return {
+      glyph: 'check',
+      title: 'Signal reviewed: bought',
+      body: bought ?? 'Bought with pretend money. It’s in Activity.',
+      meta: fill ? `Order ${orderRef(fill.id)} · fee ${formatUsd(fill.fee)}` : null,
+    };
+  }
+  if (state === 'skipped') {
+    return { glyph: 'dash', title: 'Signal reviewed: skipped', body: `Nothing changed in your ${live ? 'Live' : 'Demo'} account.`, meta: null };
+  }
+  return { glyph: 'dash', title: 'Expired', body: 'Signals never run late, so nothing was bought.', meta: 'Signal closed · timed out' };
+}
+
+function Closed({
+  state,
+  fill,
+  bought,
+  live,
+  celebrate,
+  onReset,
+  onSeeActivity,
+}: Props & { state: Exclude<SignalState, 'waiting'>; celebrate: boolean }) {
+  const copy = closedCopy(state, fill, bought, live);
+  // Reviewing is the thing done: approved and skipped both get the mark. Running out of time doesn't.
+  const play = celebrate && state !== 'expired';
+  return (
+    <Card padded>
+      <View style={styles.done} aria-live="polite" accessibilityLiveRegion="polite">
+        <SuccessMark glyph={copy.glyph} play={play} haptic={play} />
+        <View style={styles.doneText}>
+          <Text style={text.heading} accessibilityRole="header">
+            {copy.title}
+          </Text>
+          <Text style={[text.body, styles.doneBody]}>{copy.body}</Text>
+          {copy.meta ? (
+            <Text style={[text.label, styles.doneMeta]} numberOfLines={1}>
+              {copy.meta}
+            </Text>
+          ) : null}
+        </View>
       </View>
-      {note ? <Text style={[text.fine, styles.note]}>{note}</Text> : null}
+      <View style={styles.links}>
+        {state === 'approved' ? <TextButton label="See in Activity" onPress={onSeeActivity} /> : null}
+        <TextButton label="Show signal again" onPress={onReset} />
+      </View>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { height: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  timer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Clips the hairline to the card's rounded top edge.
+  card: { overflow: 'hidden' },
+  hairline: { position: 'absolute', top: 0, left: 0, right: 0, height: 2, transformOrigin: 'left' },
+  hairlineCalm: { backgroundColor: color.ink2, opacity: 0.3 },
+  hairlineHot: { backgroundColor: color.accent },
+  top: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  name: { flexShrink: 1 },
+  tag: { borderWidth: 1, borderColor: color.borderStrong, borderRadius: radius.full, paddingHorizontal: 5 },
+  tagText: { lineHeight: 14 },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tabular: { fontVariant: ['tabular-nums'] },
+  hot: { color: color.accent },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 10, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase', color: color.ink },
+  whyKey: { width: 32, fontFamily: font.monoMedium, fontSize: 11, lineHeight: 24, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
   whyText: { flex: 1 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   // No side padding, so the widths follow the 1 : 1.618 ratio exactly.
   skip: { flex: 1, paddingHorizontal: 0 },
   approve: { flex: 1.618, paddingHorizontal: 0 },
+  note: { marginTop: 8 },
+  liveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, marginTop: 12 },
+  liveNote: { color: color.ink },
+  liveAction: { marginLeft: 0 },
   done: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  doneIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
   doneText: { flex: 1 },
-  doneTitle: { marginTop: 8 },
   doneBody: { marginTop: 4 },
   doneMeta: { marginTop: 8 },
-  note: { marginTop: 8 },
-  textButton: { height: 44, marginTop: 8, marginBottom: -8, marginLeft: 56, alignSelf: 'flex-start', justifyContent: 'center' },
-  textButtonText: {
-    fontFamily: font.monoMedium,
-    fontSize: 10,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    textDecorationLine: 'underline',
-    color: color.ink,
-  },
+  // The text buttons line up with the words above them, 16 apart.
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 32, marginTop: 8, marginBottom: -8, marginLeft: 56 },
 });
