@@ -7,6 +7,9 @@ the blockchain.
   `docs/app/technical.md` and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the
   plan wins and this page gets fixed.
 - **Agents keep it current** (CLAUDE.md, rule 6). See [Keeping this page current](#keeping-this-page-current).
+- **Follows `main` only.** The testnet alpha (the services, and the app on the API) is being built in another
+  session on branch `claude/hopeful-feynman-d4i8bv`, pull request 11, not merged yet. When it merges, this page and
+  the drawing are updated to show it as built.
 
 ## The layers
 
@@ -19,10 +22,10 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 
 | Layer | What's in it | Today |
 |---|---|---|
-| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. An admin dashboard later | Built: Demo trading, live prices, web login |
-| **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: Expo Go on your phone, served from your build server |
+| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web, and what it keeps on the device (the Demo portfolio). An admin dashboard later | Built: Demo trading, live prices, web login |
+| **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: Expo Go on your phone, served from the AWS dev box (the build server) |
 | **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | None built yet |
-| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the phone. The AWS dev pieces are set up, but nothing uses them |
+| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Demo data is saved on the device. The AWS dev pieces are set up, but nothing uses them |
 | **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push | Privy (web login), Coinbase prices, the free public RPC |
 | **6. Blockchain** | Base | Sepolia testnet only |
 
@@ -49,7 +52,7 @@ sequenceDiagram
   actor U as Customer
   participant A as Osprey app
   participant C as Coinbase prices
-  participant S as Phone storage
+  participant S as Device storage
   loop every 20 seconds
     A->>C: latest price and 24 hour change for each coin
     C-->>A: prices
@@ -79,7 +82,8 @@ sequenceDiagram
   R-->>A: balances
   Note over A,DB: Planned from here
   A->>API: hello, with the Privy token
-  API->>P: is this token real?
+  API->>P: get Privy's public keys
+  API->>API: check the token against them
   API->>DB: find or create the user (Privy ID, wallet address)
 ```
 
@@ -104,7 +108,8 @@ sequenceDiagram
   API->>DB: permission: policy ID, version, expiry
   Note over P: The policy is enforced inside Privy. Even a bug on our side cannot trade outside it or move money out.
   U->>A: Later: turn it off, Pause everything, or Revoke
-  A->>P: remove the signer, effective at once
+  A->>API: turn it off
+  API->>P: remove our signer, effective at once (the admin can also revoke in bulk)
 ```
 
 #### A strategy trade (planned): the main money path
@@ -230,8 +235,8 @@ No strategy code is ever copied between the repos.
 
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
-| **Phone storage** (built) | Demo cash, holdings and trades (`osprey.demo.v1`) | App | App |
-| **Privy** (partly built) | The login, the wallet and its keys, the auto-trading signer and policy | App (login, approvals), Permissions | App, API (checks tokens), Trade router (signs) |
+| **Device storage** (built: the phone, or the browser on the web) | Demo cash, holdings and trades (`osprey.demo.v1`) | App | App |
+| **Privy** (partly built) | The login, the wallet and its keys, the auto-trading signer and policy | App (login, adding our signer, approvals, sends and cash-outs), Permissions (the policy), Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |
 | **Base blockchain** (testnet) | Each customer's coins. The truth for balances | Privy (swaps, sends), ramp partners (USDC in) | App, Trade router, Rules, Chain watcher, through the RPC provider |
 | **Postgres** (set up, unused) | Users, settings, rules and mixes (versioned), subscriptions, permissions, signals, approvals, trades, ledger (append-only), audit log, price history | API, Permissions, Trade router, Chain watcher, Ramps | API (for the app), Trade router, Risk engine, Rules, Admin |
 | **Redis** (set up, unused) | Signal stream, live prices, rate limits, Nautilus cache | Nautilus engine, price feed | Trade router, Rules, Risk engine |
