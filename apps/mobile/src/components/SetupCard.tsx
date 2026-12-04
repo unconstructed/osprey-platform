@@ -20,8 +20,11 @@ import { useLogin } from './WalletPrompt';
 type Variant = 'compact' | 'full';
 type Style = StyleProp<ViewStyle>;
 
-/** `style` sits on the card (put its margin here), so nothing is left behind once it's gone. */
-export function SetupCard({ variant, style }: { variant: Variant; style?: Style }) {
+/**
+ * `style` sits on the card (put its margin here), so nothing is left behind once it's gone.
+ * `offerLogin` false leaves out the login step's own Log in, where the screen already has one (Account).
+ */
+export function SetupCard({ variant, offerLogin = true, style }: { variant: Variant; offerLogin?: boolean; style?: Style }) {
   const { setup, dismissSetup } = useSession();
   const { account } = useDemo();
   const wallet = useWallet();
@@ -29,10 +32,22 @@ export function SetupCard({ variant, style }: { variant: Variant; style?: Style 
 
   if (setup.dismissed) return null;
   if (!setup.loaded || account === null) return <SetupSkeleton style={style} />;
-  return <SetupBody variant={variant} progress={progress} onDismiss={dismissSetup} style={style} />;
+  return <SetupBody variant={variant} progress={progress} offerLogin={offerLogin} onDismiss={dismissSetup} style={style} />;
 }
 
-function SetupBody({ variant, progress, onDismiss, style }: { variant: Variant; progress: SetupProgress; onDismiss: () => void; style?: Style }) {
+function SetupBody({
+  variant,
+  progress,
+  offerLogin,
+  onDismiss,
+  style,
+}: {
+  variant: Variant;
+  progress: SetupProgress;
+  offerLogin: boolean;
+  onDismiss: () => void;
+  style?: Style;
+}) {
   const { setup, setSetupSeen } = useSession();
   const { done, total, complete } = progress;
   // On the first show this session, whatever is already done counts as seen: no party
@@ -62,12 +77,12 @@ function SetupBody({ variant, progress, onDismiss, style }: { variant: Variant; 
       {variant === 'compact' ? (
         <>
           <Segments done={done} total={total} start={start} />
-          {progress.next ? <NextRow step={progress.next} /> : null}
+          {progress.next ? <NextRow step={progress.next} offerLogin={offerLogin} /> : null}
         </>
       ) : (
         <View style={styles.steps}>
           {progress.steps.map((s, i) => (
-            <StepRow key={s.id} step={s} n={i + 1} isNext={progress.next?.id === s.id} />
+            <StepRow key={s.id} step={s} n={i + 1} isNext={progress.next?.id === s.id} offerLogin={offerLogin} />
           ))}
         </View>
       )}
@@ -121,29 +136,29 @@ function Segments({ done, total, start }: { done: number; total: number; start: 
 }
 
 /** The step's action: a text button, never the screen's orange one. */
-function StepAction({ step }: { step: SetupStep }) {
+function StepAction({ step, offerLogin }: { step: SetupStep; offerLogin: boolean }) {
   const { navigate } = useSession();
   const wallet = useWallet();
   const { login, opening } = useLogin(wallet);
   if (step.id === 'review') return <TextButton label="Review signal" onPress={() => navigate('home', 'signal')} />;
   if (step.id === 'trade') return <TextButton label="Open Trade" onPress={() => navigate('trade')} />;
-  if (step.id === 'login' && wallet.status === 'out') return <TextButton label="Log in" onPress={login} loading={opening} />;
+  if (step.id === 'login' && offerLogin && wallet.status === 'out') return <TextButton label="Log in" onPress={login} loading={opening} />;
   return null;
 }
 
-function NextRow({ step }: { step: SetupStep }) {
+function NextRow({ step, offerLogin }: { step: SetupStep; offerLogin: boolean }) {
   return (
     <View style={styles.next}>
       <Text style={[text.body, styles.nextText]} numberOfLines={2}>
         <Text style={styles.strong}>Next: </Text>
         {step.title}
       </Text>
-      <StepAction step={step} />
+      <StepAction step={step} offerLogin={offerLogin} />
     </View>
   );
 }
 
-function StepRow({ step, n, isNext }: { step: SetupStep; n: number; isNext: boolean }) {
+function StepRow({ step, n, isNext, offerLogin }: { step: SetupStep; n: number; isNext: boolean; offerLogin: boolean }) {
   return (
     <View style={[styles.step, !step.available && styles.later]}>
       {step.done ? (
@@ -158,7 +173,7 @@ function StepRow({ step, n, isNext }: { step: SetupStep; n: number; isNext: bool
         <Text style={[text.fine, styles.detail]} numberOfLines={2}>
           {step.detail}
         </Text>
-        {isNext ? <StepAction step={step} /> : null}
+        {isNext ? <StepAction step={step} offerLogin={offerLogin} /> : null}
       </View>
     </View>
   );
