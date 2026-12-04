@@ -8,9 +8,9 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, Choice, Loaded, PlaceholderBadge, Section } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
-import { text } from '../../theme';
+import { color, text } from '../../theme';
 import { MAX_TRANSFER_USD, MIN_TRANSFER_USD, PRETEND_BANK_NOTE } from './bank';
-import { CASH_CHANGES, CashReceipt, TransferList, useBank } from './BankParts';
+import { CASH_CHANGES, CashReceipt, CashSkeleton, TransferList, useBank } from './BankParts';
 import { Chip } from './parts';
 
 type Method = 'ach' | 'card';
@@ -23,9 +23,10 @@ export function DepositScreen() {
   const nav = useNav();
   const { run, busy } = useRun();
   const bank = q.data;
-  // Until you pick, ACH if a bank is linked, else the card.
-  const [picked, setPicked] = useState<Method | null>(null);
-  const method: Method = picked ?? (bank?.linked ? 'ach' : 'card');
+  // Set once, when the bank first loads: ACH if a bank is linked, else the card. Linking a bank later doesn't switch it.
+  const [chosen, setMethod] = useState<Method | null>(null);
+  if (bank && chosen === null) setMethod(bank.linked ? 'ach' : 'card');
+  const method: Method = chosen ?? 'card';
   const [amount, setAmount] = useState('');
   const [done, setDone] = useState<Transfer | null>(null);
   const { usd } = checkAmount(amount, { min: MIN_TRANSFER_USD, max: MAX_TRANSFER_USD });
@@ -44,27 +45,25 @@ export function DepositScreen() {
     }
   };
 
-  const pinned = !bank ? undefined : done ? (
-    <Button label="Done" variant="secondary" onPress={nav.back} />
-  ) : (
+  const pinned = !bank ? undefined : (
     <Button
       label={usd !== null ? `Add ${formatUsd(usd)}` : 'Add cash'}
       variant="primary"
       onPress={() => void send()}
       loading={busy}
       disabled={usd === null}
-      disabledReason={needsBank ? 'Link a pretend bank first, or pick Card.' : amount.trim() === '' ? 'Enter an amount of at least $1.' : null}
+      disabledReason={needsBank ? 'Link a pretend bank first, or pick Card.' : amount.trim() === '' && !done ? 'Enter an amount of at least $1.' : null}
     />
   );
 
   return (
     <ScreenFrame title="Add cash" pinned={pinned}>
-      <Loaded q={q} label="Loading your pretend bank">
+      <Loaded q={q} skeleton={<CashSkeleton label="Loading your pretend bank" />}>
         {(b) => (
           <>
             <Section n="01" title="How" meta={<PlaceholderBadge label="Pretend" />}>
               <Card padded>
-                <Choice options={['ach', 'card'] as const} value={method} onChange={setPicked} format={(m) => METHOD_LABEL[m]} />
+                <Choice options={['ach', 'card'] as const} value={method} onChange={setMethod} format={(m) => METHOD_LABEL[m]} />
                 <Text style={[text.body, styles.gap8]}>
                   {method === 'ach'
                     ? b.linked
@@ -79,25 +78,24 @@ export function DepositScreen() {
 
             <Section n="02" title="Amount">
               <Card padded>
+                <AmountField label="Amount to add" value={amount} onChange={type} min={MIN_TRANSFER_USD} max={MAX_TRANSFER_USD} hint="At least $1." />
+                <View style={styles.chips}>
+                  {PRESETS.map((p) => (
+                    <Chip key={p} label={formatUsd(p, 0)} on={amount === String(p)} onPress={() => type(String(p))} />
+                  ))}
+                </View>
                 {done ? (
-                  <CashReceipt
-                    title={done.status === 'completed' ? `Added ${formatUsd(done.usd)}` : `${formatUsd(done.usd)} on its way`}
-                    body={
-                      done.status === 'completed'
-                        ? "Added with a pretend card. It's in your free cash now."
-                        : 'Pretend ACH: it arrives in your free cash in about 20 seconds. Pretend money only.'
-                    }
-                  />
-                ) : (
-                  <>
-                    <AmountField label="Amount to add" value={amount} onChange={type} min={MIN_TRANSFER_USD} max={MAX_TRANSFER_USD} hint="At least $1." />
-                    <View style={styles.chips}>
-                      {PRESETS.map((p) => (
-                        <Chip key={p} label={formatUsd(p, 0)} on={amount === String(p)} onPress={() => type(String(p))} />
-                      ))}
-                    </View>
-                  </>
-                )}
+                  <View style={styles.receipt}>
+                    <CashReceipt
+                      title={done.status === 'completed' ? `Added ${formatUsd(done.usd)}` : `${formatUsd(done.usd)} on its way`}
+                      body={
+                        done.status === 'completed'
+                          ? "Added with a pretend card. It's in your free cash now."
+                          : 'Pretend ACH: it arrives in your free cash in about 20 seconds. Pretend money only.'
+                      }
+                    />
+                  </View>
+                ) : null}
               </Card>
             </Section>
 
@@ -115,4 +113,5 @@ export function DepositScreen() {
 const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  receipt: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
 });

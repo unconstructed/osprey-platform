@@ -1,14 +1,14 @@
 import type { Strategy, Subscription } from '@osprey/shared';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
+import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
-import { AmountField, Appear, Button, Card, Choice, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, PlaceholderBadge, Section } from '../../components/ui';
+import { AmountField, Button, Card, Choice, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, PlaceholderBadge, Section } from '../../components/ui';
 import { checkAmount, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
-import { haptics } from '../../lib/haptics';
 import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -72,22 +72,10 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
   }
 
   // Save and Undo come up in the thumb zone once something differs from what's saved.
-  const pinned = form.touched ? (
-    <Appear>
-      <View style={shared.buttons}>
-        <Button label="Undo changes" variant="secondary" onPress={form.reset} style={styles.undo} />
-        <Button
-          label="Save changes"
-          variant="primary"
-          onPress={form.submit}
-          loading={form.busy}
-          disabled={form.blocked !== null}
-          accessibilityLabel={form.blocked ? `Save changes. ${form.blocked}` : undefined}
-          style={styles.save}
-        />
-      </View>
-      {form.blocked ? <Text style={[text.fine, shared.gap8]}>{form.blocked}</Text> : null}
-    </Appear>
+  const pinned = form.saved ? (
+    <SavedBar label="Changes saved" />
+  ) : form.touched ? (
+    <UndoSaveBar onUndo={form.reset} onSave={form.submit} busy={form.busy} problem={form.blocked} />
   ) : undefined;
 
   return (
@@ -191,6 +179,7 @@ type ChangeForm = ReturnType<typeof useChangeForm>;
  * you to confirm, and moved to a lower one its loss limit comes down to that level's budget.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
+  const [saved, flash] = useSavedFlash();
   const { me } = useSession();
   const { run, busy } = useRun();
   const account = useAccount();
@@ -225,9 +214,10 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const blocked = !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
 
   const save = async () => {
-    const saved = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE, success: 'Changes saved' });
+    const done = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE });
     setSheet(false);
-    if (saved) haptics.success();
+    // The check draws itself in the pinned bar (with a light haptic).
+    if (done) flash();
   };
   const reset = () => {
     setSettings(sub.settings);
@@ -238,6 +228,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const submit = () => (raise ? setSheet(true) : void save());
 
   return {
+    saved,
     sub,
     settings,
     setSettings,
@@ -327,8 +318,3 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
     </Section>
   );
 }
-
-const styles = StyleSheet.create({
-  undo: { flex: 1 },
-  save: { flex: 1.618 },
-});

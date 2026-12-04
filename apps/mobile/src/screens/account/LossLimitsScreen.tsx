@@ -7,7 +7,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { SavedBar, useSavedFlash } from './parts';
+import { SavedBar, useSavedFlash } from '../../components/SavedBar';
 import { LOSS_LIMIT_OPTIONS, lossLimitsPatch, lossLimitsSummary, pauseText, withCurrent, type LossLimit } from './logic';
 
 // Daily and weekly loss limits (PUT /me/limits). When one is hit, everything automatic pauses until you resume.
@@ -24,7 +24,7 @@ export function LossLimitsScreen() {
 
   async function save() {
     if (!patch) return;
-    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'activity'], success: 'Loss limits saved.' });
+    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'activity'] });
     if (done) flash();
   }
   async function resume() {

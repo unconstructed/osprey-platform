@@ -742,7 +742,8 @@ export function FoldAway({ after, onDone, children }: { after: number; onDone: (
 // ---------------------------------------------------------------------------
 // Forms. Label above (6 under it), 16 pt or more, the right keyboard, and errors on
 // blur: once a field has shown an error it checks as you type, so it clears the
-// moment it's fixed.
+// moment it's fixed. Amounts are the exception: their money button is pinned above
+// the keyboard and greys out, so "too much" or "too little" shows as you type.
 
 /** On-blur checking: the error shows once the field has been left (or already showed one). */
 function useBlurError(error: string | null) {
@@ -778,8 +779,8 @@ export function AmountField({
   hideLabel?: boolean;
 }) {
   const id = useId();
+  // Empty is never an error; anything typed is checked at once.
   const { error } = checkAmount(value, { min, max });
-  const blur = useBlurError(error);
   return (
     <Field
       label={label}
@@ -788,8 +789,7 @@ export function AmountField({
       prefix="$"
       value={value}
       onChangeText={(t) => onChange(t, checkAmount(t, { min, max }).usd)}
-      onBlur={blur.onBlur}
-      error={blur.shown}
+      error={error}
       hint={hint}
       keyboardType="decimal-pad"
       inputMode="decimal"
@@ -928,6 +928,7 @@ export function Choice<T extends string | number | null>({
               accessibilityRole="radio"
               accessibilityState={{ checked: selected, selected }}
               aria-checked={selected}
+              hitSlop={{ top: 2, bottom: 2 }}
               style={[styles.choice, selected && styles.choiceOn]}
             >
               <Text style={[text.action, styles.choiceText, selected && styles.choiceTextOn]}>{name}</Text>
@@ -1167,28 +1168,46 @@ export function Loaded<T>({
   children,
   label,
   skeleton,
+  quiet = false,
 }: {
   q: ApiQuery<T>;
   children: (data: T) => ReactNode;
   label?: string;
   /** Drawn while loading, shaped like what's coming. Default: a card of pulsing lines. */
   skeleton?: ReactNode;
+  /** One banner (or the shell's pill) already says what failed and has Try again: a failure here is one quiet line. */
+  quiet?: boolean;
 }) {
   if (q.data !== undefined) {
     return (
       <>
-        {q.error ? (
-          <View style={styles.stale}>
-            <Led on tint={color.loss} still size={5} />
-            <Text style={[text.fine, styles.staleText]}>{`Not up to date. ${q.error.message}`}</Text>
-          </View>
-        ) : null}
+        {q.error ? <StaleNote error={q.error} /> : null}
         {children(q.data)}
       </>
     );
   }
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />;
+  if (q.error) return quiet ? <NotLoaded /> : <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />;
   return q.loading ? (skeleton ?? <Loading label={label} />) : null;
+}
+
+/** Over data that's on screen but didn't refresh: a still loss light and what went wrong. */
+export function StaleNote({ error }: { error: { message: string } }) {
+  return (
+    <View style={styles.stale}>
+      <Led on tint={color.loss} still size={5} />
+      <Text style={[text.fine, styles.staleText]}>{`Not up to date. ${error.message}`}</Text>
+    </View>
+  );
+}
+
+/** In place of a section that failed to load while one banner above says why: a still light and two words. */
+export function NotLoaded() {
+  return (
+    <View style={styles.stale}>
+      <Led on tint={color.loss} still size={5} />
+      <Text style={[text.fine, styles.staleText]}>Not loaded.</Text>
+    </View>
+  );
 }
 
 /** Words the app uses everywhere for things that aren't real yet. */
@@ -1268,7 +1287,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   stretch: { alignSelf: 'stretch' },
   fieldLabel: { marginBottom: 6 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, padding: 2, borderRadius: 24, backgroundColor: color.sunk, boxShadow: shadow.inset, alignSelf: 'flex-start' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 2, borderRadius: 24, backgroundColor: color.sunk, boxShadow: shadow.inset, alignSelf: 'flex-start' },
   choice: { height: 44, minWidth: 52, paddingHorizontal: 12, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   choiceOn: { backgroundColor: color.ink },
   choiceText: { fontFamily: font.monoMedium, fontSize: 12, letterSpacing: 0.24, textTransform: 'none', color: color.ink2 },

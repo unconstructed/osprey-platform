@@ -17,8 +17,9 @@ import { PillRoom, refreshControl } from '../../components/ScreenFrame';
 import { SignalCard } from '../../components/SignalCard';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
-import { Button, Empty, ErrorBox, Led, Loaded, Meta, Section, SECTION_HEAD } from '../../components/ui';
+import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
+import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useScrollToTop } from '../../hooks/scrollTop';
 import { useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
@@ -119,6 +120,16 @@ export function HomeScreen() {
   const endCelebration = useCallback(() => setCelebrate(false), []);
   const own = [rules, recurring];
   const ownError = own.find((q) => q.error && q.data === undefined)?.error;
+  // When Osprey can't be reached, or several sections failed, one message says so with one Try again (the shell's
+  // pill, or the banner under the range keys) and each section shows a quiet "Not loaded." instead of its own box.
+  const offline = usePriceHealth() === 'offline';
+  const failed = [account, approvals, subs, ...own].filter((q) => q.error && q.data === undefined);
+  const historyFailed = !!history.error;
+  const quiet = offline || failed.length + (historyFailed ? 1 : 0) > 1;
+  const retryAll = () => {
+    failed.forEach((q) => void q.refresh());
+    if (historyFailed) void history.refresh();
+  };
 
   // Pull to refresh (phones): everything on the page asks again.
   const queries = [account, bank, approvals, permission, subs, strategies, rules, recurring];
@@ -162,7 +173,7 @@ export function HomeScreen() {
         ) : undefined
       }
     >
-      <Loaded q={approvals} label="Loading approvals" skeleton={<ApprovalSkeleton />}>
+      <Loaded q={approvals} label="Loading approvals" skeleton={<ApprovalSkeleton />} quiet={quiet}>
         {() =>
           actions.cards.length === 0 ? (
             <Empty title="Nothing to approve" body="Anything set to Approve each trade asks here first, for your yes or no." />
@@ -199,7 +210,7 @@ export function HomeScreen() {
       title="Strategies"
       meta={subs.data ? <Meta>{strategiesMeta(subs.data, paused, strategies.data, permission.data)}</Meta> : undefined}
     >
-      <Loaded q={subs} label="Loading strategies" skeleton={<RowsSkeleton label="Loading strategies" rows={1} rowHeight={80} />}>
+      <Loaded q={subs} label="Loading strategies" skeleton={<RowsSkeleton label="Loading strategies" rows={1} rowHeight={80} />} quiet={quiet}>
         {(list) =>
           list.length === 0 ? (
             <Empty
@@ -241,7 +252,11 @@ export function HomeScreen() {
       {rules.data && recurring.data ? (
         <AutomationsCard rules={rules.data} recurring={recurring.data} paused={paused} permission={permission.data} />
       ) : ownError ? (
-        <ErrorBox error={ownError} onRetry={() => own.forEach((q) => void q.refresh())} retrying={own.some((q) => q.refreshing)} />
+        quiet ? (
+          <NotLoaded />
+        ) : (
+          <ErrorBox error={ownError} onRetry={() => own.forEach((q) => void q.refresh())} retrying={own.some((q) => q.refreshing)} />
+        )
       ) : (
         <RowsSkeleton label="Loading rules and recurring buys" rows={2} />
       )}
@@ -279,10 +294,16 @@ export function HomeScreen() {
               onLayout={(e) => setDisplay(toBox(e))}
             />
             <RangeKeys value={range} onChange={setRange} />
-            {account.error && !account.data ? (
-              <View style={styles.gap16}>
-                <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
-              </View>
+            {quiet ? (
+              offline ? null : (
+                <View style={styles.gap16}>
+                  <ErrorBox
+                    error={(failed[0]?.error ?? history.error)?.message ?? "Some of Home didn't load."}
+                    onRetry={retryAll}
+                    retrying={failed.some((q) => q.refreshing) || history.refreshing}
+                  />
+                </View>
+              )
             ) : history.error ? (
               <View style={styles.gap16}>
                 <ErrorBox error={history.error} onRetry={() => void history.refresh()} retrying={history.refreshing} />
@@ -296,7 +317,7 @@ export function HomeScreen() {
             {fresh ? [getStarted, approvalsSection] : [approvalsSection, strategiesSection, ownSection]}
 
             <Section n={n2(num.holdings)} title="Holdings" meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
-              <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />}>
+              <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
                 {(a) => <HoldingsCard holdings={a.holdings} tints={tints} pools={pools} onOpenPool={(id) => push({ name: 'subscription', id })} />}
               </Loaded>
             </Section>

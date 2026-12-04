@@ -25,7 +25,7 @@ import {
   reminderText,
   smallerCap,
 } from './logic';
-import { SavedBar, useSavedFlash } from './parts';
+import { SavedBar, useSavedFlash } from '../../components/SavedBar';
 
 // The auto-trading permission (simulated for the alpha): what Auto-trade may do without asking each time.
 
@@ -84,7 +84,6 @@ function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>;
     }
     const done = await run(() => api.grantPermission({ maxPerTradeUsd: trade, maxPerDayUsd: day }), {
       invalidates: CHANGES,
-      success: active ? 'Permission renewed for 90 days.' : 'Auto-trading permission is on.',
     });
     setSheet(null);
     if (done) onGranted();
@@ -99,7 +98,7 @@ function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>;
       title={TITLE}
       pinned={
         granted ? (
-          <SavedBar label="Permission on" />
+          <SavedBar label="Permission on for 90 days" />
         ) : (
           <Button
             label={active ? 'Grant again for 90 days' : 'Grant permission'}

@@ -10,7 +10,7 @@ import { formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
 import { last4Problem, PRETEND_BANK_NOTE } from './bank';
-import { CASH_CHANGES, TransferList, useBank } from './BankParts';
+import { CASH_CHANGES, CashSkeleton, TransferList, useBank } from './BankParts';
 
 /** The pretend bank: link or unlink it, add cash, cash out, and the transfers. Other tabs push it too. */
 export function BankScreen() {
@@ -34,7 +34,7 @@ export function BankScreen() {
     ) : undefined;
   return (
     <ScreenFrame title="Pretend bank" pinned={pinned}>
-      <Loaded q={q} label="Loading your pretend bank">
+      <Loaded q={q} skeleton={<CashSkeleton label="Loading your pretend bank" />}>
         {(bank) => (
           <BankBody
             bank={bank}

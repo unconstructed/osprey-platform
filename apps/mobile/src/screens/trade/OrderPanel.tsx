@@ -14,7 +14,8 @@ import { describeFill, FEE_PCT, MIN_ORDER_USD, orderProblem, previewOrder } from
 
 // Buy or sell one coin from the free pool at the live price: POST /trades. "Sell all" sends all: true, so the server
 // sells the whole holding at its own price. The form and its one action come apart, so a screen can pin the action
-// in the thumb zone (above the keyboard while typing) and a sheet can put it in its footer.
+// in the thumb zone (above the keyboard while typing) and a sheet can put it in its footer. After a fill the form
+// stays as it was, with the receipt under it, so the next trade is one tap away; typing or a preset clears it.
 
 const PRESETS = [25, 100, 500];
 const SIDES = [
@@ -37,15 +38,13 @@ export type OrderInput = {
   heldQty: number;
   /** Your most per trade; null: no limit. */
   maxPerTradeUsd?: number | null;
-  /** After a fill the action becomes Done, which calls this (close the sheet, go back). */
-  onDone: () => void;
 };
 
 /**
- * The order form (`form`) and its one action (`action`): Buy BTC / Sell ETH, then Done
- * once it has filled. A new account (Demo reset) needs a fresh one: key the caller on it.
+ * The order form (`form`) and its one action (`action`): Buy BTC / Sell ETH. A fill shows
+ * its receipt under the form. A new account (Demo reset) needs a fresh one: key the caller on it.
  */
-export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd, onDone }: OrderInput): { form: ReactNode; action: ReactNode } {
+export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd }: OrderInput): { form: ReactNode; action: ReactNode } {
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('100');
   const [all, setAll] = useState(false);
@@ -93,13 +92,6 @@ export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd, on
       void invalidate(...TRADE_CHANGES);
     }
   };
-
-  if (fill) {
-    return {
-      form: <Receipt fill={fill} />,
-      action: <Button label="Done" variant="secondary" onPress={onDone} />,
-    };
-  }
 
   const verb = sellAll ? `Sell all ${coin}` : `${buying ? 'Buy' : 'Sell'} ${coin}`;
   const fullLabel = sellAll ? verb : usd !== null ? `${buying ? 'Buy' : 'Sell'} ${formatUsd(usd)} of ${coin}` : verb;
@@ -187,6 +179,11 @@ export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd, on
           <ErrorBox error={result.error} />
         </View>
       ) : null}
+      {fill ? (
+        <View style={styles.receipt}>
+          <Receipt fill={fill} />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -227,5 +224,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   chips: { flexDirection: 'row', gap: 8, marginTop: 8 },
   preview: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  receipt: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
   receiptHead: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 });

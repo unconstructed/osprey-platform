@@ -39,7 +39,6 @@ function CoinBody({ coin }: { coin: TradeCoin }) {
     cash: a ? a.free.cash : null,
     heldQty: a ? freeQty(a, coin) : 0,
     maxPerTradeUsd: me.limits.maxPerTradeUsd,
-    onDone: () => (nav.canGoBack ? nav.back() : nav.selectTab('trade')),
   });
   const refresh = usePullToRefresh(() => {
     void account.refresh();

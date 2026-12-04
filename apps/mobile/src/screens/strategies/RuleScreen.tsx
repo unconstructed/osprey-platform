@@ -1,13 +1,13 @@
 import type { Rule, RuleTemplate, TradeCoin } from '@osprey/shared';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
+import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, PlaceholderBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatWhen } from '../../lib/format';
-import { haptics } from '../../lib/haptics';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
@@ -63,6 +63,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
   const { run, busy } = useRun();
   const activity = useApi('activity:recent100', () => api.getActivity({ limit: 100 }));
   const [deleting, setDeleting] = useState(false);
+  const [saved, flash] = useSavedFlash();
   const on = rule.status === 'active';
   const stopLoss = Number(rule.params.stopLossPct);
   const takeProfit = rule.params.takeProfitPct !== undefined ? Number(rule.params.takeProfitPct) : null;
@@ -76,8 +77,9 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
     };
   };
   const save = async (v: RuleValues) => {
-    const saved = await run(() => api.updateRule(rule.id, patchOf(v)), { invalidates: AFTER_RULE_CHANGE, success: 'Changes saved' });
-    if (saved) haptics.success();
+    const done = await run(() => api.updateRule(rule.id, patchOf(v)), { invalidates: AFTER_RULE_CHANGE });
+    // The check draws itself in the pinned bar (with a light haptic).
+    if (done) flash();
   };
   const toggle = () =>
     run(() => api.updateRule(rule.id, { status: on ? 'paused' : 'active' }), { invalidates: AFTER_RULE_CHANGE, success: on ? 'Rule paused' : 'Rule on again' });
@@ -99,22 +101,10 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
     >
       {({ fields, values, problem, submit, reset }) => {
         // Undo and Save come up in the thumb zone once something differs from the saved rule.
-        const pinned = Object.keys(patchOf(values)).length ? (
-          <Appear>
-            <View style={shared.buttons}>
-              <Button label="Undo changes" variant="secondary" onPress={reset} style={styles.undo} />
-              <Button
-                label="Save changes"
-                variant="primary"
-                onPress={submit}
-                loading={busy && !deleting}
-                disabled={problem !== null}
-                accessibilityLabel={problem ? `Save changes. ${problem}` : undefined}
-                style={styles.save}
-              />
-            </View>
-            {problem ? <Text style={[text.fine, shared.gap8]}>{problem}</Text> : null}
-          </Appear>
+        const pinned = saved ? (
+          <SavedBar label="Changes saved" />
+        ) : Object.keys(patchOf(values)).length ? (
+          <UndoSaveBar onUndo={reset} onSave={submit} busy={busy && !deleting} problem={problem} />
         ) : undefined;
         return (
           <ScreenFrame title={rule.name} pinned={pinned}>
@@ -188,8 +178,3 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
     </RuleForm>
   );
 }
-
-const styles = StyleSheet.create({
-  undo: { flex: 1 },
-  save: { flex: 1.618 },
-});

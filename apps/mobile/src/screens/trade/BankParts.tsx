@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidate, useApi, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
-import { Card, Empty, Led, Row } from '../../components/ui';
+import { Card, Empty, Led, Row, Skeleton } from '../../components/ui';
 import { announce } from '../../lib/announce';
 import { text } from '../../theme';
 import { anyPending, transferAmount, transferStatus, transferTitle } from './bank';
@@ -84,7 +84,28 @@ export function CashReceipt({ title, body }: { title: string; body: string }) {
   );
 }
 
+/** While the bank loads: a card shaped like the bank line and the amount field, then two transfer rows. */
+export function CashSkeleton({ label }: { label: string }) {
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} aria-busy>
+      <Card padded>
+        <Skeleton width={48} height={12} />
+        <Skeleton width={180} height={20} style={styles.gap8} />
+        <Skeleton width="100%" height={56} radius={12} style={styles.gap16} />
+        <Skeleton width={200} height={12} style={styles.gap8} />
+      </Card>
+      <Card padded style={styles.gap16}>
+        <Skeleton width="60%" height={14} />
+        <Skeleton width="40%" height={12} style={styles.gap8} />
+        <Skeleton width="60%" height={14} style={styles.gap16} />
+        <Skeleton width="40%" height={12} style={styles.gap8} />
+      </Card>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
   grow: { flex: 1 },
   clip: { overflow: 'hidden' },

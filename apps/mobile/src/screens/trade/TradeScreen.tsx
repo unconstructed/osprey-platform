@@ -252,7 +252,6 @@ function OrderSheet({
     cash: account ? account.free.cash : null,
     heldQty: account ? freeQty(account, coin) : 0,
     maxPerTradeUsd: me.limits.maxPerTradeUsd,
-    onDone: onClose,
   });
   return (
     <Sheet visible={visible} kind="panel" title={COIN_NAMES[coin]} onClose={onClose} onClosed={onClosed} footer={order.action}>

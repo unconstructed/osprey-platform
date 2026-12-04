@@ -8,8 +8,9 @@ import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, Led, Loaded, Meta, PlaceholderBadge, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, PlaceholderBadge, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
+import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { anyNeedsPermission, runState } from '../../lib/runState';
@@ -48,9 +49,23 @@ export function StrategiesScreen() {
     },
     queries.some((q) => q.refreshing),
   );
+  // Osprey unreachable, or several lists failed: one message with one Try again (the shell's pill, or the banner
+  // below) and each section a quiet "Not loaded." instead of its own box.
+  const offline = usePriceHealth() === 'offline';
+  const failed = queries.filter((q) => q.error && q.data === undefined);
+  const quiet = offline || failed.length > 1;
 
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
+      {quiet && !offline ? (
+        <View style={styles.banner}>
+          <ErrorBox
+            error={failed[0]?.error ?? "Some of Strategies didn't load."}
+            onRetry={() => failed.forEach((q) => void q.refresh())}
+            retrying={failed.some((q) => q.refreshing)}
+          />
+        </View>
+      ) : null}
       <Section n="01" title="Your level" meta={myLevel?.placeholderFields.length ? <PlaceholderBadge /> : undefined}>
         <Card padded>
           <View style={shared.between}>
@@ -66,6 +81,14 @@ export function StrategiesScreen() {
             <View accessibilityRole="progressbar" accessibilityLabel="Loading your level" aria-busy style={shared.gap16}>
               <Skeleton width="100%" height={16} />
               <Skeleton width="70%" height={16} style={shared.gap8} />
+            </View>
+          ) : levels.error ? (
+            <View style={shared.gap16}>
+              {quiet ? (
+                <NotLoaded />
+              ) : (
+                <ErrorBox error={levels.error} onRetry={() => void levels.refresh()} retrying={levels.refreshing} />
+              )}
             </View>
           ) : null}
           <Text style={[text.fine, shared.gap8]}>Strategies above your level ask you to confirm first.</Text>
@@ -83,7 +106,7 @@ export function StrategiesScreen() {
           ) : undefined
         }
       >
-        <Loaded q={subs} label="Loading your strategies" skeleton={<RowsSkeleton label="Loading your strategies" rows={1} rowHeight={64} />}>
+        <Loaded q={subs} label="Loading your strategies" skeleton={<RowsSkeleton label="Loading your strategies" rows={1} rowHeight={64} />} quiet={quiet}>
           {(list) =>
             list.length === 0 ? (
               <Card padded>
@@ -121,7 +144,7 @@ export function StrategiesScreen() {
         <ScrollRow style={styles.filter}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
-        <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />}>
+        <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
             if (!shown.length) {
@@ -164,7 +187,7 @@ export function StrategiesScreen() {
       </Section>
 
       <Section n="05" title="Rules" meta={<PlaceholderBadge />}>
-        <Loaded q={rules} label="Loading your rules" skeleton={<RowsSkeleton label="Loading your rules" rows={1} />}>
+        <Loaded q={rules} label="Loading your rules" skeleton={<RowsSkeleton label="Loading your rules" rows={1} />} quiet={quiet}>
           {(list) => {
             const on = list.filter((r) => r.status === 'active').length;
             return (
@@ -286,6 +309,7 @@ function StrategyCard({ strategy: s, mine, onOpen }: { strategy: Strategy; mine:
 }
 
 const styles = StyleSheet.create({
+  banner: { marginBottom: 16 },
   filter: { marginBottom: 16 },
   clip: { overflow: 'hidden' },
   summary: { marginTop: 4, fontSize: 14, lineHeight: 20 },

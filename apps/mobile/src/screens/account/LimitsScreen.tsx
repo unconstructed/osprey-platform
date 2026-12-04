@@ -8,7 +8,7 @@ import { Button, Card, Choice, Meta, OptionalAmountField, Section } from '../../
 import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
-import { SavedBar, useSavedFlash } from './parts';
+import { SavedBar, useSavedFlash } from '../../components/SavedBar';
 import { formatCap, LIMIT_MAX_USD, LIMIT_MIN_USD, limitsPatch, limitsSummary, optionalAmount, SLIPPAGE_OPTIONS, withCurrent } from './logic';
 
 // The most per trade, the most per day and slippage (PUT /me/limits). The trade and day limits are optional: none
@@ -40,7 +40,7 @@ export function LimitsScreen() {
 
   async function save() {
     if (!patch) return;
-    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'permission', 'activity'], success: 'Limits saved.' });
+    const done = await run(() => api.setLimits(patch), { invalidates: ['me', 'permission', 'activity'] });
     if (done) flash();
   }
 
