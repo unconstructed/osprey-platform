@@ -11,7 +11,7 @@ import { HoldingsCard, holdingsMeta, withShares, type HoldingsState } from '../c
 import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
 import { PaperGrid } from '../components/PaperGrid';
 import { RangeKeys } from '../components/RangeKeys';
-import { Container, PillRoom } from '../components/ScreenFrame';
+import { Container, PillRoom, refreshControl } from '../components/ScreenFrame';
 import { SetupCard } from '../components/SetupCard';
 import { SignalCard, signalMeta } from '../components/SignalCard';
 import { StrategiesCard, strategiesMeta } from '../components/StrategiesCard';
@@ -21,6 +21,7 @@ import { Led, Meta, Section, SECTION_HEAD } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { usePriceHealth } from '../hooks/prices';
+import { usePullToRefresh } from '../hooks/refresh';
 import { useValueHistory } from '../hooks/useValueHistory';
 import { useWalletBalances } from '../hooks/useWalletBalances';
 import { change24hPct } from '../lib/coinbase';
@@ -221,6 +222,13 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
     }
     return out;
   }, [live, account, priceMap]);
+
+  // Pull to refresh: prices, the wallet in Live, and a chart that didn't load.
+  const refresh = usePullToRefresh(() => {
+    prices.retry();
+    if (live && wallet.status === 'in') walletRead.refresh();
+    if (history.failed) history.retry();
+  }, prices.fetching || walletRead.refreshing);
 
   // Approve fills at the live price, so it waits for one: not late, not offline (as the order sheet does).
   const priced = usePriceHealth() === 'live' && quotes[SIGNAL.coin] !== undefined;
@@ -489,6 +497,7 @@ export function HomeScreen({ mode, onModeChange }: { mode: AccountMode; onModeCh
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.grow}
+        refreshControl={refreshControl(refresh, insets.top + 8)}
       >
         <View
           ref={contentRef}

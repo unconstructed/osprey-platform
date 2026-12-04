@@ -9,6 +9,7 @@ import { Notice } from '../components/StateView';
 import { Button, Card, Led, Meta, MoneyText, Section, SinceStartText, Skeleton } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { pricesDown, usePriceHealth } from '../hooks/prices';
+import { usePullToRefresh } from '../hooks/refresh';
 import { formatAgo, formatUsd } from '../lib/format';
 import { marketPulse, sinceBought, sinceStart, type Change } from '../lib/insights';
 import { FEE_PCT, pulseText } from '../lib/order';
@@ -34,7 +35,8 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   const layout = useLayout();
   const phone = layout.kind === 'phone';
   const { navigate } = useSession();
-  const { quotes, loading } = usePrices();
+  const { quotes, loading, retry, fetching } = usePrices();
+  const refresh = usePullToRefresh(retry, fetching);
   const down = pricesDown(usePriceHealth());
   const { account } = useDemo();
 
@@ -127,7 +129,7 @@ export function TradeScreen({ mode, onModeChange }: Props) {
   ) : null;
 
   return (
-    <ScreenFrame name="Trade" mode={mode} onModeChange={onModeChange}>
+    <ScreenFrame name="Trade" mode={mode} onModeChange={onModeChange} refresh={refresh}>
       {/* Wide screens: the fixed header already gives the page its top space. */}
       <Section n="01" title="Pretend money" flush={!phone} meta={<Meta led={<Led on tint={color.mustard} />}>Demo</Meta>}>
         <MoneyCard

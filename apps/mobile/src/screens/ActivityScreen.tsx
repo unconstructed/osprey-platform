@@ -10,6 +10,7 @@ import { TradeDetailsSheet, type WorthNow } from '../components/TradeDetailsShee
 import { Appear, Button, Card, CoinMark, Led, Meta, MoneyText, Section, Skeleton, Tap, webOnly } from '../components/ui';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
+import { usePullToRefresh } from '../hooks/refresh';
 import { haptics } from '../lib/haptics';
 import { canStartOver, cashMoved, clockTime, freshFillIds, resetFacts, tradeCount, unsoldBuyIds } from '../lib/activity';
 import { formatPrice, formatQty, formatSignedPct, formatSignedUsd, formatStarted, formatUsd, readsAsLoss } from '../lib/format';
@@ -42,7 +43,12 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const table = twoCols && tableFits(layout.contentWidth, layout.cardGap, layout.cardPad);
   const { navigate, seenFillCount } = useSession();
   const { account, reset, loadFailed, retryLoad, saveFailures } = useDemo();
-  const { quotes, loading: pricesLoading } = usePrices();
+  const { quotes, loading: pricesLoading, retry: retryPrices, fetching } = usePrices();
+  // Pull to refresh: the prices behind "Now", and the saved account if it didn't open.
+  const refresh = usePullToRefresh(() => {
+    retryPrices();
+    if (loadFailed) retryLoad();
+  }, fetching);
   const toast = useToast();
   // Trades made since Activity was last open, read once as it opens (the shell counts
   // them all as seen straight after), so they light up this time only.
@@ -212,7 +218,7 @@ export function ActivityScreen({ mode, onModeChange }: Props) {
   const resetButton = <Button key="reset" label="Reset Demo" variant="danger" onPress={confirmReset} />;
 
   return (
-    <ScreenFrame name="Activity" mode={mode} onModeChange={onModeChange}>
+    <ScreenFrame name="Activity" mode={mode} onModeChange={onModeChange} refresh={refresh}>
       <Sheet
         visible={confirmOpen}
         onClose={keepDemo}

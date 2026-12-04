@@ -1,6 +1,6 @@
 import type { AccountMode } from '@osprey/shared';
 import { Children, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, KeyboardAvoidingView, Platform, RefreshControl, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardShown, useLayout } from '../hooks/layout';
@@ -62,6 +62,26 @@ export function PillRoom({ gap }: { gap: number }) {
   return <Animated.View style={{ height: t.interpolate({ inputRange: [0, 1], outputRange: [0, room] }) }} />;
 }
 
+export type Refresh = { refreshing: boolean; onRefresh: () => void };
+
+/**
+ * Pull to refresh on phones and tablets, in the palette. None on the web: there it would
+ * wrap the scroll view in another box, and the prices pill already offers Try again.
+ */
+export function refreshControl(refresh: Refresh | undefined, offset: number) {
+  if (!refresh || Platform.OS === 'web') return undefined;
+  return (
+    <RefreshControl
+      refreshing={refresh.refreshing}
+      onRefresh={refresh.onRefresh}
+      tintColor={color.ink2}
+      colors={[color.ink]}
+      progressBackgroundColor={color.surface}
+      progressViewOffset={offset}
+    />
+  );
+}
+
 /** The space ScreenFrame leaves between the bar and its first content: the phone title's margin, or the wide top padding. */
 const TOP_GAP = { phone: 16, wide: 24 } as const;
 
@@ -75,10 +95,12 @@ type Props = {
   action?: ReactNode;
   /** Phones: the screen's main action, pinned above the tab bar. */
   pinned?: ReactNode;
+  /** Pull to refresh (phones and tablets), for screens with something to fetch again. */
+  refresh?: Refresh;
   children: ReactNode;
 };
 
-export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, children }: Props) {
+export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, refresh, children }: Props) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -118,6 +140,7 @@ export function ScreenFrame({ name, title, mode, onModeChange, action, pinned, c
         automaticallyAdjustKeyboardInsets={phone}
         keyboardDismissMode={phone ? 'interactive' : 'none'}
         keyboardShouldPersistTaps="handled"
+        refreshControl={refreshControl(refresh, insets.top + 8)}
       >
         <View
           onLayout={measure}

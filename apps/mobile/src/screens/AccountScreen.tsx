@@ -11,6 +11,7 @@ import { Button, Card, Led, Meta, MoneyText, Section, SinceStartText, Skeleton, 
 import { useLogin, WalletPrompt } from '../components/WalletPrompt';
 import { BASE_SEPOLIA } from '../config';
 import { useLayout } from '../hooks/layout';
+import { usePullToRefresh } from '../hooks/refresh';
 import { useWalletBalances } from '../hooks/useWalletBalances';
 import {
   accountColumns,
@@ -56,7 +57,7 @@ export function AccountScreen({ mode, onModeChange }: Props) {
   const wallet = useWallet();
   const { setup } = useSession();
   const { login, opening } = useLogin(wallet);
-  const { browserOffline: offline } = usePrices();
+  const { browserOffline: offline, retry: retryPrices, fetching } = usePrices();
   const read = useWalletBalances(wallet.status === 'in' ? wallet.address : null, offline);
   const loggedIn = wallet.status === 'in';
   const view = balancesView({ balances: read.balances, failed: read.failed, loading: read.loading, offline });
@@ -67,6 +68,11 @@ export function AccountScreen({ mode, onModeChange }: Props) {
   const n = sectionNumbers(columns);
   const meta = walletMeta(wallet.status);
   useReadWhenBackOnline(offline, loggedIn, read.refresh);
+  // Pull to refresh: the wallet's balances when logged in, and the prices behind the Demo's worth.
+  const refresh = usePullToRefresh(() => {
+    retryPrices();
+    if (loggedIn && !offline) read.refresh();
+  }, fetching || read.refreshing);
 
   // The one primary: pinned above the tab bar on phones, top right wider up.
   const loginButton = wallet.status === 'out' ? <Button label="Log in" variant="primary" onPress={login} loading={opening} /> : null;
@@ -129,7 +135,7 @@ export function AccountScreen({ mode, onModeChange }: Props) {
   };
 
   return (
-    <ScreenFrame name="Account" mode={mode} onModeChange={onModeChange} pinned={loginButton} action={loginButton ?? refreshButton}>
+    <ScreenFrame name="Account" mode={mode} onModeChange={onModeChange} pinned={loginButton} action={loginButton ?? refreshButton} refresh={refresh}>
       {/* Keyed sections, so the login that brings in the test money doesn't remount the
           wallet and lose its "Wallet ready" moment. */}
       {wide ? (
