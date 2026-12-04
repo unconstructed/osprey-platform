@@ -1,4 +1,4 @@
-import { accountColumns, balancedWidth, balancesView, demoSince, sectionNumbers, walletMeta } from '../account';
+import { accountColumns, BALANCES_NOTICE, balancedWidth, balancesNotice, balancesView, demoSince, sectionNumbers, walletMeta } from '../account';
 
 describe('walletMeta', () => {
   it('says Checking, unlit, while the login is being checked', () => {
@@ -46,6 +46,23 @@ describe('balancesView', () => {
 
   it('never claims old balances when nothing was ever read', () => {
     expect(balancesView({ balances: null, failed: true, loading: false })).toEqual({ notice: 'unread', body: 'none' });
+  });
+});
+
+describe('balancesNotice', () => {
+  it('says what happened after the first failed read', () => {
+    expect(balancesNotice('stale', 1)).toBe(BALANCES_NOTICE.stale);
+    expect(balancesNotice('unread', 1)).toBe(BALANCES_NOTICE.unread);
+  });
+
+  it('changes its words when a second read in a row fails, so a failed retry shows', () => {
+    expect(balancesNotice('stale', 2)).toBe("Balances may be out of date. Base Sepolia still isn't answering.");
+    expect(balancesNotice('unread', 3)).toBe("Balances didn't load. Base Sepolia still isn't answering.");
+  });
+
+  it('never blames Base Sepolia while offline', () => {
+    expect(balancesNotice('offline', 0)).toBe(BALANCES_NOTICE.offline);
+    expect(balancesNotice('offline', 4)).toBe(BALANCES_NOTICE.offline);
   });
 });
 

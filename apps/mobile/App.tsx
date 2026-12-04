@@ -75,7 +75,8 @@ function Shell() {
   useEffect(() => {
     if (loadFailures <= toldLoad.current) return;
     toldLoad.current = loadFailures;
-    const again = retrying.current === 'load';
+    // The first failure is the one at start-up; any later one came from a Try again (here, Activity or Account).
+    const again = loadFailures > 1 || retrying.current === 'load';
     retrying.current = null;
     toast.show({
       text: again ? "Your Demo account still didn't open." : "Your Demo account didn't open.",

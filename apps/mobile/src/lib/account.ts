@@ -20,7 +20,10 @@ export type BalancesView = {
    * ('stale'), or none came back at all ('unread').
    */
   notice: 'offline' | 'stale' | 'unread' | null;
-  /** 'loading': skeletons. 'empty': both zero, so a way to get some. 'rows': the two balances. 'none': nothing to show. */
+  /**
+   * 'loading': skeletons. 'empty': both zero, so a way to get some. 'rows': the two
+   * balances. 'none': nothing read yet, so the rows show dashes (and keep their place).
+   */
   body: 'loading' | 'empty' | 'rows' | 'none';
 };
 
@@ -48,6 +51,18 @@ export const BALANCES_NOTICE = {
   stale: "Balances may be out of date. Base Sepolia isn't answering.",
   unread: "Balances didn't load. Base Sepolia isn't answering.",
 } as const;
+
+/**
+ * The notice's words. From the second failed read in a row (a Try again that didn't
+ * work, say), it says Base Sepolia *still* isn't answering, so a retry that fails
+ * changes what's on screen instead of putting the same banner back.
+ */
+export function balancesNotice(notice: NonNullable<BalancesView['notice']>, failures: number): string {
+  if (notice === 'offline' || failures < 2) return BALANCES_NOTICE[notice];
+  return notice === 'stale'
+    ? "Balances may be out of date. Base Sepolia still isn't answering."
+    : "Balances didn't load. Base Sepolia still isn't answering.";
+}
 
 export type AccountSection = 'setup' | 'wallet' | 'money' | 'demo';
 

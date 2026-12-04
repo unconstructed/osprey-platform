@@ -64,20 +64,24 @@ export function Notice({
   title,
   body,
   action,
+  live,
   style,
 }: {
   tone: 'error' | 'info';
   title?: string;
   body: string;
   action?: { label: string; onPress: () => void; loading?: boolean };
+  /** Read out when it changes. Default: errors are. Off when the screen announces it itself. */
+  live?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const error = tone === 'error';
+  const polite = live ?? error;
   return (
     <View
       style={[styles.notice, style]}
-      aria-live={error ? 'polite' : undefined}
-      accessibilityLiveRegion={error ? 'polite' : 'none'}
+      aria-live={polite ? 'polite' : undefined}
+      accessibilityLiveRegion={polite ? 'polite' : 'none'}
     >
       <View style={styles.noticeRow}>
         {/* As tall as the first line, so the icon sits centred on it. */}
