@@ -169,7 +169,7 @@ export function HomeScreen() {
       title="Approvals"
       meta={
         approvals.data ? (
-          <Meta led={<Led on={waiting > 0 && !paused} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
+          <Meta led={<Led on={waiting > 0 && !paused} tint={color.ink} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
         ) : undefined
       }
     >

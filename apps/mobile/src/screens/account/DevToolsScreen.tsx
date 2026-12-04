@@ -172,7 +172,7 @@ function About() {
     if (!deviceId) return;
     try {
       await Clipboard.setStringAsync(deviceId);
-      toast.show('Device id copied.');
+      toast.show('Device id copied.', 'success');
     } catch {
       toast.show("Couldn't copy here. Press and hold the id to copy it.", 'error');
     }

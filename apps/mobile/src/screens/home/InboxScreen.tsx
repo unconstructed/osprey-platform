@@ -32,9 +32,8 @@ export function InboxScreen() {
   const unread = paged.items?.filter((m) => !isRead(m)).length ?? 0;
 
   const markRead = async (ids: string[], call: () => Promise<unknown>) => {
-    setReadHere((had) => [...had, ...ids]);
     const done = await run(call, { invalidates: ['inbox'] });
-    if (done === undefined) setReadHere((had) => had.filter((id) => !ids.includes(id)));
+    if (done !== undefined) setReadHere((had) => [...had, ...ids]);
   };
   const markOne = (m: InboxMessage) => markRead([m.id], () => api.markRead(m.id));
   const open = (m: InboxMessage) => {

@@ -1,6 +1,6 @@
 import type { Approval } from '@osprey/shared';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { formatCountdown, formatPrice, formatQty, formatUsd } from '../lib/format';
 import { amountChange, approvalTitle, secondsLeft, type Outcome } from '../screens/home/approvalCards';
@@ -66,6 +66,7 @@ export function SignalCard({
   /** The screen's one orange action. In a list only the first waiting card's Approve is; the rest are ink. */
   primary?: boolean;
 }) {
+  const narrow = useWindowDimensions().width < 340;
   const now = useNow(outcome === null);
   const left = secondsLeft(approval, now);
 
@@ -109,9 +110,9 @@ export function SignalCard({
         {approval.priceAtDecision !== null ? `Suggested at ${formatPrice(approval.priceAtDecision)}. ` : ''}
         Pretend money, filled at the live price once you approve.
       </Text>
-      {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
+      {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. Under 340 wide "Skip trade" won't fit. */}
       <View style={styles.actions}>
-        <Button label="Skip trade" variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />
+        <Button label={narrow ? 'Skip' : 'Skip trade'} accessibilityLabel="Skip trade" variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />
         <Button
           label="Approve trade"
           icon="approve"

@@ -9,6 +9,7 @@ import { useReducedMotion } from '../../hooks/motion';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
+import { color } from '../../theme';
 import { leadId } from './approvalCards';
 import { ApprovalSkeleton } from './skeletons';
 import { useApprovalActions } from './useApprovalActions';
@@ -35,7 +36,7 @@ export function ApprovalsScreen() {
         title="Waiting for you"
         meta={
           approvals.data ? (
-            <Meta led={<Led on={waiting > 0 && !paused} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
+            <Meta led={<Led on={waiting > 0 && !paused} tint={color.ink} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
           ) : undefined
         }
       >

@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, ConfirmSheet, Led, Loaded, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section, useToast } from '../../components/ui';
+import { AmountField, Button, Card, Choice, ConfirmSheet, Led, Loaded, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section, StaleNote, useToast } from '../../components/ui';
 import { announce } from '../../lib/announce';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
@@ -27,7 +27,7 @@ export function SubscribeScreen({ slug }: { slug: string }) {
   const [done, setDone] = useState<Done | null>(null);
   // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
   if (q.data && done) return <Started strategy={q.data} {...done} />;
-  if (q.data) return <SubscribeForm strategy={q.data} onDone={setDone} />;
+  if (q.data) return <SubscribeForm strategy={q.data} onDone={setDone} stale={q.error} />;
   return (
     <ScreenFrame title="Subscribe">
       <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
@@ -39,7 +39,7 @@ export function SubscribeScreen({ slug }: { slug: string }) {
 
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
-function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r: Done) => void }) {
+function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me } = useSession();
   const nav = useNav();
   const account = useAccount();
@@ -123,6 +123,7 @@ function SubscribeForm({ strategy: s, onDone }: { strategy: Strategy; onDone: (r
 
   return (
     <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
+      {stale ? <StaleNote error={stale} /> : null}
       <Section n="01" title={s.own ? 'Your mix' : 'Settings'} meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
         <Card padded>
           <View style={shared.stack}>

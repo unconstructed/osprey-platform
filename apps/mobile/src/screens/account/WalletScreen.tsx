@@ -35,7 +35,7 @@ export function WalletScreen() {
       <Section
         n="01"
         title="Login"
-        meta={<Meta led={<Led on={wallet.status === 'in'} />}>{wallet.status === 'in' ? 'Logged in' : 'Logged out'}</Meta>}
+        meta={<Meta led={<Led on={wallet.status === 'in'} tint={color.ink} />}>{wallet.status === 'in' ? 'Logged in' : 'Logged out'}</Meta>}
       >
         {wallet.status === 'in' ? (
           <Card padded>
@@ -164,7 +164,6 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
       setSent({ hash, amount: amount.trim(), to: check.to });
       setTo('');
       setAmount('');
-      toast.show('Sent. Balances update once the network confirms it.');
       onSent();
     } catch (e) {
       toast.show(sendErrorMessage(e), 'error');
@@ -199,6 +198,7 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
               <SuccessMark size={32} />
               <Text style={[text.name, styles.grow]}>{`Sent ${sent.amount} test USDC to ${shortAddress(sent.to)}`}</Text>
             </View>
+            <Text style={[text.fine, styles.gap4]}>Balances update once the network confirms it.</Text>
             <Link label="See the send on BaseScan" url={`${BASE_SEPOLIA.explorer}/tx/${sent.hash}`} />
           </View>
         ) : null}

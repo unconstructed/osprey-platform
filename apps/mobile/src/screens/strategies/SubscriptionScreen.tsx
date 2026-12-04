@@ -7,7 +7,7 @@ import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
-import { AmountField, Button, Card, Choice, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, PlaceholderBadge, Section } from '../../components/ui';
+import { AmountField, Button, Card, Choice, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, PlaceholderBadge, Section, StaleNote } from '../../components/ui';
 import { checkAmount, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -29,7 +29,7 @@ export function SubscriptionScreen({ id }: { id: string }) {
   const strategy = useApi(sub ? `strategy:${sub.strategy}` : null, () => api.getStrategy(sub?.strategy ?? ''));
 
   // Loaded: its own frame, so Save can be pinned.
-  if (sub && strategy.data) return <Manage sub={sub} strategy={strategy.data} />;
+  if (sub && strategy.data) return <Manage sub={sub} strategy={strategy.data} stale={subs.error ?? strategy.error} />;
   return (
     <ScreenFrame title={strategy.data?.name ?? 'Your subscription'}>
       <Loaded q={subs} label="Loading your subscription" skeleton={<ValueSkeleton />}>
@@ -49,7 +49,8 @@ export function SubscriptionScreen({ id }: { id: string }) {
   );
 }
 
-function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy }) {
+/** `stale`: a refresh failed, so what's shown may be old (Loaded's note, drawn here as this screen has its own frame). */
+function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Strategy; stale?: { message: string } }) {
   const nav = useNav();
   const { me } = useSession();
   const { run, busy } = useRun();
@@ -80,6 +81,7 @@ function Manage({ sub, strategy: s }: { sub: Subscription; strategy: Strategy })
 
   return (
     <ScreenFrame title={s.name} pinned={pinned}>
+      {stale ? <StaleNote error={stale} /> : null}
       <Section n="01" title="Value" meta={s.own ? undefined : <PlaceholderBadge />}>
         <Card padded>
           <View style={shared.between}>

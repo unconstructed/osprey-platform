@@ -110,7 +110,7 @@ function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>;
       }
     >
       <Loaded q={q}>{() => null}</Loaded>
-      <Section n="01" title="Permission" meta={<Meta led={<Led on={status.on} />}>{status.label}</Meta>}>
+      <Section n="01" title="Permission" meta={<Meta led={<Led on={status.on} tint={color.ink} />}>{status.label}</Meta>}>
         <Card>
           <View style={styles.pad}>
             <View style={styles.head}>

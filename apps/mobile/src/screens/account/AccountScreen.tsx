@@ -63,7 +63,7 @@ export function AccountScreen() {
 
   return (
     <ScreenFrame title="Account">
-      <Section n="01" title="You" meta={<Meta led={<Led on={loggedIn} />}>{loggedIn ? 'Logged in' : 'This device'}</Meta>}>
+      <Section n="01" title="You" meta={<Meta led={<Led on={loggedIn} tint={color.ink} />}>{loggedIn ? 'Logged in' : 'This device'}</Meta>}>
         <Card>
           <Row first label="Login and wallet" detail={loginDetail} onPress={() => nav.push({ name: 'wallet' })} />
           <View style={styles.inset}>
