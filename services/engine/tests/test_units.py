@@ -274,6 +274,25 @@ def test_desk_sends_a_state_change_without_targets_and_skips_refused_settings(ca
         "Subscription sub-1: Fall to buy must be a whole number from 1% to 50%."]
 
 
+def test_desk_one_customers_failure_does_not_stop_the_others(caplog: Any) -> None:
+    entry = by_slug("steady-mix")
+
+    def decide(history: Any, settings: Any, state: Any, now: Any) -> Any:
+        if state.get("broken"):
+            raise KeyError("a state today's code cannot read")
+        return entry.decide(history, settings, state, now)
+
+    desk, bars = Desk(entry._replace(decide=decide)), flat(12)
+    last = bars["BTC"][-1].t
+    jobs = [{**job({} if n != 2 else {"broken": True}, cryptoSharePct=60), "id": f"sub-{n}"} for n in (1, 2, 3)]
+    with caplog.at_level("ERROR"):
+        out = desk.decide(lambda: bars, last, 1, jobs, NOW)
+        assert [d["subscriptionId"] for d in out] == ["sub-1", "sub-3"]
+        assert desk.decide(lambda: bars, last, 1, jobs, NOW) == []  # the broken one waits for the next bar
+        assert desk.decide(lambda: bars, last + 300, 1, jobs, NOW) == []  # tried again, said once
+    assert [r.getMessage() for r in caplog.records] == ["Subscription sub-2 could not be decided"]
+
+
 class WorkApi:
     """GET work answers `jobs`; POST decisions are recorded."""
 

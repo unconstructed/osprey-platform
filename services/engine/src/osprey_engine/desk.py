@@ -58,16 +58,19 @@ class Desk:
             if self.done.get(sub_id) == (settings, last_start) or seq <= self.sent.get(sub_id, -1):
                 continue
             bars = history() if bars is None else bars
-            state = copy.deepcopy(dict(job["state"]))
-            before = _key(state)
-            try:
-                decision = self.entry.decide(bars, job["settings"], state, now)
-            except ValueError as exc:  # settings today's strategy refuses (a range changed): say so once
-                if self.refused.get(sub_id) != settings:
-                    self.refused[sub_id] = settings
-                    log.warning("Subscription %s: %s", sub_id, exc)
-                continue
             self.done[sub_id] = (settings, last_start)
+            try:
+                state = copy.deepcopy(dict(job["state"]))
+                before = _key(state)
+                decision = self.entry.decide(bars, job["settings"], state, now)
+            except Exception as exc:  # one customer's failure never stops the others; tried again on the next bar
+                if self.refused.get(sub_id) != settings:  # say so once per settings
+                    self.refused[sub_id] = settings
+                    if isinstance(exc, ValueError):  # settings today's strategy refuses (a range changed)
+                        log.warning("Subscription %s: %s", sub_id, exc)
+                    else:
+                        log.exception("Subscription %s could not be decided", sub_id)
+                continue
             if decision is None and _key(state) == before:
                 continue
             self.sent[sub_id] = seq
