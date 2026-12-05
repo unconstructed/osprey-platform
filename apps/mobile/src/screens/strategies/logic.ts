@@ -398,3 +398,9 @@ export function fillsOf(entries: readonly ActivityEntry[], by: { subscriptionId?
     (e) => e.kind === 'trade' && e.fill !== null && (by.subscriptionId ? e.fill.subscriptionId === by.subscriptionId : e.fill.ruleId === by.ruleId),
   );
 }
+
+/** What the simple form starts with, in words: our settings, Approve each trade and the recommended loss limit. */
+export function simpleText(lossLimit: number | null): string {
+  const loss = lossLimit !== null ? `, and it pauses if it falls ${lossLimit}% below its best` : '';
+  return `It starts on our recommended settings. It asks you before every trade${loss}. You can change these first, or any time later.`;
+}

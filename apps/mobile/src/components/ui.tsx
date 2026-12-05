@@ -946,6 +946,8 @@ export function Choice<T extends string | number | null>({
  */
 export function ScrollRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { gutter } = useLayout();
+  // A browser with a mouse can't slide it, and nothing shows there is more: there the items wrap instead.
+  if (Platform.OS === 'web') return <View style={style}>{children}</View>;
   return (
     <ScrollView
       horizontal

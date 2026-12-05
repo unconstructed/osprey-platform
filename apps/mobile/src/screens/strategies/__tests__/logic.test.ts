@@ -32,6 +32,7 @@ import {
   ruleProblem,
   ruleSummary,
   settingTexts,
+  simpleText,
   startingEntries,
   startingText,
   stopFacts,
@@ -284,5 +285,12 @@ describe('what a destructive confirm says', () => {
     const lot = { coin: 'BTC' as const, qty: 0.001, buyPrice: 90000, at: '2026-12-01T00:00:00Z' };
     expect(deleteRuleFacts({ lots: [lot] })).toMatch(/Its open lot \(0\.001 BTC\) stay.*watches it\.$/);
     expect(deleteRuleFacts({ lots: [lot, lot] })).toMatch(/Its 2 open lots \(0\.002 BTC\) stay.*watches them\.$/);
+  });
+});
+
+describe('simpleText', () => {
+  it('says in words what the simple subscribe form starts with', () => {
+    expect(simpleText(35)).toBe('It starts on our recommended settings. It asks you before every trade, and it pauses if it falls 35% below its best. You can change these first, or any time later.');
+    expect(simpleText(null)).toBe('It starts on our recommended settings. It asks you before every trade. You can change these first, or any time later.');
   });
 });

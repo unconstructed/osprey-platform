@@ -21,7 +21,7 @@ const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subs
 
 const PAUSE_BODY =
   'Every strategy, rule, recurring buy and the mix stop. Approvals waiting are cancelled and the auto-trading ' +
-  'permission is turned off. Nothing is sold. You can still trade by hand.';
+  'permission is turned off. Nothing is sold: you still hold your coins, and they keep rising and falling with prices. You can still trade by hand.';
 const RESUME_BODY =
   'Strategies, rules, recurring buys and the mix start again. Strategies catch up to their latest targets at ' +
   'today’s prices; recurring buys that fell due while paused are not made up. The auto-trading permission stays ' +

@@ -24,6 +24,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const strategy = q.data;
   // What's typed in the settings; null until something is, so our recommendations show.
   const [typed, setTyped] = useState<Record<string, string> | null>(null);
+  const [open, setOpen] = useState(false); // our settings are shown closed: most people keep them
   const texts = typed ?? (strategy ? settingTexts(defaultSettings(strategy)) : {});
   const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
@@ -102,20 +103,28 @@ export function StrategyScreen({ slug }: { slug: string }) {
 
               <Section n="06" title="Settings">
                 <Card padded>
-                  <Text style={text.body}>Tap one of our picks or type your own value. The bar shows what it would hold. Subscribe below starts it with what you set here.</Text>
+                  <Text style={text.body}>
+                    {s.own || open
+                      ? 'Tap one of our picks or type your own value. The bar shows what it would hold. Subscribe below starts it with what you set here.'
+                      : 'Our recommended settings, the same as the model account. Most people keep them.'}
+                  </Text>
                   <MixBar preview={mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level))} style={shared.gap16} />
-                  <View style={shared.gap24}>
-                    <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
-                  </View>
-                  {!s.own && isCustom(s, read.values) ? (
+                  {s.own || open ? (
+                    <View style={shared.gap24}>
+                      <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
+                    </View>
+                  ) : (
+                    <Button label="Change settings" variant="ghost" onPress={() => setOpen(true)} style={shared.gap8} />
+                  )}
+                  {!s.own && open && isCustom(s, read.values) ? (
                     <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} />
                   ) : null}
                   <View style={shared.gap24}>
                     <Text style={text.name}>Loss limit</Text>
                     <Text style={[text.fine, shared.gap4]}>
                       {s.own
-                        ? 'Pauses it when it falls this far below its own peak. Nothing is sold. You set it when you start; we recommend your mix’s level’s budget for falls.'
-                        : `Pauses the strategy when it falls this far below its own peak. Nothing is sold. You set it when you subscribe; we recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
+                        ? 'Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you start; we recommend your mix’s level’s budget for falls.'
+                        : `Pauses the strategy when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you subscribe; we recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
                     </Text>
                   </View>
                 </Card>
@@ -137,7 +146,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   </Card>
                 ) : (
                   <Card padded>
-                    <Text style={text.body}>{s.own ? 'Pick your mix, how much pretend money to put in, and how it trades.' : 'Pick your settings, how much pretend money to put in, and how it trades.'}</Text>
+                    <Text style={text.body}>{s.own ? 'Pick your mix, how much pretend money to put in, and how it trades.' : 'Put in some pretend money and start. Our recommended settings are already filled in.'}</Text>
                   </Card>
                 )}
               </Section>

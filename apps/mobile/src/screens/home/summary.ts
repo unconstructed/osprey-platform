@@ -34,8 +34,8 @@ const PAUSE_REASON: Record<NonNullable<PauseState['reason']>, string> = {
 };
 
 export function pauseText(pause: PauseState): string {
-  if (!pause.paused) return 'Stops every strategy, rule, recurring buy and the mix. Nothing is sold.';
-  return `${pause.reason ? PAUSE_REASON[pause.reason] : 'Everything is paused.'} Holdings stay as they are.`;
+  if (!pause.paused) return 'Stops every strategy, rule, recurring buy and the mix. It sells nothing: you keep your coins.';
+  return `${pause.reason ? PAUSE_REASON[pause.reason] : 'Everything is paused.'} Nothing was sold: you still hold your coins, and they still move with prices.`;
 }
 
 /** A strategy's name from its slug, or the slug while the list loads. */

@@ -14,7 +14,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, startingEntries, startingText } from './logic';
+import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
 import { AboveLevelNote, MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
@@ -58,6 +58,11 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const [lossTyped, setLossText] = useState<string | null>(null); // null: our recommendation, the level's budget
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
+  // The simple form: how much, then start, on our recommendations. "Change settings" shows the rest. Your own mix,
+  // or settings already changed on the strategy's page, open with everything shown.
+  const [more, setMore] = useState(() => s.own || isCustom(s, { ...defaultSettings(s), ...initial }));
+  let section = 0;
+  const n = () => String(++section).padStart(2, '0');
 
   // Your own mix's level, and so its loss limits, move with its settings.
   const fit = levelFit(s, settings, levels.data);
@@ -130,35 +135,37 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   return (
     <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n="01" title={s.own ? 'Your mix' : 'Settings'}>
-        <Card padded>
-          <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === level))} />
-          <View style={shared.gap24}>
-            <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
-          </View>
-          {s.own ? (
-            <>
-              <Text style={[text.body, shared.gap16, shared.ink]}>
-                {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
-              </Text>
-              <Text style={[text.fine, shared.gap8]}>
-                {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text style={[text.body, shared.gap16]}>
-                {custom
-                  ? 'Your own settings: the strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
-                  : 'Our recommended settings: you follow the model account’s trades.'}
-              </Text>
-              {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
-            </>
-          )}
-        </Card>
-      </Section>
+      {more ? (
+        <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
+          <Card padded>
+            <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === level))} />
+            <View style={shared.gap24}>
+              <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
+            </View>
+            {s.own ? (
+              <>
+                <Text style={[text.body, shared.gap16, shared.ink]}>
+                  {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
+                </Text>
+                <Text style={[text.fine, shared.gap8]}>
+                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[text.body, shared.gap16]}>
+                  {custom
+                    ? 'Your own settings: the strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
+                    : 'Our recommended settings: you follow the model account’s trades.'}
+                </Text>
+                {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
+              </>
+            )}
+          </Card>
+        </Section>
+      ) : null}
 
-      <Section n="02" title="How much">
+      <Section n={n()} title="How much">
         <Card padded>
           <AmountField
             label="Put in"
@@ -175,34 +182,38 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
         </Card>
       </Section>
 
-      <Section n="03" title="How it trades">
-        <Card padded>
-          <ModeChoice value={mode} onChange={setMode} />
-          {need ? (
-            <View style={shared.gap16}>
-              <View style={shared.head}>
-                <Led on tint={color.mustard} />
-                <Text style={[text.body, shared.ink, shared.grow]}>{permissionText(need)}</Text>
-              </View>
-              <Button label="See the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
-            </View>
-          ) : null}
-          {me.pause.paused ? (
-            <Text style={[text.body, shared.gap16, shared.ink]}>Everything is paused right now, so it won’t trade until you resume in Account.</Text>
-          ) : null}
-        </Card>
-      </Section>
+      {more ? (
+        <>
+          <Section n={n()} title="How it trades">
+            <Card padded>
+              <ModeChoice value={mode} onChange={setMode} />
+              {need ? (
+                <View style={shared.gap16}>
+                  <View style={shared.head}>
+                    <Led on tint={color.mustard} />
+                    <Text style={[text.body, shared.ink, shared.grow]}>{permissionText(need)}</Text>
+                  </View>
+                  <Button label="See the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
+                </View>
+              ) : null}
+              {me.pause.paused ? (
+                <Text style={[text.body, shared.gap16, shared.ink]}>Everything is paused right now, so it won’t trade until you resume in Account.</Text>
+              ) : null}
+            </Card>
+          </Section>
 
-      <Section n="04" title="Loss limit">
-        <Card padded>
-          <NumberSetting label="Pause it after a fall of" unit="%" options={lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={lossText} onChange={setLossText} />
-          <Text style={[text.body, shared.gap8]}>
-            {`When its value falls this far below its own peak, it pauses. Nothing is sold. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls${lossLimit !== null && lossLimit > budget ? ', and yours is above it' : ''}.` : ''}`}
-          </Text>
-        </Card>
-      </Section>
+          <Section n={n()} title="Loss limit">
+            <Card padded>
+              <NumberSetting label="Pause it after a fall of" unit="%" options={lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={lossText} onChange={setLossText} />
+              <Text style={[text.body, shared.gap8]}>
+                {`When its value falls this far below its own peak, it pauses. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls${lossLimit !== null && lossLimit > budget ? ', and yours is above it' : ''}.` : ''}`}
+              </Text>
+            </Card>
+          </Section>
+        </>
+      ) : null}
 
-      <Section n="05" title="Start">
+      <Section n={n()} title="Start">
         <Card padded>
           {above ? (
             <View style={{ marginBottom: 16 }}>
@@ -213,6 +224,12 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
             {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
           <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
+          {!more ? (
+            <View style={shared.gap16}>
+              <Text style={text.body}>{simpleText(lossLimit)}</Text>
+              <Button label="Change settings" variant="ghost" onPress={() => setMore(true)} style={shared.gap8} />
+            </View>
+          ) : null}
           {grant && !blocked ? (
             <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} style={shared.gap8} />
           ) : null}

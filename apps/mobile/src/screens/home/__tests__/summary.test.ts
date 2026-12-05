@@ -62,8 +62,8 @@ describe('Get started', () => {
 describe('plain words', () => {
   it('names strategies and why trading is paused', () => {
     expect(strategyName('dip-buy-btc', strategies)).toBe('BTC dip buyer');
-    expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Holdings stay as they are.');
-    expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/Nothing is sold/);
+    expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Nothing was sold: you still hold your coins, and they still move with prices.');
+    expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/sells nothing: you keep your coins/);
   });
 });
 

@@ -262,7 +262,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level: 2/4, 4/8, 6/12, 8/16 and
   10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
   2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
-  each suggestion can be set where it trips on a bad stretch and not on an ordinary one). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
+  each suggestion can be set where it trips on a bad stretch and not on an ordinary one. Also asked (owner,
+  2026-12-05, "yes"): the dip buyer's fall to buy (`dropPct`, 3% today). Crypto can swing by double digits in a day,
+  so 3% may buy early and then hold all the way down; the lab is to measure which fall size (and stop-loss, if any)
+  holds up on such days, and the default follows its answer). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. Every pause and loss limit says so in the app in plain words (owner, 2026-12-05): it stops trading, you still hold your coins, and they keep rising and falling with prices. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
@@ -406,7 +409,7 @@ shows the Privy wallet (web).
   today), inbox badge.
 - **Strategies:** your level (a slider: drag or tap to pick, then Confirm; raising says what it means first), level
   filter, honest cards (summary, risks, the model account's live record, a bar of what it holds, "above your level"
-  warning), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe; manage a
+  warning), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).

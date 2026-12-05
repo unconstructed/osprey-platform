@@ -360,7 +360,8 @@ def _check_loss_limit(session: Session, sub: Subscription, v: int, now: datetime
     name = spec_of(sub.strategy).name
     sub.status = "paused"
     sub.paused_reason = (f"Paused: it fell {fell:.1f}% below its peak, past your loss limit of "
-                         f"{sub.loss_limit_pct:g}%. Nothing was sold.")
+                         f"{sub.loss_limit_pct:g}%. Nothing was sold: you still hold its coins, and they keep moving "
+                         "with prices.")
     ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
                      now=now, title=f"{name} paused: loss limit reached", detail=sub.paused_reason, ref_id=sub.id)
     ledger.add_inbox(session, user_key=sub.user_key, kind="loss_limit", now=now,
