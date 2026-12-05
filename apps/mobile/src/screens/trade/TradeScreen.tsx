@@ -265,7 +265,7 @@ function OrderSheet({
         </View>
       </View>
       <View style={styles.gap16}>{order.form}</View>
-      <TextButton label={`More about ${COIN_NAMES[coin]}`} onPress={onMore} style={styles.gap8} />
+      <TextButton label={`${COIN_NAMES[coin]} price chart`} onPress={onMore} style={styles.gap8} />
     </Sheet>
   );
 }

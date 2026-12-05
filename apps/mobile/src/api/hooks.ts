@@ -24,6 +24,7 @@ export type ApiKey =
   | 'bank'
   | 'inbox'
   | 'prices'
+  | 'priceHistory'
   | 'riskLevels'
   | 'health';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;

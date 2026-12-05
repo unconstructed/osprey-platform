@@ -22,7 +22,7 @@ import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useScrollToTop } from '../../hooks/scrollTop';
-import { useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
+import { RANGES, useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
 import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -293,7 +293,7 @@ export function HomeScreen() {
               still={still}
               onLayout={(e) => setDisplay(toBox(e))}
             />
-            <RangeKeys value={range} onChange={setRange} />
+            <RangeKeys options={RANGES} value={range} onChange={setRange} />
             {quiet ? (
               offline ? null : (
                 <View style={styles.gap16}>

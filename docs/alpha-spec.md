@@ -373,6 +373,7 @@ the last item you have):
 | `POST /me/pause` · `POST /me/resume` | | `Me` (resume: strategies catch up, section 7) |
 | `GET /risk-levels` | | `RiskLevel[]` |
 | `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
+| `GET /prices/{coin}/history?range=1d\|1w\|1m\|1y` | | `PriceHistory`: closing prices, oldest first, the live price last (Coinbase's 5-minute, hourly, 6-hourly or daily candles; kept 1 minute, 10 minutes, 30 minutes or 6 hours; when Coinbase fails, what was kept, else 503 `history_unavailable`) |
 | `GET /account` · `POST /account/reset` | | `Account` |
 | `GET /account/history?range=1d\|1w\|1m\|all` | | `{ t: number, v: Usd }[]` |
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
@@ -410,7 +411,7 @@ shows the Privy wallet (web).
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
-- **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
+- **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,

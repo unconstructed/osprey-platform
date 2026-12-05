@@ -11,6 +11,8 @@ import type {
   Limits,
   Me,
   Permission,
+  PriceHistory,
+  PriceRange,
   Prices,
   RecurringBuy,
   RiskLevel,
@@ -212,6 +214,8 @@ export const getPrices = () => request<Prices>('GET', '/prices');
 export const getAccount = () => request<Account>('GET', '/account');
 export const resetAccount = () => request<Account>('POST', '/account/reset');
 export const getAccountHistory = (range: HistoryRange) => request<HistoryPoint[]>('GET', `/account/history${q({ range })}`);
+/** A coin's closing prices over a day, week, month or year (Coinbase's, kept by the server a while). */
+export const getPriceHistory = (coin: TradeCoin, range: PriceRange) => request<PriceHistory>('GET', `/prices/${coin}/history${q({ range })}`);
 
 /** A hand trade in the free pool. `all: true` on a sell sells everything held. */
 export const trade = (order: TradeRequest) => request<TradeResponse>('POST', '/trades', order);
