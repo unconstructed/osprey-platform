@@ -80,11 +80,9 @@ function Shell() {
         <StackView key={t} stack={t} render={renderRoute} hidden={live || t !== tab} />
       ))}
       {live ? <StackView stack="live" render={renderLive} /> : null}
-      {/* Content scrolling under the status bar fades behind this. */}
-      <View style={[styles.statusScrim, { height: insets.top }]} />
-      {/* Just under the app bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
+      {/* Just under the glass top bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
       <View
-        style={[styles.pill, { top: insets.top + 8 + size.appBar }]}
+        style={[styles.pill, { top: insets.top + size.glassTop }]}
         onLayout={(e) => {
           const { y, height } = e.nativeEvent.layout;
           setPillHeight(height);
@@ -187,7 +185,6 @@ const styles = StyleSheet.create({
   // On a wide web screen the app keeps phone width, centred.
   app: { flex: 1, width: '100%', maxWidth: size.appColumn, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' },
   fill: { flex: 1 },
-  statusScrim: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: z.nav, pointerEvents: 'none', ...barGlass },
   pill: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: z.popover, pointerEvents: 'box-none', paddingHorizontal: 16 },
   boot: { paddingHorizontal: 16 },
   bootBar: { height: size.appBar, justifyContent: 'center' },

@@ -8,6 +8,7 @@ import { useAccount, useApi, usePendingApprovals } from '../../api/hooks';
 import { AppBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
+import { FocusBand, GlassTop } from '../../components/Glass';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
 import { HoldingsCard, holdingsMeta, withShares } from '../../components/HoldingsCard';
 import { OrreryBackground, type Box, type Planet } from '../../components/OrreryBackground';
@@ -27,7 +28,7 @@ import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
-import { coinTints, color, text } from '../../theme';
+import { coinTints, color, size, text } from '../../theme';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
 import { homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
@@ -270,7 +271,7 @@ export function HomeScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        refreshControl={refreshControl(refresh, insets.top + 8)}
+        refreshControl={refreshControl(refresh, insets.top + size.glassTop)}
       >
         <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>
           <OrreryBackground
@@ -282,8 +283,7 @@ export function HomeScreen() {
             still={still}
             planets={planets}
           />
-          <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
-            <AppBar />
+          <View style={[styles.content, { paddingTop: insets.top + 8 + size.appBar, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + size.focusBottom }]}>
             <PillRoom gap={40} />
             <BalanceDisplay
               mode={mode}
@@ -335,6 +335,10 @@ export function HomeScreen() {
           </View>
         </View>
       </Animated.ScrollView>
+      <GlassTop scrollY={scrollY}>
+        <AppBar />
+      </GlassTop>
+      <FocusBand edge="bottom" offset={TAB_BAR_HEIGHT + insets.bottom} />
     </View>
   );
 }

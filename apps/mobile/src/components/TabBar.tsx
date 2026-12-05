@@ -5,6 +5,7 @@ import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, usePressScale, useReducedMotion } from '../hooks/motion';
 import { type Tab } from '../nav/stack';
 import { color, duration, ease, font, radius, size, z } from '../theme';
+import { GlassFill } from './Glass';
 import { Icon, type IconName } from './Icon';
 import { Tap } from './ui';
 
@@ -22,10 +23,10 @@ export const TABS: readonly { tab: Tab; label: string; icon: IconName }[] = [
 
 const WEB = Platform.OS === 'web';
 
-/** A frosted backdrop on the web. Phones get no backdrop blur, so their bars stay near-solid. */
+/** A frosted backdrop on the web. */
 export const webBlur: ViewStyle | null = WEB ? ({ backdropFilter: 'blur(16px) saturate(1.4)' } as ViewStyle) : null;
 
-/** Bars over scrolling content: translucent and blurred on the web, near-solid on phones. */
+/** A plain bar background (the boot skeleton's); live bars use GlassFill. */
 export const barGlass: ViewStyle = { backgroundColor: WEB ? color.tabBar : color.tabBarSolid, ...webBlur };
 
 const PAD = 4;
@@ -64,8 +65,9 @@ export function TabBar({ current, onSelect, bottomInset }: { current: Tab; onSel
     <View
       accessibilityRole="tablist"
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[styles.bar, barGlass, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}
+      style={[styles.bar, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}
     >
+      <GlassFill />
       {TABS.map((t) => (
         <TabItem key={t.tab} {...t} selected={t.tab === current} tight={tight} onPress={() => onSelect(t.tab)} />
       ))}

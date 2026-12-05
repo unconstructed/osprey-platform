@@ -72,6 +72,8 @@ export const color = {
   onDisplayClear: 'rgba(237,235,229,0)',
   /** Surface at 98%: bars on phones, which get no backdrop blur. */
   tabBarSolid: 'rgba(246,245,241,0.98)',
+  /** Surface at 86%: the frosted bars where there is a real backdrop blur (iOS, web). */
+  glass: 'rgba(246,245,241,0.86)',
 } as const;
 
 const FIXED_TINT: Partial<Record<Coin, string>> = { BTC: color.accent, ETH: color.sage, USDC: color.graphite };
@@ -131,6 +133,11 @@ export const size = {
   rail: 72,
   sidebar: 240,
   appBar: 48,
+  /** The glass top bar under the status bar: 8 above the app bar, the bar, 8 below. */
+  glassTop: 64,
+  /** The soft "focus" bands just inside the glass bars, where content goes soft and pale. */
+  focusTop: 64,
+  focusBottom: 80,
   header: 64,
   drawer: 480,
   modal: 440,

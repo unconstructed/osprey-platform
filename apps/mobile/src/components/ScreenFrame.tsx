@@ -7,15 +7,18 @@ import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { useScrollToTop } from '../hooks/scrollTop';
 import { useNav } from '../nav/nav';
 import { ScreenHeader } from '../nav/ScreenHeader';
-import { color, duration, ease, text, z } from '../theme';
+import { color, duration, ease, size, text, z } from '../theme';
 import { AppBar } from './AppBar';
 import { Footer } from './Footer';
+import { FocusBand, GlassFill, GlassTop } from './Glass';
 import { PaperGrid } from './PaperGrid';
 import { usePillHeight } from './StateView';
-import { barGlass, TAB_BAR_HEIGHT } from './TabBar';
+import { TAB_BAR_HEIGHT } from './TabBar';
 
 /** Clear space between the shell's pill and whatever comes after it. */
 const PILL_CLEAR = 16;
+/** The glass top bar reaches this far below the app bar; the pill sits under it. */
+const SKIRT = size.glassTop - 8 - size.appBar;
 
 /**
  * A gap that opens (and closes) under the bar while the shell's pill (offline, prices
@@ -28,7 +31,7 @@ export function PillRoom({ gap }: { gap: number }) {
   const open = pill > 0;
   // The last size stays while it closes, so it folds from where it was. Rounded up to the 8 pt grid.
   const [room, setRoom] = useState(0);
-  const want = open ? Math.max(0, Math.ceil((pill + PILL_CLEAR - gap) / 8) * 8) : room;
+  const want = open ? Math.max(0, Math.ceil((pill + SKIRT + PILL_CLEAR - gap) / 8) * 8) : room;
   if (want !== room) setRoom(want);
   const [t] = useState(() => new Animated.Value(open ? 1 : 0));
   useEffect(() => {
@@ -103,6 +106,8 @@ export function ScreenFrame({
   const [scrollY] = useState(() => new Animated.Value(0));
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER }), [scrollY]);
   const [pinnedHeight, setPinnedHeight] = useState(0);
+  // The bottom band sits on the topmost bar: the pinned action, or the tab bar.
+  const barTop = TAB_BAR_HEIGHT + insets.bottom + (pinned ? pinnedHeight : 0);
 
   return (
     <View style={styles.fill}>
@@ -116,18 +121,19 @@ export function ScreenFrame({
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
-        refreshControl={refreshControl(refresh, insets.top + 8)}
+        refreshControl={refreshControl(refresh, insets.top + size.glassTop)}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         contentContainerStyle={[
           styles.content,
           {
             paddingHorizontal: layout.gutter,
-            paddingTop: insets.top + 8,
-            paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 16 + (pinned ? pinnedHeight : 0),
+            // Content starts at the app bar's bottom edge and scrolls up under the glass.
+            paddingTop: insets.top + 8 + size.appBar,
+            // At the end, the last content rests above the bottom band, in focus.
+            paddingBottom: TAB_BAR_HEIGHT + insets.bottom + size.focusBottom + (pinned ? pinnedHeight : 0),
           },
         ]}
       >
-        {canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar />}
         <PillRoom gap={TOP_GAP} />
         {canGoBack ? null : (
           <Text style={[text.title, styles.title]} accessibilityRole="header" numberOfLines={2}>
@@ -137,13 +143,16 @@ export function ScreenFrame({
         {children}
         {footer ? <Footer screen={title} /> : null}
       </Animated.ScrollView>
+      <GlassTop scrollY={scrollY}>{canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar />}</GlassTop>
+      {keyboard ? null : <FocusBand edge="bottom" offset={barTop} />}
       {pinned ? (
         // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.
         <KeyboardAvoidingView
           behavior="padding"
           onLayout={(e) => setPinnedHeight(e.nativeEvent.layout.height)}
-          style={[styles.pinned, barGlass, { bottom: keyboard ? 0 : TAB_BAR_HEIGHT + insets.bottom, paddingHorizontal: layout.gutter }]}
+          style={[styles.pinned, { bottom: keyboard ? 0 : TAB_BAR_HEIGHT + insets.bottom, paddingHorizontal: layout.gutter }]}
         >
+          <GlassFill />
           <View style={styles.pinnedInner}>{pinned}</View>
         </KeyboardAvoidingView>
       ) : null}
