@@ -198,7 +198,7 @@ export type RuleTemplate = {
   placeholder: true;
   note: string;
   params: { key: string; label: string; min: number; max: number; unit: '%' | 'days' | 'hours' | 'usd' | '';
-    default: number | null; optional: boolean }[];
+    default: number | null; whole: boolean; optional: boolean }[];
 };
 /** weekday: 0 = Monday ... 6 = Sunday (week only); hourUtc for day, week and month (month: on the 1st). */
 export type RecurringBuy = {

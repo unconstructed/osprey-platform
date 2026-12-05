@@ -10,8 +10,8 @@ import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
-import { defaultRuleName, paramSteps, paramText, permissionNeed, ruleProblem, ruleSummary, type RuleParams } from './logic';
-import { ModeChoice, permissionText, shared, type Mode } from './parts';
+import { defaultRuleName, paramRange, paramSteps, paramTexts, permissionNeed, readRule, ruleSummary, type RuleParams, type TemplateParam } from './logic';
+import { ModeChoice, NumberSetting, permissionText, shared, type Mode } from './parts';
 
 export type RuleValues = { params: RuleParams; mode: Mode; name: string };
 
@@ -31,8 +31,8 @@ export type RuleFormParts = {
 };
 
 /**
- * The rule builder: the coin, each setting in steps (or an amount), the stop-loss (required, and it says why), mode
- * and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
+ * The rule builder: the coin, each setting as quick picks and a field for your own value (or an amount), the stop-loss
+ * (required, and it says why), mode and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
  * button needs, so the screen can keep that button in the thumb zone.
  */
 export function RuleForm({
@@ -60,28 +60,46 @@ export function RuleForm({
   const permission = useApi('permission', api.getPermission);
   const levels = useApi('riskLevels', api.getRiskLevels);
   const cutNote = levelCutNote(levels.data?.find((l) => l.id === me.riskLevel));
-  const [params, setParams] = useState<RuleParams>(initial.params);
+  // `base` holds the coin and the amount; every other setting is the text in its field, read by readRule.
+  const [base, setBase] = useState<RuleParams>(initial.params);
+  const [texts, setTexts] = useState(() => paramTexts(template, initial.params));
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [name, setName] = useState(initial.name);
   const usdParam = template.params.find((p) => p.unit === 'usd');
   const [usdText, setUsdText] = useState(usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '');
 
-  const coin = typeof params.coin === 'string' ? (params.coin as TradeCoin) : undefined;
+  const coin = typeof base.coin === 'string' ? (base.coin as TradeCoin) : undefined;
   const coinOptions = coin && !coins.includes(coin) ? [...coins, coin] : coins;
   const set = (key: string, value: number | string | null) =>
-    setParams((old) => {
+    setBase((old) => {
       const next = { ...old };
       if (value === null) delete next[key];
       else next[key] = value;
       return next;
     });
   const need = mode === 'auto' && coin && permission.data ? permissionNeed([coin], permission.data) : null;
+  const read = readRule(template, base, texts);
+  const params = read.params;
   const values = { params, mode, name };
-  const problem = ruleProblem(template, params) ?? disabledReason?.(values) ?? null;
+  const problem = read.problem ?? disabledReason?.(values) ?? null;
+  const setting = (p: TemplateParam) => (
+    <NumberSetting
+      key={p.key}
+      label={p.label}
+      unit={p.unit}
+      options={paramSteps(p)}
+      recommended={p.default ?? undefined}
+      range={paramRange(p)}
+      value={texts[p.key] ?? ''}
+      onChange={(t) => setTexts((old) => ({ ...old, [p.key]: t }))}
+      offLabel={p.optional ? 'Off' : undefined}
+    />
+  );
   const num = (n: number) => String(n).padStart(2, '0');
   const initialUsd = usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '';
   const reset = () => {
-    setParams(initial.params);
+    setBase(initial.params);
+    setTexts(paramTexts(template, initial.params));
     setMode(initial.mode);
     setName(initial.name);
     setUsdText(initialUsd);
@@ -123,18 +141,7 @@ export function RuleForm({
                     </View>
                   );
                 }
-                const current = typeof v === 'number' ? v : null;
-                const steps: (number | null)[] = paramSteps(p, current);
-                return (
-                  <Choice<number | null>
-                    key={p.key}
-                    label={p.label}
-                    options={p.optional ? [null, ...steps] : steps}
-                    value={current === null && !p.optional ? undefined : current}
-                    format={(o) => (o === null ? 'Off' : paramText(o, p.unit))}
-                    onChange={(o) => set(p.key, o)}
-                  />
-                );
+                return setting(p);
               })}
           </View>
           <Text style={[text.fine, shared.gap16]}>{template.note}</Text>
@@ -147,13 +154,7 @@ export function RuleForm({
         .map((p) => (
           <Section key={p.key} n={num(n + 2)} title="Stop-loss" meta={<Text style={text.label}>Required</Text>}>
             <Card padded>
-              <Choice<number>
-                label={p.label}
-                options={paramSteps(p, typeof params[p.key] === 'number' ? (params[p.key] as number) : null)}
-                value={typeof params[p.key] === 'number' ? (params[p.key] as number) : undefined}
-                format={(o) => paramText(o, p.unit)}
-                onChange={(o) => set(p.key, o)}
-              />
+              {setting(p)}
               <Text style={[text.body, shared.gap8]}>{STOP_LOSS_WHY}</Text>
             </Card>
           </Section>

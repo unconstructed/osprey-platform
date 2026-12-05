@@ -1,5 +1,6 @@
-"""Buys BTC after a fall from its recent high, sells on a bounce or (when it is on) a stop-loss. A stand-in for the
-alpha, not a lab-approved strategy."""
+"""Buys BTC after a fall from its recent high, sells on a bounce or (when it is on) a stop-loss. The stop-loss is off
+unless the customer turns it on (owner, 2026-12-05: selling everything and buying back stacks up fees). A stand-in for
+the alpha, not a lab-approved strategy."""
 
 from __future__ import annotations
 
@@ -21,8 +22,10 @@ SPEC = StrategySpec(
         "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall.",
     ),
     risks=(
-        "BTC can keep falling after a dip. A stop-loss limits the loss but can sell near a low.",
-        "Every buy and every sell pays a fee, so a tight stop-loss or take-profit that trades often costs more.",
+        "BTC can keep falling after a dip. With the stop-loss off it holds through the fall; your loss limit is what "
+        "pauses it.",
+        "A stop-loss limits the loss but can sell near a low, and buying back in pays fees again.",
+        "Every buy and every sell pays a fee, so a tight take-profit or stop-loss that trades often costs more.",
         "Fast markets can move past the take-profit or stop-loss before it trades.",
     ),
     coins=("BTC",),
@@ -35,9 +38,9 @@ SPEC = StrategySpec(
         Setting("takeProfitPct", "Take profit at", "Sell BTC once it is up this much from the buy price.", "%",
                 (2, 3, 5, 8), 3, 1, 100),
         Setting("stopLossPct", "Stop-loss at",
-                "Sell BTC if it falls this much below the buy price. 0 turns it off: it then holds through a fall "
-                "and only the loss limit pauses it.", "%",
-                (0, 3, 5, 8), 3, 0, 50),
+                "Off unless you set it. Sells BTC if it falls this much below the buy price; 0 keeps it off, and it "
+                "then holds through a fall and only the loss limit pauses it.", "%",
+                (0, 3, 5, 8), 0, 0, 50),
         Setting("lookbackHours", "Recent high over", "How many hours back to look for BTC's recent high.", "hours",
                 (6, 24, 72), 24, 1, 72),
     ),

@@ -77,11 +77,13 @@ def _fmt(n: float, unit: str) -> str:
 
 
 def templates_json() -> list[dict[str, Any]]:
-    """The rule builder's templates (GET /rules/templates). Every range is a placeholder."""
+    """The rule builder's templates (GET /rules/templates). Every range is a placeholder. The app shows a few quick
+    picks and takes any typed value in min..max (`whole`: no decimals)."""
     return [{"template": key, "name": t["name"], "summary": t["summary"], "placeholder": True,
              "note": "The values shown are our starting points; change any of them.",
              "params": [{"key": k, "label": p.label, "min": p.lo, "max": p.hi, "unit": p.unit, "default": p.default,
-                         "optional": p.optional} for k, p in t["params"].items()]} for key, t in TEMPLATES.items()]
+                         "whole": p.whole, "optional": p.optional} for k, p in t["params"].items()]}
+            for key, t in TEMPLATES.items()]
 
 
 def validate(user: User, template: str, params: dict[str, Any]) -> dict[str, Any]:

@@ -79,7 +79,7 @@ compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box
 |---|---|---|---|---|---|---|
 | `cash-first` | Cash-first | BTC, ETH, USDC | 70 | 20 | 15 | false |
 | `steady` | Steady | BTC, ETH, USDC | 20 | 60 | 35 | false |
-| `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | true |
+| `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | false |
 | `bold` | Bold | BTC, ETH, SOL, LINK, AAVE, UNI, AERO, AVAX, USDC | 0 | 70 | 60 | false |
 | `explorer` | Explorer | every coin in `COINS` | 0 | 70 | 75 | false |
 
@@ -87,6 +87,10 @@ compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box
   other value is a placeholder and listed in that level's `placeholderFields`. Levels are ordered as in the table
   (index = how much risk). Each level also has `forWho` (one plain sentence). Bold's and Explorer's one-coin cap is
   70 (owner, 2026-12-04), so no level is stricter on one coin than a lower one; still a placeholder for the lab.
+  `stopLossRequired` is false at every level (owner, 2026-12-05: a strategy's stop-loss is the customer's choice;
+  the loss limit is the guard). The lab's file still says true for Balanced and should follow. Nothing reads the
+  field: strategies don't enforce it and the app doesn't show it. Rules keep their own required stop-loss
+  (section 8).
 - `fixtures/api/*.json`: example responses written by the API's tests; a TS test checks they match `api.ts`
   (`satisfies`), so the two halves can't drift.
 
@@ -159,7 +163,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (3; 0 = off, owner question 2026-12-05), lookbackHours 1-72 (24) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
 | `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
 
@@ -221,7 +225,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
   check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
-- **Rule templates** (simple mode; a stop-loss is required on both):
+- **Rule templates** (simple mode; a stop-loss is required on both). Every setting is typed, like a strategy's:
+  the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
+  value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers):
   - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
     cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash it started with is
     used. The dip resets when the price makes a new high.
@@ -236,8 +242,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level, placeholders until the lab
-  measures them). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
+  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level: 2/4, 4/8, 6/12, 8/16 and
+  10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
+  2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
+  each suggestion can be set where it trips on a bad stretch and not on an ordinary one). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused

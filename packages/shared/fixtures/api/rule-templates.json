@@ -13,6 +13,7 @@
         "max": 50,
         "unit": "%",
         "default": 5,
+        "whole": false,
         "optional": false
       },
       {
@@ -22,6 +23,7 @@
         "max": 7,
         "unit": "days",
         "default": 7,
+        "whole": true,
         "optional": false
       },
       {
@@ -31,6 +33,7 @@
         "max": 100,
         "unit": "%",
         "default": 10,
+        "whole": false,
         "optional": false
       },
       {
@@ -40,6 +43,7 @@
         "max": 50,
         "unit": "%",
         "default": 5,
+        "whole": false,
         "optional": false
       },
       {
@@ -49,6 +53,7 @@
         "max": 100,
         "unit": "%",
         "default": 30,
+        "whole": false,
         "optional": false
       },
       {
@@ -58,6 +63,7 @@
         "max": 50,
         "unit": "%",
         "default": 10,
+        "whole": false,
         "optional": false
       },
       {
@@ -67,6 +73,7 @@
         "max": 100,
         "unit": "%",
         "default": null,
+        "whole": false,
         "optional": true
       }
     ]
@@ -85,6 +92,7 @@
         "max": 10000000,
         "unit": "usd",
         "default": 100,
+        "whole": false,
         "optional": false
       },
       {
@@ -94,6 +102,7 @@
         "max": 50,
         "unit": "%",
         "default": 5,
+        "whole": false,
         "optional": false
       },
       {
@@ -103,6 +112,7 @@
         "max": 168,
         "unit": "hours",
         "default": 24,
+        "whole": true,
         "optional": false
       },
       {
@@ -112,6 +122,7 @@
         "max": 30,
         "unit": "",
         "default": 4,
+        "whole": true,
         "optional": false
       },
       {
@@ -121,6 +132,7 @@
         "max": 50,
         "unit": "%",
         "default": 10,
+        "whole": false,
         "optional": false
       },
       {
@@ -130,6 +142,7 @@
         "max": 100,
         "unit": "%",
         "default": null,
+        "whole": false,
         "optional": true
       }
     ]

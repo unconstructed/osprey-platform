@@ -268,15 +268,15 @@ const STEPS: Record<TemplateParam['unit'], number[]> = {
   usd: [],
 };
 
-/** A rule setting's choices: a few steps inside its range, with its default and the current value always in. */
-export function paramSteps(param: TemplateParam, current?: number | null): number[] {
+/** A rule setting's quick picks: a few steps inside its range, with its default always in. Any other value is typed. */
+export function paramSteps(param: TemplateParam): number[] {
   const steps = STEPS[param.unit].filter((v) => v >= param.min && v <= param.max);
-  for (const v of [param.default, current]) if (typeof v === 'number' && v >= param.min && v <= param.max && !steps.includes(v)) steps.push(v);
+  if (param.default !== null && !steps.includes(param.default)) steps.push(param.default);
   return steps.sort((a, b) => a - b);
 }
 
-/** A rule setting's value with its unit: "5%", "7 days", "$100", "4". */
-export const paramText = (value: number, unit: TemplateParam['unit']): string => formatOption(value, unit);
+/** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal. */
+export const paramRange = (param: TemplateParam): NumberRange => ({ min: param.min, max: param.max, decimals: param.whole ? 0 : 1 });
 
 export type RuleParams = Record<string, number | string>;
 
@@ -312,12 +312,37 @@ export function ruleSummary(template: Rule['template'], p: RuleParams): string {
   );
 }
 
-/** Why the form can't be sent yet (a setting missing), or null. The stop-loss gets its own reason. */
+/** A rule's typed settings (every one but the coin and the amount) as the text in their fields; one left off is empty. */
+export function paramTexts(template: RuleTemplate, params: RuleParams): Record<string, string> {
+  const typed = template.params.filter((p) => p.unit !== 'usd');
+  return Object.fromEntries(typed.map((p) => [p.key, typeof params[p.key] === 'number' ? String(params[p.key]) : '']));
+}
+
+/**
+ * What the rule builder's fields say: the params to send (`base` holds the coin and the amount; an optional setting
+ * left empty is left out) and why it can't be sent yet, or null.
+ */
+export function readRule(template: RuleTemplate, base: RuleParams, texts: Record<string, string>): { params: RuleParams; problem: string | null } {
+  const params = { ...base };
+  let typed: string | null = null;
+  for (const p of template.params) {
+    if (p.unit === 'usd') continue;
+    delete params[p.key];
+    const t = (texts[p.key] ?? '').trim();
+    if (t === '' && (p.optional || p.key === 'stopLossPct')) continue; // off, or the stop-loss's own reason below
+    const n = parseNumber(t, paramRange(p));
+    if (n !== null) params[p.key] = n;
+    else typed ??= `${p.label}: ${(numberProblem(t, paramRange(p), p.unit) ?? '').toLowerCase()}`;
+  }
+  return { params, problem: params.coin ? (typed ?? ruleProblem(template, params)) : 'Pick a coin.' };
+}
+
+/** Why the rule can't be sent yet (a setting missing), or null. The stop-loss gets its own reason. */
 export function ruleProblem(template: RuleTemplate, params: RuleParams): string | null {
   if (!params.coin) return 'Pick a coin.';
   for (const p of template.params) {
     if (p.optional || params[p.key] !== undefined) continue;
-    return p.key === 'stopLossPct' ? 'Pick a stop-loss: every rule needs one.' : `Pick ${p.label.toLowerCase()}.`;
+    return p.key === 'stopLossPct' ? 'Set a stop-loss: every rule needs one.' : `Set ${p.label.toLowerCase()}.`;
   }
   if (template.template === 'buy_the_dip' && num(params.maxPctOfCash) < num(params.buyPctOfCash)) {
     return '"Use at most" must be at least the size of one buy.';

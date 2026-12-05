@@ -87,7 +87,6 @@ function LevelCard({ level, mine, picked, busy, onPick }: { level: RiskLevel; mi
       <Row label="Cash kept" value={`at least ${level.minCashPct}%`} />
       <Row label="One coin" value={`at most ${level.maxCoinPct}%`} />
       <Row label="Falls it accepts" value={`up to ${level.drawdownBudgetPct}%`} />
-      <Row label="Stop-loss on every strategy" value={level.stopLossRequired ? 'Yes' : 'No'} />
       {picked ? null : (
         <View style={[styles.foot, { padding: cardPad }]}>
           <Button label={`Choose ${level.name}`} variant="secondary" onPress={onPick} disabled={busy} />

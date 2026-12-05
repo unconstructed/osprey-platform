@@ -134,7 +134,7 @@ CASES = [
     ("steady-mix", {}),
     ("dip-buy-btc", {}),
     ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "stopLossPct": 2, "lookbackHours": 6}),
-    ("dip-buy-btc", {"dropPct": 4, "stopLossPct": 0, "lookbackHours": 12}),  # typed values; stop-loss off
+    ("dip-buy-btc", {"dropPct": 4, "stopLossPct": 7, "lookbackHours": 12}),  # typed values; stop-loss on
     ("momentum-bold", {"lookbackHours": 24, "rotateHours": 6}),
     ("momentum-explorer", {"lookbackHours": 24, "rotateHours": 6}),
 ]

@@ -14,7 +14,7 @@ import { RuleForm, type RuleValues } from './RuleForm';
 import { AFTER_RULE_CHANGE } from './RulesScreen';
 import { FormSkeleton } from './skeletons';
 
-/** The rule builder for one template: its settings in steps, a required stop-loss, mode and name. */
+/** The rule builder for one template: its settings as quick picks or typed, a required stop-loss, mode and name. */
 export function RuleNewScreen({ template: id }: { template: Rule['template'] }) {
   const { me } = useSession();
   const nav = useNav();

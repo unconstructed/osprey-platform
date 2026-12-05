@@ -183,8 +183,9 @@
       "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall."
     ],
     "risks": [
-      "BTC can keep falling after a dip. A stop-loss limits the loss but can sell near a low.",
-      "Every buy and every sell pays a fee, so a tight stop-loss or take-profit that trades often costs more.",
+      "BTC can keep falling after a dip. With the stop-loss off it holds through the fall; your loss limit is what pauses it.",
+      "A stop-loss limits the loss but can sell near a low, and buying back in pays fees again.",
+      "Every buy and every sell pays a fee, so a tight take-profit or stop-loss that trades often costs more.",
       "Fast markets can move past the take-profit or stop-loss before it trades."
     ],
     "coins": [
@@ -240,7 +241,7 @@
       {
         "key": "stopLossPct",
         "label": "Stop-loss at",
-        "help": "Sell BTC if it falls this much below the buy price. 0 turns it off: it then holds through a fall and only the loss limit pauses it.",
+        "help": "Off unless you set it. Sells BTC if it falls this much below the buy price; 0 keeps it off, and it then holds through a fall and only the loss limit pauses it.",
         "unit": "%",
         "options": [
           0,
@@ -248,7 +249,7 @@
           5,
           8
         ],
-        "default": 3,
+        "default": 0,
         "min": 0,
         "max": 50
       },

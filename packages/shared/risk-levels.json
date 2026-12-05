@@ -24,12 +24,12 @@
   {
     "id": "balanced",
     "name": "Balanced",
-    "forWho": "For people who accept bigger swings for a chance at more growth, with a stop-loss on every strategy.",
+    "forWho": "For people who accept bigger swings for a chance at more growth.",
     "coins": ["BTC", "ETH", "SOL", "LINK", "USDC"],
     "minCashPct": 10,
     "maxCoinPct": 70,
     "drawdownBudgetPct": 45,
-    "stopLossRequired": true,
+    "stopLossRequired": false,
     "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "drawdownBudgetPct", "stopLossRequired"]
   },
   {
