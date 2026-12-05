@@ -1,6 +1,5 @@
 import type {
   ActivityEntry,
-  Coin,
   ModelAccount,
   Permission,
   Pool,
@@ -28,8 +27,6 @@ export const LEVEL_NAMES: Record<RiskLevelId, string> = {
 };
 
 export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
-/** True when `level` is above `mine` (a strategy that needs confirmAboveLevel, a level change that needs confirmAbove). */
-export const isAboveLevel = (level: RiskLevelId, mine: RiskLevelId): boolean => levelRank(level) > levelRank(mine);
 
 /** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
 export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
@@ -158,12 +155,6 @@ export function levelFit(s: Pick<Strategy, 'own' | 'level' | 'lossLimitOptions'>
     : { level: null, problem: `No risk level allows ${mixText(targets)}. Try a smaller crypto share, or a more even split of BTC and ETH.` };
 }
 
-/** The confirm sheet's line for a strategy, or your own mix, above your level (the API's confirm_needed). */
-export function aboveLevelText(s: Pick<Strategy, 'name' | 'own'>, level: RiskLevelId, mine: RiskLevelId): string {
-  const what = s.own ? `This mix is at the ${LEVEL_NAMES[level]} level` : `${s.name} is a ${LEVEL_NAMES[level]} strategy`;
-  return `${what}, above your ${LEVEL_NAMES[mine]} level, so its value can swing more.`;
-}
-
 /** A strategy's settings at their defaults. */
 export function defaultSettings(strategy: Pick<Strategy, 'settings'>): Record<string, number> {
   return Object.fromEntries(strategy.settings.map((s) => [s.key, s.default]));
@@ -192,11 +183,6 @@ export function permissionNeed(coins: readonly TradeCoin[], permission: Pick<Per
   if (permission.status !== 'active') return { kind: 'none' };
   const missing = coins.filter((c) => !permission.allowedCoins.includes(c));
   return missing.length ? { kind: 'coins', coins: missing } : null;
-}
-
-/** Coins a grant naming this strategy covers: what a grant gives today plus the strategy's. */
-export function coinsAfterGrant(allowed: readonly Coin[], strategyCoins: readonly TradeCoin[]): Coin[] {
-  return [...allowed, ...strategyCoins.filter((c) => !allowed.includes(c))];
 }
 
 /** "BTC, ETH and SOL". */
@@ -405,11 +391,9 @@ export function simpleText(lossLimit: number | null): string {
   return `It starts on our recommended settings. It asks you before every trade${loss}. You can change these first, or any time later.`;
 }
 
-/** The line under the Strategies list's level filter: what it shows, and how that ties to the slider and your level. */
-export function levelListText(filter: RiskLevelId | 'all', slider: RiskLevelId, mine: RiskLevelId): string {
-  const confirm = `Any strategy above your level (${LEVEL_NAMES[mine]}) asks you to confirm before it starts.`;
-  if (filter === 'all') return `Every strategy, all five levels. ${confirm}`;
-  const which = filter === slider ? `${LEVEL_NAMES[filter]} strategies: the level your slider is on.` : `${LEVEL_NAMES[filter]} strategies.`;
-  return isAboveLevel(filter, mine) ? `${which} Above your level, so it asks you to confirm before it starts.` : `${which} ${confirm}`;
+/** The line under the Strategies list's level filter: what it shows. */
+export function levelListText(filter: RiskLevelId | 'all'): string {
+  if (filter === 'all') return 'Every strategy, all five levels. Each card shows its level: a higher level can rise and fall more.';
+  return `${LEVEL_NAMES[filter]} strategies only.`;
 }
 

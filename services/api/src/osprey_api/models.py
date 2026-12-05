@@ -30,6 +30,7 @@ class User(Base):
     kind: Mapped[str] = mapped_column(String(10))  # privy | device
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Unused since 2026-12-05 (customers have no risk level); kept because tables are never migrated.
     risk_level: Mapped[str] = mapped_column(String(20), default="steady")
     max_per_trade_cents: Mapped[int | None] = mapped_column(Cents, default=None)  # None: no limit (the default)
     max_per_day_cents: Mapped[int | None] = mapped_column(Cents, default=None)

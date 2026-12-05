@@ -38,7 +38,7 @@ def test_validation_and_crud(env: Env, user: TestClient) -> None:
 
     assert "hour of the day" in err({"hourUtc": None})
     assert "day of the week" in err({"every": "week"})
-    assert err({"coin": "SOL"}) == "SOL isn't part of your risk level (Steady), so it can't be bought automatically."
+    assert err({"coin": "XYZ"}) == "That coin can't be bought here."  # any coin we trade is fine (2026-12-05)
     assert err({"usd": 0.5}) == "The smallest recurring buy is $1."
     assert err({"every": "minute"}) == "Pick every hour, day, week or month."
 

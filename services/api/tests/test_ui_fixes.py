@@ -8,14 +8,16 @@ from test_trading_risk import me, trade
 
 
 def test_a_buy_cut_down_by_the_levels_cash_rule_says_by_how_much_and_why(env: Env, user: TestClient) -> None:
+    sub = ok(user.post("/api/subscriptions", json={"strategy": "steady-mix", "allocationUsd": 9000, "mode": "approve"}))
+    leg = {"pool": sub["id"], "source": "strategy", "source_id": sub["id"]}  # levels apply in a strategy's pot
     for coin in ("BTC", "ETH"):
-        ok(user.post("/api/trades", json={"coin": coin, "side": "buy", "usd": 4000}))
-    r = trade(env, user, coin="ETH", usd_cents=50_000, mode="approve", source_name="Recurring buy",
-              why="Your recurring buy: $500 of ETH every hour")
+        assert trade(env, user, coin=coin, usd_cents=350_000, **leg).status == "filled"
+    r = trade(env, user, coin="ETH", usd_cents=50_000, mode="approve", source_name="Steady mix",
+              why="Steady mix: $500 of ETH", **leg)
     assert r.status == "pending" and r.approval is not None
     a = pending(user)[0]
     assert a["usd"] < 500
-    assert a["why"] == (f"Your recurring buy: $500 of ETH every hour Cut from $500.00 to ${a['usd']:,.2f} to keep at "
+    assert a["why"] == (f"Steady mix: $500 of ETH Cut from $500.00 to ${a['usd']:,.2f} to keep at "
                         "least 20% cash (the Steady level's limit).")
 
 

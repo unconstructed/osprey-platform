@@ -82,7 +82,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "subscription_stopped", "This strategy has been stopped.")
         if strategy_halted(session, sub.strategy):
             raise Stop("blocked", "strategy_halted", "This strategy is on hold for everyone while we check it.")
-    level = _level_for(intent, sub, user)
+    level = _level_for(sub)
     if level is not None and intent.side == "buy":  # sells always pass this layer
         cents, note = _fit_level(session, intent, cents, price, level)
 
@@ -124,14 +124,12 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
     return cents, note
 
 
-def _level_for(intent: TradeIntent, sub: Subscription | None, user: User) -> str | None:
-    """Whose limits apply: the strategy's level in a sleeve (your own mix's from its mix), the user's for rules and
-    recurring buys. Hand trades (and dev trades in the free pool) may use any coin in COINS."""
+def _level_for(sub: Subscription | None) -> str | None:
+    """Whose limits apply: the strategy's level in a sleeve (your own mix's from its mix). The free pool (hand
+    trades, rules, recurring buys) may use any coin in COINS: customers have no risk level (owner, 2026-12-05)."""
     if sub is not None:
         # A stored mix always fits a level (checked when set); "explorer" only guards against a future change
         return risklevels.strategy_level(by_slug(sub.strategy).spec, sub.settings) or "explorer"
-    if intent.source in ("rule", "recurring"):
-        return user.risk_level
     return None
 
 

@@ -60,7 +60,7 @@ def test_validation_has_plain_messages(env: Env, user: TestClient) -> None:
     assert err("buy_the_dip", DIP | {"maxPctOfCash": 5}) == ("The most this rule may use must be at least the size "
                                                              "of one buy.")
     assert err("price_drop", DROP | {"usd": 0}) == "Pick the amount to buy from $1 to $10,000,000."
-    assert err("price_drop", DROP | {"coin": "SOL"}).startswith("SOL isn't part of your risk level (Steady)")
+    assert err("price_drop", DROP | {"coin": "XYZ"}) == "Pick a coin for this rule."  # any coin we trade is fine
     assert err("price_drop", DROP | {"windowHours": None}) == "Please pick the time window."
     assert err("price_drop", DROP | {"lookbackDays": 3}) == "This rule doesn't have a setting called lookbackDays."
     assert err("sell_the_rip", DROP) == "Pick a rule: Buy the dip or Price drop."

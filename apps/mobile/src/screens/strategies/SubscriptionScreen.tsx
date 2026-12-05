@@ -14,8 +14,8 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { aboveLevelText, changedSettings, fillsOf, formatDay, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
-import { AboveLevelNote, FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
+import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
@@ -160,16 +160,6 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
         onCancel={() => setStopping(false)}
         onConfirm={() => void stop()}
       />
-      <ConfirmSheet
-        visible={form.sheet}
-        title="Change your mix?"
-        body={form.fit.level ? aboveLevelText(s, form.fit.level, me.riskLevel) : undefined}
-        confirmLabel="Save changes"
-        cancelLabel="Keep editing"
-        busy={form.busy}
-        onCancel={() => form.setSheet(false)}
-        onConfirm={() => void form.save()}
-      />
     </ScreenFrame>
   );
 }
@@ -178,11 +168,10 @@ type ChangeForm = ReturnType<typeof useChangeForm>;
 
 /**
  * Change settings, mode, allocation and loss limit (each one of our picks or a typed value); sends only what
- * changed. Your own mix moved above your level asks you to confirm.
+ * changed.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
   const [saved, flash] = useSavedFlash();
-  const { me } = useSession();
   const { run, busy } = useRun();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
@@ -192,13 +181,10 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const [mode, setMode] = useState<Mode>(sub.mode);
   const [amount, setAmount] = useState(String(sub.allocationUsd));
   const [lossText, setLossText] = useState(String(sub.lossLimitPct));
-  const [sheet, setSheet] = useState(false);
 
   const fit = levelFit(s, settings, levels.data);
-  const was = levelFit(s, sub.settings, levels.data).level;
   const lossOptions = fit.level ? fit.lossOptions : s.lossLimitOptions;
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
-  const raise = fit.level !== null && fit.level !== was && isAboveLevel(fit.level, me.riskLevel);
   const free = account.data?.free.cash;
   const max = free !== undefined ? Math.round((sub.allocationUsd + free) * 100) / 100 : undefined;
   const { usd } = checkAmount(amount, { min: MIN_ALLOCATION, max });
@@ -208,7 +194,6 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     ...(mode !== sub.mode ? { mode } : {}),
     ...(usd !== null && usd !== sub.allocationUsd ? { allocationUsd: usd } : {}),
     ...(lossLimit !== null && lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
-    ...(raise ? { confirmAboveLevel: true } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
   // Also an amount that isn't valid yet: the bar stays to say why Save is off.
@@ -219,7 +204,6 @@ function useChangeForm(sub: Subscription, s: Strategy) {
 
   const save = async () => {
     const done = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE });
-    setSheet(false);
     // The check draws itself in the pinned bar (with a light haptic).
     if (done) flash();
   };
@@ -229,7 +213,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     setAmount(String(sub.allocationUsd));
     setLossText(String(sub.lossLimitPct));
   };
-  const submit = () => (raise ? setSheet(true) : void save());
+  const submit = () => void save();
 
   return {
     saved,
@@ -245,15 +229,12 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     lossOptions,
     setLossText,
     fit,
-    raise,
     free,
     max,
     need,
     touched,
     blocked,
     busy,
-    sheet,
-    setSheet,
     save,
     submit,
     reset,
@@ -263,7 +244,6 @@ function useChangeForm(sub: Subscription, s: Strategy) {
 /** Section 04: the change form's fields. Save and Undo are pinned by the screen. */
 function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strategy }) {
   const nav = useNav();
-  const { me } = useSession();
   const { sub, settings, texts, setTexts, fit } = form;
   const levels = useApi('riskLevels', api.getRiskLevels);
   const budget = form.lossOptions[form.lossOptions.length - 1];
@@ -282,7 +262,6 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
                 ? 'Your own settings: the strategy engine decides with them every 5 minutes.'
                 : 'Our recommended settings: follows the model account.'}
           </Text>
-          {form.raise && fit.level ? <AboveLevelNote level={fit.level} mine={me.riskLevel} own={s.own} /> : null}
         </View>
 
         <View style={shared.gap24}>

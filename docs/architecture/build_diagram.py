@@ -141,7 +141,7 @@ GROUPS = [
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
     G('screens', 'device', 'Screens', 'the five tabs, all on the API', (1.25, 3.55, 11.0, 1.75), 5, [
         I('scr_home', 'Home', 'value, chart, holdings, approvals waiting, strategies and automations', BUILT),
-        I('scr_strategies', 'Strategies', 'risk level, strategy cards, subscribe, your own mix, rules', BUILT),
+        I('scr_strategies', 'Strategies', 'strategy cards by level, subscribe, your own mix, rules', BUILT),
         I('scr_trade', 'Trade', 'buy and sell at live prices, recurring buys, the pretend bank', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
         I('scr_account', 'Account', 'limits, pause, permission, tax export; the wallet (web only)', BUILT),
@@ -221,7 +221,7 @@ GROUPS = [
           I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
           I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
           I('api_approvals', 'Approvals', 'approve or skip; every check runs again first', BUILT),
-          I('api_limits', 'Controls', 'risk level, limits, loss limits, Pause everything', BUILT),
+          I('api_limits', 'Controls', 'limits, loss limits, Pause everything', BUILT),
           I('api_prices', 'Live prices', "kept in the API's memory: every 15 s, and 5-minute candles", BUILT),
           I('api_sched', 'Scheduler', 'a thread in the API: rules, recurring buys, expiries, retries', BUILT),
           I('api_web', 'Web app', 'serves the web build at /; the API is under /api', BUILT),
@@ -308,7 +308,7 @@ GROUPS = [
       'Only the API reads and writes it. Tables are made at start; no migrations (the money is pretend)',
       (1.0, 22.0, 11.5, 6.6)),
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.6), 2, [
-        I('db_users', 'users', 'Privy or device user: risk level, limits, pause', BUILT, store=True),
+        I('db_users', 'users', 'Privy or device user: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
         I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation", BUILT, store=True),
         I('db_rules', 'rules', 'with their lots; and recurring_buys', BUILT, store=True),

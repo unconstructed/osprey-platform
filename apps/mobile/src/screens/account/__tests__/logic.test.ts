@@ -12,6 +12,7 @@ import {
   lossLimitsPatch,
   readLossLimit,
   SUGGESTED_LOSS_LIMITS,
+  suggestionLevel,
   lossLimitsSummary,
   optionalAmount,
   pauseText,
@@ -79,6 +80,12 @@ describe('limits', () => {
     expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('abc') })).toBeNull();
     expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('5') })).toEqual({ dailyLossLimitPct: 7.5 });
     expect(lossLimitPicks(SUGGESTED_LOSS_LIMITS.steady.daily)).toEqual([2, 4, 8]);
+  });
+
+  it('suggests loss limits for the riskiest strategy you run, or Steady', () => {
+    expect(suggestionLevel([])).toBe('steady');
+    expect(suggestionLevel(['cash-first'])).toBe('steady');
+    expect(suggestionLevel(['balanced', 'bold', null, 'steady'])).toBe('bold');
   });
 
   it('keeps a stored value outside the choices as a choice', () => {

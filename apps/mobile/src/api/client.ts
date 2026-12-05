@@ -14,7 +14,6 @@ import type {
   Prices,
   RecurringBuy,
   RiskLevel,
-  RiskLevelId,
   Rule,
   RuleTemplate,
   Strategy,
@@ -183,11 +182,8 @@ export type SubscribeRequest = {
   mode: Mode;
   settings?: Record<string, number>;
   lossLimitPct?: number;
-  /** Needed to subscribe to a strategy above your risk level. */
-  confirmAboveLevel?: boolean;
 };
-/** confirmAboveLevel: your own mix's new settings put it above your level, and you confirmed. */
-export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>> & { confirmAboveLevel?: boolean };
+export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>>;
 
 export type RuleRequest = { template: Rule['template']; name?: string; params: Rule['params']; mode: Mode };
 export type RulePatch = Partial<RuleRequest> & { status?: Rule['status'] };
@@ -195,9 +191,8 @@ export type RulePatch = Partial<RuleRequest> & { status?: Rule['status'] };
 export type RecurringRequest = Pick<RecurringBuy, 'coin' | 'usd' | 'every' | 'mode'> & { weekday?: number | null; hourUtc?: number | null };
 export type RecurringPatch = Partial<RecurringRequest> & { status?: RecurringBuy['status'] };
 
-/** A cap left out or null is no cap (your own limits, if any, still apply). `strategy`: also cover the coins of the
- * strategy you are subscribing to now, so its starting position fills at once. */
-export type PermissionGrant = { maxPerTradeUsd?: number | null; maxPerDayUsd?: number | null; strategy?: string };
+/** A cap left out or null is no cap (your own limits, if any, still apply). A grant covers every coin we trade. */
+export type PermissionGrant = { maxPerTradeUsd?: number | null; maxPerDayUsd?: number | null };
 export type BankLinkRequest = { name: string; last4: string };
 export type TestSignalRequest = { strategy: string; coin: TradeCoin; targetShare: number; reason?: string };
 
@@ -207,8 +202,6 @@ export type TestSignalRequest = { strategy: string; coin: TradeCoin; targetShare
 export const getHealth = () => request<Health>('GET', '/health');
 
 export const getMe = () => request<Me>('GET', '/me');
-/** Raising your level needs `confirmAbove: true` (the API says so with code confirm_needed). */
-export const setRiskLevel = (level: RiskLevelId, confirmAbove = false) => request<Me>('PUT', '/me/risk-level', { level, confirmAbove });
 export const setLimits = (limits: Partial<Limits>) => request<Me>('PUT', '/me/limits', limits);
 export const pauseEverything = () => request<Me>('POST', '/me/pause');
 export const resumeTrading = () => request<Me>('POST', '/me/resume');

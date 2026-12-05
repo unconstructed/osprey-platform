@@ -97,10 +97,6 @@ def validate(user: User, template: str, params: dict[str, Any]) -> dict[str, Any
     coin = params.get("coin")
     if coin not in risklevels.TRADE_COINS:
         raise bad_request("unknown_coin", "Pick a coin for this rule.")
-    level = risklevels.get_level(user.risk_level)
-    if coin not in level["coins"]:
-        raise bad_request("coin_not_allowed", f"{coin} isn't part of your risk level ({level['name']}), so a rule "
-                                              "can't trade it.")
     out: dict[str, Any] = {"coin": coin}
     for k, p in spec.items():
         v = params.get(k)

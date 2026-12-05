@@ -10,20 +10,15 @@ from osprey_api.trading.router import submit
 
 def test_me_defaults(user: TestClient) -> None:
     me = user.get("/api/me").json()
-    assert me["kind"] == "device" and me["riskLevel"] == "steady" and me["devTools"] is True
+    assert me["kind"] == "device" and "riskLevel" not in me and me["devTools"] is True
     assert me["limits"] == {"maxPerTradeUsd": None, "maxPerDayUsd": None, "slippagePct": 2,  # no limits at first
                             "dailyLossLimitPct": None, "weeklyLossLimitPct": None}
     assert me["pause"] == {"paused": False, "reason": None, "since": None}
     save_fixture("me", me)
 
 
-def test_raising_the_risk_level_needs_a_confirm(user: TestClient) -> None:
-    r = user.put("/api/me/risk-level", json={"level": "bold"})
-    assert r.status_code == 400 and r.json()["error"]["code"] == "confirm_needed"
-    assert user.put("/api/me/risk-level", json={"level": "bold", "confirmAbove": True}).json()["riskLevel"] == "bold"
-    assert user.put("/api/me/risk-level", json={"level": "cash-first"}).json()["riskLevel"] == "cash-first"
-    assert user.put("/api/me/risk-level", json={"level": "yolo"}).status_code == 400
-    assert [a["kind"] for a in user.get("/api/activity").json()] == ["level_changed", "level_changed"]
+def test_there_is_no_customer_risk_level_to_set(user: TestClient) -> None:  # owner, 2026-12-05
+    assert user.put("/api/me/risk-level", json={"level": "bold"}).status_code in (404, 405)
 
 
 def test_limits(user: TestClient) -> None:

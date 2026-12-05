@@ -164,7 +164,7 @@ sequenceDiagram
   participant N as Nautilus engine
   U->>A: subscribe with your own settings, change them, or set up your own mix
   A->>API: save
-  API->>API: check it against the risk level, refuse anything outside it
+  API->>API: check the settings (your own mix must fit a risk level), refuse anything outside them
   API->>DB: the subscription: settings, state, mode, sleeve (in cash at first)
   loop every 5 seconds
     N->>API: what is my work? (engine token, its own strategy only)
@@ -190,7 +190,7 @@ sequenceDiagram
   participant DB as Postgres
   U->>A: set up a rule or a recurring buy, and its mode
   A->>API: save
-  API->>API: check it against the risk level, refuse anything outside it
+  API->>API: check it (any coin we trade, an amount in range), refuse anything outside it
   API->>DB: rule or recurring buy
   loop the scheduler, rules every minute, recurring buys every 30 seconds
     API->>DB: what is active, and its pool
@@ -326,7 +326,7 @@ calling their `decide()` directly.
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
 | **Device storage** (built: the phone, or the browser on the web) | `osprey.device.v1`: a device ID, made once, that names the Demo account. Nothing else: money, trades and settings are in Postgres. On the web, Privy's SDK keeps its own login session | App | App (sends the ID to the API as `X-Device-Id`) |
-| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: risk level, limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status and each customer's decisions to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work list it hands the engines) |
+| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status and each customer's decisions to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work list it hands the engines) |
 | **API memory** (built) | Live prices (every 15 seconds) and 5-minute candles from Coinbase, refilled at start; the per-account locks; Privy's public keys, kept for an hour | The API | The API (prices for fills, checks, rules and charts) |
 | **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, its bars, the newest work list, and signals and decisions waiting to be sent. Nothing of a customer's is kept only here: a restart starts the model account again at 10,000 pretend USD and fetches the work list again | The engine | The engine |
 | **Privy** (partly built) | The login, the wallet and its keys; later the auto-trading signer and policy | App (login, test USDC sends; later adding our signer, approvals, cash-outs); later Permissions (the policy) and the Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |

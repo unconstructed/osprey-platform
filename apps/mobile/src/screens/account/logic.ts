@@ -1,7 +1,7 @@
 import { MAX_AMOUNT_USD, type Account, type Limits, type PauseState, type Permission, type RiskLevelId } from '@osprey/shared';
 
 import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
-import { parseNumber, type NumberRange } from '../strategies/logic';
+import { levelRank, parseNumber, type NumberRange } from '../strategies/logic';
 
 // The Account tab's words and small sums, kept apart from the screens so they can be tested.
 
@@ -20,6 +20,14 @@ export const SUGGESTED_LOSS_LIMITS: Record<RiskLevelId, { daily: number; weekly:
   bold: { daily: 8, weekly: 16 },
   explorer: { daily: 10, weekly: 20 },
 };
+
+/**
+ * The level our loss-limit suggestion is for: the riskiest of the strategies you run (owner, 2026-12-05), or Steady
+ * when you run none. `levels`: each running strategy's level (null while it can't be told).
+ */
+export function suggestionLevel(levels: readonly (RiskLevelId | null)[]): RiskLevelId {
+  return levels.reduce<RiskLevelId>((top, l) => (l !== null && levelRank(l) > levelRank(top) ? l : top), 'steady');
+}
 
 /** Quick picks around a suggestion: half of it, it, and double. */
 export const lossLimitPicks = (suggested: number): number[] => [suggested / 2, suggested, suggested * 2];

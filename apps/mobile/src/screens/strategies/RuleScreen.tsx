@@ -1,4 +1,4 @@
-import type { Rule, RuleTemplate, TradeCoin } from '@osprey/shared';
+import { TRADE_COINS, type Rule, type RuleTemplate, type TradeCoin } from '@osprey/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -9,7 +9,6 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
-import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { changedParams, deleteRuleFacts, fillsOf, formatDay, ruleSummary, stopPrice } from './logic';
 import { FillRows, shared } from './parts';
@@ -20,15 +19,13 @@ import { FormSkeleton } from './skeletons';
 
 /** One rule: what it does, its open lots, change it, its trades, pause and delete. */
 export function RuleScreen({ id }: { id: string }) {
-  const { me } = useSession();
   const nav = useNav();
   const rules = useApi('rules', api.getRules);
   const templates = useApi('ruleTemplates', api.getRuleTemplates);
-  const levels = useApi('riskLevels', api.getRiskLevels);
   const rule = rules.data?.find((r) => r.id === id);
   const template = templates.data?.find((t) => t.template === rule?.template);
-  const coins = levels.data?.find((l) => l.id === me.riskLevel)?.coins.filter((c): c is TradeCoin => c !== 'USDC');
-  const failed = templates.error ?? levels.error;
+  const coins = [...TRADE_COINS]; // any coin we trade (customers have no risk level since 2026-12-05)
+  const failed = templates.error;
 
   // Loaded: its own frame, so Save can be pinned.
   if (rule && template && coins) return <Manage rule={rule} template={template} coins={coins} />;
@@ -43,11 +40,8 @@ export function RuleScreen({ id }: { id: string }) {
           ) : failed ? (
             <ErrorBox
               error={failed}
-              onRetry={() => {
-                void templates.refresh();
-                void levels.refresh();
-              }}
-              retrying={templates.refreshing || levels.refreshing}
+              onRetry={() => void templates.refresh()}
+              retrying={templates.refreshing}
             />
           ) : (
             <FormSkeleton label="Loading the rule" sections={2} />

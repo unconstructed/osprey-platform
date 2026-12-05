@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useRun } from '../../api/hooks';
+import { invalidateAll, useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { SavedBar, useSavedFlash } from '../../components/SavedBar';
-import { LEVEL_NAMES } from '../strategies/logic';
+import { LEVEL_NAMES, levelFit } from '../strategies/logic';
 import { NumberSetting } from '../strategies/parts';
-import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsSummary, pauseText, readLossLimit, SUGGESTED_LOSS_LIMITS } from './logic';
+import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsSummary, pauseText, readLossLimit, suggestionLevel, SUGGESTED_LOSS_LIMITS } from './logic';
 
-// Daily and weekly loss limits (PUT /me/limits): typed, with our suggestion for your risk level as quick picks. When
-// one is hit, everything automatic pauses until you resume.
+// Daily and weekly loss limits (PUT /me/limits): typed, with our suggestion as quick picks, for the riskiest strategy
+// you run (Steady when none). When one is hit, everything automatic pauses until you resume.
 
 export function LossLimitsScreen() {
   const { me } = useSession();
@@ -23,7 +23,16 @@ export function LossLimitsScreen() {
   const [weekly, setWeekly] = useState(limits.weeklyLossLimitPct === null ? '' : String(limits.weeklyLossLimitPct));
   const form = { daily: readLossLimit(daily), weekly: readLossLimit(weekly) };
   const patch = lossLimitsPatch(limits, form);
-  const suggested = SUGGESTED_LOSS_LIMITS[me.riskLevel];
+  const subs = useApi('subscriptions', api.getSubscriptions);
+  const strategies = useApi('strategies', api.getStrategies);
+  const riskLevels = useApi('riskLevels', api.getRiskLevels);
+  const running = (subs.data ?? []).map((sub) => {
+    const s = strategies.data?.find((x) => x.slug === sub.strategy);
+    return s ? levelFit(s, sub.settings, riskLevels.data).level : null;
+  });
+  const level = suggestionLevel(running);
+  const suggested = SUGGESTED_LOSS_LIMITS[level];
+  const why = subs.data?.length ? `the numbers for ${LEVEL_NAMES[level]}, the riskiest level you run` : `${LEVEL_NAMES[level]}'s numbers, as you run no strategy yet`;
   const problem =
     form.daily === undefined || form.weekly === undefined
       ? `Type a number from ${ACCOUNT_LOSS_RANGE.min}% to ${ACCOUNT_LOSS_RANGE.max}%, or leave it empty for off.`
@@ -65,7 +74,7 @@ export function LossLimitsScreen() {
       <Section n="01" title="Loss limits" meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
           <Text style={text.body}>
-            {`Type how far your account may fall before Osprey stops all automatic trading, or tap one of our picks. Empty means no limit. For your ${LEVEL_NAMES[me.riskLevel]} level we suggest ${suggested.daily}% a day and ${suggested.weekly}% a week.`}
+            {`Type how far your account may fall before Osprey stops all automatic trading, or tap one of our picks. Empty means no limit. We suggest ${suggested.daily}% a day and ${suggested.weekly}% a week: ${why}.`}
           </Text>
           <View style={styles.gap16}>
             <NumberSetting

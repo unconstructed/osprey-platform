@@ -16,7 +16,6 @@ router = APIRouter()
 class GrantBody(BaseModel):
     maxPerTradeUsd: float | None = Field(default=None, ge=1, le=MAX_AMOUNT_USD)
     maxPerDayUsd: float | None = Field(default=None, ge=1, le=MAX_AMOUNT_USD)
-    strategy: str | None = None  # also cover this strategy's coins: the user is subscribing to it now
 
 
 @router.get("/permission")
@@ -28,7 +27,7 @@ def get_permission(db: Db, user: CurrentUser) -> dict[str, Any]:
 def grant(db: Db, user: CurrentUser, body: GrantBody | None = None) -> dict[str, Any]:
     now, body = get_clock().now(), body or GrantBody()
     permission.grant(db, user, now, None if body.maxPerTradeUsd is None else to_cents(body.maxPerTradeUsd),
-                     None if body.maxPerDayUsd is None else to_cents(body.maxPerDayUsd), body.strategy)
+                     None if body.maxPerDayUsd is None else to_cents(body.maxPerDayUsd))
     db.commit()
     catchup.catch_up(db, user.key, now, "grant")  # strategies it stopped catch up now
     return permission.permission_json(db, user, now)
