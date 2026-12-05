@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Osprey Home: Control at dusk</title>
+<title>Osprey Home: Control, mission poster</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
-body{background:#152B30;color:#CFE2D2;font-family:'Inter Tight','Helvetica Neue',Arial,sans-serif;line-height:1.45}
+body{background:#242622;color:#C9DCCB;font-family:'Inter Tight','Helvetica Neue',Arial,sans-serif;line-height:1.45}
 .mono,.micro,.num{font-family:'DM Mono',ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
 .micro{font-size:11px;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;font-weight:500}
 svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:square;stroke-linejoin:miter;flex:none}
@@ -19,25 +19,25 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
 .page-head{max-width:920px;margin:0 auto;padding:32px 16px 8px}
 .page-head h1{font-size:28px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
-.page-head p{margin-top:8px;font-size:14px;color:#98A89B;max-width:65ch}
+.page-head p{margin-top:8px;font-size:14px;color:#A4B3A6;max-width:65ch}
 .wrap{display:flex;flex-wrap:wrap;gap:48px;justify-content:center;align-items:flex-start;padding:24px 0 64px}
 .col{width:min(390px,100vw)}
 .col>h2{font-size:20px;font-weight:800;letter-spacing:-.015em;padding:0 16px 4px}
-.col>.sub{font-size:14px;color:#98A89B;padding:0 16px 16px}
+.col>.sub{font-size:14px;color:#A4B3A6;padding:0 16px 16px}
 .phone{position:relative;width:100%;overflow:hidden}
 /* optional film grain: one SVG overlay the app can skip (or swap for a tiled PNG) */
 .grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 
 /* ---------- legend under each phone ---------- */
 .legend{padding:24px 16px 0;font-size:14px;color:#C9DCCB}
-.legend h3{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;color:#98A89B;margin:20px 0 8px}
+.legend h3{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;color:#A4B3A6;margin:20px 0 8px}
 .sw{display:flex;flex-wrap:wrap;gap:8px}
 .sw div{width:calc(25% - 6px);min-width:78px}
-.sw i{display:block;height:40px;border:1px solid #3B5B60;border-radius:3px}
+.sw i{display:block;height:40px;border:1px solid #4C524B;border-radius:3px}
 .sw b{display:block;font-family:'DM Mono',monospace;font-size:11px;font-weight:500;margin-top:4px}
-.sw span{display:block;font-size:11px;color:#98A89B;line-height:1.3}
+.sw span{display:block;font-size:11px;color:#A4B3A6;line-height:1.3}
 .legend table{width:100%;border-collapse:collapse;font-family:'DM Mono',monospace;font-size:11px}
-.legend td{padding:5px 0;border-top:1px solid #2B4A50;vertical-align:top}
+.legend td{padding:5px 0;border-top:1px solid #3A3E39;vertical-align:top}
 .legend td:last-child{text-align:right;white-space:nowrap;padding-left:8px}
 .legend ul{padding-left:18px}
 .legend li{margin-bottom:6px;color:#C9DCCB}
@@ -112,22 +112,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .tag.ask{border:1px solid var(--dim);color:var(--sage)}
 
 /* target vs now: the "phase timeline" */
-.a .tl{padding:4px 16px 16px}
-.a .tl-grid{position:relative;padding-top:20px}
-.a .tl-grid .g{position:absolute;top:0;bottom:0;width:1px;background:var(--hair)}
-.a .tl-grid .g span{position:absolute;top:0;left:4px;color:var(--dim);font:400 11px/1 'DM Mono',monospace}
-.a .tl-grid .g.r span{left:auto;right:4px}
-.a .tl-lab{position:relative;display:flex;justify-content:space-between;color:var(--dim);margin:10px 0 4px}
-.a .tl-bar{position:relative;display:flex;gap:2px;height:40px}
-.a .blk{position:relative;display:flex;align-items:center;padding-left:8px;font:500 12px/1 'DM Mono',monospace;border-radius:2px;min-width:0;white-space:nowrap}
-.a .blk.btc{background:var(--btc);color:var(--ink)}
-.a .blk.eth{background:var(--eth);color:var(--ink)}
-.a .blk.cash{background:var(--sage);color:var(--ink)}
-.a .blk.pending{padding:0;border:1.5px solid var(--sage)}
-.a .leader{position:relative;height:44px}
-.a .leader i{position:absolute;top:0;height:30px;border-left:2px dotted var(--sage)}
-.a .leader span{position:absolute;right:0;bottom:0;color:var(--sage);display:flex;align-items:center;gap:6px}
-.a .leader span em{width:14px;height:10px;border:1.5px solid var(--sage);font-style:normal}
 
 /* holdings: big numerals */
 .a .alloc{display:flex;gap:2px;height:12px;margin-bottom:16px}
@@ -138,8 +122,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .trio .micro{color:var(--dim)}
 .a .trio .big{font-size:64px;font-weight:800;letter-spacing:-.045em;line-height:1;display:flex;align-items:flex-start;margin-top:4px}
 .a .trio .big sup{font-size:18px;letter-spacing:0;margin:6px 0 0 3px;font-weight:700}
-.a .trio>div:nth-child(1) .big{color:var(--btc)}
-.a .trio>div:nth-child(2) .big{color:var(--eth)}
 .a .trio .nm{font-size:14px;font-weight:700;margin-top:4px}
 .a .trio .num{font-size:13px;color:var(--sage);margin-top:2px}
 .a .sits{margin-top:20px}
@@ -168,35 +150,124 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .tabs::after{content:"";position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:currentColor;opacity:.9}
 
 /* =====================================================================
-   A  "CONTROL", round 4: dusk grade, square 3px corners, set pieces, depth of field
+   A  "CONTROL", round 5: the mission-control poster. Charcoal + sage, flat orange blocks, no gradients on content.
    ===================================================================== */
-.a{--bg:#1A3338;--up:#244249;--edge:#36585E;--sage:#CFE2D2;--dim:#9DB9B5;--hair:#3B5B60;--ink:#0E1C1F;--act:#F26A3D;--btc:#E8B54D;--eth:#5BB3AD;--loss:#EC6E88;
-   --glass:rgba(21,43,48,.86);--glassD:rgba(19,38,42,.88);
-   /* dusk: deeper teal-slate at the top, the canvas, then a slightly darker floor (LinearGradient in the app) */
-   background:linear-gradient(180deg,#152B30 0,#1A3338 260px,#1A3338 calc(100% - 420px),#142A2E 100%);
-   color:var(--sage);outline:1px solid var(--hair);isolation:isolate}
-/* two soft pools of set light: teal on the left (mid page), warm on the right (lower page) */
-.a::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-   background:radial-gradient(ellipse 70% 520px at 0% 38%,rgba(91,179,173,.07),transparent 70%),
-              radial-gradient(ellipse 80% 480px at 100% 74%,rgba(232,181,77,.045),transparent 70%)}
+.a{--bg:#2B2E2A;--up:#393D38;--mod:#222421;--sage:#C9DCCB;--rib:#B4C8B7;--band:#7D8E80;--dim:#A4B3A6;--ink:#1E201D;--ink2:#3F4A42;--hair:#4C524B;
+   --act:#F26A3D;--btc:#CFAA5E;--eth:#7FAEA4;--loss:#D9697C;--edge:#454A44;
+   --glass:rgba(34,36,33,.86);--glassD:rgba(30,32,29,.88);
+   background:var(--bg);color:var(--sage);outline:1px solid var(--hair);isolation:isolate}
 .a .grain{z-index:0}
 .a>.top,.a>.pad,.a>.tabs,.a .sc>.pad{position:relative;z-index:1}
-.a .pend{border-radius:3px 3px 0 0}
 .inbox-w{position:relative;display:block}
 .inbox-w b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 4px;font:500 11px/20px 'DM Mono',monospace;text-align:center;z-index:1;border-radius:2px}
 .a .inbox-w b{background:var(--sage);color:var(--ink)}
-.a .mode,.a .inbox,.a .keys{background:var(--up)}
-.a .delta .when{color:var(--sage)}
-.a .sec-h .meta{color:var(--sage)}
+.a .mode,.a .inbox,.a .keys{background:var(--bg)}
+.a .card{border-top-color:var(--edge)}
+
+/* section heads: tiny micro-label over a thick sage rule */
+.a .strapline{color:var(--sage)}
+.a .rule-thick{height:8px}
 .a .sec{margin-top:64px;position:relative;isolation:isolate}
-.a .sec.first{margin-top:28px}
-.a .hero{isolation:isolate}
+.a .sec.first{margin-top:32px}
+.a .sec-h{border-bottom:5px solid var(--sage);padding-bottom:8px;margin-bottom:12px}
+.a .sec-h .n{color:var(--sage)}
+.a .sec-h .meta{color:var(--sage)}
+
+/* balance: the poster heading */
+.a .hero{isolation:isolate;padding-top:14px}
 .a .hero>*:not(.bgx){position:relative}
+/* the one soft light on the page: warm, behind the balance */
+.a .hero::before{z-index:-3;inset:-60px -16px 120px;background:radial-gradient(ellipse 70% 55% at 78% 40%,rgba(207,170,94,.10),transparent 70%)}
+.a .bal .whole{font-size:clamp(72px,22.4vw,88px)}
+.a .subt{font-size:16px;font-weight:700;letter-spacing:-.01em;color:var(--dim);margin-top:10px}
+.a .band{display:flex;background:var(--band);color:var(--ink);border-radius:3px;margin-top:14px}
+.a .band>div{flex:1;padding:8px 12px;border-left:1px solid rgba(30,32,29,.45);min-width:0}
+.a .band>div:first-child{border-left:0}
+.a .band .micro{display:block}
+.a .band b{display:flex;align-items:center;gap:5px;font-size:18px;font-weight:800;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}
+
+/* recessed module: darker than the canvas, rounded, pressed in */
+.a .module{background:var(--mod);border-radius:12px;padding:6px;box-shadow:inset 0 2px 0 #1A1C19,inset 0 0 0 1px #1A1C19,0 1px 0 #3C403A}
+.a .strip{display:flex;background:var(--act);color:var(--ink);border-radius:7px}
+.a .strip>div{flex:1;padding:8px 12px 10px;border-left:1px solid rgba(30,32,29,.4);min-width:0}
+.a .strip>div:first-child{border-left:0}
+.a .strip .micro{display:block}
+.a .strip b{display:block;font-size:22px;font-weight:800;letter-spacing:-.025em;line-height:1.15;white-space:nowrap;margin-top:2px}
+.a .module .body{padding:12px 10px 10px}
+.a .module .src{display:flex;justify-content:space-between;color:var(--dim)}
+.a .module .why{margin-top:8px}
+.a .module.gr{padding:16px}
+
+/* strategy plates: flat sage blocks */
+.a .plate{display:flex;align-items:center;gap:12px;min-height:76px;padding:12px 8px 12px 12px;background:var(--sage);color:var(--ink);border-radius:3px}
+.a .plate+.plate{margin-top:4px}
+.a .plate .pi{align-self:flex-start;margin-top:2px}
+.a .plate .main{flex:1;min-width:0}
+.a .plate .name{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.a .plate .st{font-size:14px;color:var(--ink2);margin-top:2px}
+.a .plate .st b{color:var(--ink);font-weight:700}
+.a .plate .val{text-align:right}
+.a .plate .val .num{font-size:16px;font-weight:500}
+.a .plate .val small{display:block;font:400 12px 'DM Mono',monospace;color:var(--ink2)}
+
+/* phase timeline: numbered grid, thick header bars, icon blocks, hatched pending, dotted leaders */
+.a .tl{position:relative;margin-top:16px;padding-top:22px}
+.a .tl .grid{position:absolute;inset:0}
+.a .tl .grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--hair)}
+.a .tl .grid span{position:absolute;top:0;left:4px;font:400 11px/1 'DM Mono',monospace;color:var(--dim)}
+.a .ph{position:relative;display:flex;justify-content:space-between;color:var(--sage);margin-top:10px;padding:0 0 4px 6px}
+.a .ph span:last-child{color:var(--dim)}
+.a .hb{position:relative;height:10px;border-radius:2px}
+.a .hb.act{background:var(--act)}
+.a .hb.sage{background:var(--sage)}
+.a .blocks{position:relative;display:flex;gap:3px;height:68px;margin-top:3px}
+.a .blk{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:7px 8px 8px;border-radius:3px;min-width:0;color:var(--ink);font:500 12px/1 'DM Mono',monospace;white-space:nowrap}
+.a .blk.btc{background:var(--btc)}
+.a .blk.eth{background:var(--eth)}
+.a .blk.cash{background:var(--sage)}
+.a .blk.pending{padding:0;background-color:var(--bg);box-shadow:inset 0 0 0 1.5px var(--sage)}
+.a .leads{position:relative;height:64px}
+.a .leads i{position:absolute;top:0;border-left:2px dotted var(--sage)}
+.a .leads span{position:absolute;color:var(--sage);white-space:nowrap;background:var(--bg);padding:0 4px}
+
+/* tiles: one orange, one charcoal */
+.a .tiles{display:flex;gap:8px}
+.a .tile{flex:1;min-width:0;height:152px;border-radius:3px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;text-align:left}
+.a .tile.o{background:var(--act);color:var(--ink)}
+.a .tile.k{background:var(--mod);color:var(--sage);box-shadow:inset 0 0 0 1px #3C403A}
+.a .tile .tt{display:block}
+.a .tile .ic{display:block;margin-bottom:8px}
+.a .tile b{display:block;font-size:22px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+.a .tile .st{display:block;font-size:14px;font-weight:600;margin-top:4px}
+.a .tile.k .st{color:var(--dim)}
+
+/* holdings */
+.a .alloc{height:16px}
+.a .alloc i{border-radius:2px}
+.a .trio .micro{display:flex;align-items:center;gap:6px;color:var(--sage)}
+.a .trio .micro em{width:8px;height:8px;flex:none}
+.a .trio .big{font-size:72px;color:var(--sage)}
+.a .trio .nm{color:var(--sage)}
+.a .trio .num{color:var(--dim)}
+.a .ribbed{display:flex;margin-top:24px;background:var(--sage);color:var(--ink);border-radius:3px;overflow:hidden}
+.a .ribbed .ribs{width:28px;flex:none;background:repeating-linear-gradient(90deg,var(--band) 0 3px,var(--rib) 3px 7px)}
+.a .ribbed .rin{flex:1;min-width:0}
+.a .ribbed .rh{display:flex;justify-content:space-between;padding:10px 12px 8px 12px;border-bottom:3px solid var(--ink)}
+.a .ribbed .row{padding:10px 6px 10px 12px;min-height:64px}
+.a .ribbed .row+.row{border-top:1px solid rgba(30,32,29,.25)}
+.a .ribbed .row .name{font-size:16px}
+.a .ribbed .row .st{font-size:12px;color:var(--ink2)}
+.a .ribbed .row>.ic{color:var(--ink2)}
+.a .ribbed .val small{color:var(--ink2)}
+
+/* guardrails */
+.a .hazard{background:repeating-linear-gradient(135deg,var(--loss) 0 8px,transparent 8px 16px)}
 .a .foot{margin-top:40px;padding-bottom:28px}
+.a .tabs{background:var(--glassD)}
 .a .tabs button{background:var(--glassD)}
 
-/* ---- background layer: set pieces, out of focus by depth ----
-   near (registration marks, section numerals): 0.8-1px · mid (orbits): 2px · far (hexagon, horizon, readout): 3-4px */
+/* ---- background layer: line art, out of focus by depth ----
+   near (registration marks): 1px · section numerals: .8px · mid (hexagon clusters): 2px · far (big hexagon, giant numeral): 3-4px */
 .bgx{position:absolute;pointer-events:none;z-index:-1;overflow:visible}
 .bgx.wm{z-index:-1;filter:blur(.8px)}
 .bgx.near{filter:blur(1px)}
@@ -204,31 +275,23 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .bgx.far2{z-index:-2;filter:blur(3px)}
 .bgx.far{z-index:-3;filter:blur(4px)}
 .a .sec .wm{right:-16px;top:-56px;width:260px;height:150px}
-.a .sec.first .wm{top:-26px}
+.a .sec.first .wm{top:-30px}
 .a .hero .wm{right:-16px;top:-6px;width:260px;height:150px}
-.a .hero::before{z-index:-3}
 
 /* ---- one-screen view: fixed bars over a real scroller ---- */
 .a.screen{height:844px}
 .a.screen .scroller{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;z-index:1}
 .a.screen .scroller::-webkit-scrollbar{display:none}
-.a.screen .sc{position:relative;padding:100px 0 94px;isolation:isolate;
-   background:linear-gradient(180deg,#152B30 0,#1A3338 260px,#1A3338 calc(100% - 420px),#142A2E 100%)}
-.a.screen .sc::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-   background:radial-gradient(ellipse 70% 520px at 0% 38%,rgba(91,179,173,.07),transparent 70%),
-              radial-gradient(ellipse 80% 480px at 100% 74%,rgba(232,181,77,.045),transparent 70%)}
-.a.screen::before{display:none}
+.a.screen .sc{position:relative;padding:100px 0 94px;isolation:isolate;background:var(--bg)}
 .a.screen>.top{position:absolute;top:0;left:0;right:0;z-index:4}
 .a.screen>.tabs{position:absolute;left:0;right:0;bottom:0;z-index:4}
-/* glass bars: frosted canvas, content under them is soft and dim; their own type stays sharp */
-.a .top.glass{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 1px 0 rgba(59,91,96,.6)}
-.a.screen>.tabs{background:var(--glassD);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.a .top.glass{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 1px 0 rgba(76,82,75,.7)}
+.a.screen>.tabs{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .a.screen>.tabs button{background:transparent}
-.a.screen>.tabs button+button{box-shadow:-1px 0 0 rgba(59,91,96,.5)}
+.a.screen>.tabs button+button{box-shadow:-1px 0 0 rgba(76,82,75,.55)}
 .a.screen>.tabs .on{background:var(--sage)}
 
-/* depth of field: a progressive blur ramp just inside each bar (three stacked backdrop blurs, each masked),
-   plus a dim. Top ramp 64px, bottom ramp 80px; the middle of the screen is the focus band. */
+/* depth of field: a progressive blur ramp just inside each bar (three stacked backdrop blurs, each masked), plus a dim */
 .dof{position:absolute;left:0;right:0;pointer-events:none;z-index:3}
 .dof i{position:absolute;inset:0}
 .dof.top-edge{top:100px;height:64px}
@@ -236,17 +299,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .dof.top-edge i:nth-child(1){-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);-webkit-mask:linear-gradient(#000 40%,transparent);mask:linear-gradient(#000 40%,transparent)}
 .dof.top-edge i:nth-child(2){-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask:linear-gradient(#000 15%,transparent 65%);mask:linear-gradient(#000 15%,transparent 65%)}
 .dof.top-edge i:nth-child(3){-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);-webkit-mask:linear-gradient(#000,transparent 35%);mask:linear-gradient(#000,transparent 35%)}
-.dof.top-edge::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(21,43,48,.62),rgba(21,43,48,0))}
+.dof.top-edge::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(34,36,33,.62),rgba(34,36,33,0))}
 .dof.bot-edge i:nth-child(1){-webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);-webkit-mask:linear-gradient(0deg,#000 40%,transparent);mask:linear-gradient(0deg,#000 40%,transparent)}
 .dof.bot-edge i:nth-child(2){-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask:linear-gradient(0deg,#000 15%,transparent 65%);mask:linear-gradient(0deg,#000 15%,transparent 65%)}
 .dof.bot-edge i:nth-child(3){-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);-webkit-mask:linear-gradient(0deg,#000,transparent 35%);mask:linear-gradient(0deg,#000,transparent 35%)}
-.dof.bot-edge::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(19,38,42,.66),rgba(19,38,42,0))}
+.dof.bot-edge::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(30,32,29,.66),rgba(30,32,29,0))}
 
 .wrap{gap:40px}
 .legend{max-width:390px}
-.legend .note{font-size:12px;color:#9DB9B5;margin-top:6px}
-.legend code{font-family:'DM Mono',monospace;font-size:12px;color:#CFE2D2}
-.a .tl-lab span{padding-left:6px}
+.legend .note{font-size:12px;color:#A4B3A6;margin-top:6px}
+.legend code{font-family:'DM Mono',monospace;font-size:12px;color:#C9DCCB}
+.a .ph span{background:var(--bg);padding:0 4px}
+.a .ph{padding-left:2px}
 
 </style>
 </head>
@@ -273,17 +337,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 </svg>
 
 <div class="page-head">
-  <h1>Osprey Home: Control, at dusk</h1>
-  <p>Round 4 of direction A. Back to small square corners, a lighter petrol canvas, a layer of out-of-focus set pieces behind the content, and a lens that softens the screen's top and bottom edges. Same content, sections and labels as the app today; placeholder numbers. Orange means "act" or "live", nowhere else.</p>
+  <h1>Osprey Home: Control, back to the poster</h1>
+  <p>Round 5 of direction A. Charcoal and sage with flat orange blocks, like the mission-control poster; the lens that softens the screen's top and bottom edges stays. Same content, sections and labels as the app today; placeholder numbers. Orange means "act" or "live", nowhere else.</p>
 </div>
 
 <div class="wrap">
 
 <div class="col">
   <h2>Full scroll</h2>
-  <p class="sub">The whole Home page, 390 wide. Background set pieces are blurred by depth; content is sharp.</p>
+  <p class="sub">The whole Home page, 390 wide. Background line art is out of focus; content is sharp.</p>
   <div class="phone a" id="full">
-    <svg class="grain" aria-hidden="true"><filter id="fg"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .81  0 0 0 0 .89  0 0 0 0 .82  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#fg)" opacity=".22"/></svg><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="fhz-line" x1="0" x2="1"><stop offset="0" stop-color="#5BB3AD" stop-opacity="0"/><stop offset=".3" stop-color="#5BB3AD"/><stop offset=".7" stop-color="#F3E7C4"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></linearGradient><radialGradient id="fhz-glow" cx=".62" cy=".5" r=".6" gradientTransform="translate(.62 .5) scale(1 .5) translate(-.62 -.5)"><stop offset="0" stop-color="#F3E7C4" stop-opacity=".34"/><stop offset="1" stop-color="#5BB3AD" stop-opacity="0"/></radialGradient></defs></svg>
+    <svg class="grain" aria-hidden="true"><filter id="fg"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .79  0 0 0 0 .86  0 0 0 0 .80  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#fg)" opacity=".2"/></svg>
     <div class="top"><div class="status"><span>9:41</span><span class="micro">5G &nbsp;100%</span></div>
     <div class="bar">
       <div class="word">osprey</div>
@@ -294,48 +358,46 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     </div></div>
     <div class="pad">
       <!-- 01 balance -->
-      <div class="strapline micro"><span><span style="color:var(--dim)">01 —</span> Balance</span><span style="display:flex;align-items:center;gap:6px"><i class="led off"></i>Demo · pretend money</span></div>
+      <div class="strapline micro"><span>01 — Balance</span><span style="display:flex;align-items:center;gap:6px"><i class="led off"></i>Demo · pretend money</span></div>
       <div class="rule-thick"></div>
       <div class="hero">
-        <svg class="bgx far2" style="right:-132px;top:-64px;width:300px;height:300px" viewBox="0 0 320 320" aria-hidden="true"><defs><g id="fhex"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M160 6l134 77v154l-134 77-134-77V83z"/><path d="M160 62l85 49v98l-85 49-85-49v-98z"/><path d="M160 6v58M160 256v58M26 83l50 29M294 237l-50-29"/><circle cx="160" cy="160" r="22"/><path d="M148 160h24M160 148v24"/></g><g fill="currentColor"><rect x="26" y="250" width="1.5" height="8"/><rect x="34" y="250" width="1.5" height="4"/><rect x="42" y="250" width="1.5" height="4"/><rect x="50" y="250" width="1.5" height="4"/><rect x="58" y="250" width="1.5" height="8"/><rect x="66" y="250" width="1.5" height="4"/><rect x="74" y="250" width="1.5" height="4"/><rect x="82" y="250" width="1.5" height="4"/><rect x="90" y="250" width="1.5" height="8"/><rect x="98" y="250" width="1.5" height="4"/></g></g><clipPath id="fhex-0"><rect x="-60" y="1.5" width="440" height="36.2"/></clipPath><clipPath id="fhex-1"><rect x="-60" y="40.7" width="440" height="60.4"/></clipPath><clipPath id="fhex-2"><rect x="-60" y="104.1" width="440" height="21.1"/></clipPath><clipPath id="fhex-3"><rect x="-60" y="128.3" width="440" height="57.4"/></clipPath><clipPath id="fhex-4"><rect x="-60" y="188.7" width="440" height="24.2"/></clipPath><clipPath id="fhex-5"><rect x="-60" y="215.8" width="440" height="102.7"/></clipPath></defs><use href="#fhex" x="-6" style="color:#5BB3AD" opacity="0.16"/><use href="#fhex" x="6" style="color:#E8B54D" opacity="0.11"/><g style="color:#CFE2D2" opacity="0.1"><g clip-path="url(#fhex-0)"><use href="#fhex" x="0"/></g><g clip-path="url(#fhex-1)"><use href="#fhex" x="-9"/></g><g clip-path="url(#fhex-2)"><use href="#fhex" x="0"/></g><g clip-path="url(#fhex-3)"><use href="#fhex" x="14" transform="translate(320 0) scale(1.06 1) translate(-320 0)"/></g><g clip-path="url(#fhex-4)"><use href="#fhex" x="0"/></g><g clip-path="url(#fhex-5)"><use href="#fhex" x="-5"/></g></g><path d="M0 25.6H320" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M38 99.2H230" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M96 192.0H320" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa01"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">01</text></g><clipPath id="fwa01-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa01-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa01-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa01-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa01-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa01-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#fwa01" x="-5" style="color:#5BB3AD" opacity="0.1"/><use href="#fwa01" x="5" style="color:#E8B54D" opacity="0.08"/><g style="color:#1B373D" opacity="1"><g clip-path="url(#fwa01-0)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-1)"><use href="#fwa01" x="-7"/></g><g clip-path="url(#fwa01-2)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-3)"><use href="#fwa01" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa01-4)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-5)"><use href="#fwa01" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.1875" stroke-width="1"/></svg>
+        <svg class="bgx far2" style="right:-132px;top:-40px;width:300px;height:300px" viewBox="0 0 320 320" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.12"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M160 6l134 77v154l-134 77-134-77V83z"/><path d="M160 62l85 49v98l-85 49-85-49v-98z"/><path d="M160 6v58M160 256v58M26 83l50 29M294 237l-50-29"/><circle cx="160" cy="160" r="22"/><path d="M148 160h24M160 148v24"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa01"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">01</text></g><clipPath id="fwa01-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa01-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa01-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa01-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa01-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa01-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#C9DCCB" opacity="0.035"><g clip-path="url(#fwa01-0)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-1)"><use href="#fwa01" x="-4"/></g><g clip-path="url(#fwa01-2)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-3)"><use href="#fwa01" x="6"/></g><g clip-path="url(#fwa01-4)"><use href="#fwa01" x="0"/></g><g clip-path="url(#fwa01-5)"><use href="#fwa01" x="-2"/></g></g></svg>
         <div class="bal" aria-label="Demo balance $12,480.62"><span class="cur">$</span><span class="whole">12,480</span><span class="cents">.62</span></div>
-        <div class="delta">
-          <span class="chip"><svg width="8" height="7"><use href="#i-up"/></svg>+1.48%</span>
-          <span class="txt">+$182.40</span>
-          <span class="txt when">Today</span>
+        <p class="subt">Total value, every strategy and the free pool</p>
+        <div class="band" aria-label="Today: up $182.40, up 1.48 percent">
+          <div><span class="micro">Today</span><b><svg width="10" height="9"><use href="#i-up"/></svg>+$182.40</b></div>
+          <div><span class="micro">Change</span><b>+1.48%</b></div>
+          <div><span class="micro">As of</span><b>22:14</b></div>
         </div>
         <svg class="chart" viewBox="0 0 358 98" role="img" aria-label="Value today as a barcode: one bar per half hour, rising to now">
-          <defs>
-            <linearGradient id="fa-line" gradientUnits="userSpaceOnUse" x1="0" x2="330" y1="0" y2="0"><stop offset="0" stop-color="#5BB3AD"/><stop offset=".72" stop-color="#CFE2D2"/><stop offset="1" stop-color="#F3E7C4"/></linearGradient>
-            <linearGradient id="fa-hor" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#5BB3AD" stop-opacity=".25"/><stop offset=".78" stop-color="#F3D9A0"/><stop offset="1" stop-color="#E8B54D" stop-opacity=".35"/></linearGradient>
-            <radialGradient id="fa-flare" cx="280" cy="77" r="170" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 77) scale(1 .05) translate(0 -77)"><stop offset="0" stop-color="#F3D9A0" stop-opacity=".55"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></radialGradient>
-          </defs>
-          <rect x="0" y="70" width="358" height="14" fill="url(#fa-flare)"/>
           <!-- one bar per half hour: height = value, width = how much it moved -->
-          <path d="M2.8 51.9h1.8v28.1h-1.8zM10.0 54.0h2.4v26.0h-2.4zM17.5 52.2h2.2v27.8h-2.2zM24.7 49.0h2.9v31.0h-2.9zM32.8 49.4h1.6v30.6h-1.6zM39.8 51.8h2.5v28.2h-2.5zM47.6 51.1h1.7v28.9h-1.7zM54.8 49.1h2.3v30.9h-2.3zM61.9 45.6h3.0v34.4h-3.0zM69.7 47.7h2.4v32.3h-2.4zM77.1 50.0h2.4v30.0h-2.4zM84.5 47.5h2.6v32.5h-2.6zM92.1 45.5h2.3v34.5h-2.3zM99.0 40.9h3.5v39.1h-3.5zM106.7 37.7h2.9v42.3h-2.9zM114.8 37.1h1.7v42.9h-1.7zM122.3 36.9h1.5v43.1h-1.5zM128.2 29.8h4.6v50.2h-4.6zM137.2 29.7h1.5v50.3h-1.5zM144.5 30.8h1.9v49.2h-1.9zM151.8 32.7h2.3v47.3h-2.3zM159.4 31.6h1.9v48.4h-1.9zM166.8 30.4h1.9v49.6h-1.9zM174.6 30.4h1.4v49.6h-1.4zM181.9 29.7h1.7v50.3h-1.7zM189.1 28.2h2.1v51.8h-2.1zM196.4 25.7h2.5v54.3h-2.5zM203.6 22.2h3.0v57.8h-3.0zM211.6 20.9h2.0v59.1h-2.0zM218.5 24.4h3.0v55.6h-3.0zM226.2 21.8h2.5v58.2h-2.5zM233.6 24.5h2.6v55.5h-2.6zM241.6 24.0h1.6v56.0h-1.6zM248.5 26.8h2.6v53.2h-2.6zM256.4 26.0h1.8v54.0h-1.8zM263.8 27.0h1.9v53.0h-1.9zM271.2 25.7h2.0v54.3h-2.0zM277.0 16.8h5.4v63.2h-5.4zM286.3 16.1h1.7v63.9h-1.7zM293.3 13.2h2.7v66.8h-2.7zM300.8 15.5h2.5v64.5h-2.5zM308.8 15.4h1.5v64.6h-1.5zM315.7 13.0h2.5v67.0h-2.5zM323.6 12.3h1.7v67.7h-1.7z" fill="url(#fa-line)"/>
-          <rect x="330.7" y="10.0" width="2.5" height="70.0" fill="#F3E7C4"/>
-          <path d="M331.9 7.0l5 -6h-10z" fill="#F3E7C4"/>
-          <path d="M338.9 76h1v4h-1zM346.3 76h1v4h-1zM353.8 76h1v4h-1z" fill="#9DB9B5"/>
-          <path d="M0 80.75h358" stroke="url(#fa-hor)" stroke-width="1.5"/>
-          <g font-family="'DM Mono',monospace" font-size="11" fill="#9DB9B5">
+          <path d="M2.8 51.9h1.8v28.1h-1.8zM10.0 54.0h2.4v26.0h-2.4zM17.5 52.2h2.2v27.8h-2.2zM24.7 49.0h2.9v31.0h-2.9zM32.8 49.4h1.6v30.6h-1.6zM39.8 51.8h2.5v28.2h-2.5zM47.6 51.1h1.7v28.9h-1.7zM54.8 49.1h2.3v30.9h-2.3zM61.9 45.6h3.0v34.4h-3.0zM69.7 47.7h2.4v32.3h-2.4zM77.1 50.0h2.4v30.0h-2.4zM84.5 47.5h2.6v32.5h-2.6zM92.1 45.5h2.3v34.5h-2.3zM99.0 40.9h3.5v39.1h-3.5zM106.7 37.7h2.9v42.3h-2.9zM114.8 37.1h1.7v42.9h-1.7zM122.3 36.9h1.5v43.1h-1.5zM128.2 29.8h4.6v50.2h-4.6zM137.2 29.7h1.5v50.3h-1.5zM144.5 30.8h1.9v49.2h-1.9zM151.8 32.7h2.3v47.3h-2.3zM159.4 31.6h1.9v48.4h-1.9zM166.8 30.4h1.9v49.6h-1.9zM174.6 30.4h1.4v49.6h-1.4zM181.9 29.7h1.7v50.3h-1.7zM189.1 28.2h2.1v51.8h-2.1zM196.4 25.7h2.5v54.3h-2.5zM203.6 22.2h3.0v57.8h-3.0zM211.6 20.9h2.0v59.1h-2.0zM218.5 24.4h3.0v55.6h-3.0zM226.2 21.8h2.5v58.2h-2.5zM233.6 24.5h2.6v55.5h-2.6zM241.6 24.0h1.6v56.0h-1.6zM248.5 26.8h2.6v53.2h-2.6zM256.4 26.0h1.8v54.0h-1.8zM263.8 27.0h1.9v53.0h-1.9zM271.2 25.7h2.0v54.3h-2.0zM277.0 16.8h5.4v63.2h-5.4zM286.3 16.1h1.7v63.9h-1.7zM293.3 13.2h2.7v66.8h-2.7zM300.8 15.5h2.5v64.5h-2.5zM308.8 15.4h1.5v64.6h-1.5zM315.7 13.0h2.5v67.0h-2.5zM323.6 12.3h1.7v67.7h-1.7z" fill="#C9DCCB"/>
+          <rect x="330.7" y="10.0" width="2.5" height="70.0" fill="#F26A3D"/>
+          <path d="M331.9 7.0l5 -6h-10z" fill="#F26A3D"/>
+          <path d="M338.9 76h1v4h-1zM346.3 76h1v4h-1zM353.8 76h1v4h-1z" fill="#A4B3A6"/>
+          <path d="M0 80.75h358" stroke="#C9DCCB" stroke-width="1.5"/>
+          <g font-family="'DM Mono',monospace" font-size="11" fill="#A4B3A6">
             <text x="0" y="96">00</text><text x="89.5" y="96">06</text><text x="179" y="96">12</text><text x="268.5" y="96">18</text>
           </g>
-          <text x="358" y="96" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#CFE2D2">NOW 22:14</text>
+          <text x="358" y="96" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#C9DCCB">NOW 22:14</text>
         </svg>
         <div class="keys" role="radiogroup" aria-label="Chart range"><button class="on">1D</button><button>1W</button><button>1M</button><button>ALL</button></div>
       </div>
 
-      <!-- 02 approvals -->
+      <!-- 02 approvals: recessed module, orange readout strip (live), Approve under it -->
       <div class="sec first" id="fapprovals">
-        <svg class="bgx near" style="left:-12px;top:-40px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="freg1"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="freg1-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="freg1-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="freg1-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="freg1-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="freg1-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="freg1-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#freg1" x="-2" style="color:#5BB3AD" opacity="0.3"/><use href="#freg1" x="2" style="color:#E8B54D" opacity="0.22"/><g style="color:#CFE2D2" opacity="0.26"><g clip-path="url(#freg1-0)"><use href="#freg1" x="0"/></g><g clip-path="url(#freg1-1)"><use href="#freg1" x="-2"/></g><g clip-path="url(#freg1-2)"><use href="#freg1" x="0"/></g><g clip-path="url(#freg1-3)"><use href="#freg1" x="3" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#freg1-4)"><use href="#freg1" x="0"/></g><g clip-path="url(#freg1-5)"><use href="#freg1" x="-1"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa02"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">02</text></g><clipPath id="fwa02-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa02-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa02-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa02-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa02-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa02-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#fwa02" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#fwa02" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#fwa02-0)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-1)"><use href="#fwa02" x="11"/></g><g clip-path="url(#fwa02-2)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-3)"><use href="#fwa02" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa02-4)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-5)"><use href="#fwa02" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
-        <div class="sec-h micro"><span><span class="n">02 —</span>Approvals</span><span class="meta"><i class="led"></i>1 waiting</span></div>
-        <div class="card">
-          <div class="pend hatch micro"><span>Pending your yes or no</span><span><svg class="ic s"><use href="#i-clock"/></svg>14:32 left</span></div>
-          <div class="sig">
-            <div class="src micro">Your own mix</div>
-            <h3>Buy $165 of Bitcoin</h3>
+        <svg class="bgx near" style="left:-12px;top:-40px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.26"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa02"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">02</text></g><clipPath id="fwa02-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa02-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa02-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa02-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa02-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa02-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#fwa02-0)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-1)"><use href="#fwa02" x="6"/></g><g clip-path="url(#fwa02-2)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-3)"><use href="#fwa02" x="-4"/></g><g clip-path="url(#fwa02-4)"><use href="#fwa02" x="0"/></g><g clip-path="url(#fwa02-5)"><use href="#fwa02" x="3"/></g></g></svg>
+        <div class="sec-h micro"><span><span class="n">02 —</span>Approvals</span><span class="meta"><i class="led act"></i>1 waiting</span></div>
+        <div class="module">
+          <div class="strip" role="group" aria-label="Waiting trade: buy Bitcoin, 165 dollars, 14 minutes 32 left">
+            <div style="flex:1.7"><span class="micro">Suggestion</span><b>Buy Bitcoin</b></div>
+            <div><span class="micro">Amount</span><b>$165</b></div>
+            <div><span class="micro">Left</span><b>14:32</b></div>
+          </div>
+          <div class="body">
+            <div class="src micro"><span>Your own mix</span><span>Pending your yes or no</span></div>
             <div class="why"><span class="k micro">Why</span><span>Bitcoin is 4% under your 50% target.</span></div>
             <p class="fine" style="margin-top:8px">Suggested at $97,412.00. Pretend money, filled at the live price once you approve.</p>
             <div class="acts">
@@ -346,83 +408,81 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         </div>
       </div>
 
-      <!-- 03 strategies -->
+      <!-- 03 strategies: sage plates, then the phase timeline for Your own mix -->
       <div class="sec">
-        <svg class="bgx mid" style="left:-150px;top:-140px;width:520px;height:260px" viewBox="0 0 520 260" aria-hidden="true"><defs><g id="forb"><g fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="260" cy="130" rx="250" ry="78" transform="rotate(-9 260 130)"/><ellipse cx="260" cy="130" rx="168" ry="52" transform="rotate(-9 260 130)"/><path d="M0 130H520" stroke-dasharray="2 6"/></g><circle cx="96" cy="170" r="7" fill="currentColor"/><circle cx="398" cy="78" r="4" fill="currentColor"/></g><clipPath id="forb-0"><rect x="-60" y="1.5" width="640" height="43.6"/></clipPath><clipPath id="forb-1"><rect x="-60" y="48.1" width="640" height="16.9"/></clipPath><clipPath id="forb-2"><rect x="-60" y="68.0" width="640" height="46.0"/></clipPath><clipPath id="forb-3"><rect x="-60" y="117.0" width="640" height="14.5"/></clipPath><clipPath id="forb-4"><rect x="-60" y="134.5" width="640" height="58.1"/></clipPath><clipPath id="forb-5"><rect x="-60" y="195.6" width="640" height="62.9"/></clipPath></defs><use href="#forb" x="-6" style="color:#5BB3AD" opacity="0.18"/><use href="#forb" x="6" style="color:#E8B54D" opacity="0.12"/><g style="color:#CFE2D2" opacity="0.12"><g clip-path="url(#forb-0)"><use href="#forb" x="0"/></g><g clip-path="url(#forb-1)"><use href="#forb" x="10"/></g><g clip-path="url(#forb-2)"><use href="#forb" x="0"/></g><g clip-path="url(#forb-3)"><use href="#forb" x="-14" transform="translate(520 0) scale(1.06 1) translate(-520 0)"/></g><g clip-path="url(#forb-4)"><use href="#forb" x="0"/></g><g clip-path="url(#forb-5)"><use href="#forb" x="6"/></g></g><path d="M0 20.8H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M62 80.6H374" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M156 156.0H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa03"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">03</text></g><clipPath id="fwa03-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa03-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa03-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa03-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa03-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa03-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#fwa03" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#fwa03" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#fwa03-0)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-1)"><use href="#fwa03" x="-7"/></g><g clip-path="url(#fwa03-2)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-3)"><use href="#fwa03" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa03-4)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-5)"><use href="#fwa03" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx mid" style="left:-120px;top:120px;width:224px;height:250px" viewBox="0 0 224 250" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.13"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M60 4l52 30v60l-52 30-52-30V34z"/><path d="M164 64l52 30v60l-52 30-52-30V94z"/><path d="M60 124l52 30v60l-52 30-52-30v-60z"/><path d="M164 64v-30"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa03"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">03</text></g><clipPath id="fwa03-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa03-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa03-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa03-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa03-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa03-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#fwa03-0)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-1)"><use href="#fwa03" x="-4"/></g><g clip-path="url(#fwa03-2)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-3)"><use href="#fwa03" x="6"/></g><g clip-path="url(#fwa03-4)"><use href="#fwa03" x="0"/></g><g clip-path="url(#fwa03-5)"><use href="#fwa03" x="-2"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">03 —</span>Strategies</span><span class="meta">2 of 2 running</span></div>
-        <div class="card">
-          <div class="row">
-            <i class="led"></i>
-            <div class="main"><div class="name">Steady mix <span class="tag auto">AUTO</span></div><div class="st">Running</div></div>
-            <div class="val"><span class="num">$5,214.90</span><small>of $5,000</small></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
+        <div class="plate">
+          <svg class="ic s pi"><use href="#i-strat"/></svg>
+          <div class="main"><div class="name">Steady mix</div><div class="st">Running · <b>Auto</b></div></div>
+          <div class="val"><span class="num">$5,214.90</span><small>of $5,000</small></div>
+          <svg class="ic"><use href="#i-chev"/></svg>
+        </div>
+        <div class="plate">
+          <svg class="ic s pi"><use href="#i-target"/></svg>
+          <div class="main"><div class="name">Your own mix</div><div class="st"><b>Ask first</b> · 1 waiting</div></div>
+          <div class="val"><span class="num">$4,120.36</span><small>of $4,000</small></div>
+          <svg class="ic"><use href="#i-chev"/></svg>
+        </div>
+        <div class="tl" role="img" aria-label="Your own mix. Now: Ethereum 30, Bitcoin 46, cash 24 percent, of which 4 is a Bitcoin buy waiting. Target: Ethereum 30, Bitcoin 50, cash 20.">
+          <div class="grid"><i style="left:0.00%"><span>01</span></i><i style="left:11.11%"><span>02</span></i><i style="left:22.22%"><span>03</span></i><i style="left:33.33%"><span>04</span></i><i style="left:44.44%"><span>05</span></i><i style="left:55.56%"><span>06</span></i><i style="left:66.67%"><span>07</span></i><i style="left:77.78%"><span>08</span></i><i style="left:88.89%"><span>09</span></i></div>
+          <div class="ph micro"><span>Now</span><span>Live mix</span></div>
+          <div class="hb act"></div>
+          <div class="blocks">
+            <div class="blk eth" style="flex:30"><svg class="ic s"><use href="#i-target"/></svg><span>ETH 30</span></div>
+            <div class="blk btc" style="flex:46"><svg class="ic s"><use href="#i-hex"/></svg><span>BTC 46</span></div>
+            <div class="blk pending hatch" style="flex:4"></div>
+            <div class="blk cash" style="flex:20"><svg class="ic s"><use href="#i-sq"/></svg><span>CASH 20</span></div>
           </div>
-          <div class="row">
-            <i class="led"></i>
-            <div class="main"><div class="name">Your own mix <span class="tag ask">APPROVE</span></div><div class="st">Running · 1 trade waiting</div></div>
-            <div class="val"><span class="num">$4,120.36</span><small>of $4,000</small></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
+          <div class="leads micro">
+            <i style="left:12%;height:20px"></i><span style="left:12%;top:24px;transform:translateX(-50%)">On target</span>
+            <i style="left:77.6%;height:44px"></i><span style="right:0;top:48px">4% cash pending · buys BTC</span>
           </div>
-          <div class="tl" role="img" aria-label="Your own mix. Target: Ethereum 30, Bitcoin 50, cash 20 percent. Now: Ethereum 30, Bitcoin 46, cash 24, of which 4 is a Bitcoin buy waiting.">
-            <div class="tl-grid">
-              <div class="g" style="left:0"><span>00</span></div>
-              <div class="g" style="left:25%"><span>25</span></div>
-              <div class="g" style="left:50%"><span>50</span></div>
-              <div class="g" style="left:75%"><span>75</span></div>
-              <div class="g r" style="right:0"><span>100</span></div>
-              <div class="tl-lab micro"><span>Target</span></div>
-              <div class="tl-bar">
-                <div class="blk eth" style="flex:30">ETH 30</div>
-                <div class="blk btc" style="flex:50">BTC 50</div>
-                <div class="blk cash" style="flex:20">CASH 20</div>
-              </div>
-              <div class="tl-lab micro"><span>Now</span></div>
-              <div class="tl-bar">
-                <div class="blk eth" style="flex:30">ETH 30</div>
-                <div class="blk btc" style="flex:46">BTC 46</div>
-                <div class="blk pending hatch" style="flex:4"></div>
-                <div class="blk cash" style="flex:20">CASH 20</div>
-              </div>
-              <div class="leader micro"><i style="left:78%"></i><span><em class="hatch"></em>4% cash pending · buys BTC</span></div>
-            </div>
+          <div class="ph micro"><span>Target</span><span>Your mix</span></div>
+          <div class="hb sage"></div>
+          <div class="blocks">
+            <div class="blk eth" style="flex:30"><svg class="ic s"><use href="#i-target"/></svg><span>ETH 30</span></div>
+            <div class="blk btc" style="flex:50"><svg class="ic s"><use href="#i-hex"/></svg><span>BTC 50</span></div>
+            <div class="blk cash" style="flex:20"><svg class="ic s"><use href="#i-sq"/></svg><span>CASH 20</span></div>
           </div>
         </div>
       </div>
 
-      <!-- 04 rules and recurring buys -->
+      <!-- 04 rules and recurring buys: two-tone tiles -->
       <div class="sec">
-        <svg class="bgx near" style="right:-12px;top:-46px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="freg2"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="freg2-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="freg2-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="freg2-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="freg2-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="freg2-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="freg2-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#freg2" x="-2" style="color:#5BB3AD" opacity="0.3"/><use href="#freg2" x="2" style="color:#E8B54D" opacity="0.22"/><g style="color:#CFE2D2" opacity="0.26"><g clip-path="url(#freg2-0)"><use href="#freg2" x="0"/></g><g clip-path="url(#freg2-1)"><use href="#freg2" x="2"/></g><g clip-path="url(#freg2-2)"><use href="#freg2" x="0"/></g><g clip-path="url(#freg2-3)"><use href="#freg2" x="-3" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#freg2-4)"><use href="#freg2" x="0"/></g><g clip-path="url(#freg2-5)"><use href="#freg2" x="1"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa04"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">04</text></g><clipPath id="fwa04-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa04-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa04-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa04-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa04-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa04-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#fwa04" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#fwa04" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#fwa04-0)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-1)"><use href="#fwa04" x="11"/></g><g clip-path="url(#fwa04-2)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-3)"><use href="#fwa04" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa04-4)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-5)"><use href="#fwa04" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx near" style="right:-12px;top:-46px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa04"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">04</text></g><clipPath id="fwa04-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa04-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa04-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa04-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa04-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa04-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#fwa04-0)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-1)"><use href="#fwa04" x="6"/></g><g clip-path="url(#fwa04-2)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-3)"><use href="#fwa04" x="-4"/></g><g clip-path="url(#fwa04-4)"><use href="#fwa04" x="0"/></g><g clip-path="url(#fwa04-5)"><use href="#fwa04" x="3"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">04 —</span>Rules and recurring buys</span><span class="meta">2 set up</span></div>
-        <div class="card">
-          <div class="row">
-            <div class="main"><div class="name">Buy the dip <span class="tag auto">AUTO</span></div><div class="st">On · 1 open buy</div></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
-          </div>
-          <div class="row">
-            <div class="main"><div class="name">$50 of Bitcoin <span class="tag auto">AUTO</span></div><div class="st">Every Monday · On</div></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
-          </div>
+        <div class="tiles">
+          <button class="tile o">
+            <span class="tt micro">Rule · auto</span>
+            <span><svg class="ic"><use href="#i-rule"/></svg><b>Buy the dip</b><span class="st">On · 1 open buy</span></span>
+          </button>
+          <button class="tile k">
+            <span class="tt micro">Recurring · auto</span>
+            <span><svg class="ic"><use href="#i-repeat"/></svg><b>$50 of Bitcoin</b><span class="st">Every Monday · On</span></span>
+          </button>
         </div>
       </div>
 
-      <!-- 05 holdings -->
+      <!-- 05 holdings: huge numerals, ribbed sage panel -->
       <div class="sec">
-        <svg class="bgx far" style="left:-36px;right:-36px;top:-96px;width:calc(100% + 72px);height:96px" viewBox="0 0 430 96" aria-hidden="true"><defs><g id="fhz"><rect x="0" y="0" width="430" height="96" fill="url(#fhz-glow)"/><g fill="currentColor" opacity=".55"><rect x="0" y="4" width="430" height="1"/><rect x="0" y="8" width="430" height="1"/><rect x="0" y="12" width="430" height="1"/><rect x="0" y="16" width="430" height="1"/><rect x="0" y="20" width="430" height="1"/><rect x="0" y="24" width="430" height="1"/><rect x="0" y="28" width="430" height="1"/><rect x="0" y="32" width="430" height="1"/><rect x="0" y="36" width="430" height="1"/><rect x="0" y="40" width="430" height="1"/><rect x="0" y="44" width="430" height="1"/><rect x="0" y="48" width="430" height="1"/><rect x="0" y="52" width="430" height="1"/><rect x="0" y="56" width="430" height="1"/><rect x="0" y="60" width="430" height="1"/><rect x="0" y="64" width="430" height="1"/><rect x="0" y="68" width="430" height="1"/><rect x="0" y="72" width="430" height="1"/><rect x="0" y="76" width="430" height="1"/><rect x="0" y="80" width="430" height="1"/><rect x="0" y="84" width="430" height="1"/><rect x="0" y="88" width="430" height="1"/></g><rect x="0" y="47" width="430" height="2" fill="url(#fhz-line)"/></g><clipPath id="fhz-0"><rect x="-60" y="1.5" width="550" height="9.4"/></clipPath><clipPath id="fhz-1"><rect x="-60" y="13.9" width="550" height="15.6"/></clipPath><clipPath id="fhz-2"><rect x="-60" y="32.5" width="550" height="5.5"/></clipPath><clipPath id="fhz-3"><rect x="-60" y="40.9" width="550" height="14.8"/></clipPath><clipPath id="fhz-4"><rect x="-60" y="58.7" width="550" height="6.2"/></clipPath><clipPath id="fhz-5"><rect x="-60" y="68.0" width="550" height="26.5"/></clipPath></defs><use href="#fhz" x="-7" style="color:#5BB3AD" opacity="0.35"/><use href="#fhz" x="7" style="color:#E8B54D" opacity="0.25"/><g style="color:#CFE2D2" opacity="0.85"><g clip-path="url(#fhz-0)"><use href="#fhz" x="0"/></g><g clip-path="url(#fhz-1)"><use href="#fhz" x="-10"/></g><g clip-path="url(#fhz-2)"><use href="#fhz" x="0"/></g><g clip-path="url(#fhz-3)"><use href="#fhz" x="16" transform="translate(430 0) scale(1.06 1) translate(-430 0)"/></g><g clip-path="url(#fhz-4)"><use href="#fhz" x="0"/></g><g clip-path="url(#fhz-5)"><use href="#fhz" x="-6"/></g></g><path d="M0 19.2H301" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M108 74.9H430" stroke="#E8B54D" stroke-opacity="0.2" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa05"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">05</text></g><clipPath id="fwa05-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa05-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa05-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa05-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa05-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa05-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#fwa05" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#fwa05" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#fwa05-0)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-1)"><use href="#fwa05" x="-7"/></g><g clip-path="url(#fwa05-2)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-3)"><use href="#fwa05" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa05-4)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-5)"><use href="#fwa05" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx far" style="right:-170px;top:-170px;width:420px;height:270px" viewBox="0 0 420 270" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.13"><text x="0" y="250" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="330" fill="none" stroke="currentColor" stroke-width="3" style="letter-spacing:-.05em">09</text></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa05"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">05</text></g><clipPath id="fwa05-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="fwa05-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="fwa05-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="fwa05-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="fwa05-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="fwa05-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#fwa05-0)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-1)"><use href="#fwa05" x="-4"/></g><g clip-path="url(#fwa05-2)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-3)"><use href="#fwa05" x="6"/></g><g clip-path="url(#fwa05-4)"><use href="#fwa05" x="0"/></g><g clip-path="url(#fwa05-5)"><use href="#fwa05" x="-2"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">05 —</span>Holdings</span><span class="meta">3 held</span></div>
         <div class="alloc" role="img" aria-label="Allocation: Bitcoin 54%, Ethereum 27%, Cash 19%">
           <i style="flex:54;background:var(--btc)"></i><i style="flex:27;background:var(--eth)"></i><i style="flex:19;background:var(--sage)"></i>
         </div>
         <div class="trio">
-          <div><span class="micro">BTC</span><div class="big">54<sup>%</sup></div><div class="nm">Bitcoin</div><div class="num">$6,739.53</div></div>
-          <div><span class="micro">ETH</span><div class="big">27<sup>%</sup></div><div class="nm">Ethereum</div><div class="num">$3,369.77</div></div>
-          <div><span class="micro">USDC</span><div class="big">19<sup>%</sup></div><div class="nm">Cash</div><div class="num">$2,371.32</div></div>
+          <div><span class="micro"><em style="background:var(--btc)"></em>BTC</span><div class="big">54<sup>%</sup></div><div class="nm">Bitcoin</div><div class="num">$6,739.53</div></div>
+          <div><span class="micro"><em style="background:var(--eth)"></em>ETH</span><div class="big">27<sup>%</sup></div><div class="nm">Ethereum</div><div class="num">$3,369.77</div></div>
+          <div><span class="micro"><em style="background:var(--sage)"></em>USDC</span><div class="big">19<sup>%</sup></div><div class="nm">Cash</div><div class="num">$2,371.32</div></div>
         </div>
-        <div class="sits">
-          <div class="micro">Where it sits</div>
-          <div class="card">
+        <div class="ribbed">
+          <div class="ribs" aria-hidden="true"></div>
+          <div class="rin">
+            <div class="micro rh"><span>Where it sits</span><span>3 pots</span></div>
             <div class="row"><div class="main"><div class="name">Free pool</div><div class="st">For hand trades, rules and the mix</div></div><div class="val"><span class="num">$3,145.36</span></div><span style="width:24px"></span></div>
             <div class="row"><div class="main"><div class="name">Steady mix</div><div class="st">Put in $5,000.00</div></div><div class="val"><span class="num">$5,214.90</span></div><svg class="ic"><use href="#i-chev"/></svg></div>
             <div class="row"><div class="main"><div class="name">Your own mix</div><div class="st">Put in $4,000.00</div></div><div class="val"><span class="num">$4,120.36</span></div><svg class="ic"><use href="#i-chev"/></svg></div>
@@ -430,14 +490,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         </div>
       </div>
 
-      <!-- 06 guardrails -->
+      <!-- 06 guardrails: recessed module, hazard stripes -->
       <div class="sec">
-        <svg class="bgx far" style="left:-64px;top:-118px;width:560px;height:140px" viewBox="0 0 560 140" aria-hidden="true"><defs><g id="fro"><text x="0" y="104" font-family="'DM Mono',monospace" font-weight="500" font-size="112" fill="currentColor" style="letter-spacing:-.04em">22:14:06</text><text x="6" y="132" font-family="'DM Mono',monospace" font-size="18" fill="currentColor" style="letter-spacing:.2em">T+ 0412 · 84532 · ALT 0.00</text></g><clipPath id="fro-0"><rect x="-60" y="1.5" width="680" height="14.6"/></clipPath><clipPath id="fro-1"><rect x="-60" y="19.1" width="680" height="24.4"/></clipPath><clipPath id="fro-2"><rect x="-60" y="46.5" width="680" height="8.5"/></clipPath><clipPath id="fro-3"><rect x="-60" y="58.1" width="680" height="23.2"/></clipPath><clipPath id="fro-4"><rect x="-60" y="84.3" width="680" height="9.8"/></clipPath><clipPath id="fro-5"><rect x="-60" y="97.0" width="680" height="41.5"/></clipPath></defs><use href="#fro" x="-6" style="color:#5BB3AD" opacity="0.12"/><use href="#fro" x="6" style="color:#E8B54D" opacity="0.09"/><g style="color:#CFE2D2" opacity="0.075"><g clip-path="url(#fro-0)"><use href="#fro" x="0"/></g><g clip-path="url(#fro-1)"><use href="#fro" x="-8"/></g><g clip-path="url(#fro-2)"><use href="#fro" x="0"/></g><g clip-path="url(#fro-3)"><use href="#fro" x="13" transform="translate(560 0) scale(1.06 1) translate(-560 0)"/></g><g clip-path="url(#fro-4)"><use href="#fro" x="0"/></g><g clip-path="url(#fro-5)"><use href="#fro" x="-5"/></g></g><path d="M0 11.2H560" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M67 43.4H403" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M168 84.0H560" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx mid" style="right:-250px;bottom:-250px;width:520px;height:260px;transform:scaleX(-1)" viewBox="0 0 520 260" aria-hidden="true"><defs><g id="forb2"><g fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="260" cy="130" rx="250" ry="78" transform="rotate(-9 260 130)"/><ellipse cx="260" cy="130" rx="168" ry="52" transform="rotate(-9 260 130)"/><path d="M0 130H520" stroke-dasharray="2 6"/></g><circle cx="96" cy="170" r="7" fill="currentColor"/><circle cx="398" cy="78" r="4" fill="currentColor"/></g><clipPath id="forb2-0"><rect x="-60" y="1.5" width="640" height="29.0"/></clipPath><clipPath id="forb2-1"><rect x="-60" y="33.5" width="640" height="48.4"/></clipPath><clipPath id="forb2-2"><rect x="-60" y="84.9" width="640" height="16.9"/></clipPath><clipPath id="forb2-3"><rect x="-60" y="104.9" width="640" height="46.0"/></clipPath><clipPath id="forb2-4"><rect x="-60" y="153.9" width="640" height="19.4"/></clipPath><clipPath id="forb2-5"><rect x="-60" y="176.2" width="640" height="82.3"/></clipPath></defs><use href="#forb2" x="-6" style="color:#5BB3AD" opacity="0.16"/><use href="#forb2" x="6" style="color:#E8B54D" opacity="0.1"/><g style="color:#CFE2D2" opacity="0.1"><g clip-path="url(#forb2-0)"><use href="#forb2" x="0"/></g><g clip-path="url(#forb2-1)"><use href="#forb2" x="-8"/></g><g clip-path="url(#forb2-2)"><use href="#forb2" x="0"/></g><g clip-path="url(#forb2-3)"><use href="#forb2" x="12" transform="translate(520 0) scale(1.06 1) translate(-520 0)"/></g><g clip-path="url(#forb2-4)"><use href="#forb2" x="0"/></g><g clip-path="url(#forb2-5)"><use href="#forb2" x="-4"/></g></g><path d="M0 20.8H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M62 80.6H374" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M156 156.0H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx near" style="left:-12px;bottom:4px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="freg3"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="freg3-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="freg3-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="freg3-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="freg3-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="freg3-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="freg3-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#freg3" x="-2" style="color:#5BB3AD" opacity="0.28"/><use href="#freg3" x="2" style="color:#E8B54D" opacity="0.2"/><g style="color:#CFE2D2" opacity="0.22"><g clip-path="url(#freg3-0)"><use href="#freg3" x="0"/></g><g clip-path="url(#freg3-1)"><use href="#freg3" x="-7"/></g><g clip-path="url(#freg3-2)"><use href="#freg3" x="0"/></g><g clip-path="url(#freg3-3)"><use href="#freg3" x="12" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#freg3-4)"><use href="#freg3" x="0"/></g><g clip-path="url(#freg3-5)"><use href="#freg3" x="-4"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa06"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">06</text></g><clipPath id="fwa06-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa06-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa06-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa06-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa06-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa06-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#fwa06" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#fwa06" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#fwa06-0)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-1)"><use href="#fwa06" x="11"/></g><g clip-path="url(#fwa06-2)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-3)"><use href="#fwa06" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#fwa06-4)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-5)"><use href="#fwa06" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
-        <div class="sec-h micro"><span><span class="n">06 —</span>Guardrails</span><span class="meta" style="color:var(--sage)"><i class="led act"></i>Armed</span></div>
-        <div class="card gr">
+        <svg class="bgx mid" style="right:-130px;bottom:-200px;width:224px;height:250px;transform:scaleX(-1)" viewBox="0 0 224 250" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.12"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M60 4l52 30v60l-52 30-52-30V34z"/><path d="M164 64l52 30v60l-52 30-52-30V94z"/><path d="M60 124l52 30v60l-52 30-52-30v-60z"/><path d="M164 64v-30"/></g></g></svg>
+        <svg class="bgx near" style="left:-12px;bottom:4px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.22"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="fwa06"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">06</text></g><clipPath id="fwa06-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="fwa06-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="fwa06-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="fwa06-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="fwa06-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="fwa06-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#fwa06-0)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-1)"><use href="#fwa06" x="6"/></g><g clip-path="url(#fwa06-2)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-3)"><use href="#fwa06" x="-4"/></g><g clip-path="url(#fwa06-4)"><use href="#fwa06" x="0"/></g><g clip-path="url(#fwa06-5)"><use href="#fwa06" x="3"/></g></g></svg>
+        <div class="sec-h micro"><span><span class="n">06 —</span>Guardrails</span><span class="meta"><svg class="ic s"><use href="#i-target"/></svg>Armed</span></div>
+        <div class="module gr">
           <div class="line"><span class="l">Daily loss limit</span><span class="r">$36.90 / $368.95<svg class="ic"><use href="#i-chev"/></svg></span></div>
           <div class="meter" role="img" aria-label="Daily loss limit: 10 percent used"><i class="lit"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <p class="fine">3.0% of today's starting value. Weekly loss limit: 8.0%.</p>
@@ -470,51 +529,49 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <div class="phone a screen" id="screen">
     <div class="scroller" id="scroller">
       <div class="sc">
-        <svg class="grain" aria-hidden="true"><filter id="sg"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .81  0 0 0 0 .89  0 0 0 0 .82  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#sg)" opacity=".22"/></svg><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="shz-line" x1="0" x2="1"><stop offset="0" stop-color="#5BB3AD" stop-opacity="0"/><stop offset=".3" stop-color="#5BB3AD"/><stop offset=".7" stop-color="#F3E7C4"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></linearGradient><radialGradient id="shz-glow" cx=".62" cy=".5" r=".6" gradientTransform="translate(.62 .5) scale(1 .5) translate(-.62 -.5)"><stop offset="0" stop-color="#F3E7C4" stop-opacity=".34"/><stop offset="1" stop-color="#5BB3AD" stop-opacity="0"/></radialGradient></defs></svg>
+        <svg class="grain" aria-hidden="true"><filter id="sg"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .79  0 0 0 0 .86  0 0 0 0 .80  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#sg)" opacity=".2"/></svg>
         <div class="pad">
       <!-- 01 balance -->
-      <div class="strapline micro"><span><span style="color:var(--dim)">01 —</span> Balance</span><span style="display:flex;align-items:center;gap:6px"><i class="led off"></i>Demo · pretend money</span></div>
+      <div class="strapline micro"><span>01 — Balance</span><span style="display:flex;align-items:center;gap:6px"><i class="led off"></i>Demo · pretend money</span></div>
       <div class="rule-thick"></div>
       <div class="hero">
-        <svg class="bgx far2" style="right:-132px;top:-64px;width:300px;height:300px" viewBox="0 0 320 320" aria-hidden="true"><defs><g id="shex"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M160 6l134 77v154l-134 77-134-77V83z"/><path d="M160 62l85 49v98l-85 49-85-49v-98z"/><path d="M160 6v58M160 256v58M26 83l50 29M294 237l-50-29"/><circle cx="160" cy="160" r="22"/><path d="M148 160h24M160 148v24"/></g><g fill="currentColor"><rect x="26" y="250" width="1.5" height="8"/><rect x="34" y="250" width="1.5" height="4"/><rect x="42" y="250" width="1.5" height="4"/><rect x="50" y="250" width="1.5" height="4"/><rect x="58" y="250" width="1.5" height="8"/><rect x="66" y="250" width="1.5" height="4"/><rect x="74" y="250" width="1.5" height="4"/><rect x="82" y="250" width="1.5" height="4"/><rect x="90" y="250" width="1.5" height="8"/><rect x="98" y="250" width="1.5" height="4"/></g></g><clipPath id="shex-0"><rect x="-60" y="1.5" width="440" height="36.2"/></clipPath><clipPath id="shex-1"><rect x="-60" y="40.7" width="440" height="60.4"/></clipPath><clipPath id="shex-2"><rect x="-60" y="104.1" width="440" height="21.1"/></clipPath><clipPath id="shex-3"><rect x="-60" y="128.3" width="440" height="57.4"/></clipPath><clipPath id="shex-4"><rect x="-60" y="188.7" width="440" height="24.2"/></clipPath><clipPath id="shex-5"><rect x="-60" y="215.8" width="440" height="102.7"/></clipPath></defs><use href="#shex" x="-6" style="color:#5BB3AD" opacity="0.16"/><use href="#shex" x="6" style="color:#E8B54D" opacity="0.11"/><g style="color:#CFE2D2" opacity="0.1"><g clip-path="url(#shex-0)"><use href="#shex" x="0"/></g><g clip-path="url(#shex-1)"><use href="#shex" x="-9"/></g><g clip-path="url(#shex-2)"><use href="#shex" x="0"/></g><g clip-path="url(#shex-3)"><use href="#shex" x="14" transform="translate(320 0) scale(1.06 1) translate(-320 0)"/></g><g clip-path="url(#shex-4)"><use href="#shex" x="0"/></g><g clip-path="url(#shex-5)"><use href="#shex" x="-5"/></g></g><path d="M0 25.6H320" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M38 99.2H230" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M96 192.0H320" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa01"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">01</text></g><clipPath id="swa01-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa01-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa01-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa01-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa01-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa01-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#swa01" x="-5" style="color:#5BB3AD" opacity="0.1"/><use href="#swa01" x="5" style="color:#E8B54D" opacity="0.08"/><g style="color:#1B373D" opacity="1"><g clip-path="url(#swa01-0)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-1)"><use href="#swa01" x="-7"/></g><g clip-path="url(#swa01-2)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-3)"><use href="#swa01" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa01-4)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-5)"><use href="#swa01" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.1875" stroke-width="1"/></svg>
+        <svg class="bgx far2" style="right:-132px;top:-40px;width:300px;height:300px" viewBox="0 0 320 320" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.12"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M160 6l134 77v154l-134 77-134-77V83z"/><path d="M160 62l85 49v98l-85 49-85-49v-98z"/><path d="M160 6v58M160 256v58M26 83l50 29M294 237l-50-29"/><circle cx="160" cy="160" r="22"/><path d="M148 160h24M160 148v24"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa01"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">01</text></g><clipPath id="swa01-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa01-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa01-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa01-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa01-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa01-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#C9DCCB" opacity="0.035"><g clip-path="url(#swa01-0)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-1)"><use href="#swa01" x="-4"/></g><g clip-path="url(#swa01-2)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-3)"><use href="#swa01" x="6"/></g><g clip-path="url(#swa01-4)"><use href="#swa01" x="0"/></g><g clip-path="url(#swa01-5)"><use href="#swa01" x="-2"/></g></g></svg>
         <div class="bal" aria-label="Demo balance $12,480.62"><span class="cur">$</span><span class="whole">12,480</span><span class="cents">.62</span></div>
-        <div class="delta">
-          <span class="chip"><svg width="8" height="7"><use href="#i-up"/></svg>+1.48%</span>
-          <span class="txt">+$182.40</span>
-          <span class="txt when">Today</span>
+        <p class="subt">Total value, every strategy and the free pool</p>
+        <div class="band" aria-label="Today: up $182.40, up 1.48 percent">
+          <div><span class="micro">Today</span><b><svg width="10" height="9"><use href="#i-up"/></svg>+$182.40</b></div>
+          <div><span class="micro">Change</span><b>+1.48%</b></div>
+          <div><span class="micro">As of</span><b>22:14</b></div>
         </div>
         <svg class="chart" viewBox="0 0 358 98" role="img" aria-label="Value today as a barcode: one bar per half hour, rising to now">
-          <defs>
-            <linearGradient id="sa-line" gradientUnits="userSpaceOnUse" x1="0" x2="330" y1="0" y2="0"><stop offset="0" stop-color="#5BB3AD"/><stop offset=".72" stop-color="#CFE2D2"/><stop offset="1" stop-color="#F3E7C4"/></linearGradient>
-            <linearGradient id="sa-hor" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#5BB3AD" stop-opacity=".25"/><stop offset=".78" stop-color="#F3D9A0"/><stop offset="1" stop-color="#E8B54D" stop-opacity=".35"/></linearGradient>
-            <radialGradient id="sa-flare" cx="280" cy="77" r="170" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 77) scale(1 .05) translate(0 -77)"><stop offset="0" stop-color="#F3D9A0" stop-opacity=".55"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></radialGradient>
-          </defs>
-          <rect x="0" y="70" width="358" height="14" fill="url(#sa-flare)"/>
           <!-- one bar per half hour: height = value, width = how much it moved -->
-          <path d="M2.8 51.9h1.8v28.1h-1.8zM10.0 54.0h2.4v26.0h-2.4zM17.5 52.2h2.2v27.8h-2.2zM24.7 49.0h2.9v31.0h-2.9zM32.8 49.4h1.6v30.6h-1.6zM39.8 51.8h2.5v28.2h-2.5zM47.6 51.1h1.7v28.9h-1.7zM54.8 49.1h2.3v30.9h-2.3zM61.9 45.6h3.0v34.4h-3.0zM69.7 47.7h2.4v32.3h-2.4zM77.1 50.0h2.4v30.0h-2.4zM84.5 47.5h2.6v32.5h-2.6zM92.1 45.5h2.3v34.5h-2.3zM99.0 40.9h3.5v39.1h-3.5zM106.7 37.7h2.9v42.3h-2.9zM114.8 37.1h1.7v42.9h-1.7zM122.3 36.9h1.5v43.1h-1.5zM128.2 29.8h4.6v50.2h-4.6zM137.2 29.7h1.5v50.3h-1.5zM144.5 30.8h1.9v49.2h-1.9zM151.8 32.7h2.3v47.3h-2.3zM159.4 31.6h1.9v48.4h-1.9zM166.8 30.4h1.9v49.6h-1.9zM174.6 30.4h1.4v49.6h-1.4zM181.9 29.7h1.7v50.3h-1.7zM189.1 28.2h2.1v51.8h-2.1zM196.4 25.7h2.5v54.3h-2.5zM203.6 22.2h3.0v57.8h-3.0zM211.6 20.9h2.0v59.1h-2.0zM218.5 24.4h3.0v55.6h-3.0zM226.2 21.8h2.5v58.2h-2.5zM233.6 24.5h2.6v55.5h-2.6zM241.6 24.0h1.6v56.0h-1.6zM248.5 26.8h2.6v53.2h-2.6zM256.4 26.0h1.8v54.0h-1.8zM263.8 27.0h1.9v53.0h-1.9zM271.2 25.7h2.0v54.3h-2.0zM277.0 16.8h5.4v63.2h-5.4zM286.3 16.1h1.7v63.9h-1.7zM293.3 13.2h2.7v66.8h-2.7zM300.8 15.5h2.5v64.5h-2.5zM308.8 15.4h1.5v64.6h-1.5zM315.7 13.0h2.5v67.0h-2.5zM323.6 12.3h1.7v67.7h-1.7z" fill="url(#sa-line)"/>
-          <rect x="330.7" y="10.0" width="2.5" height="70.0" fill="#F3E7C4"/>
-          <path d="M331.9 7.0l5 -6h-10z" fill="#F3E7C4"/>
-          <path d="M338.9 76h1v4h-1zM346.3 76h1v4h-1zM353.8 76h1v4h-1z" fill="#9DB9B5"/>
-          <path d="M0 80.75h358" stroke="url(#sa-hor)" stroke-width="1.5"/>
-          <g font-family="'DM Mono',monospace" font-size="11" fill="#9DB9B5">
+          <path d="M2.8 51.9h1.8v28.1h-1.8zM10.0 54.0h2.4v26.0h-2.4zM17.5 52.2h2.2v27.8h-2.2zM24.7 49.0h2.9v31.0h-2.9zM32.8 49.4h1.6v30.6h-1.6zM39.8 51.8h2.5v28.2h-2.5zM47.6 51.1h1.7v28.9h-1.7zM54.8 49.1h2.3v30.9h-2.3zM61.9 45.6h3.0v34.4h-3.0zM69.7 47.7h2.4v32.3h-2.4zM77.1 50.0h2.4v30.0h-2.4zM84.5 47.5h2.6v32.5h-2.6zM92.1 45.5h2.3v34.5h-2.3zM99.0 40.9h3.5v39.1h-3.5zM106.7 37.7h2.9v42.3h-2.9zM114.8 37.1h1.7v42.9h-1.7zM122.3 36.9h1.5v43.1h-1.5zM128.2 29.8h4.6v50.2h-4.6zM137.2 29.7h1.5v50.3h-1.5zM144.5 30.8h1.9v49.2h-1.9zM151.8 32.7h2.3v47.3h-2.3zM159.4 31.6h1.9v48.4h-1.9zM166.8 30.4h1.9v49.6h-1.9zM174.6 30.4h1.4v49.6h-1.4zM181.9 29.7h1.7v50.3h-1.7zM189.1 28.2h2.1v51.8h-2.1zM196.4 25.7h2.5v54.3h-2.5zM203.6 22.2h3.0v57.8h-3.0zM211.6 20.9h2.0v59.1h-2.0zM218.5 24.4h3.0v55.6h-3.0zM226.2 21.8h2.5v58.2h-2.5zM233.6 24.5h2.6v55.5h-2.6zM241.6 24.0h1.6v56.0h-1.6zM248.5 26.8h2.6v53.2h-2.6zM256.4 26.0h1.8v54.0h-1.8zM263.8 27.0h1.9v53.0h-1.9zM271.2 25.7h2.0v54.3h-2.0zM277.0 16.8h5.4v63.2h-5.4zM286.3 16.1h1.7v63.9h-1.7zM293.3 13.2h2.7v66.8h-2.7zM300.8 15.5h2.5v64.5h-2.5zM308.8 15.4h1.5v64.6h-1.5zM315.7 13.0h2.5v67.0h-2.5zM323.6 12.3h1.7v67.7h-1.7z" fill="#C9DCCB"/>
+          <rect x="330.7" y="10.0" width="2.5" height="70.0" fill="#F26A3D"/>
+          <path d="M331.9 7.0l5 -6h-10z" fill="#F26A3D"/>
+          <path d="M338.9 76h1v4h-1zM346.3 76h1v4h-1zM353.8 76h1v4h-1z" fill="#A4B3A6"/>
+          <path d="M0 80.75h358" stroke="#C9DCCB" stroke-width="1.5"/>
+          <g font-family="'DM Mono',monospace" font-size="11" fill="#A4B3A6">
             <text x="0" y="96">00</text><text x="89.5" y="96">06</text><text x="179" y="96">12</text><text x="268.5" y="96">18</text>
           </g>
-          <text x="358" y="96" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#CFE2D2">NOW 22:14</text>
+          <text x="358" y="96" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#C9DCCB">NOW 22:14</text>
         </svg>
         <div class="keys" role="radiogroup" aria-label="Chart range"><button class="on">1D</button><button>1W</button><button>1M</button><button>ALL</button></div>
       </div>
 
-      <!-- 02 approvals -->
+      <!-- 02 approvals: recessed module, orange readout strip (live), Approve under it -->
       <div class="sec first" id="sapprovals">
-        <svg class="bgx near" style="left:-12px;top:-40px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="sreg1"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="sreg1-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="sreg1-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="sreg1-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="sreg1-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="sreg1-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="sreg1-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#sreg1" x="-2" style="color:#5BB3AD" opacity="0.3"/><use href="#sreg1" x="2" style="color:#E8B54D" opacity="0.22"/><g style="color:#CFE2D2" opacity="0.26"><g clip-path="url(#sreg1-0)"><use href="#sreg1" x="0"/></g><g clip-path="url(#sreg1-1)"><use href="#sreg1" x="-2"/></g><g clip-path="url(#sreg1-2)"><use href="#sreg1" x="0"/></g><g clip-path="url(#sreg1-3)"><use href="#sreg1" x="3" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#sreg1-4)"><use href="#sreg1" x="0"/></g><g clip-path="url(#sreg1-5)"><use href="#sreg1" x="-1"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa02"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">02</text></g><clipPath id="swa02-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa02-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa02-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa02-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa02-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa02-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#swa02" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#swa02" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#swa02-0)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-1)"><use href="#swa02" x="11"/></g><g clip-path="url(#swa02-2)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-3)"><use href="#swa02" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa02-4)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-5)"><use href="#swa02" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
-        <div class="sec-h micro"><span><span class="n">02 —</span>Approvals</span><span class="meta"><i class="led"></i>1 waiting</span></div>
-        <div class="card">
-          <div class="pend hatch micro"><span>Pending your yes or no</span><span><svg class="ic s"><use href="#i-clock"/></svg>14:32 left</span></div>
-          <div class="sig">
-            <div class="src micro">Your own mix</div>
-            <h3>Buy $165 of Bitcoin</h3>
+        <svg class="bgx near" style="left:-12px;top:-40px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.26"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa02"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">02</text></g><clipPath id="swa02-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa02-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa02-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa02-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa02-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa02-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#swa02-0)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-1)"><use href="#swa02" x="6"/></g><g clip-path="url(#swa02-2)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-3)"><use href="#swa02" x="-4"/></g><g clip-path="url(#swa02-4)"><use href="#swa02" x="0"/></g><g clip-path="url(#swa02-5)"><use href="#swa02" x="3"/></g></g></svg>
+        <div class="sec-h micro"><span><span class="n">02 —</span>Approvals</span><span class="meta"><i class="led act"></i>1 waiting</span></div>
+        <div class="module">
+          <div class="strip" role="group" aria-label="Waiting trade: buy Bitcoin, 165 dollars, 14 minutes 32 left">
+            <div style="flex:1.7"><span class="micro">Suggestion</span><b>Buy Bitcoin</b></div>
+            <div><span class="micro">Amount</span><b>$165</b></div>
+            <div><span class="micro">Left</span><b>14:32</b></div>
+          </div>
+          <div class="body">
+            <div class="src micro"><span>Your own mix</span><span>Pending your yes or no</span></div>
             <div class="why"><span class="k micro">Why</span><span>Bitcoin is 4% under your 50% target.</span></div>
             <p class="fine" style="margin-top:8px">Suggested at $97,412.00. Pretend money, filled at the live price once you approve.</p>
             <div class="acts">
@@ -525,83 +582,81 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         </div>
       </div>
 
-      <!-- 03 strategies -->
+      <!-- 03 strategies: sage plates, then the phase timeline for Your own mix -->
       <div class="sec">
-        <svg class="bgx mid" style="left:-150px;top:-140px;width:520px;height:260px" viewBox="0 0 520 260" aria-hidden="true"><defs><g id="sorb"><g fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="260" cy="130" rx="250" ry="78" transform="rotate(-9 260 130)"/><ellipse cx="260" cy="130" rx="168" ry="52" transform="rotate(-9 260 130)"/><path d="M0 130H520" stroke-dasharray="2 6"/></g><circle cx="96" cy="170" r="7" fill="currentColor"/><circle cx="398" cy="78" r="4" fill="currentColor"/></g><clipPath id="sorb-0"><rect x="-60" y="1.5" width="640" height="43.6"/></clipPath><clipPath id="sorb-1"><rect x="-60" y="48.1" width="640" height="16.9"/></clipPath><clipPath id="sorb-2"><rect x="-60" y="68.0" width="640" height="46.0"/></clipPath><clipPath id="sorb-3"><rect x="-60" y="117.0" width="640" height="14.5"/></clipPath><clipPath id="sorb-4"><rect x="-60" y="134.5" width="640" height="58.1"/></clipPath><clipPath id="sorb-5"><rect x="-60" y="195.6" width="640" height="62.9"/></clipPath></defs><use href="#sorb" x="-6" style="color:#5BB3AD" opacity="0.18"/><use href="#sorb" x="6" style="color:#E8B54D" opacity="0.12"/><g style="color:#CFE2D2" opacity="0.12"><g clip-path="url(#sorb-0)"><use href="#sorb" x="0"/></g><g clip-path="url(#sorb-1)"><use href="#sorb" x="10"/></g><g clip-path="url(#sorb-2)"><use href="#sorb" x="0"/></g><g clip-path="url(#sorb-3)"><use href="#sorb" x="-14" transform="translate(520 0) scale(1.06 1) translate(-520 0)"/></g><g clip-path="url(#sorb-4)"><use href="#sorb" x="0"/></g><g clip-path="url(#sorb-5)"><use href="#sorb" x="6"/></g></g><path d="M0 20.8H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M62 80.6H374" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M156 156.0H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa03"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">03</text></g><clipPath id="swa03-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa03-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa03-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa03-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa03-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa03-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#swa03" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#swa03" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#swa03-0)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-1)"><use href="#swa03" x="-7"/></g><g clip-path="url(#swa03-2)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-3)"><use href="#swa03" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa03-4)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-5)"><use href="#swa03" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx mid" style="left:-120px;top:120px;width:224px;height:250px" viewBox="0 0 224 250" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.13"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M60 4l52 30v60l-52 30-52-30V34z"/><path d="M164 64l52 30v60l-52 30-52-30V94z"/><path d="M60 124l52 30v60l-52 30-52-30v-60z"/><path d="M164 64v-30"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa03"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">03</text></g><clipPath id="swa03-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa03-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa03-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa03-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa03-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa03-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#swa03-0)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-1)"><use href="#swa03" x="-4"/></g><g clip-path="url(#swa03-2)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-3)"><use href="#swa03" x="6"/></g><g clip-path="url(#swa03-4)"><use href="#swa03" x="0"/></g><g clip-path="url(#swa03-5)"><use href="#swa03" x="-2"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">03 —</span>Strategies</span><span class="meta">2 of 2 running</span></div>
-        <div class="card">
-          <div class="row">
-            <i class="led"></i>
-            <div class="main"><div class="name">Steady mix <span class="tag auto">AUTO</span></div><div class="st">Running</div></div>
-            <div class="val"><span class="num">$5,214.90</span><small>of $5,000</small></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
+        <div class="plate">
+          <svg class="ic s pi"><use href="#i-strat"/></svg>
+          <div class="main"><div class="name">Steady mix</div><div class="st">Running · <b>Auto</b></div></div>
+          <div class="val"><span class="num">$5,214.90</span><small>of $5,000</small></div>
+          <svg class="ic"><use href="#i-chev"/></svg>
+        </div>
+        <div class="plate">
+          <svg class="ic s pi"><use href="#i-target"/></svg>
+          <div class="main"><div class="name">Your own mix</div><div class="st"><b>Ask first</b> · 1 waiting</div></div>
+          <div class="val"><span class="num">$4,120.36</span><small>of $4,000</small></div>
+          <svg class="ic"><use href="#i-chev"/></svg>
+        </div>
+        <div class="tl" role="img" aria-label="Your own mix. Now: Ethereum 30, Bitcoin 46, cash 24 percent, of which 4 is a Bitcoin buy waiting. Target: Ethereum 30, Bitcoin 50, cash 20.">
+          <div class="grid"><i style="left:0.00%"><span>01</span></i><i style="left:11.11%"><span>02</span></i><i style="left:22.22%"><span>03</span></i><i style="left:33.33%"><span>04</span></i><i style="left:44.44%"><span>05</span></i><i style="left:55.56%"><span>06</span></i><i style="left:66.67%"><span>07</span></i><i style="left:77.78%"><span>08</span></i><i style="left:88.89%"><span>09</span></i></div>
+          <div class="ph micro"><span>Now</span><span>Live mix</span></div>
+          <div class="hb act"></div>
+          <div class="blocks">
+            <div class="blk eth" style="flex:30"><svg class="ic s"><use href="#i-target"/></svg><span>ETH 30</span></div>
+            <div class="blk btc" style="flex:46"><svg class="ic s"><use href="#i-hex"/></svg><span>BTC 46</span></div>
+            <div class="blk pending hatch" style="flex:4"></div>
+            <div class="blk cash" style="flex:20"><svg class="ic s"><use href="#i-sq"/></svg><span>CASH 20</span></div>
           </div>
-          <div class="row">
-            <i class="led"></i>
-            <div class="main"><div class="name">Your own mix <span class="tag ask">APPROVE</span></div><div class="st">Running · 1 trade waiting</div></div>
-            <div class="val"><span class="num">$4,120.36</span><small>of $4,000</small></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
+          <div class="leads micro">
+            <i style="left:12%;height:20px"></i><span style="left:12%;top:24px;transform:translateX(-50%)">On target</span>
+            <i style="left:77.6%;height:44px"></i><span style="right:0;top:48px">4% cash pending · buys BTC</span>
           </div>
-          <div class="tl" role="img" aria-label="Your own mix. Target: Ethereum 30, Bitcoin 50, cash 20 percent. Now: Ethereum 30, Bitcoin 46, cash 24, of which 4 is a Bitcoin buy waiting.">
-            <div class="tl-grid">
-              <div class="g" style="left:0"><span>00</span></div>
-              <div class="g" style="left:25%"><span>25</span></div>
-              <div class="g" style="left:50%"><span>50</span></div>
-              <div class="g" style="left:75%"><span>75</span></div>
-              <div class="g r" style="right:0"><span>100</span></div>
-              <div class="tl-lab micro"><span>Target</span></div>
-              <div class="tl-bar">
-                <div class="blk eth" style="flex:30">ETH 30</div>
-                <div class="blk btc" style="flex:50">BTC 50</div>
-                <div class="blk cash" style="flex:20">CASH 20</div>
-              </div>
-              <div class="tl-lab micro"><span>Now</span></div>
-              <div class="tl-bar">
-                <div class="blk eth" style="flex:30">ETH 30</div>
-                <div class="blk btc" style="flex:46">BTC 46</div>
-                <div class="blk pending hatch" style="flex:4"></div>
-                <div class="blk cash" style="flex:20">CASH 20</div>
-              </div>
-              <div class="leader micro"><i style="left:78%"></i><span><em class="hatch"></em>4% cash pending · buys BTC</span></div>
-            </div>
+          <div class="ph micro"><span>Target</span><span>Your mix</span></div>
+          <div class="hb sage"></div>
+          <div class="blocks">
+            <div class="blk eth" style="flex:30"><svg class="ic s"><use href="#i-target"/></svg><span>ETH 30</span></div>
+            <div class="blk btc" style="flex:50"><svg class="ic s"><use href="#i-hex"/></svg><span>BTC 50</span></div>
+            <div class="blk cash" style="flex:20"><svg class="ic s"><use href="#i-sq"/></svg><span>CASH 20</span></div>
           </div>
         </div>
       </div>
 
-      <!-- 04 rules and recurring buys -->
+      <!-- 04 rules and recurring buys: two-tone tiles -->
       <div class="sec">
-        <svg class="bgx near" style="right:-12px;top:-46px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="sreg2"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="sreg2-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="sreg2-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="sreg2-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="sreg2-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="sreg2-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="sreg2-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#sreg2" x="-2" style="color:#5BB3AD" opacity="0.3"/><use href="#sreg2" x="2" style="color:#E8B54D" opacity="0.22"/><g style="color:#CFE2D2" opacity="0.26"><g clip-path="url(#sreg2-0)"><use href="#sreg2" x="0"/></g><g clip-path="url(#sreg2-1)"><use href="#sreg2" x="2"/></g><g clip-path="url(#sreg2-2)"><use href="#sreg2" x="0"/></g><g clip-path="url(#sreg2-3)"><use href="#sreg2" x="-3" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#sreg2-4)"><use href="#sreg2" x="0"/></g><g clip-path="url(#sreg2-5)"><use href="#sreg2" x="1"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa04"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">04</text></g><clipPath id="swa04-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa04-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa04-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa04-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa04-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa04-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#swa04" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#swa04" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#swa04-0)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-1)"><use href="#swa04" x="11"/></g><g clip-path="url(#swa04-2)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-3)"><use href="#swa04" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa04-4)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-5)"><use href="#swa04" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx near" style="right:-12px;top:-46px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa04"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">04</text></g><clipPath id="swa04-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa04-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa04-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa04-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa04-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa04-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#swa04-0)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-1)"><use href="#swa04" x="6"/></g><g clip-path="url(#swa04-2)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-3)"><use href="#swa04" x="-4"/></g><g clip-path="url(#swa04-4)"><use href="#swa04" x="0"/></g><g clip-path="url(#swa04-5)"><use href="#swa04" x="3"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">04 —</span>Rules and recurring buys</span><span class="meta">2 set up</span></div>
-        <div class="card">
-          <div class="row">
-            <div class="main"><div class="name">Buy the dip <span class="tag auto">AUTO</span></div><div class="st">On · 1 open buy</div></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
-          </div>
-          <div class="row">
-            <div class="main"><div class="name">$50 of Bitcoin <span class="tag auto">AUTO</span></div><div class="st">Every Monday · On</div></div>
-            <svg class="ic"><use href="#i-chev"/></svg>
-          </div>
+        <div class="tiles">
+          <button class="tile o">
+            <span class="tt micro">Rule · auto</span>
+            <span><svg class="ic"><use href="#i-rule"/></svg><b>Buy the dip</b><span class="st">On · 1 open buy</span></span>
+          </button>
+          <button class="tile k">
+            <span class="tt micro">Recurring · auto</span>
+            <span><svg class="ic"><use href="#i-repeat"/></svg><b>$50 of Bitcoin</b><span class="st">Every Monday · On</span></span>
+          </button>
         </div>
       </div>
 
-      <!-- 05 holdings -->
+      <!-- 05 holdings: huge numerals, ribbed sage panel -->
       <div class="sec">
-        <svg class="bgx far" style="left:-36px;right:-36px;top:-96px;width:calc(100% + 72px);height:96px" viewBox="0 0 430 96" aria-hidden="true"><defs><g id="shz"><rect x="0" y="0" width="430" height="96" fill="url(#shz-glow)"/><g fill="currentColor" opacity=".55"><rect x="0" y="4" width="430" height="1"/><rect x="0" y="8" width="430" height="1"/><rect x="0" y="12" width="430" height="1"/><rect x="0" y="16" width="430" height="1"/><rect x="0" y="20" width="430" height="1"/><rect x="0" y="24" width="430" height="1"/><rect x="0" y="28" width="430" height="1"/><rect x="0" y="32" width="430" height="1"/><rect x="0" y="36" width="430" height="1"/><rect x="0" y="40" width="430" height="1"/><rect x="0" y="44" width="430" height="1"/><rect x="0" y="48" width="430" height="1"/><rect x="0" y="52" width="430" height="1"/><rect x="0" y="56" width="430" height="1"/><rect x="0" y="60" width="430" height="1"/><rect x="0" y="64" width="430" height="1"/><rect x="0" y="68" width="430" height="1"/><rect x="0" y="72" width="430" height="1"/><rect x="0" y="76" width="430" height="1"/><rect x="0" y="80" width="430" height="1"/><rect x="0" y="84" width="430" height="1"/><rect x="0" y="88" width="430" height="1"/></g><rect x="0" y="47" width="430" height="2" fill="url(#shz-line)"/></g><clipPath id="shz-0"><rect x="-60" y="1.5" width="550" height="9.4"/></clipPath><clipPath id="shz-1"><rect x="-60" y="13.9" width="550" height="15.6"/></clipPath><clipPath id="shz-2"><rect x="-60" y="32.5" width="550" height="5.5"/></clipPath><clipPath id="shz-3"><rect x="-60" y="40.9" width="550" height="14.8"/></clipPath><clipPath id="shz-4"><rect x="-60" y="58.7" width="550" height="6.2"/></clipPath><clipPath id="shz-5"><rect x="-60" y="68.0" width="550" height="26.5"/></clipPath></defs><use href="#shz" x="-7" style="color:#5BB3AD" opacity="0.35"/><use href="#shz" x="7" style="color:#E8B54D" opacity="0.25"/><g style="color:#CFE2D2" opacity="0.85"><g clip-path="url(#shz-0)"><use href="#shz" x="0"/></g><g clip-path="url(#shz-1)"><use href="#shz" x="-10"/></g><g clip-path="url(#shz-2)"><use href="#shz" x="0"/></g><g clip-path="url(#shz-3)"><use href="#shz" x="16" transform="translate(430 0) scale(1.06 1) translate(-430 0)"/></g><g clip-path="url(#shz-4)"><use href="#shz" x="0"/></g><g clip-path="url(#shz-5)"><use href="#shz" x="-6"/></g></g><path d="M0 19.2H301" stroke="#5BB3AD" stroke-opacity="0.25" stroke-width="1"/><path d="M108 74.9H430" stroke="#E8B54D" stroke-opacity="0.2" stroke-width="1"/></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa05"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">05</text></g><clipPath id="swa05-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa05-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa05-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa05-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa05-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa05-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><use href="#swa05" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#swa05" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#swa05-0)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-1)"><use href="#swa05" x="-7"/></g><g clip-path="url(#swa05-2)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-3)"><use href="#swa05" x="12" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa05-4)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-5)"><use href="#swa05" x="-4"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
+        <svg class="bgx far" style="right:-170px;top:-170px;width:420px;height:270px" viewBox="0 0 420 270" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.13"><text x="0" y="250" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="330" fill="none" stroke="currentColor" stroke-width="3" style="letter-spacing:-.05em">09</text></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa05"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">05</text></g><clipPath id="swa05-0"><rect x="-60" y="1.5" width="380" height="15.8"/></clipPath><clipPath id="swa05-1"><rect x="-60" y="20.3" width="380" height="26.4"/></clipPath><clipPath id="swa05-2"><rect x="-60" y="49.7" width="380" height="9.2"/></clipPath><clipPath id="swa05-3"><rect x="-60" y="62.0" width="380" height="25.1"/></clipPath><clipPath id="swa05-4"><rect x="-60" y="90.1" width="380" height="10.6"/></clipPath><clipPath id="swa05-5"><rect x="-60" y="103.6" width="380" height="44.9"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#swa05-0)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-1)"><use href="#swa05" x="-4"/></g><g clip-path="url(#swa05-2)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-3)"><use href="#swa05" x="6"/></g><g clip-path="url(#swa05-4)"><use href="#swa05" x="0"/></g><g clip-path="url(#swa05-5)"><use href="#swa05" x="-2"/></g></g></svg>
         <div class="sec-h micro"><span><span class="n">05 —</span>Holdings</span><span class="meta">3 held</span></div>
         <div class="alloc" role="img" aria-label="Allocation: Bitcoin 54%, Ethereum 27%, Cash 19%">
           <i style="flex:54;background:var(--btc)"></i><i style="flex:27;background:var(--eth)"></i><i style="flex:19;background:var(--sage)"></i>
         </div>
         <div class="trio">
-          <div><span class="micro">BTC</span><div class="big">54<sup>%</sup></div><div class="nm">Bitcoin</div><div class="num">$6,739.53</div></div>
-          <div><span class="micro">ETH</span><div class="big">27<sup>%</sup></div><div class="nm">Ethereum</div><div class="num">$3,369.77</div></div>
-          <div><span class="micro">USDC</span><div class="big">19<sup>%</sup></div><div class="nm">Cash</div><div class="num">$2,371.32</div></div>
+          <div><span class="micro"><em style="background:var(--btc)"></em>BTC</span><div class="big">54<sup>%</sup></div><div class="nm">Bitcoin</div><div class="num">$6,739.53</div></div>
+          <div><span class="micro"><em style="background:var(--eth)"></em>ETH</span><div class="big">27<sup>%</sup></div><div class="nm">Ethereum</div><div class="num">$3,369.77</div></div>
+          <div><span class="micro"><em style="background:var(--sage)"></em>USDC</span><div class="big">19<sup>%</sup></div><div class="nm">Cash</div><div class="num">$2,371.32</div></div>
         </div>
-        <div class="sits">
-          <div class="micro">Where it sits</div>
-          <div class="card">
+        <div class="ribbed">
+          <div class="ribs" aria-hidden="true"></div>
+          <div class="rin">
+            <div class="micro rh"><span>Where it sits</span><span>3 pots</span></div>
             <div class="row"><div class="main"><div class="name">Free pool</div><div class="st">For hand trades, rules and the mix</div></div><div class="val"><span class="num">$3,145.36</span></div><span style="width:24px"></span></div>
             <div class="row"><div class="main"><div class="name">Steady mix</div><div class="st">Put in $5,000.00</div></div><div class="val"><span class="num">$5,214.90</span></div><svg class="ic"><use href="#i-chev"/></svg></div>
             <div class="row"><div class="main"><div class="name">Your own mix</div><div class="st">Put in $4,000.00</div></div><div class="val"><span class="num">$4,120.36</span></div><svg class="ic"><use href="#i-chev"/></svg></div>
@@ -609,14 +664,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         </div>
       </div>
 
-      <!-- 06 guardrails -->
+      <!-- 06 guardrails: recessed module, hazard stripes -->
       <div class="sec">
-        <svg class="bgx far" style="left:-64px;top:-118px;width:560px;height:140px" viewBox="0 0 560 140" aria-hidden="true"><defs><g id="sro"><text x="0" y="104" font-family="'DM Mono',monospace" font-weight="500" font-size="112" fill="currentColor" style="letter-spacing:-.04em">22:14:06</text><text x="6" y="132" font-family="'DM Mono',monospace" font-size="18" fill="currentColor" style="letter-spacing:.2em">T+ 0412 · 84532 · ALT 0.00</text></g><clipPath id="sro-0"><rect x="-60" y="1.5" width="680" height="14.6"/></clipPath><clipPath id="sro-1"><rect x="-60" y="19.1" width="680" height="24.4"/></clipPath><clipPath id="sro-2"><rect x="-60" y="46.5" width="680" height="8.5"/></clipPath><clipPath id="sro-3"><rect x="-60" y="58.1" width="680" height="23.2"/></clipPath><clipPath id="sro-4"><rect x="-60" y="84.3" width="680" height="9.8"/></clipPath><clipPath id="sro-5"><rect x="-60" y="97.0" width="680" height="41.5"/></clipPath></defs><use href="#sro" x="-6" style="color:#5BB3AD" opacity="0.12"/><use href="#sro" x="6" style="color:#E8B54D" opacity="0.09"/><g style="color:#CFE2D2" opacity="0.075"><g clip-path="url(#sro-0)"><use href="#sro" x="0"/></g><g clip-path="url(#sro-1)"><use href="#sro" x="-8"/></g><g clip-path="url(#sro-2)"><use href="#sro" x="0"/></g><g clip-path="url(#sro-3)"><use href="#sro" x="13" transform="translate(560 0) scale(1.06 1) translate(-560 0)"/></g><g clip-path="url(#sro-4)"><use href="#sro" x="0"/></g><g clip-path="url(#sro-5)"><use href="#sro" x="-5"/></g></g><path d="M0 11.2H560" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M67 43.4H403" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M168 84.0H560" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx mid" style="right:-250px;bottom:-250px;width:520px;height:260px;transform:scaleX(-1)" viewBox="0 0 520 260" aria-hidden="true"><defs><g id="sorb2"><g fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="260" cy="130" rx="250" ry="78" transform="rotate(-9 260 130)"/><ellipse cx="260" cy="130" rx="168" ry="52" transform="rotate(-9 260 130)"/><path d="M0 130H520" stroke-dasharray="2 6"/></g><circle cx="96" cy="170" r="7" fill="currentColor"/><circle cx="398" cy="78" r="4" fill="currentColor"/></g><clipPath id="sorb2-0"><rect x="-60" y="1.5" width="640" height="29.0"/></clipPath><clipPath id="sorb2-1"><rect x="-60" y="33.5" width="640" height="48.4"/></clipPath><clipPath id="sorb2-2"><rect x="-60" y="84.9" width="640" height="16.9"/></clipPath><clipPath id="sorb2-3"><rect x="-60" y="104.9" width="640" height="46.0"/></clipPath><clipPath id="sorb2-4"><rect x="-60" y="153.9" width="640" height="19.4"/></clipPath><clipPath id="sorb2-5"><rect x="-60" y="176.2" width="640" height="82.3"/></clipPath></defs><use href="#sorb2" x="-6" style="color:#5BB3AD" opacity="0.16"/><use href="#sorb2" x="6" style="color:#E8B54D" opacity="0.1"/><g style="color:#CFE2D2" opacity="0.1"><g clip-path="url(#sorb2-0)"><use href="#sorb2" x="0"/></g><g clip-path="url(#sorb2-1)"><use href="#sorb2" x="-8"/></g><g clip-path="url(#sorb2-2)"><use href="#sorb2" x="0"/></g><g clip-path="url(#sorb2-3)"><use href="#sorb2" x="12" transform="translate(520 0) scale(1.06 1) translate(-520 0)"/></g><g clip-path="url(#sorb2-4)"><use href="#sorb2" x="0"/></g><g clip-path="url(#sorb2-5)"><use href="#sorb2" x="-4"/></g></g><path d="M0 20.8H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/><path d="M62 80.6H374" stroke="#E8B54D" stroke-opacity="0.22" stroke-width="1"/><path d="M156 156.0H520" stroke="#5BB3AD" stroke-opacity="0.3" stroke-width="1"/></svg>
-        <svg class="bgx near" style="left:-12px;bottom:4px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><defs><g id="sreg3"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g><clipPath id="sreg3-0"><rect x="-60" y="1.5" width="168" height="3.6"/></clipPath><clipPath id="sreg3-1"><rect x="-60" y="8.1" width="168" height="6.0"/></clipPath><clipPath id="sreg3-2"><rect x="-60" y="17.1" width="168" height="2.1"/></clipPath><clipPath id="sreg3-3"><rect x="-60" y="22.2" width="168" height="5.7"/></clipPath><clipPath id="sreg3-4"><rect x="-60" y="30.9" width="168" height="2.4"/></clipPath><clipPath id="sreg3-5"><rect x="-60" y="36.3" width="168" height="10.2"/></clipPath></defs><use href="#sreg3" x="-2" style="color:#5BB3AD" opacity="0.28"/><use href="#sreg3" x="2" style="color:#E8B54D" opacity="0.2"/><g style="color:#CFE2D2" opacity="0.22"><g clip-path="url(#sreg3-0)"><use href="#sreg3" x="0"/></g><g clip-path="url(#sreg3-1)"><use href="#sreg3" x="-7"/></g><g clip-path="url(#sreg3-2)"><use href="#sreg3" x="0"/></g><g clip-path="url(#sreg3-3)"><use href="#sreg3" x="12" transform="translate(48 0) scale(1.06 1) translate(-48 0)"/></g><g clip-path="url(#sreg3-4)"><use href="#sreg3" x="0"/></g><g clip-path="url(#sreg3-5)"><use href="#sreg3" x="-4"/></g></g></svg>
-        <svg class="bgx wm" style="" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa06"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">06</text></g><clipPath id="swa06-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa06-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa06-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa06-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa06-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa06-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><use href="#swa06" x="-5" style="color:#5BB3AD" opacity="0.28"/><use href="#swa06" x="5" style="color:#E8B54D" opacity="0.2"/><g style="color:#21404A" opacity="1"><g clip-path="url(#swa06-0)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-1)"><use href="#swa06" x="11"/></g><g clip-path="url(#swa06-2)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-3)"><use href="#swa06" x="-8" transform="translate(260 0) scale(1.06 1) translate(-260 0)"/></g><g clip-path="url(#swa06-4)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-5)"><use href="#swa06" x="5"/></g></g><path d="M0 12.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M78 90.0H260" stroke="#5BB3AD" stroke-opacity="0.55" stroke-width="1"/><path d="M31 46.5H187" stroke="#E8B54D" stroke-opacity="0.41250000000000003" stroke-width="1"/></svg>
-        <div class="sec-h micro"><span><span class="n">06 —</span>Guardrails</span><span class="meta" style="color:var(--sage)"><i class="led act"></i>Armed</span></div>
-        <div class="card gr">
+        <svg class="bgx mid" style="right:-130px;bottom:-200px;width:224px;height:250px;transform:scaleX(-1)" viewBox="0 0 224 250" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.12"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M60 4l52 30v60l-52 30-52-30V34z"/><path d="M164 64l52 30v60l-52 30-52-30V94z"/><path d="M60 124l52 30v60l-52 30-52-30v-60z"/><path d="M164 64v-30"/></g></g></svg>
+        <svg class="bgx near" style="left:-12px;bottom:4px;width:40px;height:40px" viewBox="0 0 48 48" aria-hidden="true"><g style="color:#C9DCCB" opacity="0.22"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="10"/><path d="M24 4v40M4 24h40"/><path d="M2 10V2h8M38 2h8v8M46 38v8h-8M10 46H2v-8"/></g></g></svg>
+        <svg class="bgx wm" viewBox="0 0 260 150" aria-hidden="true"><defs><g id="swa06"><text x="278" y="144" text-anchor="end" font-family="'Inter Tight',Arial,sans-serif" font-weight="800" font-size="190" fill="currentColor" style="letter-spacing:-.04em">06</text></g><clipPath id="swa06-0"><rect x="-60" y="1.5" width="380" height="23.8"/></clipPath><clipPath id="swa06-1"><rect x="-60" y="28.3" width="380" height="9.2"/></clipPath><clipPath id="swa06-2"><rect x="-60" y="40.5" width="380" height="25.1"/></clipPath><clipPath id="swa06-3"><rect x="-60" y="68.6" width="380" height="7.9"/></clipPath><clipPath id="swa06-4"><rect x="-60" y="79.5" width="380" height="31.7"/></clipPath><clipPath id="swa06-5"><rect x="-60" y="114.2" width="380" height="34.3"/></clipPath></defs><g style="color:#333731" opacity="1"><g clip-path="url(#swa06-0)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-1)"><use href="#swa06" x="6"/></g><g clip-path="url(#swa06-2)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-3)"><use href="#swa06" x="-4"/></g><g clip-path="url(#swa06-4)"><use href="#swa06" x="0"/></g><g clip-path="url(#swa06-5)"><use href="#swa06" x="3"/></g></g></svg>
+        <div class="sec-h micro"><span><span class="n">06 —</span>Guardrails</span><span class="meta"><svg class="ic s"><use href="#i-target"/></svg>Armed</span></div>
+        <div class="module gr">
           <div class="line"><span class="l">Daily loss limit</span><span class="r">$36.90 / $368.95<svg class="ic"><use href="#i-chev"/></svg></span></div>
           <div class="meter" role="img" aria-label="Daily loss limit: 10 percent used"><i class="lit"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <p class="fine">3.0% of today's starting value. Weekly loss limit: 8.0%.</p>
@@ -654,73 +708,71 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     </div>
   </div>
   <div class="legend">
-    <h3>What changed from round 3</h3>
+    <h3>What changed from round 4</h3>
     <ul>
-      <li>Corners: no chamfers. Back to the small square corners of the cinematic pass: 3 px on cards, buttons, keys and switches, 2 px on tags, chips, blocks and the inbox count.</li>
-      <li>Canvas lifted from teal-black (OKLCH L 0.19) to a dusk petrol (L 0.30). Cards lifted with it.</li>
-      <li>A background layer of out-of-focus set pieces, and a lens that softens the screen's edges.</li>
-      <li>Film grain moved behind the content, so type stays clean.</li>
-      <li>Kept: barcode chart, distorted section numerals, no footer barcode, content and order, colour roles.</li>
+      <li>Back to the poster: charcoal canvas with a faint green cast, sage and orange as big flat blocks, no gradients on content.</li>
+      <li>Gold and teal step back: muted, and used only where coins are told apart (the mix timeline, the allocation bar, small swatches in Holdings).</li>
+      <li>Signature pieces back: the phase timeline, the recessed module with an orange readout strip, sage strategy plates, a two-tone tile pair, a ribbed sage panel, hazard stripes.</li>
+      <li>Background: plain line art (hexagons, crosshairs, a giant outlined numeral), softly out of focus. The colour split, scan band, clock readout and teal light pools are gone. Section numerals keep a light slice-and-offset only.</li>
+      <li>The 01 behind the balance is now a whisper (sage at 3.5%).</li>
+      <li>Kept as they were: the glass bars and edge depth of field, content and order, the barcode chart (now flat sage with an orange "now"), small square corners.</li>
     </ul>
 
-    <h3>Palette (dusk grade)</h3>
+    <h3>Palette</h3>
     <div class="sw">
-      <div><i style="background:#1A3338"></i><b>#1A3338</b><span>Canvas: dusk petrol</span></div>
-      <div><i style="background:#152B30"></i><b>#152B30</b><span>Canvas top; floor #142A2E</span></div>
-      <div><i style="background:#244249"></i><b>#244249</b><span>Card; top edge #36585E</span></div>
-      <div><i style="background:#CFE2D2"></i><b>#CFE2D2</b><span>Sage: type, cash, "on"</span></div>
-      <div><i style="background:#9DB9B5"></i><b>#9DB9B5</b><span>Teal-grey: second text, outlines (was #8DA9A6)</span></div>
-      <div><i style="background:#0E1C1F"></i><b>#0E1C1F</b><span>Ink: text on light fills</span></div>
-      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange-coral: act and live only</span></div>
-      <div><i style="background:#E8B54D"></i><b>#E8B54D</b><span>Gold: Bitcoin, key light</span></div>
-      <div><i style="background:#5BB3AD"></i><b>#5BB3AD</b><span>Teal: Ethereum (was #4FA8A3)</span></div>
-      <div><i style="background:#EC6E88"></i><b>#EC6E88</b><span>Dusty crimson: loss (was #E5607C)</span></div>
-      <div><i style="background:#3B5B60"></i><b>#3B5B60</b><span>Hairline (decoration)</span></div>
-      <div><i style="background:#21404A"></i><b>#21404A</b><span>Section numeral fill</span></div>
+      <div><i style="background:#2B2E2A"></i><b>#2B2E2A</b><span>Canvas: charcoal (OKLCH L 0.30, faint green)</span></div>
+      <div><i style="background:#222421"></i><b>#222421</b><span>Recessed module, charcoal tile</span></div>
+      <div><i style="background:#C9DCCB"></i><b>#C9DCCB</b><span>Sage: type, rules, plates, panels</span></div>
+      <div><i style="background:#7D8E80"></i><b>#7D8E80</b><span>Grey-green band: the Today strip, ribs</span></div>
+      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange: act and live only</span></div>
+      <div><i style="background:#1E201D"></i><b>#1E201D</b><span>Charcoal ink: text on sage, band, orange</span></div>
+      <div><i style="background:#3F4A42"></i><b>#3F4A42</b><span>Second ink on sage</span></div>
+      <div><i style="background:#A4B3A6"></i><b>#A4B3A6</b><span>Second text on charcoal</span></div>
+      <div><i style="background:#CFAA5E"></i><b>#CFAA5E</b><span>Muted gold: Bitcoin only</span></div>
+      <div><i style="background:#7FAEA4"></i><b>#7FAEA4</b><span>Muted teal: Ethereum only</span></div>
+      <div><i style="background:#D9697C"></i><b>#D9697C</b><span>Crimson: loss, hazard stripes</span></div>
+      <div><i style="background:#4C524B"></i><b>#4C524B</b><span>Grid hairline</span></div>
     </div>
-    <p class="note">Teal and crimson are lifted a step so they hold their contrast on the lighter canvas. Hues unchanged.</p>
+    <p class="note">Orange appears as: the waiting-trade readout strip (live), Approve (the one primary action), the "now" bar and its header, the Buy the dip tile (an auto rule that is on), the live dots and the active tab mark. Text on orange is always charcoal.</p>
 
     <h3>Contrast (WCAG; "worst" = measured on the render, worst 1% of pixels behind the text)</h3>
     <table>
-      <tr><td>Sage on canvas / top / card</td><td>9.8 / 10.9 / 7.9</td></tr>
-      <tr><td>Balance numeral, worst point (glow + hexagon + numeral)</td><td>5.9</td></tr>
-      <tr><td>Teal-grey on canvas / card</td><td>6.4 / 5.2</td></tr>
-      <tr><td>Teal-grey text on canvas, worst point (numerals, set pieces)</td><td>5.1</td></tr>
-      <tr><td>Ink on sage / gold / teal / orange</td><td>12.8 / 9.3 / 7.1 / 5.7</td></tr>
-      <tr><td>Gold 54% / teal 27% numerals (large), worst</td><td>7.1 / 4.5</td></tr>
-      <tr><td>Sage on app-bar glass, worst case (over a sage fill)</td><td>7.5</td></tr>
-      <tr><td>Tab labels on tab glass, worst case (over a sage fill)</td><td>5.5</td></tr>
-      <tr><td>Outlines (teal-grey) on card, UI</td><td>5.2</td></tr>
-      <tr><td>Orange on card / canvas (fills and marks)</td><td>3.5 / 4.4</td></tr>
-      <tr><td>Crimson stripes on card / canvas</td><td>3.7 / 4.5</td></tr>
+      <tr><td>Sage on canvas / module</td><td>9.6 / 10.9</td></tr>
+      <tr><td>Sage text, worst point (balance over glow and numeral)</td><td>7.1</td></tr>
+      <tr><td>Second text on canvas, worst point</td><td>5.1</td></tr>
+      <tr><td>Charcoal ink on sage / orange / gold / teal</td><td>11.4 / 5.4 / 7.5 / 6.6</td></tr>
+      <tr><td>Charcoal ink on the grey-green band</td><td>4.7</td></tr>
+      <tr><td>Second ink on sage</td><td>6.4</td></tr>
+      <tr><td>Holdings numerals (sage, large), worst</td><td>8.4</td></tr>
+      <tr><td>Sage on app-bar glass, worst case (over a sage fill)</td><td>7.6</td></tr>
+      <tr><td>Tab labels on tab glass, worst case</td><td>5.5</td></tr>
+      <tr><td>Orange on canvas / module (fills, marks)</td><td>4.5 / 5.1</td></tr>
+      <tr><td>Crimson stripes on module</td><td>4.7</td></tr>
     </table>
-    <p class="note">Content under the edge ramps is out of focus on purpose and is not measured; it comes into focus as it scrolls into the middle.</p>
+    <p class="note">Content under the edge ramps is out of focus on purpose and is not measured.</p>
 
     <h3>Background layer (behind content, never tappable)</h3>
     <ul>
-      <li><b>Hexagon</b>, line art with a centre crosshair and ruler ticks, cropped off the right edge behind the balance.</li>
-      <li><b>Registration marks</b> (circle, cross, corner brackets) half off the page edge at Approvals, Rules and Guardrails.</li>
-      <li><b>Orbits</b>: two tilted ellipses with a dotted axis and two planets, one crossing Strategies from the left, one low on the right behind the footer.</li>
-      <li><b>Horizon</b>: a scan band (1 px lines every 4 px) with a light line running teal to warm white, between Rules and Holdings.</li>
-      <li><b>Readout</b>: a huge cropped clock "22:14:06" in DM Mono with a coordinate line, between Holdings and Guardrails.</li>
-      <li><b>Section numerals</b> 01–06, as in round 3.</li>
-      <li><b>Set light</b>: a teal pool on the left mid-page and a faint warm one low on the right; the warm glow behind the balance stays.</li>
+      <li>A large outlined hexagon with a centre crosshair behind the balance (blur 3 px).</li>
+      <li>Hexagon clusters off the left edge at Strategies and the right edge by the footer (2 px).</li>
+      <li>Registration crosshairs half off the page edge at Approvals, Rules and Guardrails (1 px).</li>
+      <li>A giant outlined "09" bleeding off the right edge behind Holdings (4 px).</li>
+      <li>Section numerals 01–06, solid, cut into six bands with two slid 2–6 px (0.8 px).</li>
+      <li>One soft warm light behind the balance. Nothing else glows.</li>
     </ul>
-    <p>Every piece gets the same field distortion: cut into six bands with gaps, two bands slid sideways and one stretched 6%, a teal copy offset left and a gold copy right, two or three thin interference lines. Strokes are sage at 7–26% so they read as light on the set, not as controls.</p>
 
-    <h3>Depth of field</h3>
+    <h3>Depth of field (unchanged)</h3>
     <ul>
-      <li><b>(a) Background out of focus, by depth.</b> Near (registration marks 1 px, numerals 0.8 px), mid (orbits 2 px), far (hexagon 3 px, horizon and readout 4 px). Cards and type are never blurred.</li>
-      <li><b>(b) Screen edges out of focus.</b> App bar and tab bar are frosted glass: canvas at 86–88% over a 14 px blur, their own type sharp. Just inside each bar is a ramp (64 px top, 80 px bottom) of three stacked blurs (1, 2.5, 5 px), each masked so the blur grows toward the bar, plus a dim from 62–66% canvas to clear. The middle of the screen is the focus band.</li>
+      <li><b>(a) Background, by depth:</b> near 0.8–1 px, mid 2 px, far 3–4 px. Content never blurs.</li>
+      <li><b>(b) Screen edges:</b> app bar and tab bar are frosted glass (charcoal at 86–88% over a 14 px blur), type sharp. Inside each bar, a ramp (64 px top, 80 px bottom) of three stacked blurs (1, 2.5, 5 px), each masked so blur grows toward the bar, plus a dim to clear. The middle of the screen is the focus band.</li>
     </ul>
 
     <h3>In React Native</h3>
     <ul>
-      <li><b>Edge blur:</b> <code>expo-blur</code> <code>BlurView</code> for the two glass bars and the ramp bands (new dependency; Expo's own, free). A ramp is 3 stacked BlurViews of rising intensity in strips, or one BlurView under a <code>MaskedView</code> with a LinearGradient mask (also a new dependency). On Android blur is weaker and costly: fall back to the dim alone (a LinearGradient from 66% canvas to clear) with opaque-ish bars.</li>
-      <li><b>Background blur:</b> react-native-svg is 15.16.0 here, whose filter set includes <code>Filter</code> + <code>FeGaussianBlur</code>, so each set piece can be one <code>Svg</code> with a blur filter. Not checked on device (node_modules not installed here); filters over large areas can be slow, so the safe route is pre-softened shapes: wider strokes at lower opacity and radial gradients, or the set pieces exported once as blurred PNGs.</li>
-      <li><b>Distortion:</b> no filters needed: clipped <code>Use</code> copies in react-native-svg (<code>ClipPath</code> + <code>Rect</code>), offset copies with opacity, and <code>Line</code>s.</li>
-      <li><b>Glass bars:</b> <code>BlurView</code> with a canvas tint over the ScrollView; the ScrollView gets top and bottom content padding equal to the bars.</li>
-      <li><b>Reduced motion / low power:</b> nothing here animates. Drop the edge blurs if frame rate suffers; the dim alone keeps the idea.</li>
+      <li><b>Edge blur:</b> <code>expo-blur</code> <code>BlurView</code> for the bars and ramps (new dependency; Expo's own, free). Smooth ramps need stacked BlurViews in strips, or one BlurView under <code>@react-native-masked-view/masked-view</code> (another new dependency). Android: the dim alone (a LinearGradient), with near-opaque bars.</li>
+      <li><b>Background blur:</b> react-native-svg 15.16.0 has <code>Filter</code> + <code>FeGaussianBlur</code>; not tried on a device. Safer: pre-softened line art (lower opacity, slightly wider strokes) or blurred PNGs.</li>
+      <li><b>Numeral slices:</b> clipped <code>Use</code> copies (<code>ClipPath</code> + <code>Rect</code>) in react-native-svg; no filters.</li>
+      <li><b>Flat pieces:</b> plain Views. Hatching and ribs are hard-stop stripes: an SVG <code>Pattern</code>.</li>
     </ul>
 
     <h3>Fonts</h3>
