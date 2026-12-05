@@ -4,21 +4,34 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidateAll, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Choice, Led, Meta, Section } from '../../components/ui';
+import { Button, Card, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { SavedBar, useSavedFlash } from '../../components/SavedBar';
-import { LOSS_LIMIT_OPTIONS, lossLimitsPatch, lossLimitsSummary, pauseText, withCurrent, type LossLimit } from './logic';
+import { LEVEL_NAMES } from '../strategies/logic';
+import { NumberSetting } from '../strategies/parts';
+import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsSummary, pauseText, readLossLimit, SUGGESTED_LOSS_LIMITS } from './logic';
 
-// Daily and weekly loss limits (PUT /me/limits). When one is hit, everything automatic pauses until you resume.
+// Daily and weekly loss limits (PUT /me/limits): typed, with our suggestion for your risk level as quick picks. When
+// one is hit, everything automatic pauses until you resume.
 
 export function LossLimitsScreen() {
   const { me } = useSession();
   const { run, busy } = useRun();
   const limits = me.limits;
-  const [daily, setDaily] = useState<LossLimit>(limits.dailyLossLimitPct as LossLimit);
-  const [weekly, setWeekly] = useState<LossLimit>(limits.weeklyLossLimitPct as LossLimit);
-  const patch = lossLimitsPatch(limits, { daily, weekly });
+  const [daily, setDaily] = useState(limits.dailyLossLimitPct === null ? '' : String(limits.dailyLossLimitPct));
+  const [weekly, setWeekly] = useState(limits.weeklyLossLimitPct === null ? '' : String(limits.weeklyLossLimitPct));
+  const form = { daily: readLossLimit(daily), weekly: readLossLimit(weekly) };
+  const patch = lossLimitsPatch(limits, form);
+  const suggested = SUGGESTED_LOSS_LIMITS[me.riskLevel];
+  const problem =
+    form.daily === undefined || form.weekly === undefined
+      ? `Type a number from ${ACCOUNT_LOSS_RANGE.min}% to ${ACCOUNT_LOSS_RANGE.max}%, or leave it empty for off.`
+      : form.daily !== null && form.weekly !== null && form.weekly < form.daily
+        ? "The weekly limit can't be smaller than the daily one: a day's fall counts toward the week."
+        : patch
+          ? null
+          : 'Nothing changed yet.';
   const byLossLimit = me.pause.paused && me.pause.reason !== 'user';
   const [saved, flash] = useSavedFlash();
 
@@ -44,33 +57,41 @@ export function LossLimitsScreen() {
             variant="primary"
             onPress={() => void save()}
             loading={busy}
-            disabledReason={patch ? null : 'Nothing changed yet.'}
+            disabledReason={problem}
           />
         )
       }
     >
       <Section n="01" title="Loss limits" meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
-          <Text style={text.body}>Pick how far your account may fall before Osprey stops all automatic trading. Off means no limit.</Text>
+          <Text style={text.body}>
+            {`Type how far your account may fall before Osprey stops all automatic trading, or tap one of our picks. Empty means no limit. For your ${LEVEL_NAMES[me.riskLevel]} level we suggest ${suggested.daily}% a day and ${suggested.weekly}% a week.`}
+          </Text>
           <View style={styles.gap16}>
-            <Choice
+            <NumberSetting
               label="Daily loss limit"
-              options={withCurrent<LossLimit>(LOSS_LIMIT_OPTIONS, limits.dailyLossLimitPct as LossLimit)}
+              unit="%"
+              options={lossLimitPicks(suggested.daily)}
+              recommended={suggested.daily}
+              range={ACCOUNT_LOSS_RANGE}
               value={daily}
               onChange={setDaily}
-              unit="%"
+              offLabel="Off"
+              help="Counted from your account's value at the start of the day (UTC)."
             />
-            <Text style={[text.fine, styles.gap4]}>Counted from your account&apos;s value at the start of the day (UTC).</Text>
           </View>
           <View style={styles.gap16}>
-            <Choice
+            <NumberSetting
               label="Weekly loss limit"
-              options={withCurrent<LossLimit>(LOSS_LIMIT_OPTIONS, limits.weeklyLossLimitPct as LossLimit)}
+              unit="%"
+              options={lossLimitPicks(suggested.weekly)}
+              recommended={suggested.weekly}
+              range={ACCOUNT_LOSS_RANGE}
               value={weekly}
               onChange={setWeekly}
-              unit="%"
+              offLabel="Off"
+              help="Counted from its value at the start of the week (Monday, UTC)."
             />
-            <Text style={[text.fine, styles.gap4]}>Counted from its value at the start of the week (Monday, UTC).</Text>
           </View>
         </Card>
       </Section>

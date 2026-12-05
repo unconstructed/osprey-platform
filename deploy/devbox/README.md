@@ -1,7 +1,7 @@
 # Osprey on the AWS dev box
 
 The whole testnet alpha (pretend money only) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
-the API serving the web app, and three engines, one per placeholder strategy. The box accepts no connections from
+the API serving the web app, and five engines, one per strategy. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
 
 **Cost:** running, about 19 USD a month; stopped, about 5 (`infra/README.md`). Stop it when you are not using it:
@@ -110,7 +110,7 @@ A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
 |---|---|---|
 | Postgres (the box's data volume, kept) | 384 MB | about 60 MB |
 | API with the web app | 384 MB | about 90 MB |
-| Each of the three engines | 320 MB | 95 to 115 MB (up to about 150 MB) |
+| Each of the five engines | 320 MB | 95 to 115 MB (up to about 150 MB) |
 | Valkey (the box's own, left as it was; nothing uses it yet) | none | about 10 MB |
 | Cloudflare tunnel, when on | 128 MB | |
 

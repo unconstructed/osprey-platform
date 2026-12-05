@@ -4,7 +4,7 @@
     "name": "Buy the dip",
     "summary": "Buys when a coin falls from its recent high, and again at each further fall, up to a cap.",
     "placeholder": true,
-    "note": "Placeholder ranges, not tested by the lab.",
+    "note": "The values shown are our starting points; change any of them.",
     "params": [
       {
         "key": "dropPct",
@@ -76,7 +76,7 @@
     "name": "Price drop",
     "summary": "Buys a set amount when a coin falls fast, a limited number of times a month.",
     "placeholder": true,
-    "note": "Placeholder ranges, not tested by the lab.",
+    "note": "The values shown are our starting points; change any of them.",
     "params": [
       {
         "key": "usd",

@@ -16,13 +16,18 @@ import {
   listText,
   lossLimitSteps,
   lowestFitting,
+  mixPreview,
   mixText,
   modelRecord,
+  numberProblem,
   ownMixTargets,
   paramSteps,
+  parseNumber,
   permissionNeed,
+  readSettings,
   ruleProblem,
   ruleSummary,
+  settingTexts,
   startingEntries,
   startingText,
   stopFacts,
@@ -81,10 +86,40 @@ describe('strategy settings', () => {
   const strategy = {
     own: false,
     settings: [
-      { key: 'cryptoSharePct', label: '', help: '', unit: '%' as const, options: [20, 40, 60], default: 40 },
-      { key: 'bandPct', label: '', help: '', unit: '%' as const, options: [30, 50], default: 30 },
+      { key: 'cryptoSharePct', label: 'Crypto share', help: '', unit: '%' as const, options: [20, 40, 60], default: 40, min: 5, max: 80 },
+      { key: 'bandPct', label: 'Drift band', help: '', unit: '%' as const, options: [30, 50], default: 30, min: 5, max: 100 },
     ],
   };
+  it('take any typed whole number in the range, and say what is wrong otherwise', () => {
+    expect(parseNumber('37', { min: 5, max: 80 })).toBe(37);
+    expect(parseNumber(' 37% ', { min: 5, max: 80 })).toBe(37);
+    for (const bad of ['', 'abc', '4', '81', '37.5', '-3', '1e2']) expect(parseNumber(bad, { min: 5, max: 80 })).toBeNull();
+    expect(parseNumber('7.5', { min: 1, max: 95, decimals: 1 })).toBe(7.5);
+    expect(parseNumber('7.25', { min: 1, max: 95, decimals: 1 })).toBeNull();
+    expect(numberProblem('81', { min: 5, max: 80 }, '%')).toBe('Type a whole number from 5% to 80%.');
+    expect(numberProblem('37', { min: 5, max: 80 }, '%')).toBeNull();
+    expect(readSettings(strategy, settingTexts({ cryptoSharePct: 37, bandPct: 30 }))).toEqual({ values: { cryptoSharePct: 37, bandPct: 30 }, problem: null });
+    // a field that can't be read: the preview falls back, and the form says which one
+    expect(readSettings(strategy, { cryptoSharePct: '500', bandPct: '30' }, { cryptoSharePct: 60 })).toEqual({
+      values: { cryptoSharePct: 60, bandPct: 30 },
+      problem: 'Crypto share: type a whole number from 5% to 80%.',
+    });
+  });
+  it('draw what the strategy would hold, inside its level', () => {
+    const steady = { minCashPct: 20, maxCoinPct: 60 };
+    const mix = mixPreview({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 40, btcSplitPct: 60 }, steady);
+    expect(mix.parts.map((p) => [p.key, Math.round(p.share * 100)])).toEqual([['BTC', 24], ['ETH', 16]]);
+    // 100% BTC at Steady: capped at 60% in one coin
+    expect(mixPreview({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 80, btcSplitPct: 100 }, steady).parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.6 }]);
+    // your own mix has no level's limits
+    expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 100, btcSplitPct: 100 }, steady).parts[0]?.share).toBe(1);
+    const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
+    expect(dip.caption).toBe('All cash while it waits. After a 3% fall');
+    expect(dip.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.7 }]);
+    const top = mixPreview({ own: false, coins: ['BTC', 'ETH', 'SOL', 'LINK'] }, { topK: 3 }, { minCashPct: 0, maxCoinPct: 70 });
+    expect(top.parts.map((p) => p.label)).toEqual(['No. 1', 'No. 2', 'No. 3']);
+    expect(top.parts[0]?.share).toBeCloseTo(1 / 3);
+  });
   it('start at the defaults, and know when they are custom', () => {
     expect(defaultSettings(strategy)).toEqual({ cryptoSharePct: 40, bandPct: 30 });
     expect(isCustom(strategy, { cryptoSharePct: 40, bandPct: 30 })).toBe(false);

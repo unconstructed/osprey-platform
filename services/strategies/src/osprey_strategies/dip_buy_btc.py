@@ -1,4 +1,5 @@
-"""Placeholder: buys BTC after a fall from its recent high, sells on a bounce or a stop-loss."""
+"""Buys BTC after a fall from its recent high, sells on a bounce or (when it is on) a stop-loss. A stand-in for the
+alpha, not a lab-approved strategy."""
 
 from __future__ import annotations
 
@@ -12,31 +13,33 @@ SPEC = StrategySpec(
     slug="dip-buy-btc",
     name="BTC dip buyer",
     level="balanced",
-    summary="Buys BTC after it falls from its recent high and sells on a bounce or a stop-loss. "
-    "Placeholder, not tested by the lab.",
+    summary="Waits in cash, buys BTC after it falls from its recent high, and sells when it bounces back.",
     how_it_works=(
         "Waits in cash and watches BTC's highest price over the last hours.",
         "When BTC falls far enough below that high, it buys BTC with part of the money.",
-        "It sells once BTC is up by the take-profit amount, or down by the stop-loss amount.",
+        "It sells all of that BTC once the price is up by the take-profit amount.",
+        "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall.",
     ),
     risks=(
-        "BTC can keep falling after a dip. The stop-loss limits the loss but can sell near a low.",
+        "BTC can keep falling after a dip. A stop-loss limits the loss but can sell near a low.",
+        "Every buy and every sell pays a fee, so a tight stop-loss or take-profit that trades often costs more.",
         "Fast markets can move past the take-profit or stop-loss before it trades.",
-        "Placeholder settings, not tested by the lab. No backtest yet.",
     ),
     coins=("BTC",),
     settings=(
         Setting("dropPct", "Fall to buy", "Buy BTC after it falls this much from its recent high.", "%",
-                (2, 3, 5, 8), 3),
+                (2, 3, 5, 8), 3, 1, 50),
         Setting("buySharePct", "Amount to buy",
                 "How much of the money to put into BTC on a dip (at most 70% at the Balanced level).", "%",
-                (25, 50, 75), 50),
+                (25, 50, 75), 50, 5, 100),
         Setting("takeProfitPct", "Take profit at", "Sell BTC once it is up this much from the buy price.", "%",
-                (2, 3, 5, 8), 3),
-        Setting("stopLossPct", "Stop-loss at", "Sell BTC if it falls this much below the buy price.", "%",
-                (2, 3, 5, 8), 3),
+                (2, 3, 5, 8), 3, 1, 100),
+        Setting("stopLossPct", "Stop-loss at",
+                "Sell BTC if it falls this much below the buy price. 0 turns it off: it then holds through a fall "
+                "and only the loss limit pauses it.", "%",
+                (0, 3, 5, 8), 3, 0, 50),
         Setting("lookbackHours", "Recent high over", "How many hours back to look for BTC's recent high.", "hours",
-                (6, 24, 72), 24),
+                (6, 24, 72), 24, 1, 72),
     ),
     history_hours=72,
 )
@@ -60,7 +63,7 @@ def decide(
         change = (price / entry - 1) * 100
         if change >= s["takeProfitPct"]:
             reason = f"BTC rose {change:.1f}% since the buy at ${entry:,.0f}, so it took the profit"
-        elif change <= -s["stopLossPct"]:
+        elif s["stopLossPct"] > 0 and change <= -s["stopLossPct"]:
             reason = f"BTC fell {-change:.1f}% since the buy at ${entry:,.0f}, so the stop-loss sold it"
         else:
             return None

@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Empty, ErrorBox, PlaceholderBadge, Section } from '../../components/ui';
+import { Button, Card, Empty, ErrorBox, Section } from '../../components/ui';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
@@ -48,7 +48,7 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
             title={title}
             pinned={<Button label="Save rule" variant="primary" onPress={submit} loading={busy} disabledReason={problem} />}
           >
-            <Section n="01" title={template.name} meta={<PlaceholderBadge />}>
+            <Section n="01" title={template.name}>
               <Card padded>
                 <Text style={text.body}>{template.summary}</Text>
                 <Text style={[text.fine, shared.gap8]}>Rules buy with your free cash and sell only what they bought. Pretend money.</Text>

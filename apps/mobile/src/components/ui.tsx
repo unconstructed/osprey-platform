@@ -1211,8 +1211,6 @@ export function NotLoaded() {
 }
 
 /** Words the app uses everywhere for things that aren't real yet. */
-export const PLACEHOLDER_NOTE = 'Placeholder, not tested by the lab';
-export const NO_BACKTEST = 'No backtest yet';
 export const PRETEND_TRADE = 'Pretend trade, no blockchain record';
 
 /** A small printed tag: a light and mono capitals in a hairline box. */
@@ -1225,9 +1223,9 @@ function Tag({ label, tint, lit = true, accessibilityLabel }: { label: string; t
   );
 }
 
-/** Marks a placeholder: a strategy, a range, a level's numbers. Mustard light, ink words. */
-export function PlaceholderBadge({ label = 'Placeholder' }: { label?: string }) {
-  return <Tag label={label} tint={color.mustard} accessibilityLabel={label === 'Placeholder' ? PLACEHOLDER_NOTE : label} />;
+/** Marks what isn't the real thing: "Pretend", "Simulated", "Dev only". Mustard light, ink words. */
+export function PlaceholderBadge({ label }: { label: string }) {
+  return <Tag label={label} tint={color.mustard} accessibilityLabel={label} />;
 }
 
 export type TradeMode = 'now' | 'auto' | 'approve';

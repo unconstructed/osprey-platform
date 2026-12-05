@@ -1,4 +1,4 @@
-import type { RiskLevelId, Strategy, Subscription } from '@osprey/shared';
+import type { RiskLevel, RiskLevelId, Strategy, Subscription } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, PlaceholderBadge, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -18,8 +18,9 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { isAboveLevel, LEVEL_NAMES, LEVEL_ORDER } from './logic';
-import { AboveLevelNote, LevelScale, LevelTag, RecordStrip, shared } from './parts';
+import { defaultSettings, isAboveLevel, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
+import { AboveLevelNote, LevelScale, LevelTag, MixBar, RecordStrip, shared } from './parts';
+import { raiseText, useLevelPick } from './useLevelPick';
 import { StrategyCardsSkeleton } from './skeletons';
 
 type Filter = 'all' | RiskLevelId;
@@ -37,7 +38,8 @@ export function StrategiesScreen() {
   const permission = useApi('permission', api.getPermission);
   const paused = me.pause.paused;
   const [filter, setFilter] = useState<Filter>('all');
-  const myLevel = levels.data?.find((l) => l.id === me.riskLevel);
+  const lp = useLevelPick();
+  const myLevel = levels.data?.find((l) => l.id === lp.at);
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
   // Pull to refresh (phones): everything on the page asks again.
@@ -66,14 +68,14 @@ export function StrategiesScreen() {
           />
         </View>
       ) : null}
-      <Section n="01" title="Your level" meta={myLevel?.placeholderFields.length ? <PlaceholderBadge /> : undefined}>
+      <Section n="01" title="Your level" meta={lp.changed ? <Meta led={<Led on tint={color.mustard} still />}>Not confirmed yet</Meta> : undefined}>
         <Card padded>
           <View style={shared.between}>
-            <Text style={text.title}>{LEVEL_NAMES[me.riskLevel]}</Text>
-            <Button label="Change level" variant="secondary" onPress={() => nav.push({ name: 'level' })} />
+            <Text style={text.title}>{LEVEL_NAMES[lp.at]}</Text>
+            <Button label="Compare levels" variant="ghost" onPress={() => nav.push({ name: 'level' })} />
           </View>
           <View style={shared.gap16}>
-            <LevelScale mine={me.riskLevel} />
+            <LevelScale mine={lp.mine} picked={lp.at} onPick={lp.pick} />
           </View>
           {myLevel ? (
             <Text style={[text.body, shared.gap16]}>{myLevel.forWho}</Text>
@@ -91,7 +93,26 @@ export function StrategiesScreen() {
               )}
             </View>
           ) : null}
-          <Text style={[text.fine, shared.gap8]}>Strategies above your level ask you to confirm first.</Text>
+          {lp.changed ? (
+            <>
+              {myLevel && !lp.raising ? (
+                <Text style={[text.body, shared.gap8]}>
+                  {`At least ${myLevel.minCashPct}% cash, at most ${myLevel.maxCoinPct}% in one coin, falls of up to ${myLevel.drawdownBudgetPct}% within its budget.`}
+                </Text>
+              ) : null}
+              {lp.raising && myLevel ? (
+                <View style={shared.gap16}>
+                  <AboveLevelNote text={raiseText(myLevel)} />
+                </View>
+              ) : null}
+              <View style={[shared.buttons, shared.gap16]}>
+                <Button label={`Keep ${LEVEL_NAMES[lp.mine]}`} variant="secondary" onPress={lp.cancel} disabled={lp.busy} style={shared.grow} />
+                <Button label={`Confirm ${LEVEL_NAMES[lp.at]}`} variant="primary" onPress={() => void lp.confirm()} loading={lp.busy} style={shared.grow} />
+              </View>
+            </>
+          ) : (
+            <Text style={[text.fine, shared.gap8]}>Drag the dot or tap a mark to change it, then confirm. Strategies above your level ask you to confirm first.</Text>
+          )}
         </Card>
       </Section>
 
@@ -140,7 +161,7 @@ export function StrategiesScreen() {
         ) : null}
       </Section>
 
-      <Section n="03" title="Strategies" meta={<PlaceholderBadge />}>
+      <Section n="03" title="Strategies">
         <ScrollRow style={styles.filter}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
@@ -166,7 +187,7 @@ export function StrategiesScreen() {
               <View style={shared.stack}>
                 {shown.map((s, i) => (
                   <Appear key={s.slug} index={i}>
-                    <StrategyCard strategy={s} mine={me.riskLevel} onOpen={() => nav.push({ name: 'strategy', slug: s.slug })} />
+                    <StrategyCard strategy={s} mine={me.riskLevel} level={levels.data?.find((l) => l.id === s.level)} onOpen={() => nav.push({ name: 'strategy', slug: s.slug })} />
                   </Appear>
                 ))}
               </View>
@@ -186,7 +207,7 @@ export function StrategiesScreen() {
         </Card>
       </Section>
 
-      <Section n="05" title="Rules" meta={<PlaceholderBadge />}>
+      <Section n="05" title="Rules">
         <Loaded q={rules} label="Loading your rules" skeleton={<RowsSkeleton label="Loading your rules" rows={1} />} quiet={quiet}>
           {(list) => {
             const on = list.filter((r) => r.status === 'active').length;
@@ -255,10 +276,10 @@ function SubscriptionRow({
 }
 
 /**
- * An honest card, kept to what helps you choose: its level and that it's a placeholder, what it does, the model
- * account's record (and no backtest) on a readout strip, and its main risk. Above your level says so.
+ * An honest card, kept to what helps you choose: its level, what it does, the model account's record on a readout
+ * strip, its main risk, and a bar of what it holds on our recommended settings. Above your level says so.
  */
-function StrategyCard({ strategy: s, mine, onOpen }: { strategy: Strategy; mine: RiskLevelId; onOpen: () => void }) {
+function StrategyCard({ strategy: s, mine, level, onOpen }: { strategy: Strategy; mine: RiskLevelId; level?: RiskLevel; onOpen: () => void }) {
   const { cardPad } = useLayout();
   const above = isAboveLevel(s.level, mine);
   const risk = s.risks[0];
@@ -269,13 +290,12 @@ function StrategyCard({ strategy: s, mine, onOpen }: { strategy: Strategy; mine:
         feedback="highlight"
         insetRing
         accessibilityRole="button"
-        accessibilityLabel={`${s.name}. ${LEVEL_NAMES[s.level]} level, placeholder${above ? ', above your level' : ''}${s.halted ? ', on hold' : ''}. ${s.summary} Open`}
+        accessibilityLabel={`${s.name}. ${LEVEL_NAMES[s.level]} level${above ? ', above your level' : ''}${s.halted ? ', on hold' : ''}. ${s.summary} Open`}
         style={{ padding: cardPad }}
       >
         <View style={shared.between}>
           <View style={[shared.head, shared.grow]}>
             <LevelTag level={s.level} />
-            <PlaceholderBadge />
             {s.halted ? (
               <View style={shared.head}>
                 <Led on tint={color.loss} still />
@@ -303,6 +323,7 @@ function StrategyCard({ strategy: s, mine, onOpen }: { strategy: Strategy; mine:
             </Text>
           </View>
         ) : null}
+        <MixBar preview={mixPreview(s, defaultSettings(s), level)} style={shared.gap16} />
       </Tap>
     </Card>
   );

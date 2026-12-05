@@ -15,7 +15,7 @@ import type {
 
 import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
 
-// The Strategies tab's plain logic: levels, settings in steps, the permission a subscription needs, rule texts.
+// The Strategies tab's plain logic: levels, typed settings, the permission a subscription needs, rule texts.
 
 /** The five risk levels, lowest first (the API's order). */
 export const LEVEL_ORDER: readonly RiskLevelId[] = ['cash-first', 'steady', 'balanced', 'bold', 'explorer'];
@@ -31,7 +31,94 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** True when `level` is above `mine` (a strategy that needs confirmAboveLevel, a level change that needs confirmAbove). */
 export const isAboveLevel = (level: RiskLevelId, mine: RiskLevelId): boolean => levelRank(level) > levelRank(mine);
 
-/** Loss limit choices: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
+/** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
+export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
+
+export type NumberRange = { min: number; max: number; decimals?: number };
+
+/** A typed number inside its range, or null: empty, not a number, too many decimals, or out of range. */
+export function parseNumber(input: string, range: NumberRange): number | null {
+  const t = input.trim().replace(/%$/, '').trim();
+  if (!/^\d+(\.\d*)?$/.test(t)) return null;
+  const decimals = (t.split('.')[1] ?? '').length;
+  const n = Number(t);
+  if (decimals > (range.decimals ?? 0) || n < range.min || n > range.max) return null;
+  return n;
+}
+
+/** Why a typed number can't be used, or null. Empty is "type one". */
+export function numberProblem(input: string, range: NumberRange, unit = ''): string | null {
+  if (parseNumber(input, range) !== null) return null;
+  const kind = range.decimals ? 'a number' : 'a whole number';
+  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}.`;
+}
+
+/** Settings as the text in their fields. */
+export function settingTexts(values: Record<string, number>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)]));
+}
+
+/**
+ * What the typed settings say: every setting's value (a field that can't be read falls back to `fallback`, then to
+ * our recommendation, so previews keep drawing) and the first problem, or null when all can be sent.
+ */
+export function readSettings(
+  strategy: Pick<Strategy, 'settings'>,
+  texts: Record<string, string>,
+  fallback: Record<string, number> = {},
+): { values: Record<string, number>; problem: string | null } {
+  let problem: string | null = null;
+  const values: Record<string, number> = {};
+  for (const s of strategy.settings) {
+    const n = parseNumber(texts[s.key] ?? '', s);
+    if (n === null && problem === null) problem = `${s.label}: ${(numberProblem(texts[s.key] ?? '', s, s.unit) ?? '').toLowerCase()}`;
+    values[s.key] = n ?? fallback[s.key] ?? s.default;
+  }
+  return { values, problem };
+}
+
+export type MixPart = { key: string; label: string; share: number };
+export type MixPreview = { caption: string; parts: MixPart[] };
+
+/**
+ * A picture of what a strategy holds with these settings, as shares of its money (cash is the rest), kept inside its
+ * level's limits like the server does. Mixes show their mix; the dip buyer what it holds after a dip; momentum its
+ * equal parts.
+ */
+export function mixPreview(
+  strategy: Pick<Strategy, 'own' | 'coins'>,
+  values: Record<string, number>,
+  level?: Pick<RiskLevel, 'minCashPct' | 'maxCoinPct'>,
+): MixPreview {
+  const cap = strategy.own || !level ? 1 : level.maxCoinPct / 100;
+  const room = strategy.own || !level ? 1 : 1 - level.minCashPct / 100;
+  const fit = (parts: MixPart[]): MixPart[] => {
+    const capped = parts.map((p) => ({ ...p, share: Math.min(Math.max(p.share, 0), cap) }));
+    const total = capped.reduce((sum, p) => sum + p.share, 0);
+    return (total > room ? capped.map((p) => ({ ...p, share: (p.share * room) / total })) : capped).filter((p) => p.share > 0.0005);
+  };
+  if (values.cryptoSharePct !== undefined) {
+    const crypto = values.cryptoSharePct / 100;
+    const btc = (crypto * (values.btcSplitPct ?? 0)) / 100;
+    return { caption: 'Its mix', parts: fit([{ key: 'BTC', label: 'BTC', share: btc }, { key: 'ETH', label: 'ETH', share: crypto - btc }]) };
+  }
+  if (values.buySharePct !== undefined) {
+    return {
+      caption: `All cash while it waits. After a ${values.dropPct ?? 0}% fall`,
+      parts: fit([{ key: 'BTC', label: 'BTC', share: values.buySharePct / 100 }]),
+    };
+  }
+  if (values.topK !== undefined) {
+    const k = Math.max(1, Math.min(values.topK, strategy.coins.length));
+    return {
+      caption: `The ${k === 1 ? 'strongest coin' : `${k} strongest coins`} of ${strategy.coins.length}, when ${k === 1 ? 'it is' : 'all are'} rising`,
+      parts: fit(Array.from({ length: k }, (_, i) => ({ key: `top${i}`, label: `No. ${i + 1}`, share: 1 / k }))),
+    };
+  }
+  return { caption: '', parts: [] };
+}
+
+/** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
 export function lossLimitSteps(level: Pick<RiskLevel, 'drawdownBudgetPct'>): number[] {
   const out: number[] = [];
   for (let p = 5; p <= level.drawdownBudgetPct; p += 5) out.push(p);

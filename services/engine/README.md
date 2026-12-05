@@ -23,7 +23,7 @@ uv sync
 API_URL=http://localhost:8000/api ENGINE_TOKEN=... uv run python -m osprey_engine --strategy steady-mix
 ```
 
-Strategies: `steady-mix`, `dip-buy-btc`, `momentum-bold`. Stop with Ctrl-C (the Docker image uses SIGINT as its stop
+Strategies: `cash-first-mix`, `steady-mix`, `dip-buy-btc`, `momentum-bold`, `momentum-explorer`. Stop with Ctrl-C (the Docker image uses SIGINT as its stop
 signal). Docker, from the repo root:
 
 ```sh

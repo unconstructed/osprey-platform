@@ -22,9 +22,12 @@ A tester uses the app like a customer, with pretend money (10,000 USD to start) 
 **Not in the alpha:** real money, mainnet, real swaps (0x has no Base Sepolia), real banks or ramps, push
 notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab strategies.
 
-**Placeholders must say so.** Every placeholder strategy, settings range, risk-level value, label or number is
-marked `placeholder` in data and shown in the app as "Placeholder, not tested by the lab" (or similar plain words).
-Backtests don't exist yet: show "No backtest yet", never a made-up number.
+**Placeholders are marked in data, not in the app** (owner, 2026-12-05: "don't say that in the damn app"). Every
+stand-in strategy, range and risk-level value keeps `placeholder: true` (or its level's `placeholderFields`) in data,
+for us and the admin tools; the app no longer shows "Placeholder, not tested by the lab" or "No backtest yet". The
+app still never shows a made-up number: a strategy's record is its model account's live record only. Before real
+money, cards must say what each strategy's evidence is (the lab's own studies of momentum and dip timing found no
+edge).
 
 ## 2. Layout and processes
 
@@ -34,7 +37,7 @@ packages/shared/        TS types (src/index.ts, src/api.ts), risk-levels.json, f
 services/strategies/    osprey_strategies: placeholder decision functions, pure Python, no I/O
 services/api/           osprey_api: FastAPI app: accounts, trade router, risk checks, rules, scheduler, bank, ...
 services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, emit signals to the API
-compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box; deploy/devbox/ for the AWS box
+compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box; deploy/devbox/ for the AWS box
 ```
 
 - **One API process** (uvicorn, one worker) holds the HTTP API and the scheduler (a background thread). Money
@@ -140,24 +143,28 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 
 ## 7. Strategies and the engine
 
-- `services/strategies` (`osprey_strategies`) holds the three **placeholder** strategies as pure decision
+- `services/strategies` (`osprey_strategies`) holds the five **stand-in** strategies (one per risk level; `placeholder: true`) as pure decision
   functions, and Your own mix (`own_mix.py`, section 7), which stays in the platform when the lab's package arrives. Each module exports `SPEC` (slug, name, level, summary, howItWorks list, risks list, coins, settings)
   and `decide(history, settings, state, now) -> Decision | None`:
   - `history`: per coin, 5-minute bars (start `t` in unix seconds, `open`, `high`, `low`, `close`), oldest first;
   - `state`: a JSON-able dict the function may update (positions, high-water marks, last rotation);
   - `Decision`: `targets` (coin -> share of the sleeve, 0 to 1, cash is the rest) and `reason` (one plain-English
     line, for example "BTC fell 5.2% from its 24-hour high"). `None` = no change.
-- Settings move in steps: each setting has `options` (the only values allowed) and a `default`. All ranges are
+- Settings are typed (owner, 2026-12-05: "our recommendations but allow user to override with their typed value"):
+  each setting has `options` (our quick picks), a `default` (our recommendation) and `min`/`max`; any whole number in
+  the range is accepted. A level's limits still cap what is held (`apply_guardrails`). All ranges are
   placeholders. The lineup (thresholds chosen so a tester sees trades within hours, and labeled so):
 
 | slug | level | idea | settings (default) |
 |---|---|---|---|
-| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 20-60 (40), btcSplitPct 50-80 (60), bandPct 10/20/30/50 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells on a bounce or a stop-loss | dropPct 2/3/5/8 (3), buySharePct 25/50/75 (50), takeProfitPct 2/3/5/8 (3), stopLossPct 2/3/5/8 (3), lookbackHours 6/24/72 (24) |
-| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 2/3/4 (3), lookbackHours 24/72/168 (72), rotateHours 6/24/168 (24) |
+| `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
+| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (3; 0 = off, owner question 2026-12-05), lookbackHours 1-72 (24) |
+| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
+| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
 
-  Every subscription also has `lossLimitPct` (options 5-step from 5 up to the level's drawdown budget; default the
-  budget): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
+  Every subscription also has `lossLimitPct` (typed, 1 to 95, one decimal; `lossLimitOptions` are quick picks in
+  steps of 5 up to the level's drawdown budget, and the budget is the default and our recommendation): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
 - **The engine** (`services/engine`) runs one Nautilus `LiveNode` per strategy: Coinbase market data (public, no
   keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
   that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
@@ -229,7 +236,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
+  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level, placeholders until the lab
+  measures them). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
@@ -301,7 +309,7 @@ type Strategy = { slug: string; name: string; level: RiskLevelId; summary: strin
   risks: string[]; coins: TradeCoin[]; placeholder: boolean; own: boolean; halted: boolean; settings: StrategySetting[];
   lossLimitOptions: number[]; modelAccount: ModelAccount | null };
 type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
-  options: number[]; default: number };
+  options: number[]; default: number; min: number; max: number };  // options: quick picks; default: recommended
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
@@ -369,9 +377,9 @@ shows the Privy wallet (web).
 - **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
   skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** your level (change it: warning and confirm when raising), level filter, honest cards
-  (placeholder badge, summary, risks, the model account's live record, "No backtest yet", "above your level"
-  warning), detail with how it works, settings in steps, allocation, mode, loss limit, subscribe; manage a
+- **Strategies:** your level (a slider: drag or tap to pick, then Confirm; raising says what it means first), level
+  filter, honest cards (summary, risks, the model account's live record, a bar of what it holds, "above your level"
+  warning), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
@@ -386,7 +394,7 @@ shows the Privy wallet (web).
 
 ## 14. Running and deploying (phase 3)
 
-- Local: `compose.yaml` (postgres, api with the web build, engine x3) or each service with `uv run`.
+- Local: `compose.yaml` (postgres, api with the web build, engine x5) or each service with `uv run`.
 - AWS dev box (`infra/README.md`, no inbound ports): the API and engines run in Docker on the box next to its
   Postgres; the tester reaches the web app with an SSM port forward (`localhost:8000`, listed in Privy's allowed
   domains); for the phone, a free Cloudflare quick tunnel and `EXPO_PUBLIC_API_URL`. Tokens are generated on the

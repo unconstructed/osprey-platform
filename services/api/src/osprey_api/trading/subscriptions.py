@@ -40,7 +40,8 @@ def _sentence(text: str) -> str:
 
 
 def loss_limit_options(level_id: str) -> list[int]:
-    """5, 10, ... up to the level's drawdown budget (placeholder steps)."""
+    """Suggested loss limits: 5, 10, ... up to the level's drawdown budget, the last one our recommendation. The
+    customer may type any other (owner, 2026-12-05)."""
     return list(range(5, int(risklevels.get_level(level_id)["drawdownBudgetPct"]) + 1, 5))
 
 
@@ -81,14 +82,17 @@ def _confirm_above(spec: StrategySpec, level: str, user: User, confirm_above: bo
                                             "confirm to go ahead.")
 
 
+LOSS_LIMIT_RANGE = (1, 95)
+
+
 def _loss_limit(level: str, pct: float | None) -> float:
-    options = loss_limit_options(level)
+    """The typed loss limit, or the level's drawdown budget (our recommendation) when none is given."""
     if pct is None:
-        return float(options[-1])
-    if pct not in options:
-        raise bad_request("bad_loss_limit", f"The loss limit can be {', '.join(map(str, options[:-1]))} or "
-                                            f"{options[-1]} percent.")
-    return float(pct)
+        return float(loss_limit_options(level)[-1])
+    low, high = LOSS_LIMIT_RANGE
+    if not low <= pct <= high:  # NaN fails too
+        raise bad_request("bad_loss_limit", f"The loss limit must be from {low} to {high} percent.")
+    return round(float(pct), 1)
 
 
 def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
@@ -147,8 +151,7 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
                          title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
-                                + ("Your own mix, not tested by the lab." if spec.own
-                                   else "Placeholder strategy, not tested by the lab."))
+                                + ("Your own mix, not one of ours." if spec.own else "Pretend money."))
         session.commit()
     starting_position(session, sub, now)
     return sub
@@ -225,8 +228,8 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
            loss_limit_pct: float | None = None, status: str | None = None, confirm_above: bool = False) -> None:
     """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
-    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`, and moved to a
-    lower level its loss limit comes down to that level's most. Turned back on, or switched to another mode, it
+    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`. Turned back on,
+    or switched to another mode, it
     catches up on the trades it is owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
@@ -247,12 +250,7 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                 changes.append("settings changed" + ("" if spec.own else
                                                      " (custom: the app decides for you every 5 minutes)"
                                                      if sub.custom_settings else " (back to the defaults)"))
-                most = loss_limit_options(level)[-1]
-                if sub.loss_limit_pct > most and loss_limit_pct is None:
-                    sub.loss_limit_pct = float(most)
-                    changes.append(f"loss limit {most}%, the most for the "
-                                   f"{risklevels.get_level(level)['name']} level")
-        if loss_limit_pct is not None:  # checked even when unchanged: the settings may have lowered the level
+        if loss_limit_pct is not None:
             limit = _loss_limit(level_of(spec, sub.settings), loss_limit_pct)
             if limit != sub.loss_limit_pct:
                 sub.loss_limit_pct = limit

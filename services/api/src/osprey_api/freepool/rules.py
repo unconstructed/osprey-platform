@@ -79,7 +79,7 @@ def _fmt(n: float, unit: str) -> str:
 def templates_json() -> list[dict[str, Any]]:
     """The rule builder's templates (GET /rules/templates). Every range is a placeholder."""
     return [{"template": key, "name": t["name"], "summary": t["summary"], "placeholder": True,
-             "note": "Placeholder ranges, not tested by the lab.",
+             "note": "The values shown are our starting points; change any of them.",
              "params": [{"key": k, "label": p.label, "min": p.lo, "max": p.hi, "unit": p.unit, "default": p.default,
                          "optional": p.optional} for k, p in t["params"].items()]} for key, t in TEMPLATES.items()]
 

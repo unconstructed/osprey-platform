@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { AmountField, Button, Card, Choice, Led, PlaceholderBadge, Section, TextField } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Led, Section, TextField } from '../../components/ui';
 import { levelCutNote, overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
@@ -97,7 +97,7 @@ export function RuleForm({
         </Card>
       </Section>
 
-      <Section n={num(n + 1)} title="Settings" meta={<PlaceholderBadge label="Placeholder ranges" />}>
+      <Section n={num(n + 1)} title="Settings">
         <Card padded>
           <View style={shared.stack}>
             {template.params

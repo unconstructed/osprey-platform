@@ -25,7 +25,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 |---|---|---|
 | **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID on the device. An admin dashboard later | Built: all five tabs on the API, with pretend money. Login and the wallet: web only. Phone: Expo Go, no login yet |
 | **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: the AWS dev box runs everything in Docker Compose, and the API serves the web app. You reach it through a Session Manager port forward (`localhost:8000`) or a free Cloudflare quick tunnel (for a phone, or Expo Go) |
-| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules and mixes, the scheduler, a pretend permission, a pretend bank and the inbox) and three Nautilus engines running placeholder strategies. Planned: the chain watcher, push, real ramps |
+| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules and mixes, the scheduler, a pretend permission, a pretend bank and the inbox) and five Nautilus engines running stand-in strategies (one per risk level). Planned: the chain watcher, push, real ramps |
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
 | **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens), Coinbase (prices and candles for the API and the engines), the free public RPC, the Cloudflare tunnel |
 | **6. Blockchain** | Base | Sepolia testnet only: test ETH and USDC in each customer's Privy wallet. Demo trades never touch it |
@@ -280,7 +280,7 @@ flowchart LR
   pkg --> engine["services/engine<br/>pins the package, export and model hash,<br/>refuses to start on a mismatch"]
   pkg --> api["services/api<br/>imports the same decision code"]
   engine -.-|"decision-parity test keeps them the same"| api
-  today["Today: services/strategies<br/>three placeholders and your own mix,<br/>used by the engines and the API"]
+  today["Today: services/strategies<br/>five stand-ins (one per risk level) and your own mix,<br/>used by the engines and the API"]
 
   classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
   classDef built fill:#E3F1DF,stroke:#4E8A3E,color:#1E2B38
@@ -288,7 +288,7 @@ flowchart LR
   class today built
 ```
 
-No strategy code is ever copied between the repos. Until the lab approves a strategy, the alpha runs three
+No strategy code is ever copied between the repos. Until the lab approves a strategy, the alpha runs five
 placeholders from `services/strategies`; the engine's parity test already checks that Nautilus decides exactly like
 calling their `decide()` directly.
 

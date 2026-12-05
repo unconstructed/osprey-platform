@@ -2,7 +2,7 @@
   "slug": "steady-mix",
   "name": "Steady mix",
   "level": "steady",
-  "summary": "Keeps BTC, ETH and cash at a set mix. Placeholder, not tested by the lab.",
+  "summary": "Keeps BTC, ETH and cash at a set mix, and trades back to it when prices pull it away.",
   "howItWorks": [
     "Splits the money into BTC, ETH and cash in the shares you choose.",
     "Watches the mix every 5 minutes as prices move.",
@@ -11,7 +11,7 @@
   "risks": [
     "BTC and ETH can fall a lot, and the crypto part falls with them.",
     "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
-    "Placeholder settings, not tested by the lab. No backtest yet."
+    "Every rebalance pays a fee, so a narrow drift band costs more."
   ],
   "coins": [
     "BTC",
@@ -23,7 +23,7 @@
     {
       "key": "cryptoSharePct",
       "label": "Crypto share",
-      "help": "How much is in BTC and ETH. The rest stays in cash.",
+      "help": "How much is in BTC and ETH. The rest stays in cash (at least 20% at the Steady level).",
       "unit": "%",
       "options": [
         20,
@@ -32,7 +32,9 @@
         50,
         60
       ],
-      "default": 40
+      "default": 40,
+      "min": 5,
+      "max": 80
     },
     {
       "key": "btcSplitPct",
@@ -45,7 +47,9 @@
         70,
         80
       ],
-      "default": 60
+      "default": 60,
+      "min": 0,
+      "max": 100
     },
     {
       "key": "bandPct",
@@ -58,7 +62,9 @@
         30,
         50
       ],
-      "default": 30
+      "default": 30,
+      "min": 5,
+      "max": 100
     }
   ],
   "halted": false,

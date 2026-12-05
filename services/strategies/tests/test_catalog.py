@@ -10,14 +10,18 @@ from .series import bars, upto
 
 
 def test_lineup():
-    assert [e.spec.slug for e in ALL] == ["steady-mix", "dip-buy-btc", "momentum-bold", "own-mix"]
+    assert [e.spec.slug for e in ALL] == [
+        "cash-first-mix", "steady-mix", "dip-buy-btc", "momentum-bold", "momentum-explorer", "own-mix"]
     assert by_slug("momentum-bold").spec.level == "bold"
     with pytest.raises(KeyError):
         by_slug("nope")
     for e in ALL:
-        assert e.spec.own or (e.spec.placeholder and "Placeholder" in e.spec.summary and e.spec.level in LEVELS)
+        assert e.spec.own or (e.spec.placeholder and e.spec.level in LEVELS)
+        assert "the lab" not in (e.spec.summary + " ".join(e.spec.risks)).lower()  # owner: not said in the app
         for s in e.spec.settings:
-            assert s.default in s.options
+            assert s.default in s.options and all(s.min <= o <= s.max for o in s.options)
+    # one strategy for each of the five risk levels
+    assert sorted(e.spec.level for e in ALL if not e.spec.own) == sorted(LEVELS)
 
 
 def random_walk(seed: int, coins: tuple[str, ...], n: int) -> dict:

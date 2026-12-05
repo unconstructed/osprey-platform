@@ -1,18 +1,18 @@
 [
   {
-    "slug": "steady-mix",
-    "name": "Steady mix",
-    "level": "steady",
-    "summary": "Keeps BTC, ETH and cash at a set mix. Placeholder, not tested by the lab.",
+    "slug": "cash-first-mix",
+    "name": "Cash-first mix",
+    "level": "cash-first",
+    "summary": "Mostly cash, with a small part in BTC and ETH, and trades back to that mix when prices pull it away.",
     "howItWorks": [
       "Splits the money into BTC, ETH and cash in the shares you choose.",
       "Watches the mix every 5 minutes as prices move.",
       "When a coin drifts too far from its share, it trades back to the set mix."
     ],
     "risks": [
-      "BTC and ETH can fall a lot, and the crypto part falls with them.",
-      "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
-      "Placeholder settings, not tested by the lab. No backtest yet."
+      "The small crypto part can still fall a lot. Most of the money sits in cash and doesn't.",
+      "With most of it in cash, it also gains little when BTC and ETH rise.",
+      "Every rebalance pays a fee, so a narrow drift band costs more."
     ],
     "coins": [
       "BTC",
@@ -24,16 +24,16 @@
       {
         "key": "cryptoSharePct",
         "label": "Crypto share",
-        "help": "How much is in BTC and ETH. The rest stays in cash.",
+        "help": "How much is in BTC and ETH. The rest stays in cash (at least 70% at the Cash-first level).",
         "unit": "%",
         "options": [
+          10,
           20,
-          30,
-          40,
-          50,
-          60
+          30
         ],
-        "default": 40
+        "default": 20,
+        "min": 5,
+        "max": 30
       },
       {
         "key": "btcSplitPct",
@@ -41,12 +41,13 @@
         "help": "How much of the crypto share is BTC. The rest is ETH.",
         "unit": "%",
         "options": [
+          40,
           50,
-          60,
-          70,
-          80
+          60
         ],
-        "default": 60
+        "default": 50,
+        "min": 0,
+        "max": 100
       },
       {
         "key": "bandPct",
@@ -59,7 +60,86 @@
           30,
           50
         ],
-        "default": 30
+        "default": 30,
+        "min": 5,
+        "max": 100
+      }
+    ],
+    "halted": false,
+    "lossLimitOptions": [
+      5,
+      10,
+      15
+    ],
+    "modelAccount": null
+  },
+  {
+    "slug": "steady-mix",
+    "name": "Steady mix",
+    "level": "steady",
+    "summary": "Keeps BTC, ETH and cash at a set mix, and trades back to it when prices pull it away.",
+    "howItWorks": [
+      "Splits the money into BTC, ETH and cash in the shares you choose.",
+      "Watches the mix every 5 minutes as prices move.",
+      "When a coin drifts too far from its share, it trades back to the set mix."
+    ],
+    "risks": [
+      "BTC and ETH can fall a lot, and the crypto part falls with them.",
+      "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
+      "Every rebalance pays a fee, so a narrow drift band costs more."
+    ],
+    "coins": [
+      "BTC",
+      "ETH"
+    ],
+    "placeholder": true,
+    "own": false,
+    "settings": [
+      {
+        "key": "cryptoSharePct",
+        "label": "Crypto share",
+        "help": "How much is in BTC and ETH. The rest stays in cash (at least 20% at the Steady level).",
+        "unit": "%",
+        "options": [
+          20,
+          30,
+          40,
+          50,
+          60
+        ],
+        "default": 40,
+        "min": 5,
+        "max": 80
+      },
+      {
+        "key": "btcSplitPct",
+        "label": "BTC part of the crypto",
+        "help": "How much of the crypto share is BTC. The rest is ETH.",
+        "unit": "%",
+        "options": [
+          50,
+          60,
+          70,
+          80
+        ],
+        "default": 60,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "bandPct",
+        "label": "Drift band",
+        "help": "How far a coin may drift from its share, as a percent of that share, before it rebalances.",
+        "unit": "%",
+        "options": [
+          10,
+          20,
+          30,
+          50
+        ],
+        "default": 30,
+        "min": 5,
+        "max": 100
       }
     ],
     "halted": false,
@@ -95,16 +175,17 @@
     "slug": "dip-buy-btc",
     "name": "BTC dip buyer",
     "level": "balanced",
-    "summary": "Buys BTC after it falls from its recent high and sells on a bounce or a stop-loss. Placeholder, not tested by the lab.",
+    "summary": "Waits in cash, buys BTC after it falls from its recent high, and sells when it bounces back.",
     "howItWorks": [
       "Waits in cash and watches BTC's highest price over the last hours.",
       "When BTC falls far enough below that high, it buys BTC with part of the money.",
-      "It sells once BTC is up by the take-profit amount, or down by the stop-loss amount."
+      "It sells all of that BTC once the price is up by the take-profit amount.",
+      "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall."
     ],
     "risks": [
-      "BTC can keep falling after a dip. The stop-loss limits the loss but can sell near a low.",
-      "Fast markets can move past the take-profit or stop-loss before it trades.",
-      "Placeholder settings, not tested by the lab. No backtest yet."
+      "BTC can keep falling after a dip. A stop-loss limits the loss but can sell near a low.",
+      "Every buy and every sell pays a fee, so a tight stop-loss or take-profit that trades often costs more.",
+      "Fast markets can move past the take-profit or stop-loss before it trades."
     ],
     "coins": [
       "BTC"
@@ -123,7 +204,9 @@
           5,
           8
         ],
-        "default": 3
+        "default": 3,
+        "min": 1,
+        "max": 50
       },
       {
         "key": "buySharePct",
@@ -135,7 +218,9 @@
           50,
           75
         ],
-        "default": 50
+        "default": 50,
+        "min": 5,
+        "max": 100
       },
       {
         "key": "takeProfitPct",
@@ -148,20 +233,24 @@
           5,
           8
         ],
-        "default": 3
+        "default": 3,
+        "min": 1,
+        "max": 100
       },
       {
         "key": "stopLossPct",
         "label": "Stop-loss at",
-        "help": "Sell BTC if it falls this much below the buy price.",
+        "help": "Sell BTC if it falls this much below the buy price. 0 turns it off: it then holds through a fall and only the loss limit pauses it.",
         "unit": "%",
         "options": [
-          2,
+          0,
           3,
           5,
           8
         ],
-        "default": 3
+        "default": 3,
+        "min": 0,
+        "max": 50
       },
       {
         "key": "lookbackHours",
@@ -173,7 +262,9 @@
           24,
           72
         ],
-        "default": 24
+        "default": 24,
+        "min": 1,
+        "max": 72
       }
     ],
     "halted": false,
@@ -194,7 +285,7 @@
     "slug": "momentum-bold",
     "name": "Bold momentum",
     "level": "bold",
-    "summary": "Holds the coins that rose the most lately and switches on a schedule. Placeholder, not tested by the lab.",
+    "summary": "Holds the few big coins that rose the most lately, and switches to the new leaders on a schedule.",
     "howItWorks": [
       "Ranks the coins by how much their price changed over the last hours.",
       "Holds the strongest few in equal parts. A coin that fell is not bought; its part stays in cash.",
@@ -203,7 +294,7 @@
     "risks": [
       "Coins that rose fast can turn and fall fast.",
       "Smaller coins swing more than BTC and ETH, and the whole mix can fall together.",
-      "Placeholder settings, not tested by the lab. No backtest yet."
+      "Every switch pays fees on what it sells and buys, so switching often costs more."
     ],
     "coins": [
       "BTC",
@@ -228,7 +319,9 @@
           3,
           4
         ],
-        "default": 3
+        "default": 3,
+        "min": 1,
+        "max": 8
       },
       {
         "key": "lookbackHours",
@@ -240,7 +333,9 @@
           72,
           168
         ],
-        "default": 72
+        "default": 72,
+        "min": 1,
+        "max": 168
       },
       {
         "key": "rotateHours",
@@ -252,7 +347,9 @@
           24,
           168
         ],
-        "default": 24
+        "default": 24,
+        "min": 1,
+        "max": 720
       }
     ],
     "halted": false,
@@ -273,6 +370,101 @@
     "modelAccount": null
   },
   {
+    "slug": "momentum-explorer",
+    "name": "Explorer momentum",
+    "level": "explorer",
+    "summary": "Holds the coins that rose the most lately out of every coin we offer, and switches on a schedule.",
+    "howItWorks": [
+      "Ranks the coins by how much their price changed over the last hours.",
+      "Holds the strongest few in equal parts. A coin that fell is not bought; its part stays in cash.",
+      "Ranks again on a schedule and switches to the new strongest coins."
+    ],
+    "risks": [
+      "It can hold the smallest, wildest coins we offer, and they can fall very fast.",
+      "Coins that rose fast can turn and fall fast, and the whole mix can fall together.",
+      "Every switch pays fees on what it sells and buys, so switching often costs more."
+    ],
+    "coins": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "XRP",
+      "DOGE",
+      "ADA",
+      "LINK",
+      "AVAX",
+      "LTC",
+      "AAVE",
+      "UNI",
+      "AERO"
+    ],
+    "placeholder": true,
+    "own": false,
+    "settings": [
+      {
+        "key": "topK",
+        "label": "Coins to hold",
+        "help": "How many of the strongest coins to hold, in equal parts.",
+        "unit": "coins",
+        "options": [
+          2,
+          3,
+          4
+        ],
+        "default": 4,
+        "min": 1,
+        "max": 12
+      },
+      {
+        "key": "lookbackHours",
+        "label": "Measure over",
+        "help": "How many hours of price change to rank the coins by.",
+        "unit": "hours",
+        "options": [
+          24,
+          72,
+          168
+        ],
+        "default": 72,
+        "min": 1,
+        "max": 168
+      },
+      {
+        "key": "rotateHours",
+        "label": "Switch every",
+        "help": "How often to rank the coins again and switch.",
+        "unit": "hours",
+        "options": [
+          6,
+          24,
+          168
+        ],
+        "default": 24,
+        "min": 1,
+        "max": 720
+      }
+    ],
+    "halted": false,
+    "lossLimitOptions": [
+      5,
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      55,
+      60,
+      65,
+      70,
+      75
+    ],
+    "modelAccount": null
+  },
+  {
     "slug": "own-mix",
     "name": "Your own mix",
     "level": "steady",
@@ -286,7 +478,7 @@
     "risks": [
       "BTC and ETH can fall a lot, and the crypto part falls with them.",
       "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
-      "It's your mix: the lab hasn't tested it and it has no track record."
+      "It's your mix, not one of ours, so it has no track record."
     ],
     "coins": [
       "BTC",
@@ -303,16 +495,14 @@
         "options": [
           10,
           20,
-          30,
           40,
-          50,
           60,
-          70,
           80,
-          90,
           100
         ],
-        "default": 40
+        "default": 40,
+        "min": 1,
+        "max": 100
       },
       {
         "key": "btcSplitPct",
@@ -321,18 +511,15 @@
         "unit": "%",
         "options": [
           0,
-          10,
-          20,
-          30,
-          40,
+          25,
           50,
           60,
-          70,
-          80,
-          90,
+          75,
           100
         ],
-        "default": 60
+        "default": 60,
+        "min": 0,
+        "max": 100
       },
       {
         "key": "bandPct",
@@ -345,7 +532,9 @@
           30,
           50
         ],
-        "default": 30
+        "default": 30,
+        "min": 5,
+        "max": 100
       }
     ],
     "halted": false,

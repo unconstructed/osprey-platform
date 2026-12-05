@@ -1,5 +1,5 @@
 # The whole testnet alpha on one Linux box (pretend money only): Postgres, the API serving the web app, and one
-# engine per placeholder strategy. Settings and passwords come from .env next to this file (git-ignored; the names
+# engine per strategy (five). Settings and passwords come from .env next to this file (git-ignored; the names
 # are in .env.example). Run from the repo root:
 #   docker compose up -d --build     then open http://localhost:8000
 # The AWS dev box runs this file through deploy/devbox/install.sh.
@@ -84,6 +84,10 @@ services:
     build: { context: ., dockerfile: services/engine/Dockerfile }
     environment: { <<: *engine-env, STRATEGY: steady-mix }
 
+  engine-cash-first-mix:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: cash-first-mix }
+
   engine-dip-buy-btc:
     <<: *engine
     environment: { <<: *engine-env, STRATEGY: dip-buy-btc }
@@ -91,6 +95,10 @@ services:
   engine-momentum-bold:
     <<: *engine
     environment: { <<: *engine-env, STRATEGY: momentum-bold }
+
+  engine-momentum-explorer:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: momentum-explorer }
 
   # Optional public https address for the web app (a free Cloudflare quick tunnel; a new address each start).
   # Start it with: docker compose --profile tunnel up -d tunnel   (deploy/devbox/tunnel.sh prints the address)

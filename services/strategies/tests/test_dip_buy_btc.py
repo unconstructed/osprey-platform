@@ -100,3 +100,11 @@ def test_state_survives_json():
         if d is not None:
             got[n - 1] = d
     assert got == expected
+
+
+def test_stop_loss_off_holds_through_the_fall_and_still_takes_profit():
+    closes = [100.0] * DAY + [96.0] + ramp(96.0, (10, 80.0), (10, 99.0))
+    out, state = walk(closes, {"stopLossPct": 0})
+    sells = [(i, d) for i, d in out.items() if i > DAY and d.targets["BTC"] == 0]
+    (i, d), = sells  # nothing sold on the way down to 80: the only sell is the profit
+    assert "took the profit" in d.reason and closes[i] >= 96.0 * 1.03

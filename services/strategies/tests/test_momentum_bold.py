@@ -103,3 +103,16 @@ def test_state_survives_json():
         js = json.loads(json.dumps(js))
         assert a == b
     assert plain == js
+
+
+def test_explorer_ranks_every_coin_and_holds_four():
+    from osprey_strategies.momentum_bold import EXPLORER, decide_explorer
+
+    n = 3 * 288 + 2
+    rise = {"DOGE": 1.5, "XRP": 1.4, "LTC": 1.3, "ADA": 1.2, "BTC": 1.1}
+    history = {c: bars(ramp(100.0, (n, 100.0 * rise.get(c, 0.9)))) for c in EXPLORER.coins}
+    h, now = upto(history, n)
+    d = decide_explorer(h, {}, {}, now)
+    assert d is not None
+    assert {c for c, s in d.targets.items() if s > 0} == {"DOGE", "XRP", "LTC", "ADA"}
+    assert all(s == 0.25 for s in d.targets.values() if s > 0)

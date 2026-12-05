@@ -247,9 +247,9 @@ GROUPS = [
     G('engine', None, 'DECISION ENGINE', 'decides what to trade; never touches a wallet', (13.5, 12.2, 8.0, 8.6)),
     G('nautilus', 'engine', 'Nautilus engine', 'services/engine: one process per strategy',
       (13.75, 12.95, 7.5, 4.1), 3, [
-          I('nt_steady', 'steady-mix', 'placeholder rebalancing; trades its own pretend model account', BUILT),
-          I('nt_dip', 'dip-buy-btc', 'placeholder dip buying; trades its own pretend model account', BUILT),
-          I('nt_bold', 'momentum-bold', 'placeholder momentum; trades its own pretend model account', BUILT),
+          I('nt_steady', 'cash-first-mix, steady-mix', 'stand-in rebalancing; each trades its own pretend model account', BUILT),
+          I('nt_dip', 'dip-buy-btc', 'stand-in dip buying; trades its own pretend model account', BUILT),
+          I('nt_bold', 'momentum-bold, momentum-explorer', 'stand-in momentum; each trades its own pretend model account', BUILT),
           I('nt_market', 'Market data', 'Coinbase candles: a REST warm-up, then the live WebSocket', BUILT),
           I('nt_parity', 'Parity test', 'a Nautilus backtest makes the same decisions as decide()', BUILT),
           I('nt_pinned', 'Pinned versions', "the lab's package, export and model hash; refuses to start on a "

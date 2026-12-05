@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from .base import Bar, Decision, Setting, StrategySpec, validate_settings
-from .steady_mix import rebalance
+from .steady_mix import BAND, rebalance
 
 SPEC = StrategySpec(
     slug="own-mix",
@@ -28,17 +28,15 @@ SPEC = StrategySpec(
     risks=(
         "BTC and ETH can fall a lot, and the crypto part falls with them.",
         "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
-        "It's your mix: the lab hasn't tested it and it has no track record.",
+        "It's your mix, not one of ours, so it has no track record.",
     ),
     coins=("BTC", "ETH"),
     settings=(
         Setting("cryptoSharePct", "Crypto share", "How much is in BTC and ETH. The rest stays in cash.", "%",
-                (10, 20, 30, 40, 50, 60, 70, 80, 90, 100), 40),
+                (10, 20, 40, 60, 80, 100), 40, 1, 100),
         Setting("btcSplitPct", "BTC part of the crypto", "How much of the crypto share is BTC. The rest is ETH.", "%",
-                (0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100), 60),
-        Setting("bandPct", "Drift band",
-                "How far a coin may drift from its share, as a percent of that share, before it rebalances.", "%",
-                (10, 20, 30, 50), 30),
+                (0, 25, 50, 60, 75, 100), 60, 0, 100),
+        BAND,
     ),
     history_hours=1,
     placeholder=False,

@@ -15,7 +15,7 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 export type StrategiesRoute =
   | { name: 'strategies' }
   | { name: 'strategy'; slug: string }
-  | { name: 'subscribe'; slug: string }
+  | { name: 'subscribe'; slug: string; settings?: Record<string, number> }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'rules' }
@@ -32,7 +32,7 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'strategy':
       return <StrategyScreen slug={route.slug} />;
     case 'subscribe':
-      return <SubscribeScreen slug={route.slug} />;
+      return <SubscribeScreen slug={route.slug} settings={route.settings} />;
     case 'subscription':
       return <SubscriptionScreen id={route.id} />;
     case 'level':

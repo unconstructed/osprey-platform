@@ -110,7 +110,8 @@ export type Strategy = {
   own: boolean;
   halted: boolean;
   settings: StrategySetting[];
-  /** For `level`; Your own mix's changed mix uses its own level's options. */
+  /** Suggested loss limits for `level`, the last one our recommendation; any value from 1 to 95 may be typed.
+   * Your own mix's changed mix uses its own level's. */
   lossLimitOptions: number[];
   modelAccount: ModelAccount | null;
 };
@@ -119,8 +120,13 @@ export type StrategySetting = {
   label: string;
   help: string;
   unit: '%' | 'hours' | 'coins' | '';
+  /** Suggested values, shown as quick picks. */
   options: number[];
+  /** Our recommendation. */
   default: number;
+  /** Any whole number from `min` to `max` may be typed. */
+  min: number;
+  max: number;
 };
 export type ModelAccount = {
   startedAt: Iso;
