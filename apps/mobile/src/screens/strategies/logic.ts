@@ -404,3 +404,12 @@ export function simpleText(lossLimit: number | null): string {
   const loss = lossLimit !== null ? `, and it pauses if it falls ${lossLimit}% below its best` : '';
   return `It starts on our recommended settings. It asks you before every trade${loss}. You can change these first, or any time later.`;
 }
+
+/** The line under the Strategies list's level filter: what it shows, and how that ties to the slider and your level. */
+export function levelListText(filter: RiskLevelId | 'all', slider: RiskLevelId, mine: RiskLevelId): string {
+  const confirm = `Any strategy above your level (${LEVEL_NAMES[mine]}) asks you to confirm before it starts.`;
+  if (filter === 'all') return `Every strategy, all five levels. ${confirm}`;
+  const which = filter === slider ? `${LEVEL_NAMES[filter]} strategies: the level your slider is on.` : `${LEVEL_NAMES[filter]} strategies.`;
+  return isAboveLevel(filter, mine) ? `${which} Above your level, so it asks you to confirm before it starts.` : `${which} ${confirm}`;
+}
+

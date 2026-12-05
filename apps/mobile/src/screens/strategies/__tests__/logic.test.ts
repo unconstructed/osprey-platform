@@ -33,6 +33,7 @@ import {
   ruleSummary,
   settingTexts,
   simpleText,
+  levelListText,
   startingEntries,
   startingText,
   stopFacts,
@@ -292,5 +293,13 @@ describe('simpleText', () => {
   it('says in words what the simple subscribe form starts with', () => {
     expect(simpleText(35)).toBe('It starts on our recommended settings. It asks you before every trade, and it pauses if it falls 35% below its best. You can change these first, or any time later.');
     expect(simpleText(null)).toBe('It starts on our recommended settings. It asks you before every trade. You can change these first, or any time later.');
+  });
+});
+
+describe('levelListText', () => {
+  it('says what the list shows and how it ties to the slider and your level', () => {
+    expect(levelListText('steady', 'steady', 'steady')).toBe('Steady strategies: the level your slider is on. Any strategy above your level (Steady) asks you to confirm before it starts.');
+    expect(levelListText('bold', 'bold', 'steady')).toBe('Bold strategies: the level your slider is on. Above your level, so it asks you to confirm before it starts.');
+    expect(levelListText('all', 'steady', 'steady')).toBe('Every strategy, all five levels. Any strategy above your level (Steady) asks you to confirm before it starts.');
   });
 });

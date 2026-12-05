@@ -18,7 +18,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { defaultSettings, isAboveLevel, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
+import { defaultSettings, isAboveLevel, LEVEL_NAMES, LEVEL_ORDER, levelListText, mixPreview } from './logic';
 import { AboveLevelNote, LevelScale, LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { raiseText, useLevelPick } from './useLevelPick';
 import { StrategyCardsSkeleton } from './skeletons';
@@ -37,8 +37,15 @@ export function StrategiesScreen() {
   const rules = useApi('rules', api.getRules);
   const permission = useApi('permission', api.getPermission);
   const paused = me.pause.paused;
-  const [filter, setFilter] = useState<Filter>('all');
   const lp = useLevelPick();
+  // The list follows the slider: it opens on your level, and shows the level the slider is on as you move it.
+  // Tapping a level or All levels below still picks freely until the slider moves again.
+  const [filter, setFilter] = useState<Filter>(lp.at);
+  const [followed, setFollowed] = useState(lp.at);
+  if (followed !== lp.at) {
+    setFollowed(lp.at);
+    setFilter(lp.at);
+  }
   const myLevel = levels.data?.find((l) => l.id === lp.at);
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
@@ -111,7 +118,10 @@ export function StrategiesScreen() {
               </View>
             </>
           ) : (
-            <Text style={[text.fine, shared.gap8]}>Drag the dot or tap a mark to change it, then confirm. Strategies above your level ask you to confirm first.</Text>
+            <Text style={[text.fine, shared.gap8]}>
+              How much up and down you are OK with. The strategies below follow it; one above your level asks you to confirm before it starts. Drag
+              the dot or tap a mark, then confirm.
+            </Text>
           )}
         </Card>
       </Section>
@@ -162,9 +172,10 @@ export function StrategiesScreen() {
       </Section>
 
       <Section n="03" title="Strategies">
-        <ScrollRow style={styles.filter}>
+        <ScrollRow style={styles.chips}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
+        <Text style={[text.fine, styles.filter]}>{levelListText(filter, lp.at, me.riskLevel)}</Text>
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
@@ -331,6 +342,7 @@ function StrategyCard({ strategy: s, mine, level, onOpen }: { strategy: Strategy
 
 const styles = StyleSheet.create({
   banner: { marginBottom: 16 },
+  chips: { marginBottom: 8 },
   filter: { marginBottom: 16 },
   clip: { overflow: 'hidden' },
   summary: { marginTop: 4, fontSize: 14, lineHeight: 20 },
