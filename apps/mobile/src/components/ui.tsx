@@ -4,6 +4,7 @@ import {
   Animated,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -936,6 +937,27 @@ export function Choice<T extends string | number | null>({
         })}
       </View>
     </View>
+  );
+}
+
+/**
+ * One row that scrolls sideways out to the screen's edges, so the next item peeks in
+ * at the edge instead of wrapping onto a second line (filter chips on phones).
+ */
+export function ScrollRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { gutter } = useLayout();
+  // A browser with a mouse can't slide it, and nothing shows there is more: there the items wrap instead.
+  if (Platform.OS === 'web') return <View style={style}>{children}</View>;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      decelerationRate="fast"
+      style={[{ marginHorizontal: -gutter }, style]}
+      contentContainerStyle={{ paddingHorizontal: gutter }}
+    >
+      {children}
+    </ScrollView>
   );
 }
 

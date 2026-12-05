@@ -7,7 +7,7 @@ import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Choice, Empty, ErrorBox, Loaded, Meta, Section, Skeleton, Tap } from '../../components/ui';
+import { Button, Card, Choice, Empty, ErrorBox, Loaded, Meta, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { zoneNote } from '../../lib/format';
 import { useNav } from '../../nav/nav';
@@ -65,7 +65,9 @@ export function ActivityScreen() {
   return (
     <ScreenFrame title="Activity" refresh={refresh}>
       <Section n="01" title="Ledger" meta={items ? <Meta>{count}</Meta> : undefined}>
-        <Choice options={FILTERS} value={filter} onChange={setFilter} format={(f) => FILTER_LABEL[f]} />
+        <ScrollRow>
+          <Choice options={FILTERS} value={filter} onChange={setFilter} format={(f) => FILTER_LABEL[f]} />
+        </ScrollRow>
         <View style={styles.gap16}>
           <Loaded q={first} label="Loading activity" skeleton={<ActivitySkeleton label="Loading activity" />}>
             {() => {
