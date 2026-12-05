@@ -34,6 +34,13 @@ export function initialNav<R>(roots: Record<StackName, R>, tab: Tab = 'home'): N
 export function navReducer<R>(state: NavState<R>, action: NavAction<R>): NavState<R> {
   switch (action.type) {
     case 'push': {
+      // A tab's own first screen (a "Pick a strategy" button on Home, say) is that tab: show it, lit in the tab
+      // bar, at its start. Never a second copy inside another tab.
+      const tab = TABS.find((t) => same(state.stacks[t][0].route, action.route));
+      if (tab) {
+        const shown = navReducer(state, { type: 'select', tab });
+        return shown.stacks[tab].length > 1 ? navReducer(shown, { type: 'reset', stack: tab }) : shown;
+      }
       const stack = state.stacks[action.stack];
       // A double tap pushes once.
       if (same(stack[stack.length - 1].route, action.route)) return state;

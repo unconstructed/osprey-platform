@@ -97,7 +97,7 @@ export function StrategiesScreen() {
             <>
               {myLevel && !lp.raising ? (
                 <Text style={[text.body, shared.gap8]}>
-                  {`At least ${myLevel.minCashPct}% cash, at most ${myLevel.maxCoinPct}% in one coin, falls of up to ${myLevel.drawdownBudgetPct}% within its budget.`}
+                  {`At least ${myLevel.minCashPct}% kept in cash, at most ${myLevel.maxCoinPct}% in one coin, and a biggest fall of ${myLevel.drawdownBudgetPct}% from its best.`}
                 </Text>
               ) : null}
               {lp.raising && myLevel ? (
