@@ -31,5 +31,5 @@ export function useLevelPick() {
 
 /** What raising to a level means, said before Confirm. */
 export function raiseText(level: Pick<RiskLevel, 'name' | 'minCashPct' | 'maxCoinPct' | 'drawdownBudgetPct'>): string {
-  return `${level.name} means bigger swings in value: down to ${level.minCashPct}% cash, up to ${level.maxCoinPct}% in one coin, and falls of up to ${level.drawdownBudgetPct}% are within its budget.`;
+  return `${level.name} means bigger swings in value: down to ${level.minCashPct}% cash, up to ${level.maxCoinPct}% in one coin, and a fall of up to ${level.drawdownBudgetPct}% from its best is to be expected.`;
 }

@@ -51,6 +51,16 @@ describe('the nav stack', () => {
     expect(names(navReducer(s, { type: 'reset', stack: 'trade', route: { name: 'bank' } }), 'trade')).toEqual(['trade', 'bank']);
   });
 
+  it("opens a tab's own first screen as that tab, lit in the tab bar, never as a copy inside another tab", () => {
+    let s = initialNav(roots);
+    s = navReducer(s, { type: 'push', stack: 'strategies', route: { name: 'strategy', id: 'a' } });
+    s = navReducer(s, { type: 'push', stack: 'home', route: { name: 'strategies' } }); // "Pick a strategy" on Home
+    expect(s.tab).toBe('strategies');
+    expect(names(s, 'home')).toEqual(['home']);
+    expect(names(s, 'strategies')).toEqual(['strategies']);
+    expect(s.visited).toEqual(['home', 'strategies']);
+  });
+
   it('keeps each tab its own stack, and a second tap on a tab goes back to its start', () => {
     let s = initialNav(roots);
     s = navReducer(s, { type: 'push', stack: 'home', route: { name: 'approvals' } });
