@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -108,7 +108,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
         ) : undefined;
         return (
           <ScreenFrame title={rule.name} pinned={pinned}>
-            <Section n="01" title={template.name} meta={<PlaceholderBadge />}>
+            <Section n="01" title={template.name}>
               <Card padded>
                 <View style={shared.between}>
                   <View style={shared.head}>

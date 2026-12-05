@@ -15,7 +15,7 @@ import type {
 
 import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
 
-// The Strategies tab's plain logic: levels, settings in steps, the permission a subscription needs, rule texts.
+// The Strategies tab's plain logic: levels, typed settings, the permission a subscription needs, rule texts.
 
 /** The five risk levels, lowest first (the API's order). */
 export const LEVEL_ORDER: readonly RiskLevelId[] = ['cash-first', 'steady', 'balanced', 'bold', 'explorer'];
@@ -31,7 +31,94 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** True when `level` is above `mine` (a strategy that needs confirmAboveLevel, a level change that needs confirmAbove). */
 export const isAboveLevel = (level: RiskLevelId, mine: RiskLevelId): boolean => levelRank(level) > levelRank(mine);
 
-/** Loss limit choices: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
+/** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
+export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
+
+export type NumberRange = { min: number; max: number; decimals?: number };
+
+/** A typed number inside its range, or null: empty, not a number, too many decimals, or out of range. */
+export function parseNumber(input: string, range: NumberRange): number | null {
+  const t = input.trim().replace(/%$/, '').trim();
+  if (!/^\d+(\.\d*)?$/.test(t)) return null;
+  const decimals = (t.split('.')[1] ?? '').length;
+  const n = Number(t);
+  if (decimals > (range.decimals ?? 0) || n < range.min || n > range.max) return null;
+  return n;
+}
+
+/** Why a typed number can't be used, or null. Empty is "type one". */
+export function numberProblem(input: string, range: NumberRange, unit = ''): string | null {
+  if (parseNumber(input, range) !== null) return null;
+  const kind = range.decimals ? 'a number' : 'a whole number';
+  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}.`;
+}
+
+/** Settings as the text in their fields. */
+export function settingTexts(values: Record<string, number>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)]));
+}
+
+/**
+ * What the typed settings say: every setting's value (a field that can't be read falls back to `fallback`, then to
+ * our recommendation, so previews keep drawing) and the first problem, or null when all can be sent.
+ */
+export function readSettings(
+  strategy: Pick<Strategy, 'settings'>,
+  texts: Record<string, string>,
+  fallback: Record<string, number> = {},
+): { values: Record<string, number>; problem: string | null } {
+  let problem: string | null = null;
+  const values: Record<string, number> = {};
+  for (const s of strategy.settings) {
+    const n = parseNumber(texts[s.key] ?? '', s);
+    if (n === null && problem === null) problem = `${s.label}: ${(numberProblem(texts[s.key] ?? '', s, s.unit) ?? '').toLowerCase()}`;
+    values[s.key] = n ?? fallback[s.key] ?? s.default;
+  }
+  return { values, problem };
+}
+
+export type MixPart = { key: string; label: string; share: number };
+export type MixPreview = { caption: string; parts: MixPart[] };
+
+/**
+ * A picture of what a strategy holds with these settings, as shares of its money (cash is the rest), kept inside its
+ * level's limits like the server does. Mixes show their mix; the dip buyer what it holds after a dip; momentum its
+ * equal parts.
+ */
+export function mixPreview(
+  strategy: Pick<Strategy, 'own' | 'coins'>,
+  values: Record<string, number>,
+  level?: Pick<RiskLevel, 'minCashPct' | 'maxCoinPct'>,
+): MixPreview {
+  const cap = strategy.own || !level ? 1 : level.maxCoinPct / 100;
+  const room = strategy.own || !level ? 1 : 1 - level.minCashPct / 100;
+  const fit = (parts: MixPart[]): MixPart[] => {
+    const capped = parts.map((p) => ({ ...p, share: Math.min(Math.max(p.share, 0), cap) }));
+    const total = capped.reduce((sum, p) => sum + p.share, 0);
+    return (total > room ? capped.map((p) => ({ ...p, share: (p.share * room) / total })) : capped).filter((p) => p.share > 0.0005);
+  };
+  if (values.cryptoSharePct !== undefined) {
+    const crypto = values.cryptoSharePct / 100;
+    const btc = (crypto * (values.btcSplitPct ?? 0)) / 100;
+    return { caption: 'Its mix', parts: fit([{ key: 'BTC', label: 'BTC', share: btc }, { key: 'ETH', label: 'ETH', share: crypto - btc }]) };
+  }
+  if (values.buySharePct !== undefined) {
+    return {
+      caption: `All cash while it waits. After a ${values.dropPct ?? 0}% fall`,
+      parts: fit([{ key: 'BTC', label: 'BTC', share: values.buySharePct / 100 }]),
+    };
+  }
+  if (values.topK !== undefined) {
+    const k = Math.max(1, Math.min(values.topK, strategy.coins.length));
+    return {
+      caption: `The ${k === 1 ? 'strongest coin' : `${k} strongest coins`} of ${strategy.coins.length}, when ${k === 1 ? 'it is' : 'all are'} rising`,
+      parts: fit(Array.from({ length: k }, (_, i) => ({ key: `top${i}`, label: `No. ${i + 1}`, share: 1 / k }))),
+    };
+  }
+  return { caption: '', parts: [] };
+}
+
+/** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
 export function lossLimitSteps(level: Pick<RiskLevel, 'drawdownBudgetPct'>): number[] {
   const out: number[] = [];
   for (let p = 5; p <= level.drawdownBudgetPct; p += 5) out.push(p);
@@ -83,8 +170,8 @@ export function defaultSettings(strategy: Pick<Strategy, 'settings'>): Record<st
 }
 
 /**
- * True when the app decides every 5 minutes rather than following the model account: Your own mix always, others when
- * the settings differ from the defaults.
+ * True when the strategy engine decides with the customer's own settings rather than them following the model account:
+ * Your own mix always, others when the settings differ from the defaults.
  */
 export function isCustom(strategy: Pick<Strategy, 'settings' | 'own'>, settings: Record<string, number>): boolean {
   return strategy.own || strategy.settings.some((s) => (settings[s.key] ?? s.default) !== s.default);
@@ -149,23 +236,26 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
 }
 
 /**
- * What the subscribe form promises about the starting position. Default settings copy the model account's mix (none
- * yet: the strategy's own rule decides); custom settings decide for themselves; while everything is paused nothing
- * trades, and the starting position isn't made later either.
+ * What the subscribe form promises about the starting position. Default settings copy the model account's mix at once
+ * (none yet: cash until the engine's first trades). With your own settings, and for Your own mix, the strategy engine
+ * decides it within a minute. While everything is paused nothing trades until you resume.
  */
 export function startingText(strategy: Pick<Strategy, 'modelAccount' | 'own'>, custom: boolean, paused: boolean): string {
   if (paused) {
     return "Everything is paused, so it holds cash for now. It takes its starting position at today's prices when you resume.";
   }
-  if (strategy.own) return 'It buys your mix at once, at today’s prices.';
-  const ma = custom ? null : strategy.modelAccount;
+  if (strategy.own) return 'The strategy engine buys your mix within a minute, at the prices then.';
+  if (custom) {
+    return 'The strategy engine takes it up within a minute. It buys a starting position then only if the strategy wants coins right now. If not, it holds cash until its targets change.';
+  }
+  const ma = strategy.modelAccount;
   if (ma) {
     const mix = mixText(ma.targets);
     return mix === 'All cash'
       ? 'The model account holds only cash right now, so there are no starting trades. It trades when the strategy’s targets change.'
       : `It takes its starting position at once: ${mix}, like the model account.`;
   }
-  return 'It buys a starting position at once only if the strategy wants coins right now. If not, it holds cash until the strategy’s targets change.';
+  return 'The strategy engine has not reported yet, so it holds cash until the engine’s first trades.';
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -181,15 +271,15 @@ const STEPS: Record<TemplateParam['unit'], number[]> = {
   usd: [],
 };
 
-/** A rule setting's choices: a few steps inside its range, with its default and the current value always in. */
-export function paramSteps(param: TemplateParam, current?: number | null): number[] {
+/** A rule setting's quick picks: a few steps inside its range, with its default always in. Any other value is typed. */
+export function paramSteps(param: TemplateParam): number[] {
   const steps = STEPS[param.unit].filter((v) => v >= param.min && v <= param.max);
-  for (const v of [param.default, current]) if (typeof v === 'number' && v >= param.min && v <= param.max && !steps.includes(v)) steps.push(v);
+  if (param.default !== null && !steps.includes(param.default)) steps.push(param.default);
   return steps.sort((a, b) => a - b);
 }
 
-/** A rule setting's value with its unit: "5%", "7 days", "$100", "4". */
-export const paramText = (value: number, unit: TemplateParam['unit']): string => formatOption(value, unit);
+/** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal. */
+export const paramRange = (param: TemplateParam): NumberRange => ({ min: param.min, max: param.max, decimals: param.whole ? 0 : 1 });
 
 export type RuleParams = Record<string, number | string>;
 
@@ -225,12 +315,37 @@ export function ruleSummary(template: Rule['template'], p: RuleParams): string {
   );
 }
 
-/** Why the form can't be sent yet (a setting missing), or null. The stop-loss gets its own reason. */
+/** A rule's typed settings (every one but the coin and the amount) as the text in their fields; one left off is empty. */
+export function paramTexts(template: RuleTemplate, params: RuleParams): Record<string, string> {
+  const typed = template.params.filter((p) => p.unit !== 'usd');
+  return Object.fromEntries(typed.map((p) => [p.key, typeof params[p.key] === 'number' ? String(params[p.key]) : '']));
+}
+
+/**
+ * What the rule builder's fields say: the params to send (`base` holds the coin and the amount; an optional setting
+ * left empty is left out) and why it can't be sent yet, or null.
+ */
+export function readRule(template: RuleTemplate, base: RuleParams, texts: Record<string, string>): { params: RuleParams; problem: string | null } {
+  const params = { ...base };
+  let typed: string | null = null;
+  for (const p of template.params) {
+    if (p.unit === 'usd') continue;
+    delete params[p.key];
+    const t = (texts[p.key] ?? '').trim();
+    if (t === '' && (p.optional || p.key === 'stopLossPct')) continue; // off, or the stop-loss's own reason below
+    const n = parseNumber(t, paramRange(p));
+    if (n !== null) params[p.key] = n;
+    else typed ??= `${p.label}: ${(numberProblem(t, paramRange(p), p.unit) ?? '').toLowerCase()}`;
+  }
+  return { params, problem: params.coin ? (typed ?? ruleProblem(template, params)) : 'Pick a coin.' };
+}
+
+/** Why the rule can't be sent yet (a setting missing), or null. The stop-loss gets its own reason. */
 export function ruleProblem(template: RuleTemplate, params: RuleParams): string | null {
   if (!params.coin) return 'Pick a coin.';
   for (const p of template.params) {
     if (p.optional || params[p.key] !== undefined) continue;
-    return p.key === 'stopLossPct' ? 'Pick a stop-loss: every rule needs one.' : `Pick ${p.label.toLowerCase()}.`;
+    return p.key === 'stopLossPct' ? 'Set a stop-loss: every rule needs one.' : `Set ${p.label.toLowerCase()}.`;
   }
   if (template.template === 'buy_the_dip' && num(params.maxPctOfCash) < num(params.buyPctOfCash)) {
     return '"Use at most" must be at least the size of one buy.';

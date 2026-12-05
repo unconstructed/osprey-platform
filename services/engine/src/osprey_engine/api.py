@@ -1,4 +1,5 @@
-"""Signals and model-account status for the Osprey API, sent from a background thread.
+"""Signals, model-account status and the decisions for customers on their own settings, sent to the Osprey API
+from a background thread, which also fetches the list of those customers' subscriptions (the work list).
 
 The API may be down: unexpired signals wait in memory and are retried with backoff; the engine never stops for
 it. Logs name the path and the HTTP status, never the token."""
@@ -10,11 +11,14 @@ import threading
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 SIGNAL_TTL = timedelta(minutes=15)
+WORK_EVERY_S = 5.0  # how often the work list is fetched: a new subscription starts within seconds
+BATCH = 500  # the API takes at most this many decisions in one request
 MAX_BACKOFF_S = 60.0
 log = logging.getLogger(__name__)
 
@@ -83,6 +87,7 @@ class Outbox:
         strategy: str,
         client: httpx.Client | None = None,
         now: Callable[[], datetime] = _utcnow,
+        alive: Path | None = None,
     ) -> None:
         self.base = api_url.rstrip("/")
         self.strategy = strategy
@@ -90,9 +95,15 @@ class Outbox:
         self.client = client or httpx.Client(timeout=10.0)
         self.client.headers.update(headers)
         self.now = now
+        self.alive = alive  # a file touched each time the API answers with a work list (compose.yaml's health check)
         self.lock = threading.Lock()
         self.signals: list[dict[str, Any]] = []
         self.status: dict[str, Any] | None = None
+        self.decisions: list[dict[str, Any]] = []
+        self.added = 0  # counts add_decisions calls: a work list fetched across one is thrown away
+        self.work_seq = 0  # the number of the newest work list (0: none yet)
+        self.work_jobs: list[dict[str, Any]] = []
+        self.next_poll: datetime | None = None
         self.failures = 0
         self.next_try: datetime | None = None
 
@@ -104,9 +115,50 @@ class Outbox:
         with self.lock:
             self.status = body  # only the newest status matters
 
+    def add_decisions(self, decisions: list[dict[str, Any]]) -> None:
+        with self.lock:
+            self.decisions.extend(decisions)
+            self.added += 1
+
+    def work(self) -> tuple[int, list[dict[str, Any]]]:
+        """The newest work list and its number. Each list was fetched with no decision waiting to be sent, so it
+        shows what the API made of every decision before it."""
+        with self.lock:
+            return self.work_seq, self.work_jobs
+
+    def poll(self) -> bool:
+        """Fetch the work list if one is due and no decision is waiting. True when a new list was taken."""
+        now = self.now()
+        with self.lock:
+            if self.decisions or (self.next_poll is not None and now < self.next_poll):
+                return False
+            added = self.added
+        self.next_poll = now + timedelta(seconds=WORK_EVERY_S)
+        path = f"/internal/strategies/{self.strategy}/work"
+        try:
+            response = self.client.get(self.base + path)
+            jobs = response.json()["subscriptions"] if response.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            log.warning("GET %s failed: %s", path, type(exc).__name__)
+            return False
+        if not isinstance(jobs, list):
+            log.warning("GET %s answered %d", path, response.status_code)
+            return False
+        if self.alive is not None:
+            try:
+                self.alive.touch()
+            except OSError:
+                pass
+        with self.lock:
+            if self.added != added:  # a decision was made from the older list meanwhile: this one is out of date
+                return False
+            self.work_seq += 1
+            self.work_jobs = jobs
+        return True
+
     def pending(self) -> int:
         with self.lock:
-            return len(self.signals) + (self.status is not None)
+            return len(self.signals) + (self.status is not None) + len(self.decisions)
 
     def flush(self) -> bool:
         """Send what is waiting if a try is due. True when nothing is left waiting."""
@@ -119,7 +171,18 @@ class Outbox:
                 log.warning("Dropped %d expired signal(s) the API never took", len(self.signals) - len(fresh))
             self.signals = fresh
             signals, status = list(fresh), self.status
+            current = [d for d in self.decisions if datetime.fromisoformat(d["at"]) + SIGNAL_TTL > now]
+            if len(current) < len(self.decisions):
+                log.warning("Dropped %d old decision(s) the API never took", len(self.decisions) - len(current))
+            self.decisions = current
+            decisions = current[:BATCH]
         ok = True
+        if decisions and self._post("/internal/decisions", {"decisions": decisions}):
+            with self.lock:
+                self.decisions = self.decisions[len(decisions):]
+            log.info("Sent %d decision(s) for customers on their own settings", len(decisions))
+        elif decisions:
+            ok = False
         if signals and self._post("/internal/signals", {"signals": signals}):
             sent = {s["id"] for s in signals}
             with self.lock:
@@ -162,5 +225,6 @@ class Outbox:
         while not stop.wait(interval_s):
             try:
                 self.flush()
+                self.poll()
             except Exception:  # never let the sender thread die
                 log.exception("Outbox flush failed")

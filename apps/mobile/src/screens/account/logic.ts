@@ -1,12 +1,34 @@
-import { MAX_AMOUNT_USD, type Account, type Limits, type PauseState, type Permission } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type Account, type Limits, type PauseState, type Permission, type RiskLevelId } from '@osprey/shared';
 
 import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
+import { parseNumber, type NumberRange } from '../strategies/logic';
 
 // The Account tab's words and small sums, kept apart from the screens so they can be tested.
 
-/** The loss-limit choices the API accepts (docs/alpha-spec.md, section 9); null is off. */
-export const LOSS_LIMIT_OPTIONS = [null, 2, 3, 5, 10, 15, 20] as const;
-export type LossLimit = (typeof LOSS_LIMIT_OPTIONS)[number];
+/** A daily or weekly loss limit in percent, typed by the customer (the API's LOSS_LIMIT_RANGE); null is off. */
+export type LossLimit = number | null;
+export const ACCOUNT_LOSS_RANGE: NumberRange = { min: 0.5, max: 95, decimals: 1 };
+
+/**
+ * Where we suggest starting, by risk level: a day's fall and a week's that are unusual for that level, so the pause
+ * is a real alarm and not a daily event. Starting points until the lab measures them; the customer types any value.
+ */
+export const SUGGESTED_LOSS_LIMITS: Record<RiskLevelId, { daily: number; weekly: number }> = {
+  'cash-first': { daily: 2, weekly: 4 },
+  steady: { daily: 4, weekly: 8 },
+  balanced: { daily: 6, weekly: 12 },
+  bold: { daily: 8, weekly: 16 },
+  explorer: { daily: 10, weekly: 20 },
+};
+
+/** Quick picks around a suggestion: half of it, it, and double. */
+export const lossLimitPicks = (suggested: number): number[] => [suggested / 2, suggested, suggested * 2];
+
+/** A loss limit field's text: empty is off (null), a number in range is that limit, anything else undefined. */
+export function readLossLimit(input: string): LossLimit | undefined {
+  if (input.trim() === '') return null;
+  return parseNumber(input, ACCOUNT_LOSS_RANGE) ?? undefined;
+}
 
 /** Slippage steps offered on the limits screen (the API takes 0.1 to 10). */
 export const SLIPPAGE_OPTIONS = [0.5, 1, 2, 3, 5] as const;
@@ -76,7 +98,7 @@ export function limitsSummary(limits: Limits): string {
 
 /** "Daily off · weekly 5%". */
 export function lossLimitsSummary(limits: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>): string {
-  const show = (v: number | null) => (v === null ? 'off' : formatPct(v));
+  const show = (v: number | null) => (v === null ? 'off' : `${v}%`);
   return `Daily ${show(limits.dailyLossLimitPct)} · weekly ${show(limits.weeklyLossLimitPct)}`;
 }
 
@@ -94,11 +116,12 @@ export function limitsPatch(
   return Object.keys(patch).length ? patch : null;
 }
 
-/** The loss limits the form changed, or null when neither did. */
+/** The loss limits the form changed, or null when neither did (or one can't be read yet: undefined). */
 export function lossLimitsPatch(
   current: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>,
-  form: { daily: LossLimit; weekly: LossLimit },
+  form: { daily: LossLimit | undefined; weekly: LossLimit | undefined },
 ): Partial<Limits> | null {
+  if (form.daily === undefined || form.weekly === undefined) return null;
   const patch: Partial<Limits> = {};
   if (form.daily !== current.dailyLossLimitPct) patch.dailyLossLimitPct = form.daily;
   if (form.weekly !== current.weeklyLossLimitPct) patch.weeklyLossLimitPct = form.weekly;

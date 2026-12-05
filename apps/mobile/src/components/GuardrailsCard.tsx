@@ -49,7 +49,7 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
     <Card padded>
       <Line
         label="Daily loss limit"
-        value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? 'Off' : `${formatPct(limits.dailyLossLimitPct)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
+        value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? 'Off' : `${formatPct(limits.dailyLossLimitPct, 1)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
         onPress={() => push({ name: 'lossLimits' })}
       />
       {loss.limitUsd !== null ? (
@@ -60,8 +60,8 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
         </View>
       ) : null}
       <Text style={[text.fine, styles.gap4]}>
-        {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct)} of today's starting value. `}
-        Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct)}.
+        {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct, 1)} of today's starting value. `}
+        Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct, 1)}.
       </Text>
       {perTrade === null && perDay === null ? <Line label="Trade limits" value="None" onPress={() => push({ name: 'limits' })} gap /> : null}
       {perTrade !== null ? <Line label="Most per trade" value={formatUsd(perTrade, 0)} onPress={() => push({ name: 'limits' })} gap /> : null}

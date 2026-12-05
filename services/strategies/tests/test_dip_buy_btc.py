@@ -1,6 +1,6 @@
 import json
 
-from osprey_strategies.dip_buy_btc import decide
+from osprey_strategies.dip_buy_btc import decide, state_holding
 
 from .series import bars, ramp, upto
 
@@ -46,7 +46,7 @@ def test_take_profit():
 
 def test_stop_loss_then_no_buy_straight_back():
     closes = [100.0] * DAY + [96.0, 95.0, 93.0] + [93.0] * 24
-    out, _ = walk(closes)
+    out, _ = walk(closes, {"stopLossPct": 3})
     assert out[DAY].targets == {"BTC": 0.5}
     assert out[DAY + 2].targets == {"BTC": 0.0}
     assert out[DAY + 2].reason == "BTC fell 3.1% since the buy at $96, so the stop-loss sold it"
@@ -55,7 +55,7 @@ def test_stop_loss_then_no_buy_straight_back():
 
 def test_fresh_fall_after_a_sell_buys_again():
     closes = [100.0] * DAY + [96.0, 93.0] + [93.0] * 6 + [90.0]
-    out, _ = walk(closes)
+    out, _ = walk(closes, {"stopLossPct": 3})
     assert out[DAY + 8].targets == {"BTC": 0.5}
     assert out[DAY + 8].reason.startswith("BTC fell 3.2% from its 24-hour high of $93")
 
@@ -89,14 +89,32 @@ def test_first_call_during_a_dip_buys_at_once():
 
 def test_state_survives_json():
     closes = [100.0] * DAY + [96.0, 95.0, 93.0]
-    expected, _ = walk(closes)
+    expected, _ = walk(closes, {"stopLossPct": 3})
     state: dict = {}
     history = {"BTC": bars(closes)}
     got = {}
     for n in range(1, len(closes) + 1):
         h, now = upto(history, n)
-        d = decide(h, {}, state, now)
+        d = decide(h, {"stopLossPct": 3}, state, now)
         state = json.loads(json.dumps(state))
         if d is not None:
             got[n - 1] = d
     assert got == expected
+
+
+def test_stop_loss_is_off_by_default_so_it_holds_through_the_fall_and_still_takes_profit():
+    closes = [100.0] * DAY + [96.0] + ramp(96.0, (10, 80.0), (10, 99.0))
+    out, state = walk(closes)
+    sells = [(i, d) for i, d in out.items() if i > DAY and d.targets["BTC"] == 0]
+    (i, d), = sells  # nothing sold on the way down to 80: the only sell is the profit
+    assert "took the profit" in d.reason and closes[i] >= 96.0 * 1.03
+
+
+def test_state_holding_keeps_a_position_bought_elsewhere():
+    assert state_holding({}) == {"in_position": False, "entry_price": None, "exit_t": None}
+    state = state_holding({"BTC": 100.0})
+    h, now = upto({"BTC": bars([100.0] * DAY + [99.0])}, DAY + 1)
+    assert decide(h, {"stopLossPct": 5}, state, now) is None  # no fresh start: it holds
+    h, now = upto({"BTC": bars([100.0] * DAY + [99.0, 94.0])}, DAY + 2)
+    d = decide(h, {"stopLossPct": 5}, state, now)
+    assert d is not None and d.reason == "BTC fell 6.0% since the buy at $100, so the stop-loss sold it"

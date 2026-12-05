@@ -1,11 +1,14 @@
 """Strategies catalog, subscriptions (starting position in both modes, sleeves, stop), engine signals fan-out, the
-custom-settings runner, a subscription's loss limit, halted strategies."""
+engine's decisions for subscriptions on their own settings, a subscription's loss limit, halted strategies."""
 
+import copy
+import json
 from dataclasses import replace
 from datetime import timedelta
 
 from conftest import Env, save_fixture
 from fastapi.testclient import TestClient
+from osprey_strategies import Bar, by_slug
 from sqlalchemy import select
 from test_trading_risk import ADMIN, ENGINE, kinds, post_signals, signal
 
@@ -13,6 +16,7 @@ from osprey_api import scheduler
 from osprey_api.config import get_settings, set_settings
 from osprey_api.models import Fill, InboxMessage, Subscription, iso
 from osprey_api.prices import Candle
+from osprey_api.trading import subscriptions
 
 
 def add_bars(env: Env, prices: dict[str, float]) -> None:
@@ -29,6 +33,31 @@ def subscribe(user: TestClient, **body: object) -> dict:  # type: ignore[type-ar
     return out
 
 
+def engine_decisions(env: Env, slug: str = "steady-mix") -> list[dict]:  # type: ignore[type-arg]
+    """What the engine of `slug` would post now: it fetches its work list and calls decide() for each subscription
+    on the test's candles, as osprey_engine's desk does on Nautilus's bars."""
+    entry, now = by_slug(slug), env.clock.now()
+    since = int(now.timestamp()) - (entry.spec.history_hours + 1) * 3600
+    bars = {c: [Bar(b.t, b.open, b.high, b.low, b.close) for b in env.prices.candles(c, since)]
+            for c in entry.spec.coins}
+    out = []
+    for job in env.client.get(f"/api/internal/strategies/{slug}/work", headers=ENGINE).json()["subscriptions"]:
+        state = copy.deepcopy(job["state"])
+        d = entry.decide(bars, job["settings"], state, now)
+        if d is not None or state != job["state"]:
+            out.append({"subscriptionId": job["id"], "rev": job["rev"], "state": state, "at": iso(now),
+                        "targets": d.targets if d else None, "reason": d.reason if d else None})
+    return out
+
+
+def engine_decides(env: Env, slug: str = "steady-mix") -> dict[str, int]:
+    """The engine's round for `slug`: decide for every subscription on its own settings and post what changed."""
+    r = env.client.post("/api/internal/decisions", headers=ENGINE, json={"decisions": engine_decisions(env, slug)})
+    assert r.status_code == 200, r.text
+    out: dict[str, int] = r.json()
+    return out
+
+
 def model_account(env: Env, slug: str, targets: dict[str, float]) -> None:
     t = env.clock.now()
     r = env.client.post(f"/api/internal/model-accounts/{slug}", headers=ENGINE, json={
@@ -39,9 +68,14 @@ def model_account(env: Env, slug: str, targets: dict[str, float]) -> None:
 
 def test_catalog_with_model_account(env: Env) -> None:
     cards = env.client.get("/api/strategies").json()
-    assert [c["slug"] for c in cards] == ["steady-mix", "dip-buy-btc", "momentum-bold", "own-mix"]
+    assert [c["slug"] for c in cards] == [
+        "cash-first-mix", "steady-mix", "dip-buy-btc", "momentum-bold", "momentum-explorer", "own-mix"]
     assert all(c["placeholder"] != c["own"] and not c["halted"] and c["modelAccount"] is None for c in cards)
-    assert cards[0]["lossLimitOptions"] == [5, 10, 15, 20, 25, 30, 35]
+    assert cards[1]["lossLimitOptions"] == [5, 10, 15, 20, 25, 30, 35]  # suggestions; the last is recommended
+    assert cards[1]["settings"][0] | {"help": ""} == {
+        "key": "cryptoSharePct", "label": "Crypto share", "help": "", "unit": "%", "options": [20, 30, 40, 50, 60],
+        "default": 40, "min": 5, "max": 80}
+    assert "the lab" not in json.dumps(cards).lower()  # owner, 2026-12-05: the app doesn't say "not tested by the lab"
     assert env.client.post("/api/internal/model-accounts/steady-mix", json={}).status_code == 401
     model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})
     ma = env.client.get("/api/strategies/steady-mix").json()["modelAccount"]
@@ -64,14 +98,17 @@ def test_default_settings_start_from_the_engine_targets_in_auto(env: Env, user: 
     save_fixture("subscriptions", user.get("/api/subscriptions").json())
 
 
-def test_custom_settings_start_with_own_decide_in_approve_mode(env: Env, user: TestClient) -> None:
+def test_custom_settings_start_with_the_engines_decision_in_approve_mode(env: Env, user: TestClient) -> None:
     add_bars(env, {"BTC": 50_000, "ETH": 2000})
     sub = subscribe(user, mode="approve", settings={"cryptoSharePct": 60})
     assert sub["customSettings"] is True and sub["settings"]["cryptoSharePct"] == 60
-    assert sub["sleeve"]["cash"] == 1000  # waiting for the user's OK
+    assert sub["sleeve"]["cash"] == 1000 and user.get("/api/approvals?status=pending").json() == []
+    assert kinds(user) == ["subscription_started"]  # the API decided nothing: it waits for the engine
+    assert engine_decides(env) == {"applied": 1, "dropped": 0}
+    assert engine_decides(env) == {"applied": 0, "dropped": 0}  # nothing new to decide from the kept state
     pending = user.get("/api/approvals?status=pending").json()
     assert sorted((a["coin"], a["usd"]) for a in pending) == [("BTC", 360), ("ETH", 240)]
-    assert pending[0]["sourceName"] == "Steady mix (placeholder strategy)"
+    assert pending[0]["sourceName"] == "Steady mix"
     save_fixture("approvals", pending)
     btc = next(a for a in pending if a["coin"] == "BTC")
     res = user.post(f"/api/approvals/{btc['id']}/approve").json()
@@ -92,8 +129,8 @@ def test_above_level_needs_confirm_and_bad_requests(env: Env, user: TestClient) 
     assert err(confirmAboveLevel=False) == "confirm_needed"
     assert err(allocationUsd=5) == "too_small"
     assert err(allocationUsd=20_000) == "not_enough_cash"
-    assert err(settings={"topK": 7}) == "bad_settings"
-    assert err(lossLimitPct=65) == "bad_loss_limit"
+    assert err(settings={"topK": 9}) == "bad_settings"
+    assert err(lossLimitPct=96) == "bad_loss_limit" and err(lossLimitPct=0.5) == "bad_loss_limit"
     assert err(strategy="nope") == "unknown_strategy"
     assert subscribe(user, strategy="momentum-bold", confirmAboveLevel=True)["lossLimitPct"] == 60
 
@@ -113,26 +150,26 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
     e = post(settings={"cryptoSharePct": 80, "btcSplitPct": 80})  # 64% BTC, 16% ETH, 20% cash: Balanced
     assert e["code"] == "confirm_needed" and e["message"].startswith("This mix is at the Balanced level, above your "
                                                                      "Steady level")
-    assert post(settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=50,
-                confirmAboveLevel=True)["code"] == "bad_loss_limit"  # Balanced: at most 45%
-    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=45,
+    # a typed loss limit may be above the level's budget (Balanced: 45, our recommendation)
+    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=47.5,
                     confirmAboveLevel=True)
-    assert sub["customSettings"] is True and sub["lossLimitPct"] == 45
+    assert sub["customSettings"] is True and sub["lossLimitPct"] == 47.5 and sub["sleeve"]["qty"] == {}
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}  # its own engine: no model account
+    sub = user.get("/api/subscriptions").json()[0]
     assert 637 < sub["sleeve"]["qty"]["BTC"] * 50_000 < 640  # Balanced's 70% cap, not Steady's 60%, applies
     acts = user.get("/api/activity").json()
-    assert acts[2]["detail"].endswith("Your own mix, not tested by the lab.")
+    assert acts[2]["detail"].endswith("Your own mix, not one of ours.")
 
     path = f"/api/subscriptions/{sub['id']}"
-    assert user.patch(path, json={"settings": {"cryptoSharePct": 90}}).json()["error"]["code"] == "bad_settings"
+    assert user.patch(path, json={"settings": {"cryptoSharePct": 95}}).json()["error"]["code"] == "bad_settings"
     got = user.patch(path, json={"settings": {"cryptoSharePct": 40}}).json()  # 32% BTC, 8% ETH: Steady
-    assert got["lossLimitPct"] == 35 and got["settings"]["cryptoSharePct"] == 40
-    assert user.get("/api/activity").json()[0]["detail"] == "Settings changed; loss limit 35%, the most for the " \
-                                                              "Steady level."
+    assert got["lossLimitPct"] == 47.5 and got["settings"]["cryptoSharePct"] == 40  # the typed limit is kept
+    assert user.get("/api/activity").json()[0]["detail"] == "Settings changed."
     assert user.patch(path, json={"settings": {"cryptoSharePct": 80}}).json()["error"]["code"] == "confirm_needed"
     assert user.patch(path, json={"settings": {"cryptoSharePct": 80}, "confirmAboveLevel": True}).status_code == 200
     r = env.client.post("/api/internal/signals", headers=ENGINE,
                         json={"signals": [signal(env, "own-1", 0.5, strategy="own-mix")]})
-    assert r.status_code == 404  # the engine never runs your own mix
+    assert r.status_code == 404  # your own mix has no model account, so no signals of its own
 
 
 def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:
@@ -181,22 +218,151 @@ def test_patch_and_stop_return_the_sleeve_without_selling(env: Env, user: TestCl
     assert kinds(user)[:2] == ["subscription_stopped", "subscription_changed"]
 
 
-def test_custom_settings_runner_rebalances_on_its_own_candles(env: Env, user: TestClient) -> None:
+def test_the_engine_rebalances_a_subscription_on_its_own_settings(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
     add_bars(env, {"BTC": 50_000, "ETH": 2000})
     sub = subscribe(user, settings={"cryptoSharePct": 60})  # 36% BTC, 24% ETH
-    scheduler.run_job("strategy_runs", env.clock.now())  # nothing drifted
+    assert engine_decides(env) == {"applied": 1, "dropped": 0}  # the starting position
+    assert engine_decides(env) == {"applied": 0, "dropped": 0}  # nothing drifted
     assert kinds(user).count("trade") == 2
     env.advance(minutes=5)
     env.set_price("BTC", 100_000)
     add_bars(env, {"BTC": 100_000, "ETH": 2000})
-    scheduler.run_job("strategy_runs", env.clock.now())
+    assert engine_decides(env) == {"applied": 1, "dropped": 0}
     fills = [a["fill"] for a in user.get("/api/activity").json()[:2]]
     assert sorted(f["coin"] + f["side"] for f in fills) == ["BTCsell", "ETHbuy"]
     assert all("drifted" in f["why"] for f in fills)
     with env.session() as s:
         row = s.get(Subscription, sub["id"])
         assert row is not None and row.state["prices"]["BTC"] == 100_000
+
+
+def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: TestClient) -> None:
+    # Following the model account, nobody ran decide() for this subscription, so there is no state. Turning the
+    # stop-loss on must not start over (sell the BTC, wait for a new fall): the position stays, measured from its buy.
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000})
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    post_signals(env, signal(env, "sig-1", 0.5))
+    held = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"]
+    r = user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"stopLossPct": 5}})
+    assert r.json()["customSettings"] is True
+    with env.session() as s:
+        row = s.get(Subscription, sub["id"])
+        assert row is not None and row.state == {"in_position": True, "entry_price": 50_000.0, "exit_t": None}
+    env.advance(minutes=5)
+    add_bars(env, {"BTC": 50_000})
+    engine_decides(env, "dip-buy-btc")
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"] == held  # nothing sold
+    # in cash while following: it waits for a fall, with no "starting position" trade or note
+    other = env.device_client()
+    other.post("/api/permission/grant")
+    sub2 = subscribe(other, strategy="dip-buy-btc", confirmAboveLevel=True)
+    other.patch(f"/api/subscriptions/{sub2['id']}", json={"settings": {"stopLossPct": 5}})
+    before = kinds(other)
+    engine_decides(env, "dip-buy-btc")
+    assert kinds(other) == before
+    with env.session() as s:
+        row = s.get(Subscription, sub2["id"])
+        assert row is not None and row.state["in_position"] is False
+    env.advance(minutes=5)
+    env.set_price("BTC", 47_000)  # 6% below the buy: the stop-loss the customer just set sells it
+    add_bars(env, {"BTC": 47_000})
+    engine_decides(env, "dip-buy-btc")
+    last = user.get("/api/activity").json()[0]["fill"]
+    assert last["side"] == "sell" and last["why"] == "BTC fell 6.0% since the buy at $50,000, so the stop-loss sold it"
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"] == {}
+    # a mix has no position to keep: its first own run rebalances to the new mix, as before
+    mix = subscribe(other)
+    other.patch(f"/api/subscriptions/{mix['id']}", json={"settings": {"cryptoSharePct": 60}})
+    with env.session() as s:
+        row = s.get(Subscription, mix["id"])
+        assert row is not None and row.state == {}
+
+
+def test_the_engine_gets_its_work_and_only_fresh_decisions_count(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000, "ETH": 2000})
+    work = "/api/internal/strategies/steady-mix/work"
+    assert env.client.get(work).status_code == 401
+    assert env.client.get("/api/internal/strategies/nope/work", headers=ENGINE).status_code == 404
+    subscribe(user)  # on the defaults: it follows the model account, so it is not the engine's to decide for
+    subscribe(user, strategy="own-mix")  # another engine's
+    paused = subscribe(user, settings={"cryptoSharePct": 50})
+    user.patch(f"/api/subscriptions/{paused['id']}", json={"status": "paused"})
+    sub = subscribe(user, settings={"cryptoSharePct": 60})
+    jobs = env.client.get(work, headers=ENGINE).json()["subscriptions"]
+    assert [(j["id"], j["settings"]["cryptoSharePct"], j["state"]) for j in jobs] == [(sub["id"], 60, {})]
+    own = env.client.get("/api/internal/strategies/own-mix/work", headers=ENGINE).json()["subscriptions"]
+    assert len(own) == 1 and own[0]["id"] != sub["id"]
+
+    def post(decision: dict, code: int = 200) -> dict:  # type: ignore[type-arg]
+        r = env.client.post("/api/internal/decisions", headers=ENGINE, json={"decisions": [decision]})
+        assert r.status_code == code, r.text
+        out: dict = r.json()  # type: ignore[type-arg]
+        return out
+
+    first = next(d for d in engine_decisions(env) if d["subscriptionId"] == sub["id"])
+    assert post(first | {"targets": {"BTC": 0.8, "ETH": 0.8}}, 400)["error"]["code"] == "bad_targets"
+    assert post(first | {"reason": None}, 400)["error"]["code"] == "no_reason"
+    # the customer changes a setting while the decision is on its way: made from the old ones, it is dropped
+    user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"cryptoSharePct": 40, "bandPct": 20}})
+    assert post(first) == {"applied": 0, "dropped": 1}
+    assert kinds(user).count("trade") == 0
+    fresh = next(d for d in engine_decisions(env) if d["subscriptionId"] == sub["id"])
+    old = fresh | {"at": iso(env.clock.now() - timedelta(minutes=16))}  # too old to trade on, like a signal
+    assert post(old) == {"applied": 0, "dropped": 1}
+    assert post(fresh | {"subscriptionId": "nope"}) == {"applied": 0, "dropped": 1}
+    assert post(fresh) == {"applied": 1, "dropped": 0}
+    assert post(fresh) == {"applied": 0, "dropped": 1}  # sent twice: the state moved on, so the second is dropped
+    fills = [a["fill"] for a in user.get("/api/activity").json() if a["kind"] == "trade"]
+    assert sorted((f["coin"], round(f["usd"])) for f in fills) == [("BTC", 240), ("ETH", 160)]
+    assert all(f["why"] == "Starting position: 24% BTC, 16% ETH, 60% cash" for f in fills)
+    # a decision that only moves the state on is kept without a trade
+    job = env.client.get(work, headers=ENGINE).json()["subscriptions"][0]
+    note = {"subscriptionId": sub["id"], "rev": job["rev"], "state": job["state"] | {"seen": 1},
+            "at": iso(env.clock.now())}
+    assert post(note) == {"applied": 1, "dropped": 0}
+    assert env.client.get(work, headers=ENGINE).json()["subscriptions"][0]["state"]["seen"] == 1
+    assert kinds(user).count("trade") == 2
+    # paused: not the engine's to decide for, and a decision on its way is dropped
+    job = env.client.get(work, headers=ENGINE).json()["subscriptions"][0]
+    user.patch(f"/api/subscriptions/{sub['id']}", json={"status": "paused"})
+    assert env.client.get(work, headers=ENGINE).json()["subscriptions"] == []
+    assert post(note | {"rev": job["rev"]}) == {"applied": 0, "dropped": 1}
+
+
+def test_on_the_defaults_before_the_engine_reports_it_waits_in_cash_for_its_signals(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000, "ETH": 2000})  # the API has prices, and still decides nothing itself
+    sub = subscribe(user)
+    assert sub["customSettings"] is False and sub["sleeve"]["cash"] == 1000 and kinds(user).count("trade") == 0
+    assert env.client.get("/api/internal/strategies/steady-mix/work", headers=ENGINE).json() == {"subscriptions": []}
+    post_signals(env, signal(env, "sig-1", 0.24, strategy="steady-mix"))
+    assert kinds(user).count("trade") == 1
+
+
+def test_followers_of_the_model_account_show_todays_defaults(env: Env, user: TestClient) -> None:
+    # The dip buyer's stop-loss default went from 3% to off. A subscription made before that follows the model
+    # account, which now runs with it off, so at startup its stored settings say so too.
+    follower = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    custom = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, settings={"stopLossPct": 3})
+    stopped = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    user.delete(f"/api/subscriptions/{stopped['id']}")
+    old = follower["settings"] | {"stopLossPct": 3}
+    with env.session() as s:
+        for sub_id in (follower["id"], stopped["id"]):
+            row = s.get(Subscription, sub_id)
+            assert row is not None and row.custom_settings is False
+            row.settings = old
+        s.commit()
+        subscriptions.refresh_defaults(s)
+    with env.session() as s:
+        after = {i: s.get(Subscription, i) for i in (follower["id"], custom["id"], stopped["id"])}
+        assert after[follower["id"]].settings["stopLossPct"] == 0  # type: ignore[union-attr]
+        assert after[custom["id"]].settings["stopLossPct"] == 3  # type: ignore[union-attr]
+        assert after[custom["id"]].custom_settings is True  # type: ignore[union-attr]
+        assert after[stopped["id"]].settings["stopLossPct"] == 3  # type: ignore[union-attr]  # history, left alone
 
 
 def test_subscription_loss_limit_pauses_it(env: Env, user: TestClient) -> None:

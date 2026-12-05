@@ -2,7 +2,11 @@
 
 Every 5 minutes (a timer, `GRACE_S` after each bar's end) it closes the bars of all its coins, calls the placeholder
 strategy's `decide()` with the default settings, trades the model account to the new targets with market orders
-(sells first, buys once the sells are done), and hands signals and the model-account status to the outbox."""
+(sells first, buys once the sells are done), and hands signals and the model-account status to the outbox.
+
+On the same bars it decides for every customer on their own settings (desk.py): at each bar close, and every few
+seconds for a subscription that is new or has new settings. Your own mix has no model account: its engine only
+decides for customers."""
 
 from __future__ import annotations
 
@@ -19,11 +23,13 @@ from osprey_strategies import Bar, StrategyEntry
 
 from .api import build_signals, status_body
 from .bars import GRACE_S, STEP, BarBook, closed_boundary
+from .desk import Desk
 
 VENUE = Venue("COINBASE")
 USD = Currency.from_str("USD")
 FEE_RATE = 0.003  # placeholder for Base swap costs, as the API's fills
 MIN_ORDER_USD = 1.0
+DESK_EVERY_S = 5  # how often it looks for a new subscription or new settings between bar closes
 BUY_CASH_SHARE = 0.99  # buys spend at most this share of the cash: room for the fee and a price tick up
 
 
@@ -38,6 +44,8 @@ def bar_type(coin: str) -> BarType:
 class Sink(Protocol):
     def add_signals(self, signals: list[dict[str, Any]]) -> None: ...
     def set_status(self, body: dict[str, Any]) -> None: ...
+    def work(self) -> tuple[int, list[dict[str, Any]]]: ...
+    def add_decisions(self, decisions: list[dict[str, Any]]) -> None: ...
 
 
 def plan_orders(
@@ -82,7 +90,9 @@ class ModelAccountStrategy(Strategy):
         self.slug = entry.spec.slug
         self.book = book
         self.sink = sink
-        self.settings = dict(settings or {})  # the engine runs the defaults; the parity test may pass others
+        self.settings = dict(settings or {})  # the model account runs the defaults; the parity test may pass others
+        self.model = not entry.spec.own  # your own mix has no model account: only customers' own settings
+        self.desk = Desk(entry)
         self.decide_state: dict[str, Any] = {}  # decide()'s own state (`state` is Nautilus's)
         self.targets: dict[str, float] = dict.fromkeys(entry.spec.coins, 0.0)
         self.decided_start: int | None = None
@@ -120,6 +130,13 @@ class ModelAccountStrategy(Strategy):
         )
         # Decide on the warm-up history at once, a moment after start (the model account is ready by then).
         self.clock.set_time_alert("warm-up", datetime.fromtimestamp(now + 1, UTC), callback=self._on_warm_up)
+        if self.sink is not None:
+            self.clock.set_timer(
+                "desk",
+                timedelta(seconds=DESK_EVERY_S),
+                start_time=datetime.fromtimestamp(now + DESK_EVERY_S, UTC),
+                callback=self._on_desk,
+            )
 
     def on_bar(self, bar: Any) -> None:
         coin = str(bar.bar_type.instrument_id.symbol).split("-")[0]
@@ -134,6 +151,13 @@ class ModelAccountStrategy(Strategy):
 
     def _on_timer(self, event: Any) -> None:
         self._safe_step(closed_boundary(event.ts_event / 1e9))  # the scheduled time: a late wake-up changes nothing
+
+    def _on_desk(self, _event: Any) -> None:
+        try:
+            self.serve_customers()
+        except Exception as exc:  # keep the node running; the next check tries again
+            self.problems.append(f"desk failed: {exc!r}")
+            self.log.error(f"Deciding for customers failed: {exc!r}")
 
     def _safe_step(self, boundary: int | None) -> None:
         try:
@@ -151,11 +175,27 @@ class ModelAccountStrategy(Strategy):
         if closed and last is not None:
             bars = ", ".join(f"{c} {d[-1].close:g}" for c, d in self.book.closed.items() if d and d[-1].t == last)
             self.log.info(f"Bar {datetime.fromtimestamp(last, UTC):%H:%M}Z closed: {bars}")
-        if last is not None and last != self.decided_start:
-            self.decided_start = last
-            self._decide(datetime.fromtimestamp(last + STEP, UTC))
-        self._try_rebalance(force=closed)
-        self._post_status()
+        if self.model:
+            if last is not None and last != self.decided_start:
+                self.decided_start = last
+                self._decide(datetime.fromtimestamp(last + STEP, UTC))
+            self._try_rebalance(force=closed)
+            self._post_status()
+        self.serve_customers()
+
+    def serve_customers(self) -> None:
+        """Decide for every customer on their own settings who is due (desk.py) and hand the results to the outbox."""
+        last = self.book.last_start()
+        if self.sink is None or last is None:
+            return
+        seq, jobs = self.sink.work()
+        if not jobs:
+            return
+        created = datetime.fromtimestamp(self.clock.timestamp(), UTC)
+        decisions = self.desk.decide(self.book.history, last, seq, jobs, created)
+        if decisions:
+            self.log.info(f"Decided for {len(decisions)} customer subscription(s) on their own settings")
+            self.sink.add_decisions(decisions)
 
     def _decide(self, now: datetime) -> None:
         decision = self.entry.decide(self.book.history(), self.settings, self.decide_state, now)

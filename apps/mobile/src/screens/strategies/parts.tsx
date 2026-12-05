@@ -1,12 +1,14 @@
-import { COIN_NAMES, type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type StrategySetting, type TradeCoin } from '@osprey/shared';
-import { Fragment, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { COIN_NAMES, type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type Strategy, type TradeCoin } from '@osprey/shared';
+import { Fragment, useId, useRef, type ComponentRef, type ReactNode } from 'react';
+import { StyleSheet, Text, View, type AccessibilityActionEvent, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 
-import { Card, Choice, Led, NO_BACKTEST, PRETEND_TRADE, Row } from '../../components/ui';
-import { formatOption, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
+import { Field } from '../../components/Field';
+import { Card, Choice, Led, PRETEND_TRADE, Row, webOnly } from '../../components/ui';
+import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
+import { haptics } from '../../lib/haptics';
 import { usePrices } from '../../state/prices';
 import { color, font, radius, shadow, text } from '../../theme';
-import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, type PermissionNeed } from './logic';
+import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, parseNumber, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
 
@@ -57,10 +59,57 @@ export function LevelTag({ level }: { level: RiskLevelId }) {
 }
 
 /**
- * The five levels as a ruler, less risk on the left: yours is the ink planet in its orbit, and `picked` (another
- * level you're looking at) gets an open ring.
+ * The five levels as a slider, less risk on the left. The ink planet sits on the level picked; while that isn't yours
+ * yet, yours keeps an open ring. With `onPick` it works: tap a mark or drag along it (and the arrow keys, or a screen
+ * reader's adjust gesture). Picking only moves the planet: the screen's Confirm makes the change.
  */
-export function LevelScale({ mine, picked }: { mine: RiskLevelId; picked?: RiskLevelId }) {
+export function LevelScale({ mine, picked, onPick }: { mine: RiskLevelId; picked?: RiskLevelId; onPick?: (id: RiskLevelId) => void }) {
+  const at = picked ?? mine;
+  const track = useRef<ComponentRef<typeof View>>(null);
+  const box = useRef({ x: 0, width: 1 });
+  // The level last sent by this drag, so one drag across a mark sends it once. Only touched in handlers.
+  const sent = useRef<RiskLevelId | null>(null);
+  const pick = (id: RiskLevelId | undefined, from: RiskLevelId) => {
+    if (!onPick || !id || id === from) return;
+    sent.current = id;
+    haptics.select();
+    onPick(id);
+  };
+  // The marks' centres sit 10 in from each end of the track.
+  const pickAt = (pageX: number) => {
+    const share = (pageX - box.current.x - 10) / Math.max(1, box.current.width - 20);
+    pick(LEVEL_ORDER[Math.max(0, Math.min(LEVEL_ORDER.length - 1, Math.round(share * (LEVEL_ORDER.length - 1))))], sent.current ?? at);
+  };
+  // Keys and screen readers: one level at a time.
+  const step = (by: number) => {
+    const id = LEVEL_ORDER[levelRank(at) + by];
+    if (!onPick || !id) return;
+    haptics.select();
+    onPick(id);
+  };
+  const onKeyDown = (e: { key: string }) => (e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step(1) : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? step(-1) : undefined);
+  const drag = onPick
+    ? {
+        onStartShouldSetResponder: () => true,
+        onMoveShouldSetResponder: () => true,
+        onResponderTerminationRequest: () => false,
+        onResponderGrant: (e: GestureResponderEvent) => {
+          const pageX = e.nativeEvent.pageX;
+          sent.current = null;
+          track.current?.measure((_x, _y, width, _h, left) => {
+            box.current = { x: left, width };
+            pickAt(pageX);
+          });
+        },
+        onResponderMove: (e: GestureResponderEvent) => pickAt(e.nativeEvent.pageX),
+        accessible: true,
+        focusable: true,
+        accessibilityRole: 'adjustable' as const,
+        accessibilityActions: [{ name: 'increment' as const }, { name: 'decrement' as const }],
+        onAccessibilityAction: (e: AccessibilityActionEvent) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1),
+        accessibilityValue: { min: 1, max: LEVEL_ORDER.length, now: levelRank(at) + 1, text: LEVEL_NAMES[at] },
+      }
+    : { accessibilityRole: 'image' as const };
   const marks = (render: (id: RiskLevelId, i: number) => ReactNode, between: (i: number) => ReactNode) =>
     LEVEL_ORDER.map((id, i) => (
       <Fragment key={id}>
@@ -68,51 +117,67 @@ export function LevelScale({ mine, picked }: { mine: RiskLevelId; picked?: RiskL
         <View style={styles.major}>{render(id, i)}</View>
       </Fragment>
     ));
-  const pickedNote = picked && picked !== mine ? ` Looking at ${LEVEL_NAMES[picked]}, ${levelRank(picked) + 1} of 5.` : '';
+  const label =
+    at === mine
+      ? `Your level: ${LEVEL_NAMES[mine]}, ${levelRank(mine) + 1} of 5, from less risk to more.`
+      : `Picked: ${LEVEL_NAMES[at]}, ${levelRank(at) + 1} of 5. Your level is still ${LEVEL_NAMES[mine]} until you confirm.`;
   return (
-    <View accessibilityRole="image" accessibilityLabel={`Your level: ${LEVEL_NAMES[mine]}, ${levelRank(mine) + 1} of 5, from less risk to more.${pickedNote}`}>
-      <View style={styles.scaleEnds}>
-        <Text style={text.small}>Less risk</Text>
-        <Text style={text.small}>More risk</Text>
-      </View>
-      <View style={styles.scale}>
-        <View style={styles.scaleLine} />
-        {marks(
-          (id) =>
-            id === mine ? (
-              <View style={styles.orbit}>
-                <View style={styles.planet} />
+    <View ref={track} accessibilityLabel={label} style={onPick ? styles.scaleTouch : null} {...drag} {...(onPick ? webOnly({ onKeyDown }) : null)}>
+      <View pointerEvents="none">
+        <View style={styles.scaleEnds}>
+          <Text style={text.small}>Less risk</Text>
+          <Text style={text.small}>More risk</Text>
+        </View>
+        <View style={styles.scale}>
+          <View style={styles.scaleLine} />
+          {marks(
+            (id) =>
+              id === at ? (
+                <View style={styles.orbit}>
+                  <View style={styles.planet} />
+                </View>
+              ) : id === mine ? (
+                <View style={styles.ring} />
+              ) : (
+                <View style={styles.tick} />
+              ),
+            (i) => (
+              <View key={`m${i}`} style={styles.minors}>
+                {[0, 1, 2].map((k) => (
+                  <View key={k} style={styles.minor} />
+                ))}
               </View>
-            ) : id === picked ? (
-              <View style={styles.ring} />
-            ) : (
-              <View style={styles.tick} />
             ),
-          (i) => (
-            <View key={`m${i}`} style={styles.minors}>
-              {[0, 1, 2].map((k) => (
-                <View key={k} style={styles.minor} />
-              ))}
-            </View>
-          ),
-        )}
-      </View>
-      <View style={styles.scaleNums}>
-        {marks(
-          (id, i) => (
-            <Text style={[styles.num, (id === mine || id === picked) && styles.numOn]}>{String(i + 1).padStart(2, '0')}</Text>
-          ),
-          (i) => (
-            <View key={`s${i}`} style={styles.grow} />
-          ),
-        )}
+          )}
+        </View>
+        <View style={styles.scaleNums}>
+          {marks(
+            (id, i) => (
+              <Text style={[styles.num, (id === mine || id === at) && styles.numOn]}>{String(i + 1).padStart(2, '0')}</Text>
+            ),
+            (i) => (
+              <View key={`s${i}`} style={styles.grow} />
+            ),
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
-/** Said when a strategy's level is above yours. `compact`: one printed line, for a card. */
-export function AboveLevelNote({ level, mine, own = false, compact = false }: { level: RiskLevelId; mine: RiskLevelId; own?: boolean; compact?: boolean }) {
+type AboveLevelProps = { level: RiskLevelId; mine: RiskLevelId; own?: boolean; compact?: boolean } | { text: string };
+
+/** Said when a strategy's level is above yours. `compact`: one printed line, for a card. `text`: other words in the same box. */
+export function AboveLevelNote(props: AboveLevelProps) {
+  if ('text' in props) {
+    return (
+      <View style={styles.warn} accessibilityRole="alert">
+        <Led on tint={color.mustard} still />
+        <Text style={[text.body, styles.warnText]}>{props.text}</Text>
+      </View>
+    );
+  }
+  const { level, mine, own = false, compact = false } = props;
   if (compact) {
     return (
       <View
@@ -154,7 +219,6 @@ export function ModelRecordView({ ma }: { ma: ModelAccount | null }) {
     return (
       <View>
         <Text style={text.body}>{"The model account hasn't reported yet, so there's no live record to show."}</Text>
-        <Text style={[text.fine, styles.gap8]}>{NO_BACKTEST}</Text>
       </View>
     );
   }
@@ -190,7 +254,7 @@ function Cell({ label, value, first = false }: { label: string; value: string; f
   );
 }
 
-/** The model account as a printed readout on a sunk strip: its change and worst fall, and that there's no backtest. */
+/** The model account as a printed readout on a sunk strip: its change and worst fall since it started. */
 export function RecordStrip({ ma, style }: { ma: ModelAccount | null; style?: StyleProp<ViewStyle> }) {
   const r = ma ? modelRecord(ma) : null;
   return (
@@ -199,28 +263,136 @@ export function RecordStrip({ ma, style }: { ma: ModelAccount | null; style?: St
         <>
           <Cell first label="Model account" value={r.changePct} />
           <Cell label="Worst fall" value={r.maxFall} />
-          <Cell label="Backtest" value="None yet" />
         </>
       ) : (
-        <>
-          <Cell first label="Model account" value="No record yet" />
-          <Cell label="Backtest" value="None yet" />
-        </>
+        <Cell first label="Model account" value="No record yet" />
       )}
     </View>
   );
 }
 
-/** A setting's steps, read-only, with its default marked. */
-export function StepsView({ setting, value }: { setting: StrategySetting; value?: number }) {
-  const shown = value ?? setting.default;
+/**
+ * A number the customer sets: quick picks (ours, with the one we recommend named) and a field to type any other value
+ * in its range. The screen keeps the typed text and reads it with parseNumber. `offLabel`: an empty field is allowed
+ * and means off.
+ */
+export function NumberSetting({
+  label,
+  help,
+  unit = '',
+  options,
+  recommended,
+  range,
+  value,
+  onChange,
+  offLabel,
+  zeroLabel,
+}: {
+  label: string;
+  help?: string;
+  unit?: string;
+  options: readonly number[];
+  recommended?: number;
+  range: NumberRange;
+  /** The field's text. */
+  value: string;
+  onChange: (text: string) => void;
+  /** "Off": adds that pick, and lets the field stay empty. */
+  offLabel?: string;
+  /** What 0 is called, when 0 turns the setting off. */
+  zeroLabel?: string;
+}) {
+  const id = useId();
+  const n = parseNumber(value, range);
+  const off = offLabel !== undefined && value.trim() === '';
+  const picks: (number | null)[] = offLabel !== undefined ? [null, ...options] : [...options];
+  const name = (o: number | null) => (o === null ? (offLabel ?? 'Off') : o === 0 && zeroLabel ? zeroLabel : formatOption(o, unit));
+  // One short line: "Recommended 3% · type 1 to 50".
+  const hint = [
+    recommended !== undefined ? `Recommended ${name(recommended)}` : null,
+    `type ${range.min} to ${range.max}${offLabel !== undefined ? ', or empty for off' : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <View style={styles.steps}>
-      {setting.options.map((o) => (
-        <View key={o} style={[styles.step, o === shown && styles.stepOn]}>
-          <Text style={[styles.stepText, o === shown && styles.stepTextOn]}>{formatOption(o, setting.unit)}</Text>
-        </View>
+    <View>
+      <Choice<number | null> label={label} options={picks} value={off ? null : (n ?? undefined)} onChange={(o) => onChange(o === null ? '' : String(o))} format={name} />
+      <Field
+        label={`${label}, your own value${unit ? ` in ${unit === '%' ? 'percent' : unit}` : ''}`}
+        hideLabel
+        size="text"
+        nativeID={`setting${id}`}
+        value={value}
+        onChangeText={onChange}
+        error={off ? null : numberProblem(value, range, unit)}
+        hint={hint}
+        keyboardType={range.decimals ? 'decimal-pad' : 'number-pad'}
+        inputMode={range.decimals ? 'decimal' : 'numeric'}
+        placeholder={offLabel ?? 'Your own value'}
+        maxLength={6}
+        style={styles.gap8}
+      />
+      {help ? <Text style={[text.fine, styles.gap4]}>{help}</Text> : null}
+    </View>
+  );
+}
+
+/** Every setting of a strategy as a NumberSetting: our picks, the one we recommend, and a field for your own value. */
+export function SettingFields({ strategy, texts, onChange }: { strategy: Pick<Strategy, 'settings'>; texts: Record<string, string>; onChange: (key: string, text: string) => void }) {
+  return (
+    <View style={shared.stack}>
+      {strategy.settings.map((s) => (
+        <NumberSetting
+          key={s.key}
+          label={s.label}
+          help={s.help}
+          unit={s.unit}
+          options={s.options}
+          recommended={s.default}
+          range={s}
+          value={texts[s.key] ?? ''}
+          onChange={(v) => onChange(s.key, v)}
+          zeroLabel={s.min === 0 && s.key === 'stopLossPct' ? 'Off' : undefined}
+        />
       ))}
+    </View>
+  );
+}
+
+const PART_TINTS = [color.accent, color.sage, color.mustard, color.ink2, color.graphite, color.chartDim];
+
+/**
+ * A strategy's money as one bar: a tinted part per coin, the sunk rest is cash, with the shares printed under it. It
+ * redraws as the settings change.
+ */
+export function MixBar({ preview, style }: { preview: MixPreview; style?: StyleProp<ViewStyle> }) {
+  const held = preview.parts.reduce((sum, p) => sum + p.share, 0);
+  const cash = Math.max(0, 1 - held);
+  const pct = (share: number) => formatPct(share * 100, share * 100 >= 10 || Number.isInteger(Math.round(share * 1000) / 10) ? 0 : 1);
+  const words = [...preview.parts.map((p) => `${pct(p.share)} ${p.label}`), cash > 0.0005 ? `${pct(cash)} cash` : null].filter(Boolean).join(', ');
+  return (
+    <View style={style} accessibilityRole="image" accessibilityLabel={`${preview.caption}: ${words}.`}>
+      {preview.caption ? <Text style={text.small}>{preview.caption}</Text> : null}
+      <View style={styles.mixBar}>
+        {preview.parts.map((p, i) => (
+          <View key={p.key} style={[styles.mixPart, { flexGrow: p.share, backgroundColor: PART_TINTS[i % PART_TINTS.length] }]} />
+        ))}
+        {cash > 0.0005 ? <View style={{ flexGrow: cash }} /> : null}
+      </View>
+      <View style={styles.mixLegend}>
+        {preview.parts.map((p, i) => (
+          <View key={p.key} style={styles.mixKey}>
+            <View style={[styles.mixDot, { backgroundColor: PART_TINTS[i % PART_TINTS.length] }]} />
+            <Text style={text.readout}>{`${p.label} ${pct(p.share)}`}</Text>
+          </View>
+        ))}
+        {cash > 0.0005 ? (
+          <View style={styles.mixKey}>
+            <View style={[styles.mixDot, styles.mixDotCash]} />
+            <Text style={text.readout}>{`Cash ${pct(cash)}`}</Text>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -308,6 +480,14 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 },
   bar: { width: 2, backgroundColor: color.chartDim, opacity: 0.5 },
   barOn: { backgroundColor: color.ink, opacity: 1 },
+  // A 44 pt target around the ruler, without moving it.
+  scaleTouch: { paddingVertical: 8, marginVertical: -8, cursor: 'pointer', userSelect: 'none' },
+  mixBar: { height: 12, marginTop: 6, borderRadius: 6, flexDirection: 'row', overflow: 'hidden', backgroundColor: color.sunk, boxShadow: shadow.inset },
+  mixPart: { flexBasis: 0, borderRightWidth: 1, borderRightColor: color.surface },
+  mixLegend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, marginTop: 6 },
+  mixKey: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  mixDot: { width: 8, height: 8, borderRadius: 4 },
+  mixDotCash: { backgroundColor: color.sunk, borderWidth: 1, borderColor: color.ink2 },
   scaleEnds: { flexDirection: 'row', justifyContent: 'space-between' },
   scale: { height: 24, marginTop: 8, flexDirection: 'row', alignItems: 'center' },
   scaleLine: { position: 'absolute', left: 10, right: 10, top: 12, height: 1, backgroundColor: color.chartDim },
@@ -349,9 +529,4 @@ const styles = StyleSheet.create({
   lines: { gap: 8 },
   line: { flexDirection: 'row', gap: 12 },
   bullet: { width: 20, paddingTop: 4 },
-  steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 },
-  step: { height: 28, minWidth: 44, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: color.sunk },
-  stepOn: { backgroundColor: color.ink },
-  stepText: { fontFamily: font.monoMedium, fontSize: 11, color: color.ink2 },
-  stepTextOn: { color: color.onDisplay },
 });

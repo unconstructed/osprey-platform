@@ -10,19 +10,28 @@ import {
   defaultSettings,
   deleteRuleFacts,
   fillsOf,
+  initialParams,
   isAboveLevel,
   isCustom,
   levelFit,
   listText,
   lossLimitSteps,
   lowestFitting,
+  mixPreview,
   mixText,
   modelRecord,
+  numberProblem,
   ownMixTargets,
+  paramRange,
   paramSteps,
+  paramTexts,
+  parseNumber,
   permissionNeed,
+  readRule,
+  readSettings,
   ruleProblem,
   ruleSummary,
+  settingTexts,
   startingEntries,
   startingText,
   stopFacts,
@@ -71,9 +80,9 @@ describe('your own mix', () => {
     );
     expect(aboveLevelText({ name: 'Momentum', own: false }, 'bold', 'steady')).toBe('Momentum is a Bold strategy, above your Steady level, so its value can swing more.');
   });
-  it('is always decided by the app and buys the mix at once', () => {
+  it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
-    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('It buys your mix at once, at today’s prices.');
+    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('The strategy engine buys your mix within a minute, at the prices then.');
   });
 });
 
@@ -81,10 +90,40 @@ describe('strategy settings', () => {
   const strategy = {
     own: false,
     settings: [
-      { key: 'cryptoSharePct', label: '', help: '', unit: '%' as const, options: [20, 40, 60], default: 40 },
-      { key: 'bandPct', label: '', help: '', unit: '%' as const, options: [30, 50], default: 30 },
+      { key: 'cryptoSharePct', label: 'Crypto share', help: '', unit: '%' as const, options: [20, 40, 60], default: 40, min: 5, max: 80 },
+      { key: 'bandPct', label: 'Drift band', help: '', unit: '%' as const, options: [30, 50], default: 30, min: 5, max: 100 },
     ],
   };
+  it('take any typed whole number in the range, and say what is wrong otherwise', () => {
+    expect(parseNumber('37', { min: 5, max: 80 })).toBe(37);
+    expect(parseNumber(' 37% ', { min: 5, max: 80 })).toBe(37);
+    for (const bad of ['', 'abc', '4', '81', '37.5', '-3', '1e2']) expect(parseNumber(bad, { min: 5, max: 80 })).toBeNull();
+    expect(parseNumber('7.5', { min: 1, max: 95, decimals: 1 })).toBe(7.5);
+    expect(parseNumber('7.25', { min: 1, max: 95, decimals: 1 })).toBeNull();
+    expect(numberProblem('81', { min: 5, max: 80 }, '%')).toBe('Type a whole number from 5% to 80%.');
+    expect(numberProblem('37', { min: 5, max: 80 }, '%')).toBeNull();
+    expect(readSettings(strategy, settingTexts({ cryptoSharePct: 37, bandPct: 30 }))).toEqual({ values: { cryptoSharePct: 37, bandPct: 30 }, problem: null });
+    // a field that can't be read: the preview falls back, and the form says which one
+    expect(readSettings(strategy, { cryptoSharePct: '500', bandPct: '30' }, { cryptoSharePct: 60 })).toEqual({
+      values: { cryptoSharePct: 60, bandPct: 30 },
+      problem: 'Crypto share: type a whole number from 5% to 80%.',
+    });
+  });
+  it('draw what the strategy would hold, inside its level', () => {
+    const steady = { minCashPct: 20, maxCoinPct: 60 };
+    const mix = mixPreview({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 40, btcSplitPct: 60 }, steady);
+    expect(mix.parts.map((p) => [p.key, Math.round(p.share * 100)])).toEqual([['BTC', 24], ['ETH', 16]]);
+    // 100% BTC at Steady: capped at 60% in one coin
+    expect(mixPreview({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 80, btcSplitPct: 100 }, steady).parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.6 }]);
+    // your own mix has no level's limits
+    expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 100, btcSplitPct: 100 }, steady).parts[0]?.share).toBe(1);
+    const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
+    expect(dip.caption).toBe('All cash while it waits. After a 3% fall');
+    expect(dip.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.7 }]);
+    const top = mixPreview({ own: false, coins: ['BTC', 'ETH', 'SOL', 'LINK'] }, { topK: 3 }, { minCashPct: 0, maxCoinPct: 70 });
+    expect(top.parts.map((p) => p.label)).toEqual(['No. 1', 'No. 2', 'No. 3']);
+    expect(top.parts[0]?.share).toBeCloseTo(1 / 3);
+  });
   it('start at the defaults, and know when they are custom', () => {
     expect(defaultSettings(strategy)).toEqual({ cryptoSharePct: 40, bandPct: 30 });
     expect(isCustom(strategy, { cryptoSharePct: 40, bandPct: 30 })).toBe(false);
@@ -134,18 +173,48 @@ describe('the model account', () => {
 });
 
 describe('rule settings', () => {
-  it('come in steps inside the range, with the default and current value in', () => {
+  it('offer quick picks inside the range, with our starting value in', () => {
     expect(paramSteps(param(dip, 'lookbackDays'))).toEqual([1, 2, 3, 5, 7]);
     expect(paramSteps(param(dip, 'stopLossPct'))).toEqual([1, 2, 3, 5, 10, 15, 20, 30, 50]);
-    expect(paramSteps(param(dip, 'stopLossPct'), 12)).toContain(12);
     expect(paramSteps(param(drop, 'maxRunsPer30d'))).toEqual([1, 2, 4, 8, 15, 30]);
+    expect(paramSteps({ ...param(dip, 'dropPct'), default: 7 })).toContain(7);
+  });
+  it('take any typed value in the range: one decimal for percents, whole numbers for days, hours and counts', () => {
+    expect(paramRange(param(dip, 'dropPct'))).toEqual({ min: 1, max: 50, decimals: 1 });
+    expect(paramRange(param(dip, 'lookbackDays'))).toEqual({ min: 1, max: 7, decimals: 0 });
+    expect(paramRange(param(drop, 'windowHours')).decimals).toBe(0);
+    expect(paramRange(param(drop, 'maxRunsPer30d')).decimals).toBe(0);
+    const base = { coin: 'BTC' };
+    const start = initialParams(dip, 'BTC');
+    const texts = paramTexts(dip, start);
+    expect(texts).toEqual({ dropPct: '5', lookbackDays: '7', buyPctOfCash: '10', furtherDropPct: '5', maxPctOfCash: '30', stopLossPct: '10', takeProfitPct: '' });
+    expect(readRule(dip, start, texts)).toEqual({ params: start, problem: null });
+    // typed values replace what was there; an empty take-profit is off, a typed one is sent
+    const typed = readRule(dip, start, { ...texts, dropPct: '7.5', stopLossPct: '12', takeProfitPct: '9' });
+    expect(typed.problem).toBeNull();
+    expect(typed.params).toEqual({ ...start, dropPct: 7.5, stopLossPct: 12, takeProfitPct: 9 });
+    expect(readRule(dip, { ...start, takeProfitPct: 9 }, texts).params).toEqual(start);
+    // what can't be read is said, and never sent as something else
+    expect(readRule(dip, base, { ...texts, dropPct: '60' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
+    expect(readRule(dip, base, { ...texts, lookbackDays: '2.5' }).problem).toBe('Look back: type a whole number from 1 day to 7 days.');
+    expect(readRule(dip, base, { ...texts, dropPct: '' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
+    expect(readRule(dip, base, { ...texts, takeProfitPct: 'abc' }).problem).toBe('Take-profit (optional): type a number from 1% to 100%.');
+    expect(readRule(dip, base, { ...texts, stopLossPct: '' }).problem).toBe('Set a stop-loss: every rule needs one.');
+    expect(readRule(dip, base, { ...texts, stopLossPct: '0' }).problem).toBe('Stop-loss: type a number from 1% to 50%.');
+    expect(readRule(dip, base, { ...texts, buyPctOfCash: '40' }).problem).toMatch(/at least the size of one buy/);
+    expect(readRule(dip, {}, texts).problem).toBe('Pick a coin.');
+    // the amount stays in `base`: a missing one is asked for
+    const dropTexts = paramTexts(drop, initialParams(drop, 'ETH'));
+    expect(dropTexts.usd).toBeUndefined();
+    expect(readRule(drop, initialParams(drop, 'ETH'), dropTexts).problem).toBeNull();
+    expect(readRule(drop, { coin: 'ETH' }, dropTexts).problem).toBe('Set amount.');
   });
   it('need a coin and a stop-loss, and say why', () => {
     const ok = { coin: 'BTC', dropPct: 5, lookbackDays: 7, buyPctOfCash: 10, furtherDropPct: 5, maxPctOfCash: 30, stopLossPct: 10 };
     expect(ruleProblem(dip, ok)).toBeNull();
     expect(ruleProblem(dip, { ...ok, coin: '' })).toBe('Pick a coin.');
     const { stopLossPct: _sl, ...noStop } = ok;
-    expect(ruleProblem(dip, noStop)).toBe('Pick a stop-loss: every rule needs one.');
+    expect(ruleProblem(dip, noStop)).toBe('Set a stop-loss: every rule needs one.');
     expect(ruleProblem(dip, { ...ok, maxPctOfCash: 5 })).toMatch(/at least the size of one buy/);
   });
   it('read as one line', () => {

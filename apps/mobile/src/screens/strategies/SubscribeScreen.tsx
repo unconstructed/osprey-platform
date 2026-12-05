@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, ConfirmSheet, Led, Loaded, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section, StaleNote, useToast } from '../../components/ui';
+import { AmountField, Button, Card, ConfirmSheet, Led, Loaded, Row, Section, StaleNote, useToast } from '../../components/ui';
 import { announce } from '../../lib/announce';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
@@ -14,20 +14,22 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, mixText, ownMixTargets, permissionNeed, startingEntries, startingText } from './logic';
-import { AboveLevelNote, MODE_NAMES, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
+import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, startingEntries, startingText } from './logic';
+import { AboveLevelNote, MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
+const ENGINE_POLL_MS = 4000; // how often the started screen looks for the engine's first trades
+const ENGINE_WAIT_MS = 90_000; // and for how long
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
 
-/** Subscribe to a strategy: settings in steps, allocation, mode, loss limit; then the starting position. */
-export function SubscribeScreen({ slug }: { slug: string }) {
+/** Subscribe to a strategy: its settings (`settings`: what was set on its page), allocation, mode, loss limit; then the starting position. */
+export function SubscribeScreen({ slug, settings }: { slug: string; settings?: Record<string, number> }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
   // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
   if (q.data && done) return <Started strategy={q.data} {...done} />;
-  if (q.data) return <SubscribeForm strategy={q.data} onDone={setDone} stale={q.error} />;
+  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} onDone={setDone} stale={q.error} />;
   return (
     <ScreenFrame title="Subscribe">
       <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
@@ -39,7 +41,7 @@ export function SubscribeScreen({ slug }: { slug: string }) {
 
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
-function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onDone: (r: Done) => void; stale?: { message: string } }) {
+function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me } = useSession();
   const nav = useNav();
   const account = useAccount();
@@ -48,11 +50,12 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
   const { run } = useRun();
   const toast = useToast();
 
-  const [settings, setSettings] = useState<Record<string, number>>(() => defaultSettings(s));
+  const [texts, setTexts] = useState<Record<string, string>>(() => settingTexts({ ...defaultSettings(s), ...initial }));
+  const { values: settings, problem } = readSettings(s, texts);
   const [amount, setAmount] = useState('');
   const [usd, setUsd] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('approve');
-  const [picked, setLossLimit] = useState<number | undefined>(undefined); // undefined: the level's budget
+  const [lossTyped, setLossText] = useState<string | null>(null); // null: our recommendation, the level's budget
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
 
@@ -61,7 +64,8 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
   const level = fit.level;
   const lossOptions = fit.level ? fit.lossOptions : [];
   const budget = lossOptions[lossOptions.length - 1];
-  const lossLimit = picked !== undefined && lossOptions.includes(picked) ? picked : budget;
+  const lossText = lossTyped ?? (budget !== undefined ? String(budget) : '');
+  const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const free = account.data?.free.cash;
   const above = level !== null && isAboveLevel(level, me.riskLevel);
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
@@ -70,7 +74,9 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
 
   const blocked =
     s.halted ? 'On hold right now, so it can’t be started.'
+    : problem ? problem
     : fit.level === null ? fit.problem
+    : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}`
     : free === undefined ? (account.error ? `Can't check your free cash: ${account.error.message}` : 'Checking your free cash…')
     : free < MIN_ALLOCATION ? `You need at least ${formatUsd(MIN_ALLOCATION)} of free cash. You have ${formatUsd(free)}.`
     : usd === null ? `Enter how much to put in: at least ${formatUsd(MIN_ALLOCATION)}.`
@@ -78,7 +84,7 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
     : null;
 
   async function go(grant: boolean) {
-    if (usd === null || !permission.data) return;
+    if (usd === null || lossLimit === null || !permission.data) return;
     setWorking(true);
     try {
       if (grant) {
@@ -124,21 +130,11 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
   return (
     <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n="01" title={s.own ? 'Your mix' : 'Settings'} meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
+      <Section n="01" title={s.own ? 'Your mix' : 'Settings'}>
         <Card padded>
-          <View style={shared.stack}>
-            {s.settings.map((setting) => (
-              <View key={setting.key}>
-                <Choice<number>
-                  label={setting.label}
-                  options={setting.options}
-                  value={settings[setting.key]}
-                  unit={setting.unit}
-                  onChange={(v) => setSettings((old) => ({ ...old, [setting.key]: v }))}
-                />
-                <Text style={[text.fine, shared.gap4]}>{setting.help}</Text>
-              </View>
-            ))}
+          <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === level))} />
+          <View style={shared.gap24}>
+            <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
           </View>
           {s.own ? (
             <>
@@ -146,18 +142,17 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
                 {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
               </Text>
               <Text style={[text.fine, shared.gap8]}>
-                {fit.level === null ? fit.problem : 'The app checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+                {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
               </Text>
             </>
           ) : (
             <>
               <Text style={[text.body, shared.gap16]}>
                 {custom
-                  ? 'Custom settings: the app decides for you every 5 minutes, so you may trade differently from the model account.'
-                  : 'Default settings: you follow the model account’s trades.'}
+                  ? 'Your own settings: the strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
+                  : 'Our recommended settings: you follow the model account’s trades.'}
               </Text>
-              {custom ? <Button label="Back to the defaults" variant="ghost" onPress={() => setSettings(defaultSettings(s))} style={shared.gap8} /> : null}
-              <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>
+              {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
             </>
           )}
         </Card>
@@ -198,11 +193,11 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
         </Card>
       </Section>
 
-      <Section n="04" title="Loss limit" meta={<PlaceholderBadge />}>
+      <Section n="04" title="Loss limit">
         <Card padded>
-          <Choice<number> label="Pause it after a fall of" options={lossOptions} value={lossLimit} unit="%" onChange={setLossLimit} />
+          <NumberSetting label="Pause it after a fall of" unit="%" options={lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={lossText} onChange={setLossText} />
           <Text style={[text.body, shared.gap8]}>
-            {`When its value falls this far below its own peak, it pauses. Nothing is sold. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls.` : ''}`}
+            {`When its value falls this far below its own peak, it pauses. Nothing is sold. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls${lossLimit !== null && lossLimit > budget ? ', and yours is above it' : ''}.` : ''}`}
           </Text>
         </Card>
       </Section>
@@ -215,7 +210,7 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
             </View>
           ) : null}
           <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? budget}%.` : `Starts ${s.name} with pretend money.`}
+            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
           <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
           {grant && !blocked ? (
@@ -251,10 +246,29 @@ function SubscribeForm({ strategy: s, onDone, stale }: { strategy: Strategy; onD
 }
 
 /** After subscribing: what the starting position became, and where the money is. */
-function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
+function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strategy }) {
   const nav = useNav();
   const { me } = useSession();
   const paused = me.pause.paused;
+  // On your own settings the strategy engine decides the starting position within a minute: watch for it.
+  const awaited = sub.customSettings && !paused;
+  const [entries, setEntries] = useState(first);
+  const subs = useApi('subscriptions', api.getSubscriptions, { pollMs: awaited ? ENGINE_POLL_MS : undefined });
+  const sleeve = subs.data?.find((x) => x.id === sub.id)?.sleeve ?? sub.sleeve;
+  useEffect(() => {
+    if (!awaited) return;
+    const look = () =>
+      void api.getActivity({ limit: 30 }).then(
+        (list) => setEntries((old) => (old === null || startingEntries(list, sub).length > old.length ? startingEntries(list, sub) : old)),
+        () => undefined,
+      );
+    const id = setInterval(look, ENGINE_POLL_MS);
+    const stop = setTimeout(() => clearInterval(id), ENGINE_WAIT_MS);
+    return () => {
+      clearInterval(id);
+      clearTimeout(stop);
+    };
+  }, [awaited, sub]);
   const why = entries?.find((e) => e.why)?.why;
   const asked = entries?.filter((e) => e.kind === 'approval_created').length ?? 0;
   useEffect(() => {
@@ -289,7 +303,11 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
             </Card>
           ) : entries.length === 0 ? (
             <Card padded>
-              <Text style={text.body}>No starting trades: it holds cash for now and trades when the strategy’s targets change.</Text>
+              <Text style={text.body}>
+                {awaited
+                  ? 'The strategy engine takes it up within a minute. Its first trades show here and in Activity; if the strategy wants no coins right now, it holds cash.'
+                  : 'No starting trades: it holds cash for now and trades when the strategy’s targets change.'}
+              </Text>
             </Card>
           ) : (
             <Card>
@@ -305,7 +323,7 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
       </Section>
 
       <Section n="02" title="Its money now">
-        <PoolRows pool={sub.sleeve} />
+        <PoolRows pool={sleeve} />
         <Text style={[text.fine, shared.gap8]}>Pretend trades, no blockchain record.</Text>
       </Section>
 

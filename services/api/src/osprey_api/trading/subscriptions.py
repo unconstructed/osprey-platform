@@ -1,7 +1,7 @@
 """Strategy subscriptions: subscribe (a sleeve and the starting position), change, stop, and each one's loss limit.
 
-Default settings follow the engine's signals; custom settings (and Your own mix, always) are decided by the API
-(strategy_runner.py).
+Default settings follow the engine's model-account signals; for custom settings (and Your own mix, always) the
+engine decides with the subscription's own settings and sends the targets back (decisions.py). The API never decides.
 """
 
 import logging
@@ -10,14 +10,14 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from osprey_strategies import Bar, StrategySpec, by_slug, own_mix, validate_settings
+from osprey_strategies import ALL, StrategySpec, by_slug, own_mix, validate_settings
 from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
-from ..models import ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
+from ..models import Fill, ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
 from ..money import qty, usd, value_cents
 from ..prices import get_prices
 from ..risklevels import TRADE_COINS
@@ -40,7 +40,8 @@ def _sentence(text: str) -> str:
 
 
 def loss_limit_options(level_id: str) -> list[int]:
-    """5, 10, ... up to the level's drawdown budget (placeholder steps)."""
+    """Suggested loss limits: 5, 10, ... up to the level's drawdown budget, the last one our recommendation. The
+    customer may type any other (owner, 2026-12-05)."""
     return list(range(5, int(risklevels.get_level(level_id)["drawdownBudgetPct"]) + 1, 5))
 
 
@@ -69,7 +70,8 @@ def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
 
 
 def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
-    """Decided by the API rather than following the engine: your own mix always, others with custom settings."""
+    """Decided by the engine with the subscription's own settings rather than following the model account: your own
+    mix always, others with custom settings."""
     return spec.own or settings != validate_settings(spec, None)
 
 
@@ -81,14 +83,17 @@ def _confirm_above(spec: StrategySpec, level: str, user: User, confirm_above: bo
                                             "confirm to go ahead.")
 
 
+LOSS_LIMIT_RANGE = (1, 95)
+
+
 def _loss_limit(level: str, pct: float | None) -> float:
-    options = loss_limit_options(level)
+    """The typed loss limit, or the level's drawdown budget (our recommendation) when none is given."""
     if pct is None:
-        return float(options[-1])
-    if pct not in options:
-        raise bad_request("bad_loss_limit", f"The loss limit can be {', '.join(map(str, options[:-1]))} or "
-                                            f"{options[-1]} percent.")
-    return float(pct)
+        return float(loss_limit_options(level)[-1])
+    low, high = LOSS_LIMIT_RANGE
+    if not low <= pct <= high:  # NaN fails too
+        raise bad_request("bad_loss_limit", f"The loss limit must be from {low} to {high} percent.")
+    return round(float(pct), 1)
 
 
 def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
@@ -147,37 +152,57 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
                          title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
-                                + ("Your own mix, not tested by the lab." if spec.own
-                                   else "Placeholder strategy, not tested by the lab."))
+                                + ("Your own mix, not one of ours." if spec.own else "Pretend money."))
         session.commit()
     starting_position(session, sub, now)
     return sub
 
 
-def history(spec: StrategySpec, now: datetime) -> dict[str, list[Bar]]:
-    """The API's own closed 5-minute bars for the strategy's coins, enough for decide()."""
-    since = int(now.timestamp()) - (spec.history_hours + 1) * 3600
-    p = get_prices()
-    return {c: [Bar(b.t, b.open, b.high, b.low, b.close) for b in p.candles(c, since)] for c in spec.coins}
+def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
+    """decide()'s state for a subscription that leaves the model account for its own settings. The API never ran
+    decide() for it, and a first run with no state can trade away what it holds (the dip buyer would sell its BTC
+    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, at the
+    price of its latest buy."""
+    state_holding = by_slug(sub.strategy).state_holding
+    if state_holding is None:
+        return {}
+    pool = accounts.get_pool(session, sub.account_id, sub.id)
+    bought: dict[str, float] = {}
+    if pool is not None:
+        for coin in accounts.holdings(session, pool.id):
+            last = session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
+                                   .order_by(Fill.at.desc())).first()
+            quote = get_prices().quote(coin)
+            price = last.price if last is not None else quote.price if quote is not None else None
+            if price is not None:
+                bought[coin] = float(price)
+    return state_holding(bought)
+
+
+def refresh_defaults(session: Session) -> None:
+    """At startup. A subscription that follows the model account runs on today's defaults, so its stored settings
+    say so: a default can change between versions (the dip buyer's stop-loss went from 3% to off on 2026-12-05) and
+    the alpha has no migrations. Without this the app would show a setting nothing acts on."""
+    for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(False),
+                                                          Subscription.status != "stopped")):
+        entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
+        if entry is not None and not entry.spec.own:
+            defaults = validate_settings(entry.spec, None)
+            if sub.settings != defaults:
+                sub.settings = defaults
+    session.commit()
 
 
 def starting_position(session: Session, sub: Subscription, now: datetime) -> list[SubmitResult]:
-    """Brings the new sleeve to the strategy's current targets: the engine's latest for default settings (the
-    API's own decide() until the engine has reported), its own decide() for custom settings. Commits."""
-    entry = by_slug(sub.strategy)
+    """Brings a new sleeve on the default settings to the engine's latest targets. Everything else starts in cash and
+    waits for the engine, which is the only one that decides: a subscription on its own settings (and Your own mix)
+    gets its starting position at the engine's next check, within a minute; one on the defaults before the engine
+    has reported follows its first signals. Commits."""
     ma = None if sub.custom_settings else session.get(ModelAccount, sub.strategy)
-    if ma is not None:
-        targets = {c: float(v) for c, v in (ma.targets or {}).items()}
-        why = f"Starting position: {mix_text(targets)}, the same as the strategy's model account."
-    else:
-        state: dict[str, Any] = {}
-        d = entry.decide(history(entry.spec, now), sub.settings, state, now)
-        sub.state = state
-        if d is None:
-            session.commit()
-            return []
-        targets = d.targets
-        why = d.reason if d.reason.startswith("Starting position") else f"Starting position: {d.reason}"
+    if ma is None:
+        return []
+    targets = {c: float(v) for c, v in (ma.targets or {}).items()}
+    why = f"Starting position: {mix_text(targets)}, the same as the strategy's model account."
     return emit(session, sub, targets, why, now, "start")
 
 
@@ -225,8 +250,8 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
            loss_limit_pct: float | None = None, status: str | None = None, confirm_above: bool = False) -> None:
     """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
-    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`, and moved to a
-    lower level its loss limit comes down to that level's most. Turned back on, or switched to another mode, it
+    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`. Turned back on,
+    or switched to another mode, it
     catches up on the trades it is owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
@@ -242,17 +267,15 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                 level = level_of(spec, full)
                 if level != risklevels.strategy_level(spec, sub.settings):  # only your own mix's level can move
                     _confirm_above(spec, level, user, confirm_above)
+                followed = not sub.custom_settings
                 sub.settings, sub.custom_settings = full, _custom(spec, full)
+                if followed and sub.custom_settings:
+                    sub.state = _state_holding(session, sub)
                 catchup.forget(session, sub.id)
                 changes.append("settings changed" + ("" if spec.own else
-                                                     " (custom: the app decides for you every 5 minutes)"
+                                                     " (custom: the engine decides with them every 5 minutes)"
                                                      if sub.custom_settings else " (back to the defaults)"))
-                most = loss_limit_options(level)[-1]
-                if sub.loss_limit_pct > most and loss_limit_pct is None:
-                    sub.loss_limit_pct = float(most)
-                    changes.append(f"loss limit {most}%, the most for the "
-                                   f"{risklevels.get_level(level)['name']} level")
-        if loss_limit_pct is not None:  # checked even when unchanged: the settings may have lowered the level
+        if loss_limit_pct is not None:
             limit = _loss_limit(level_of(spec, sub.settings), loss_limit_pct)
             if limit != sub.loss_limit_pct:
                 sub.loss_limit_pct = limit

@@ -1,9 +1,10 @@
 # The whole testnet alpha on one Linux box (pretend money only): Postgres, the API serving the web app, and one
-# engine per placeholder strategy. Settings and passwords come from .env next to this file (git-ignored; the names
-# are in .env.example). Run from the repo root:
+# engine per strategy (six: our five and Your own mix). Settings and passwords come from .env next to this file
+# (git-ignored; the names are in .env.example). Run from the repo root:
 #   docker compose up -d --build     then open http://localhost:8000
 # The AWS dev box runs this file through deploy/devbox/install.sh.
-# Memory limits fit the dev box (2 GB plus 2 GB swap) next to its Valkey. Measured with docker stats: Postgres about
+# Memory limits (about 2.7 GB in all, far above what is used) fit the dev box's 2 GB plus 2 GB swap next to its
+# Valkey. Measured with docker stats: Postgres about
 # 60 MB, the API about 90 MB, each engine 95 to 115 MB (about 150 MB at most in longer runs).
 
 x-logging: &logging # keep at most 30 MB of logs per container
@@ -84,6 +85,10 @@ services:
     build: { context: ., dockerfile: services/engine/Dockerfile }
     environment: { <<: *engine-env, STRATEGY: steady-mix }
 
+  engine-cash-first-mix:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: cash-first-mix }
+
   engine-dip-buy-btc:
     <<: *engine
     environment: { <<: *engine-env, STRATEGY: dip-buy-btc }
@@ -91,6 +96,28 @@ services:
   engine-momentum-bold:
     <<: *engine
     environment: { <<: *engine-env, STRATEGY: momentum-bold }
+
+  engine-momentum-explorer:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: momentum-explorer }
+
+  # Your own mix has no model account: this engine only decides for the customers who set one up. Healthy while
+  # the API has answered it with their list in the last 2 minutes (it asks every 5 seconds).
+  engine-own-mix:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: own-mix }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, time
+          raise SystemExit(0 if time.time() - os.path.getmtime("/tmp/osprey-engine-work") < 120 else 1)
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 3m
 
   # Optional public https address for the web app (a free Cloudflare quick tunnel; a new address each start).
   # Start it with: docker compose --profile tunnel up -d tunnel   (deploy/devbox/tunnel.sh prints the address)

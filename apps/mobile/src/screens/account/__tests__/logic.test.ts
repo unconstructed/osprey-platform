@@ -8,7 +8,10 @@ import {
   limitsPatch,
   limitsSummary,
   listCoins,
+  lossLimitPicks,
   lossLimitsPatch,
+  readLossLimit,
+  SUGGESTED_LOSS_LIMITS,
   lossLimitsSummary,
   optionalAmount,
   pauseText,
@@ -68,6 +71,14 @@ describe('limits', () => {
     expect(limitsPatch(none, { maxPerTradeUsd: null, maxPerDayUsd: 800, slippagePct: 2 })).toEqual({ maxPerDayUsd: 800 });
     expect(lossLimitsPatch(LIMITS, { daily: null, weekly: 5 })).toBeNull();
     expect(lossLimitsPatch(LIMITS, { daily: 3, weekly: null })).toEqual({ dailyLossLimitPct: 3, weeklyLossLimitPct: null });
+    // typed: empty is off, a number in range is the limit, anything else can't be saved
+    expect(readLossLimit('')).toBeNull();
+    expect(readLossLimit('7.5')).toBe(7.5);
+    expect(readLossLimit('0.2')).toBeUndefined();
+    expect(readLossLimit('abc')).toBeUndefined();
+    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('abc') })).toBeNull();
+    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('5') })).toEqual({ dailyLossLimitPct: 7.5 });
+    expect(lossLimitPicks(SUGGESTED_LOSS_LIMITS.steady.daily)).toEqual([2, 4, 8]);
   });
 
   it('keeps a stored value outside the choices as a choice', () => {

@@ -5,7 +5,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidateAll, useAccount, useApi, useInbox, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Choice, ConfirmSheet, Led, Meta, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -100,8 +100,7 @@ export function AccountScreen() {
           <Row
             first
             label="Risk level"
-            detail={level ? `${level.name}. ${PLACEHOLDER_NOTE}.` : levels.error ? levels.error.message : 'Loading'}
-            right={<PlaceholderBadge />}
+            detail={level ? level.name : levels.error ? levels.error.message : 'Loading'}
             onPress={() => nav.push({ name: 'level' })}
           />
           <Row label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />

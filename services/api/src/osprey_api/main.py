@@ -26,7 +26,7 @@ from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
 
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
-               "trading.subscriptions", "trading.strategy_runner", "trading.catchup", "freepool.rules",
+               "trading.subscriptions", "trading.catchup", "freepool.rules",
                "freepool.recurring"]
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
@@ -63,6 +63,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     set_settings(settings)
     set_clock(clock)
     db.configure(settings.database_url)
+    with db.session_scope() as s:
+        importlib.import_module("osprey_api.trading.subscriptions").refresh_defaults(s)
     set_prices(PriceService(feed or CoinbaseFeed()))
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()

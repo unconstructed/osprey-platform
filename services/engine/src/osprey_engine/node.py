@@ -1,7 +1,9 @@
-"""`python -m osprey_engine --strategy <slug>`: one Nautilus LiveNode for one placeholder strategy.
+"""`python -m osprey_engine --strategy <slug>`: one Nautilus LiveNode for one strategy.
 
 Coinbase public market data (no keys) in, a Sandbox model account (pretend 10,000 USD, 0.3% placeholder fee)
-traded, signals and status out to the Osprey API."""
+traded on the default settings, signals and status out to the Osprey API. On the same bars it decides for every
+customer on their own settings and sends those decisions to the API too. `own-mix` has no model account: its
+engine only decides for customers."""
 
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ import os
 import threading
 import time
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 from nautilus_trader.adapters.coinbase import (
@@ -32,6 +35,7 @@ from .coinbase import fetch_history
 from .strategy import FEE_RATE, USD, VENUE, ModelAccountStrategy
 
 START_USD = 10_000.0  # pretend money
+ALIVE_FILE = Path("/tmp/osprey-engine-work")  # touched when the API answers with the work list (compose.yaml)
 log = logging.getLogger("osprey_engine")
 
 
@@ -68,16 +72,14 @@ def build_node(strategy: ModelAccountStrategy) -> LiveNode:
 
 
 def main(argv: list[str] | None = None) -> int:
-    slugs = ", ".join(e.spec.slug for e in ALL if not e.spec.own)  # your own mix has no model account
-    parser = argparse.ArgumentParser(prog="python -m osprey_engine", description="Run one placeholder strategy.")
+    slugs = ", ".join(e.spec.slug for e in ALL)
+    parser = argparse.ArgumentParser(prog="python -m osprey_engine", description="Run one strategy.")
     parser.add_argument("--strategy", default=os.environ.get("STRATEGY"), help=f"one of: {slugs} (or STRATEGY)")
     args = parser.parse_args(argv)
     if not args.strategy:
         parser.error(f"pick a strategy with --strategy or STRATEGY: {slugs}")
     try:
         entry = by_slug(args.strategy)
-        if entry.spec.own:
-            raise KeyError(args.strategy)
     except KeyError:
         parser.error(f"unknown strategy {args.strategy!r}; pick one of: {slugs}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -88,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     if not token:
         log.warning("ENGINE_TOKEN is not set, so the API will refuse signals")
     spec = entry.spec
-    log.info("Starting %s (placeholder strategy, pretend money); warming up %d hours", spec.slug, spec.history_hours)
+    log.info("Starting %s (pretend money); warming up %d hours", spec.slug, spec.history_hours)
 
     boundary = closed_boundary(time.time())
     with httpx.Client(timeout=15.0) as http:
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         book.load(coin, bars)
     log.info("Warm-up: %s", ", ".join(f"{c} {len(book.closed[c])} bars" for c in book.coins))
 
-    outbox = Outbox(api_url, token, spec.slug)
+    outbox = Outbox(api_url, token, spec.slug, alive=ALIVE_FILE)
     stop = threading.Event()
     threading.Thread(target=outbox.run, args=(stop,), name="outbox", daemon=True).start()
     node = build_node(ModelAccountStrategy(entry, book, outbox, start_usd=START_USD))

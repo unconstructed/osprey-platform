@@ -22,9 +22,12 @@ A tester uses the app like a customer, with pretend money (10,000 USD to start) 
 **Not in the alpha:** real money, mainnet, real swaps (0x has no Base Sepolia), real banks or ramps, push
 notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab strategies.
 
-**Placeholders must say so.** Every placeholder strategy, settings range, risk-level value, label or number is
-marked `placeholder` in data and shown in the app as "Placeholder, not tested by the lab" (or similar plain words).
-Backtests don't exist yet: show "No backtest yet", never a made-up number.
+**Placeholders are marked in data, not in the app** (owner, 2026-12-05: "don't say that in the damn app"). Every
+stand-in strategy, range and risk-level value keeps `placeholder: true` (or its level's `placeholderFields`) in data,
+for us and the admin tools; the app no longer shows "Placeholder, not tested by the lab" or "No backtest yet". The
+app still never shows a made-up number: a strategy's record is its model account's live record only. Before real
+money, cards must say what each strategy's evidence is (the lab's own studies of momentum and dip timing found no
+edge).
 
 ## 2. Layout and processes
 
@@ -33,8 +36,8 @@ apps/mobile/            Expo app (web + Expo Go). Talks to the API only (plus Pr
 packages/shared/        TS types (src/index.ts, src/api.ts), risk-levels.json, fixtures/ (contract examples)
 services/strategies/    osprey_strategies: placeholder decision functions, pure Python, no I/O
 services/api/           osprey_api: FastAPI app: accounts, trade router, risk checks, rules, scheduler, bank, ...
-services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, emit signals to the API
-compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box; deploy/devbox/ for the AWS box
+services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, send signals and each customer's decisions to the API
+compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box; deploy/devbox/ for the AWS box
 ```
 
 - **One API process** (uvicorn, one worker) holds the HTTP API and the scheduler (a background thread). Money
@@ -76,7 +79,7 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
 |---|---|---|---|---|---|---|
 | `cash-first` | Cash-first | BTC, ETH, USDC | 70 | 20 | 15 | false |
 | `steady` | Steady | BTC, ETH, USDC | 20 | 60 | 35 | false |
-| `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | true |
+| `balanced` | Balanced | BTC, ETH, SOL, LINK, USDC | 10 | 70 | 45 | false |
 | `bold` | Bold | BTC, ETH, SOL, LINK, AAVE, UNI, AERO, AVAX, USDC | 0 | 70 | 60 | false |
 | `explorer` | Explorer | every coin in `COINS` | 0 | 70 | 75 | false |
 
@@ -84,6 +87,10 @@ compose.yaml            postgres + api + engine-<strategy> x3, for any Linux box
   other value is a placeholder and listed in that level's `placeholderFields`. Levels are ordered as in the table
   (index = how much risk). Each level also has `forWho` (one plain sentence). Bold's and Explorer's one-coin cap is
   70 (owner, 2026-12-04), so no level is stricter on one coin than a lower one; still a placeholder for the lab.
+  `stopLossRequired` is false at every level (owner, 2026-12-05: a strategy's stop-loss is the customer's choice;
+  the loss limit is the guard). The lab's file still says true for Balanced and should follow. Nothing reads the
+  field: strategies don't enforce it and the app doesn't show it. Rules keep their own required stop-loss
+  (section 8).
 - `fixtures/api/*.json`: example responses written by the API's tests; a TS test checks they match `api.ts`
   (`satisfies`), so the two halves can't drift.
 
@@ -140,42 +147,63 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 
 ## 7. Strategies and the engine
 
-- `services/strategies` (`osprey_strategies`) holds the three **placeholder** strategies as pure decision
+- `services/strategies` (`osprey_strategies`) holds the five **stand-in** strategies (one per risk level; `placeholder: true`) as pure decision
   functions, and Your own mix (`own_mix.py`, section 7), which stays in the platform when the lab's package arrives. Each module exports `SPEC` (slug, name, level, summary, howItWorks list, risks list, coins, settings)
   and `decide(history, settings, state, now) -> Decision | None`:
   - `history`: per coin, 5-minute bars (start `t` in unix seconds, `open`, `high`, `low`, `close`), oldest first;
   - `state`: a JSON-able dict the function may update (positions, high-water marks, last rotation);
   - `Decision`: `targets` (coin -> share of the sleeve, 0 to 1, cash is the rest) and `reason` (one plain-English
     line, for example "BTC fell 5.2% from its 24-hour high"). `None` = no change.
-- Settings move in steps: each setting has `options` (the only values allowed) and a `default`. All ranges are
+- Settings are typed (owner, 2026-12-05: "our recommendations but allow user to override with their typed value"):
+  each setting has `options` (our quick picks), a `default` (our recommendation) and `min`/`max`; any whole number in
+  the range is accepted. A level's limits still cap what is held (`apply_guardrails`). All ranges are
   placeholders. The lineup (thresholds chosen so a tester sees trades within hours, and labeled so):
 
 | slug | level | idea | settings (default) |
 |---|---|---|---|
-| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 20-60 (40), btcSplitPct 50-80 (60), bandPct 10/20/30/50 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells on a bounce or a stop-loss | dropPct 2/3/5/8 (3), buySharePct 25/50/75 (50), takeProfitPct 2/3/5/8 (3), stopLossPct 2/3/5/8 (3), lookbackHours 6/24/72 (24) |
-| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 2/3/4 (3), lookbackHours 24/72/168 (72), rotateHours 6/24/168 (24) |
+| `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
+| `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
+| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
+| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
 
-  Every subscription also has `lossLimitPct` (options 5-step from 5 up to the level's drawdown budget; default the
-  budget): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
+  Every subscription also has `lossLimitPct` (typed, 1 to 95, one decimal; `lossLimitOptions` are quick picks in
+  steps of 5 up to the level's drawdown budget, and the budget is the default and our recommendation): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
 - **The engine** (`services/engine`) runs one Nautilus `LiveNode` per strategy: Coinbase market data (public, no
   keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
   that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
   targets, and POSTs a signal to the API for each coin whose target changed. It warms up with recent history
-  (Coinbase REST candles) at start, and POSTs model-account status every 5 minutes. A **parity test** replays a
+  (Coinbase REST candles) at start, and POSTs model-account status every 5 minutes. The same Nautilus `Strategy`
+  also decides for **every customer on their own settings** (owner, 2026-12-05: "wasnt the point to have nautalis
+  trade user preferences"): every 5 seconds it fetches its strategy's work list from the API (each such
+  subscription's settings and `decide()` state), calls `decide()` for each on the engine's own bars, once per bar
+  and again at once when the settings change, and POSTs the decisions. The engine keeps nothing per customer:
+  settings and state live in the API's database, so a restart loses nothing. `own-mix` gets an engine too (six in
+  all), with no model account. A **parity test** replays a
   fixed bar series through Nautilus (`BacktestEngine`, same `Strategy` class) and checks it makes the same
-  decisions as calling `decide()` directly. If Nautilus's Coinbase live client cannot work, fall back to feeding
+  decisions as calling `decide()` directly, for the model account and for a customer on their own settings. If Nautilus's Coinbase live client cannot work, fall back to feeding
   Coinbase REST bars into the node yourself, keep the same `Strategy` class, and say so in the engine README.
 - **Signals** follow `packages/shared` `Signal` (camelCase JSON): `id`, `strategy`, `coin`, `direction`,
   `targetShare`, `reason`, `priceAtDecision`, `createdAt`, `expiresAt` (created + 15 minutes).
 - **Who decides for each user:** subscriptions on default settings follow engine signals: the router sizes each
   sleeve to `targetShare` of the sleeve's value (buy or sell the difference; skip under 1 USD). Subscriptions with
-  custom settings are decided by the API itself: every 5 minutes it runs `decide()` with that subscription's
-  settings and state on the API's own 5-minute candles, and turns changed targets into per-subscription signals.
-  On subscribe, the sleeve is brought to the strategy's current targets at once ("Starting position"), in the
-  chosen mode: the engine's latest targets for default settings, the API's own `decide()` otherwise.
+  custom settings are decided by the engine too, one by one (above): the API never runs `decide()`. It hands the
+  engine the work list (`GET /internal/strategies/{slug}/work`: `id`, `settings`, `state` and a `rev`, a hash of
+  settings and state) and takes its decisions (`POST /internal/decisions`): each one saves the new state and, when
+  the targets changed, becomes per-subscription signals through the same router and risk checks. A decision counts
+  only if its `rev` still matches (so one made from older settings or state is dropped, and the engine decides
+  again from the new list), the subscription is still active and on custom settings, and it is under 15 minutes old.
+  On subscribe, a default-settings sleeve is brought to the engine's latest targets at once ("Starting position"),
+  in the chosen mode; with no model account yet it holds cash until the engine's first signals. A custom-settings
+  sleeve starts in cash and gets its starting position from the engine's first decision, within about 10 seconds.
+  With no engine running, custom-settings subscriptions and Your own mix do not trade.
+  A subscription that leaves the defaults while it holds coins keeps its position: a strategy that tracks one (the
+  dip buyer) gets its state from the sleeve, each coin at the price of its latest buy, so turning a stop-loss on
+  does not sell and start over. A subscription on the defaults stores today's defaults: at startup the API brings
+  those rows up to date, so a default that changes between versions (the dip buyer's stop-loss, 3% to off) never
+  leaves the app showing a setting nothing acts on.
 - **Catch-up** (owner decision, 2026-11-30: "i agree with making the server retry, trades are important"): a
-  subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
+  subscription's money follows its strategy's latest targets. A trade toward them (a signal, an engine decision on custom settings, the
   starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
   the strategy's next decision for that coin (an older decision's waiting approval never replaces or clears it) and
   dropped when the subscription's settings change. A newer decision for a coin also cancels the sleeve's older trade
@@ -197,14 +225,14 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   strategy is back on.", then its own reason.
 - A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
-  BTC, ETH and cash in the shares they pick: crypto share 10-100% and BTC's part of it 0-100%, both in steps of 10,
-  and a drift band of 10, 20, 30 or 50% of a coin's share. It trades back to the mix at the start, when the mix
-  changes, and when a coin leaves its band. It is never run by the engine (no model account, no track record, not a
-  placeholder of ours); the API decides it every 5 minutes like custom settings (`customSettings` is always true).
+  BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
+  band of 5-100% of a coin's share (typed, any whole number, with quick picks like every strategy's settings). It trades back to the mix at the start, when the mix
+  changes, and when a coin leaves its band. It has no model account, no track record and no signals (it is not a
+  placeholder of ours); its own engine decides each one like custom settings (`customSettings` is always true).
   Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
   16% ETH, 60% cash); a mix that fits no level is refused. Above the user's level it needs `confirmAboveLevel`, when
-  subscribing and when a change raises its level. Its loss limit choices go up to its level's budget, and a change to
-  a lower level brings a higher limit down to that budget. Its trades get its level's limits like any strategy's.
+  subscribing and when a change raises its level. Its loss limit is typed like any subscription's (1 to 95; the quick
+  picks go up to its level's budget), and a change of level keeps the limit the customer typed. Its trades get its level's limits like any strategy's.
   The old "at most N rebalances a month" and "reset every N days" options are gone.
 
 ## 8. Rules and recurring buys (the free pool)
@@ -214,7 +242,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
   check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
-- **Rule templates** (simple mode; a stop-loss is required on both):
+- **Rule templates** (simple mode; a stop-loss is required on both). Every setting is typed, like a strategy's:
+  the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
+  value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers):
   - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
     cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash it started with is
     used. The dip resets when the price makes a new high.
@@ -229,7 +259,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; options 2, 3, 5, 10, 15, 20). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
+  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level: 2/4, 4/8, 6/12, 8/16 and
+  10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
+  2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
+  each suggestion can be set where it trips on a bad stretch and not on an ordinary one). When hit: pause everything automatic (strategies, rules, recurring buys), inbox + ledger; it doesn't sell. The user resumes by hand; strategies then catch up (section 7).
 - **Pause everything:** stops all automatic trading, cancels pending approvals and revokes the permission.
   Resume turns trading back on; the permission must be granted again. Strategies catch up to their latest targets
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
@@ -270,7 +303,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   (`/api/admin/*`): `Bearer <ADMIN_TOKEN>`. Unset token = endpoint refused. **Dev tools** (`/api/dev/*`, and
   `devTools: true` in `/api/me`) only when `DEV_TOOLS=1`.
 - **Scheduler jobs** (each callable directly with a `now` in tests): prices every 15 s; candles every 5 min;
-  custom-settings strategy runs, catch-up and recurring-buy retries, rules, value snapshots and loss
+  catch-up and recurring-buy retries, rules, value snapshots and loss
   limits every 5 min (rules every minute); recurring buys, approval expiry, bank transfers and permission expiry every
   30 s.
 - **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
@@ -301,7 +334,7 @@ type Strategy = { slug: string; name: string; level: RiskLevelId; summary: strin
   risks: string[]; coins: TradeCoin[]; placeholder: boolean; own: boolean; halted: boolean; settings: StrategySetting[];
   lossLimitOptions: number[]; modelAccount: ModelAccount | null };
 type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
-  options: number[]; default: number };
+  options: number[]; default: number; min: number; max: number };  // options: quick picks; default: recommended
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
@@ -357,6 +390,8 @@ the last item you have):
 | `GET /tax-export.csv` | | CSV |
 | `POST /internal/signals` | `{ signals: Signal[] }` | `{ accepted, duplicates }` |
 | `POST /internal/model-accounts/{slug}` | `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }` | `{ ok }` |
+| `GET /internal/strategies/{slug}/work` | | `{ subscriptions: [{ id, settings, state, rev }] }` (active, on custom settings, account open) |
+| `POST /internal/decisions` | `{ decisions: [{ subscriptionId, rev, state, targets?, reason?, at }] }` (at most 500) | `{ applied, dropped }` |
 | `POST /admin/kill-switch` · `/admin/strategies/{slug}/halt` | `{ on }` · `{ halted }` | `{ ok }` |
 | `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine, for the caller's own subscriptions only) |
 | `POST /dev/finish-transfers` | | `Bank` |
@@ -369,9 +404,9 @@ shows the Privy wallet (web).
 - **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
   skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** your level (change it: warning and confirm when raising), level filter, honest cards
-  (placeholder badge, summary, risks, the model account's live record, "No backtest yet", "above your level"
-  warning), detail with how it works, settings in steps, allocation, mode, loss limit, subscribe; manage a
+- **Strategies:** your level (a slider: drag or tap to pick, then Confirm; raising says what it means first), level
+  filter, honest cards (summary, risks, the model account's live record, a bar of what it holds, "above your level"
+  warning), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
@@ -386,7 +421,7 @@ shows the Privy wallet (web).
 
 ## 14. Running and deploying (phase 3)
 
-- Local: `compose.yaml` (postgres, api with the web build, engine x3) or each service with `uv run`.
+- Local: `compose.yaml` (postgres, api with the web build, engine x5) or each service with `uv run`.
 - AWS dev box (`infra/README.md`, no inbound ports): the API and engines run in Docker on the box next to its
   Postgres; the tester reaches the web app with an SSM port forward (`localhost:8000`, listed in Privy's allowed
   domains); for the phone, a free Cloudflare quick tunnel and `EXPO_PUBLIC_API_URL`. Tokens are generated on the

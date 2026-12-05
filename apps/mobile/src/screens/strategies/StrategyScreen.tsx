@@ -1,25 +1,31 @@
 import { COIN_NAMES } from '@osprey/shared';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Led, Loaded, PLACEHOLDER_NOTE, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { isAboveLevel, LEVEL_NAMES, mixText } from './logic';
-import { AboveLevelNote, LevelTag, Lines, ModelRecordView, shared, StepsView } from './parts';
+import { defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { AboveLevelNote, LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 
-/** One strategy: how it works, risks, coins, its model account, its settings in steps, and Subscribe. */
+/** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
   const { me } = useSession();
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
+  const levels = useApi('riskLevels', api.getRiskLevels);
   const strategy = q.data;
+  // What's typed in the settings; null until something is, so our recommendations show.
+  const [typed, setTyped] = useState<Record<string, string> | null>(null);
+  const texts = typed ?? (strategy ? settingTexts(defaultSettings(strategy)) : {});
+  const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
 
   // The screen's one action, in the thumb zone.
@@ -27,8 +33,8 @@ export function StrategyScreen({ slug }: { slug: string }) {
     <Button
       label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
-      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug })}
-      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : null}
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values })}
+      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : read.problem}
     />
   ) : undefined;
 
@@ -38,7 +44,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
         {(s) => {
           return (
             <>
-              <Section n="01" title="Strategy" meta={s.own ? undefined : <PlaceholderBadge />}>
+              <Section n="01" title="Strategy">
                 <Card padded>
                   <View style={shared.head}>
                     {s.own ? <Text style={text.label}>Level comes from your mix</Text> : <LevelTag level={s.level} />}
@@ -51,7 +57,6 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   </View>
                   <Text style={[text.title, shared.gap8]}>{s.name}</Text>
                   <Text style={[text.body, shared.gap8]}>{s.summary}</Text>
-                  {s.own || s.summary.includes('Placeholder') ? null : <Text style={[text.fine, shared.gap8]}>{`${PLACEHOLDER_NOTE}.`}</Text>}
                   {!s.own && isAboveLevel(s.level, me.riskLevel) ? (
                     <View style={shared.gap16}>
                       <AboveLevelNote level={s.level} mine={me.riskLevel} />
@@ -85,7 +90,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
               <Section n="05" title={s.own ? 'Track record' : 'Model account'}>
                 <Card padded>
                   {s.own ? (
-                    <Text style={text.body}>None: it’s your mix, not one of our strategies, so there is no model account or backtest.</Text>
+                    <Text style={text.body}>None: it’s your mix, not one of our strategies, so there is no model account.</Text>
                   ) : (
                     <>
                       <ModelRecordView ma={s.modelAccount} />
@@ -95,24 +100,23 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="06" title="Settings" meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
+              <Section n="06" title="Settings">
                 <Card padded>
-                  <Text style={text.body}>Each setting moves in steps. The dark step is the default; you pick yours when you subscribe.</Text>
-                  {s.settings.map((setting) => (
-                    <View key={setting.key} style={shared.gap24}>
-                      <Text style={text.name}>{setting.label}</Text>
-                      <Text style={[text.fine, shared.gap4]}>{setting.help}</Text>
-                      <StepsView setting={setting} />
-                    </View>
-                  ))}
+                  <Text style={text.body}>Tap one of our picks or type your own value. The bar shows what it would hold. Subscribe below starts it with what you set here.</Text>
+                  <MixBar preview={mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level))} style={shared.gap16} />
+                  <View style={shared.gap24}>
+                    <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
+                  </View>
+                  {!s.own && isCustom(s, read.values) ? (
+                    <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} />
+                  ) : null}
                   <View style={shared.gap24}>
                     <Text style={text.name}>Loss limit</Text>
                     <Text style={[text.fine, shared.gap4]}>
                       {s.own
-                        ? 'Pauses it when it falls this far below its own peak. Nothing is sold. Its choices go up to your mix’s level’s budget for falls; these are for the default mix.'
-                        : `Pauses the strategy when it falls this far below its own peak. Nothing is sold. Default ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
+                        ? 'Pauses it when it falls this far below its own peak. Nothing is sold. You set it when you start; we recommend your mix’s level’s budget for falls.'
+                        : `Pauses the strategy when it falls this far below its own peak. Nothing is sold. You set it when you subscribe; we recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
                     </Text>
-                    <StepsView setting={{ key: 'lossLimitPct', label: 'Loss limit', help: '', unit: '%', options: s.lossLimitOptions, default: s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0 }} />
                   </View>
                 </Card>
               </Section>

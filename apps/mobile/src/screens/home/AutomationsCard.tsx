@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PermissionWarning } from '../../components/PermissionWarning';
-import { Card, ModeBadge, PlaceholderBadge, Row } from '../../components/ui';
+import { Card, ModeBadge, Row } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission, runText, type Runnable } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -14,7 +14,7 @@ import { describeSchedule, localOffsetMinutes } from '../trade/schedule';
 // Your own tools on the free pool: rules and recurring buys, each with its mode. Tap to change one. (Your own mix is a
 // strategy, with its own share of the money.)
 
-type Line = { key: string; label: string; detail: string; mode: 'auto' | 'approve'; route: Route; placeholder?: boolean };
+type Line = { key: string; label: string; detail: string; mode: 'auto' | 'approve'; route: Route };
 type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
 
 const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: typeof r.params.coin === 'string' ? [r.params.coin as TradeCoin] : [] });
@@ -57,7 +57,6 @@ export function AutomationsCard({
       detail: `${state(ruleItem(r), paused, permission)}${r.lots.length ? ` · ${r.lots.length} open ${r.lots.length === 1 ? 'buy' : 'buys'}` : ''}`,
       mode: r.mode,
       route: { name: 'rule', id: r.id } as Route,
-      placeholder: true,
     })),
     ...recurring.map((b) => ({
       key: b.id,
@@ -70,7 +69,6 @@ export function AutomationsCard({
   const blocked = anyNeedsPermission(automationRunnables(rules, recurring), paused, permission);
   const badges = (l: Line): ReactNode => (
     <View style={styles.badges}>
-      {l.placeholder ? <PlaceholderBadge /> : null}
       <ModeBadge mode={l.mode} />
     </View>
   );

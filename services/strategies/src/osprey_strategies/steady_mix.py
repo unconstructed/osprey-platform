@@ -1,4 +1,5 @@
-"""Placeholder: BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band."""
+"""BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band. Steady mix and, with a smaller
+crypto share, Cash-first mix. Stand-ins for the alpha, not the lab's approved strategies."""
 
 from __future__ import annotations
 
@@ -6,41 +7,77 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from .base import Bar, Decision, Setting, StrategySpec, apply_guardrails, mix_text, pct_text, validate_settings
+from .base import (
+    Bar,
+    DecideFn,
+    Decision,
+    Setting,
+    StrategySpec,
+    apply_guardrails,
+    mix_text,
+    pct_text,
+    validate_settings,
+)
+
+HOW = (
+    "Splits the money into BTC, ETH and cash in the shares you choose.",
+    "Watches the mix every 5 minutes as prices move.",
+    "When a coin drifts too far from its share, it trades back to the set mix.",
+)
+BAND = Setting("bandPct", "Drift band",
+               "How far a coin may drift from its share, as a percent of that share, before it rebalances.", "%",
+               (10, 20, 30, 50), 30, 5, 100)
+BTC_SPLIT_HELP = "How much of the crypto share is BTC. The rest is ETH."
 
 SPEC = StrategySpec(
     slug="steady-mix",
     name="Steady mix",
     level="steady",
-    summary="Keeps BTC, ETH and cash at a set mix. Placeholder, not tested by the lab.",
-    how_it_works=(
-        "Splits the money into BTC, ETH and cash in the shares you choose.",
-        "Watches the mix every 5 minutes as prices move.",
-        "When a coin drifts too far from its share, it trades back to the set mix.",
-    ),
+    summary="Keeps BTC, ETH and cash at a set mix, and trades back to it when prices pull it away.",
+    how_it_works=HOW,
     risks=(
         "BTC and ETH can fall a lot, and the crypto part falls with them.",
         "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
-        "Placeholder settings, not tested by the lab. No backtest yet.",
+        "Every rebalance pays a fee, so a narrow drift band costs more.",
     ),
     coins=("BTC", "ETH"),
     settings=(
-        Setting("cryptoSharePct", "Crypto share", "How much is in BTC and ETH. The rest stays in cash.", "%",
-                (20, 30, 40, 50, 60), 40),
-        Setting("btcSplitPct", "BTC part of the crypto", "How much of the crypto share is BTC. The rest is ETH.", "%",
-                (50, 60, 70, 80), 60),
-        Setting("bandPct", "Drift band",
-                "How far a coin may drift from its share, as a percent of that share, before it rebalances.", "%",
-                (10, 20, 30, 50), 30),
+        Setting("cryptoSharePct", "Crypto share",
+                "How much is in BTC and ETH. The rest stays in cash (at least 20% at the Steady level).", "%",
+                (20, 30, 40, 50, 60), 40, 5, 80),
+        Setting("btcSplitPct", "BTC part of the crypto", BTC_SPLIT_HELP, "%", (50, 60, 70, 80), 60, 0, 100),
+        BAND,
+    ),
+    history_hours=1,
+)
+
+CASH_FIRST = StrategySpec(
+    slug="cash-first-mix",
+    name="Cash-first mix",
+    level="cash-first",
+    summary="Mostly cash, with a small part in BTC and ETH, and trades back to that mix when prices pull it away.",
+    how_it_works=HOW,
+    risks=(
+        "The small crypto part can still fall a lot. Most of the money sits in cash and doesn't.",
+        "With most of it in cash, it also gains little when BTC and ETH rise.",
+        "Every rebalance pays a fee, so a narrow drift band costs more.",
+    ),
+    coins=("BTC", "ETH"),
+    settings=(
+        Setting("cryptoSharePct", "Crypto share",
+                "How much is in BTC and ETH. The rest stays in cash (at least 70% at the Cash-first level).", "%",
+                (10, 20, 30), 20, 5, 30),
+        Setting("btcSplitPct", "BTC part of the crypto", BTC_SPLIT_HELP, "%", (40, 50, 60), 50, 0, 100),
+        BAND,
     ),
     history_hours=1,
 )
 
 
-def targets_for(settings: Mapping[str, int]) -> dict[str, float]:
+def targets_for(settings: Mapping[str, int], level: str = SPEC.level) -> dict[str, float]:
     crypto = settings["cryptoSharePct"] / 100
     btc = crypto * settings["btcSplitPct"] / 100
-    return apply_guardrails({"BTC": btc, "ETH": crypto - btc}, SPEC.level)
+    return apply_guardrails({"BTC": btc, "ETH": crypto - btc}, level)
 
 
 def _drifted(weights: Mapping[str, float], then: Mapping[str, float], now: Mapping[str, float]) -> dict[str, float]:
@@ -80,8 +117,15 @@ def rebalance(
     return Decision(dict(targets), reason)
 
 
-def decide(
-    history: Mapping[str, Sequence[Bar]], settings: Mapping[str, Any], state: dict[str, Any], now: datetime
-) -> Decision | None:
-    s = validate_settings(SPEC, settings)
-    return rebalance(SPEC.coins, targets_for(s), s["bandPct"], history, state)
+def decider(spec: StrategySpec) -> DecideFn:
+    def decide(
+        history: Mapping[str, Sequence[Bar]], settings: Mapping[str, Any], state: dict[str, Any], now: datetime
+    ) -> Decision | None:
+        s = validate_settings(spec, settings)
+        return rebalance(spec.coins, targets_for(s, spec.level), s["bandPct"], history, state)
+
+    return decide
+
+
+decide = decider(SPEC)
+decide_cash_first = decider(CASH_FIRST)

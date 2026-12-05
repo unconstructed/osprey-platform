@@ -16,7 +16,7 @@ from ..money import MAX_AMOUNT_USD, to_cents, usd
 from ..trading import controls
 
 router = APIRouter()
-LOSS_LIMIT_OPTIONS = (2, 3, 5, 10, 15, 20)
+LOSS_LIMIT_RANGE = (0.5, 95)  # percent; the customer types any value in it, null is off (owner, 2026-12-05)
 LIMIT_NAMES = {"maxPerTradeUsd": "most per trade", "maxPerDayUsd": "most per day", "slippagePct": "slippage",
                "dailyLossLimitPct": "daily loss limit", "weeklyLossLimitPct": "weekly loss limit"}
 NO_LIMIT = {"maxPerTradeUsd": "no limit per trade", "maxPerDayUsd": "no limit per day"}
@@ -91,8 +91,10 @@ class LimitsBody(BaseModel):
 def put_limits(body: LimitsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     given = body.model_dump(exclude_unset=True)
     for k in ("dailyLossLimitPct", "weeklyLossLimitPct"):
-        if given.get(k) is not None and given[k] not in LOSS_LIMIT_OPTIONS:
-            raise bad_request("bad_limit", "A loss limit can be off, 2, 3, 5, 10, 15 or 20 percent.")
+        if given.get(k) is not None:
+            if not LOSS_LIMIT_RANGE[0] <= given[k] <= LOSS_LIMIT_RANGE[1]:  # NaN fails too
+                raise bad_request("bad_limit", "A loss limit can be off, or from 0.5 to 95 percent.")
+            given[k] = round(given[k], 1)
     if "slippagePct" in given and given["slippagePct"] is None:
         raise bad_request("bad_limit", "Slippage can't be empty.")
     if "maxPerTradeUsd" in given:  # null: no limit

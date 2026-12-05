@@ -98,11 +98,10 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
             return None
         side, cents = sized
         spec = by_slug(sub.strategy).spec
-        name = spec.name if spec.own else f"{spec.name} (placeholder strategy)"
         r = router.submit(session, TradeIntent(
             account_id=sub.account_id, pool=sub.id, coin=sig.coin, side=side, usd_cents=cents,
             source="dev" if sig.origin == "dev" else "strategy", source_id=sub.id,
-            source_name=name, mode="approve" if sub.mode == "approve" else "auto",
+            source_name=spec.name, mode="approve" if sub.mode == "approve" else "auto",
             signal_id=sig.id, price_at_decision=sig.price_at_decision, expires_at=sig.expires_at, why=sig.reason,
             quiet_code=quiet_code), now)
         if not r.duplicate:

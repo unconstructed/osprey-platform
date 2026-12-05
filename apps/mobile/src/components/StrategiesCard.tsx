@@ -6,7 +6,7 @@ import { runState, runText, type Runnable } from '../lib/runState';
 import { strategyName } from '../screens/home/summary';
 import { color, text } from '../theme';
 import { Icon } from './Icon';
-import { Card, Led, ModeBadge, NO_BACKTEST, PLACEHOLDER_NOTE, PlaceholderBadge, Tap } from './ui';
+import { Card, Led, ModeBadge, Tap } from './ui';
 
 // The strategies you subscribe to: each one's mode, state and the value of its share. Tap one to manage it.
 
@@ -70,7 +70,6 @@ export function StrategiesCard({
               </Text>
               <View style={styles.badges}>
                 <ModeBadge mode={s.mode} />
-                <PlaceholderBadge />
               </View>
               <Text style={text.small} numberOfLines={2}>
                 {status}
@@ -84,7 +83,6 @@ export function StrategiesCard({
           </Tap>
         );
       })}
-      <Text style={[text.fine, styles.note]}>{`${PLACEHOLDER_NOTE}. ${NO_BACKTEST}.`}</Text>
     </Card>
   );
 }
@@ -96,5 +94,4 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0, gap: 6 },
   badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   value: { alignItems: 'flex-end', gap: 4 },
-  note: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: color.line },
 });

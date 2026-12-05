@@ -215,7 +215,7 @@ export function HomeScreen() {
           list.length === 0 ? (
             <Empty
               title="No strategies yet"
-              body="Follow a placeholder strategy with part of your pretend money."
+              body="Follow a strategy with part of your pretend money."
               action={{ label: 'Pick a strategy', onPress: () => push({ name: 'strategies' }) }}
             />
           ) : (

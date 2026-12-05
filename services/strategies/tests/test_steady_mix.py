@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from osprey_strategies.steady_mix import decide
 
 from .series import bars, upto
@@ -75,3 +77,20 @@ def test_state_survives_json():
     state = json.loads(json.dumps(state))
     d = run([100.0] * FLAT + [200.0], [100.0] * (FLAT + 1), state)
     assert d is not None and d.reason.startswith("BTC drifted")
+
+
+def test_cash_first_mix_keeps_most_of_it_in_cash():
+    from osprey_strategies.steady_mix import CASH_FIRST, decide_cash_first
+
+    history = {"BTC": bars([100.0]), "ETH": bars([10.0])}
+    h, now = upto(history, 1)
+    d = decide_cash_first(h, {}, {}, now)
+    assert d is not None
+    assert d.targets == {"BTC": 0.1, "ETH": 0.1} and d.reason == "Starting position: 10% BTC, 10% ETH, 80% cash"
+    # the most crypto it takes is 30%, and no coin goes over Cash-first's 20%
+    d = decide_cash_first(h, {"cryptoSharePct": 30, "btcSplitPct": 100}, {}, now)
+    assert d is not None
+    assert d.targets == {"BTC": 0.2, "ETH": 0.0}
+    with pytest.raises(ValueError, match="from 5% to 30%"):
+        decide_cash_first(h, {"cryptoSharePct": 40}, {}, now)
+    assert CASH_FIRST.level == "cash-first"

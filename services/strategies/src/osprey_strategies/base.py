@@ -34,8 +34,10 @@ class Setting:
     label: str
     help: str
     unit: str  # '%', 'hours', 'coins' or ''
-    options: tuple[int, ...]  # the only values allowed (placeholder ranges)
-    default: int
+    options: tuple[int, ...]  # suggested values, shown as quick picks; the customer may type any whole number
+    default: int  # our recommendation
+    min: int  # the typed value's range
+    max: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +68,7 @@ class StrategySpec:
             "own": self.own,
             "settings": [
                 {"key": s.key, "label": s.label, "help": s.help, "unit": s.unit, "options": list(s.options),
-                 "default": s.default}
+                 "default": s.default, "min": s.min, "max": s.max}
                 for s in self.settings
             ],
         }
@@ -82,12 +84,14 @@ class Level:
 
 
 # The levels' limits from docs/alpha-spec.md section 4, kept here as constants so this package stays free of I/O.
-# Keep in step with packages/shared/risk-levels.json. Owner-approved: Steady 20/60. Placeholders: Balanced 10/70,
-# Bold 0/70 (owner, 2026-12-04: no level is stricter on one coin than a lower one).
+# Keep in step with packages/shared/risk-levels.json. Owner-approved: Steady 20/60. Placeholders: Cash-first 70/20,
+# Balanced 10/70, Bold and Explorer 0/70 (owner, 2026-12-04: no level is stricter on one coin than a lower one).
 LEVELS: dict[str, Level] = {
+    "cash-first": Level(min_cash_pct=70, max_coin_pct=20),
     "steady": Level(min_cash_pct=20, max_coin_pct=60),
     "balanced": Level(min_cash_pct=10, max_coin_pct=70),
     "bold": Level(min_cash_pct=0, max_coin_pct=70),
+    "explorer": Level(min_cash_pct=0, max_coin_pct=70),
 }
 
 
@@ -109,17 +113,19 @@ def _option_text(value: int, unit: str) -> str:
 
 
 def validate_settings(spec: StrategySpec, settings: Mapping[str, Any] | None) -> dict[str, int]:
-    """Return every setting, with defaults filled in. Raises ValueError with a message for the customer."""
+    """Return every setting, with defaults filled in. A value is any whole number in the setting's range (the
+    options are only suggestions). Raises ValueError with a message for the customer."""
     by_key = {s.key: s for s in spec.settings}
     out = {s.key: s.default for s in spec.settings}
     for key, value in (settings or {}).items():
         s = by_key.get(key)
         if s is None:
             raise ValueError(f'{spec.name} has no setting called "{key}".')
-        if isinstance(value, bool) or not isinstance(value, int | float) or value not in s.options:
-            texts = [_option_text(o, s.unit) for o in s.options]
-            raise ValueError(f"{s.label} must be {', '.join(texts[:-1])} or {texts[-1]}.")
-        out[key] = s.options[s.options.index(value)]
+        whole = isinstance(value, int) or (isinstance(value, float) and math.isfinite(value) and value == int(value))
+        if isinstance(value, bool) or not whole or not s.min <= value <= s.max:
+            raise ValueError(f"{s.label} must be a whole number from {_option_text(s.min, s.unit)} to "
+                             f"{_option_text(s.max, s.unit)}.")
+        out[key] = int(value)
     return out
 
 

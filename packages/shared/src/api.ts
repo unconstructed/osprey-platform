@@ -110,7 +110,8 @@ export type Strategy = {
   own: boolean;
   halted: boolean;
   settings: StrategySetting[];
-  /** For `level`; Your own mix's changed mix uses its own level's options. */
+  /** Suggested loss limits for `level`, the last one our recommendation; any value from 1 to 95 may be typed.
+   * Your own mix's changed mix uses its own level's. */
   lossLimitOptions: number[];
   modelAccount: ModelAccount | null;
 };
@@ -119,8 +120,13 @@ export type StrategySetting = {
   label: string;
   help: string;
   unit: '%' | 'hours' | 'coins' | '';
+  /** Suggested values, shown as quick picks. */
   options: number[];
+  /** Our recommendation. */
   default: number;
+  /** Any whole number from `min` to `max` may be typed. */
+  min: number;
+  max: number;
 };
 export type ModelAccount = {
   startedAt: Iso;
@@ -192,7 +198,7 @@ export type RuleTemplate = {
   placeholder: true;
   note: string;
   params: { key: string; label: string; min: number; max: number; unit: '%' | 'days' | 'hours' | 'usd' | '';
-    default: number | null; optional: boolean }[];
+    default: number | null; whole: boolean; optional: boolean }[];
 };
 /** weekday: 0 = Monday ... 6 = Sunday (week only); hourUtc for day, week and month (month: on the 1st). */
 export type RecurringBuy = {

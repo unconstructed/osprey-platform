@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, ConfirmSheet, Led, Loaded, Meta, ModeBadge, PlaceholderBadge, Section, Tap } from '../../components/ui';
+import { Appear, Button, Card, ConfirmSheet, Led, Loaded, Meta, ModeBadge, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatWhen } from '../../lib/format';
@@ -77,7 +77,7 @@ export function RulesScreen() {
         </Loaded>
       </Section>
 
-      <Section n="02" title="New rule" meta={<PlaceholderBadge label="Placeholder ranges" />}>
+      <Section n="02" title="New rule">
         <Loaded q={templates} label="Loading the rule types" skeleton={<TemplatesSkeleton />}>
           {(list) => (
             <View style={shared.stack}>

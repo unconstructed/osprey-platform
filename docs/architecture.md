@@ -25,7 +25,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 |---|---|---|
 | **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID on the device. An admin dashboard later | Built: all five tabs on the API, with pretend money. Login and the wallet: web only. Phone: Expo Go, no login yet |
 | **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: the AWS dev box runs everything in Docker Compose, and the API serves the web app. You reach it through a Session Manager port forward (`localhost:8000`) or a free Cloudflare quick tunnel (for a phone, or Expo Go) |
-| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules and mixes, the scheduler, a pretend permission, a pretend bank and the inbox) and three Nautilus engines running placeholder strategies. Planned: the chain watcher, push, real ramps |
+| **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules, the scheduler, a pretend permission, a pretend bank and the inbox) and six Nautilus engines: five running stand-in strategies (one per risk level) and one for Your own mix, each also deciding for every customer on their own settings. Planned: the chain watcher, push, real ramps |
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
 | **5. Outside services** | Privy, Coinbase prices, the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens), Coinbase (prices and candles for the API and the engines), the free public RPC, the Cloudflare tunnel |
 | **6. Blockchain** | Base | Sepolia testnet only: test ETH and USDC in each customer's Privy wallet. Demo trades never touch it |
@@ -125,7 +125,7 @@ sequenceDiagram
     end
   end
   N->>API: every 5 minutes: the model account's value and targets (shown on the strategy card)
-  Note over API,DB: Subscriptions on custom settings are decided by the API itself, every 5 minutes, with the same decide() code.
+  Note over N,API: Customers on their own settings, and Your own mix, are decided by the engine one by one: the next flow.
   Note over API,DB: A trade the system stopped (a pause, no permission, stale prices and so on) is owed, and catches up when the cause clears.
 ```
 
@@ -149,7 +149,37 @@ sequenceDiagram
   Note over P: Planned for real money: the policy lives inside Privy and our signer is added to the wallet, so even a bug on our side cannot trade outside it or move money out.
 ```
 
-#### Your own mix, rules and recurring buys (built, inside the API)
+#### Your own settings and Your own mix (built, pretend money)
+
+The engine is the only place a strategy decides. The API keeps each customer's settings and the strategy's memory
+of their position, hands them to the engine, and places the trades the engine decides.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Customer
+  participant A as Osprey app
+  participant API as App API and trade router
+  participant DB as Postgres
+  participant N as Nautilus engine
+  U->>A: subscribe with your own settings, change them, or set up your own mix
+  A->>API: save
+  API->>API: check it against the risk level, refuse anything outside it
+  API->>DB: the subscription: settings, state, mode, sleeve (in cash at first)
+  loop every 5 seconds
+    N->>API: what is my work? (engine token, its own strategy only)
+    API->>DB: active subscriptions on their own settings
+    API-->>N: each one's ID, settings, state and a rev (a hash of settings and state)
+  end
+  N->>N: decide for each one on its own bars: once per 5-minute bar, and at once when the settings are new
+  N->>API: decisions: subscription, rev, new state, and targets with a reason when they changed
+  API->>API: drop a decision whose rev no longer matches, or that is over 15 minutes old
+  API->>DB: save the state
+  API->>API: changed targets: the trade router, as in the flow above (risk checks, then Auto fills or Approve asks)
+  Note over N: The engine keeps nothing per customer, so a restart loses nothing. With no engine running, these subscriptions do not trade.
+```
+
+#### Rules and recurring buys (built, inside the API)
 
 ```mermaid
 sequenceDiagram
@@ -158,19 +188,19 @@ sequenceDiagram
   participant A as Osprey app
   participant API as App API
   participant DB as Postgres
-  U->>A: set up your own mix, a rule or a recurring buy, and its mode
+  U->>A: set up a rule or a recurring buy, and its mode
   A->>API: save
   API->>API: check it against the risk level, refuse anything outside it
-  API->>DB: subscription (your own mix), rule or recurring buy
-  loop the scheduler, rules every minute, mixes and custom settings every 5 minutes, recurring buys every 30 seconds
+  API->>DB: rule or recurring buy
+  loop the scheduler, rules every minute, recurring buys every 30 seconds
     API->>DB: what is active, and its pool
-    API->>API: decide, with the same decision code as the engines and the API's own 5-minute candles
+    API->>API: rules: is the condition met, on the API's own 5-minute candles? Recurring buys: is one due?
     API->>API: the trade router: risk checks, then Auto fills or Approve asks
   end
   Note over API: Planned for real money: the same decisions reading each customer's coins from Base, perhaps as a separate rules service.
 ```
 
-*Open in the plan:* whether the daily mix check runs in the rules service or in the trade router.
+*Open in the plan:* whether the daily mix check runs in the rules service or in the trade router. In the alpha the Nautilus engine decides Your own mix (the flow above).
 
 #### The pretend bank (built)
 
@@ -278,9 +308,8 @@ flowchart LR
   approve -->|"yes"| tag["Tagged commit and export<br/>exports/name/config.yaml"]
   tag --> pkg["Versioned Python package<br/>strategy code only"]
   pkg --> engine["services/engine<br/>pins the package, export and model hash,<br/>refuses to start on a mismatch"]
-  pkg --> api["services/api<br/>imports the same decision code"]
-  engine -.-|"decision-parity test keeps them the same"| api
-  today["Today: services/strategies<br/>three placeholders and your own mix,<br/>used by the engines and the API"]
+  pkg --> api["services/api<br/>reads names and settings, never decides"]
+  today["Today: services/strategies<br/>five stand-ins (one per risk level) and your own mix,<br/>decided only by the engines (the API reads their names and settings)"]
 
   classDef planned fill:#f4f4f4,stroke:#888,stroke-dasharray:5 4,color:#333
   classDef built fill:#E3F1DF,stroke:#4E8A3E,color:#1E2B38
@@ -288,7 +317,7 @@ flowchart LR
   class today built
 ```
 
-No strategy code is ever copied between the repos. Until the lab approves a strategy, the alpha runs three
+No strategy code is ever copied between the repos. Until the lab approves a strategy, the alpha runs five
 placeholders from `services/strategies`; the engine's parity test already checks that Nautilus decides exactly like
 calling their `decide()` directly.
 
@@ -297,9 +326,9 @@ calling their `decide()` directly.
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
 | **Device storage** (built: the phone, or the browser on the web) | `osprey.device.v1`: a device ID, made once, that names the Demo account. Nothing else: money, trades and settings are in Postgres. On the web, Privy's SDK keeps its own login session | App | App (sends the ID to the API as `X-Device-Id`) |
-| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: risk level, limits, pause), accounts, pools and holdings, subscriptions, rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals and model-account status to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export) |
-| **API memory** (built) | Live prices (every 15 seconds) and 5-minute candles from Coinbase, refilled at start; the per-account locks; Privy's public keys, kept for an hour | The API | The API (prices for fills, checks, decisions and charts) |
-| **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, and signals waiting to be sent. A restart starts again at 10,000 pretend USD | The engine | The engine |
+| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: risk level, limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status and each customer's decisions to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work list it hands the engines) |
+| **API memory** (built) | Live prices (every 15 seconds) and 5-minute candles from Coinbase, refilled at start; the per-account locks; Privy's public keys, kept for an hour | The API | The API (prices for fills, checks, rules and charts) |
+| **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, its bars, the newest work list, and signals and decisions waiting to be sent. Nothing of a customer's is kept only here: a restart starts the model account again at 10,000 pretend USD and fetches the work list again | The engine | The engine |
 | **Privy** (partly built) | The login, the wallet and its keys; later the auto-trading signer and policy | App (login, test USDC sends; later adding our signer, approvals, cash-outs); later Permissions (the policy) and the Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |
 | **Base blockchain** (testnet) | Each customer's coins. The truth for real balances; Demo trades never touch it | Privy (test USDC sends today; swaps later), later the ramp partners (USDC in) | App (test balances, through the public RPC); later the Trade router, Rules and Chain watcher |
 | **Dev box settings** (built: `/opt/osprey/.env`, root only) | The engine and admin tokens, the database password, the public Privy App ID, dev tools on | The box's first start and `deploy/devbox/install.sh` | Docker Compose: Postgres, the API, the engines |

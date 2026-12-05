@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
-from osprey_strategies import Bar
+from osprey_strategies import Bar, by_slug
 
 from osprey_engine.api import Outbox, build_signals, status_body
 from osprey_engine.bars import BarBook, closed_boundary
 from osprey_engine.coinbase import fetch_history
+from osprey_engine.desk import Desk
 from osprey_engine.strategy import plan_orders
 
 T0 = 1_795_651_200  # 2026-11-26T00:00Z, a bar boundary
@@ -218,3 +220,133 @@ def test_outbox_never_logs_the_token(caplog: Any) -> None:
         clock.t += timedelta(seconds=2)
         box.flush()
     assert caplog.text and "secret-token" not in caplog.text
+
+
+# ------------------------------------------------------------------------------------------- customers' own settings
+
+
+def flat(n: int, price: float = 100.0) -> dict[str, list[Bar]]:
+    return {c: [Bar(T0 + i * 300, price, price, price, price) for i in range(n)] for c in ("BTC", "ETH")}
+
+
+def job(state: dict[str, Any], rev: str = "r0", **settings: int) -> dict[str, Any]:
+    return {"id": "sub-1", "settings": settings, "state": state, "rev": rev}
+
+
+def test_desk_decides_once_per_bar_and_waits_for_the_api_after_a_decision() -> None:
+    desk, bars = Desk(by_slug("steady-mix")), flat(12)
+    last = bars["BTC"][-1].t
+    out = desk.decide(lambda: bars, last, 1, [job({}, cryptoSharePct=60)], NOW)
+    assert [(d["subscriptionId"], d["rev"], d["targets"], d["at"]) for d in out] == [
+        ("sub-1", "r0", {"BTC": 0.36, "ETH": 0.24}, "2026-11-30T12:00:00Z")]
+    assert out[0]["reason"].startswith("Starting position") and out[0]["state"]
+    kept = out[0]["state"]
+    # the same list again, or a new bar before the API's answer is in a newer list: nothing is decided twice
+    assert desk.decide(lambda: bars, last, 1, [job({}, cryptoSharePct=60)], NOW) == []
+    assert desk.decide(lambda: bars, last + 300, 1, [job({}, cryptoSharePct=60)], NOW) == []
+    # a newer list with the state the API kept: decided again for the new bar; nothing changed, nothing sent
+    assert desk.decide(lambda: bars, last + 300, 2, [job(kept, "r1", cryptoSharePct=60)], NOW) == []
+    assert desk.done["sub-1"][1] == last + 300
+
+    def unread() -> dict[str, list[Bar]]:
+        raise AssertionError("the bars are read only when someone is due")
+
+    assert desk.decide(unread, last + 300, 3, [job(kept, "r1", cryptoSharePct=60)], NOW) == []
+    # new settings are decided at once, in the same bar
+    out = desk.decide(lambda: bars, last + 300, 3, [job(kept, "r2", cryptoSharePct=20)], NOW)
+    assert out[0]["rev"] == "r2" and out[0]["targets"] == {"BTC": 0.12, "ETH": 0.08}
+    # a subscription that left the list is forgotten
+    assert desk.decide(lambda: bars, last + 300, 4, [], NOW) == [] and not desk.done and not desk.sent
+
+
+def test_desk_sends_a_state_change_without_targets_and_skips_refused_settings(caplog: Any) -> None:
+    desk = Desk(by_slug("dip-buy-btc"))
+    bars = {"BTC": flat(12)["BTC"]}
+    last = bars["BTC"][-1].t
+    held = {"in_position": True, "entry_price": 100.0, "exit_t": None}
+    assert desk.decide(lambda: bars, last, 1, [job(held, stopLossPct=5)], NOW) == []  # holding: nothing to say
+    out = desk.decide(lambda: bars, last, 1, [job({}, "r1", dropPct=2)], NOW)  # first run: all cash, state starts
+    assert out[0]["targets"] == {"BTC": 0.0} and out[0]["state"]["in_position"] is False
+    with caplog.at_level("WARNING"):
+        assert desk.decide(lambda: bars, last, 2, [job({}, "r2", dropPct=500)], NOW) == []
+        assert desk.decide(lambda: bars, last, 3, [job({}, "r2", dropPct=500)], NOW) == []
+    assert [r.getMessage() for r in caplog.records] == [
+        "Subscription sub-1: Fall to buy must be a whole number from 1% to 50%."]
+
+
+def test_desk_one_customers_failure_does_not_stop_the_others(caplog: Any) -> None:
+    entry = by_slug("steady-mix")
+
+    def decide(history: Any, settings: Any, state: Any, now: Any) -> Any:
+        if state.get("broken"):
+            raise KeyError("a state today's code cannot read")
+        return entry.decide(history, settings, state, now)
+
+    desk, bars = Desk(entry._replace(decide=decide)), flat(12)
+    last = bars["BTC"][-1].t
+    jobs = [{**job({} if n != 2 else {"broken": True}, cryptoSharePct=60), "id": f"sub-{n}"} for n in (1, 2, 3)]
+    with caplog.at_level("ERROR"):
+        out = desk.decide(lambda: bars, last, 1, jobs, NOW)
+        assert [d["subscriptionId"] for d in out] == ["sub-1", "sub-3"]
+        assert desk.decide(lambda: bars, last, 1, jobs, NOW) == []  # the broken one waits for the next bar
+        assert desk.decide(lambda: bars, last + 300, 1, jobs, NOW) == []  # tried again, said once
+    assert [r.getMessage() for r in caplog.records] == ["Subscription sub-2 could not be decided"]
+
+
+class WorkApi:
+    """GET work answers `jobs`; POST decisions are recorded."""
+
+    def __init__(self) -> None:
+        self.jobs: list[dict[str, Any]] = [job({})]
+        self.posts: list[dict[str, Any]] = []
+        self.gets = 0
+        self.during_get: Any = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            assert request.url.path == "/api/internal/strategies/steady-mix/work"
+            assert request.headers["Authorization"] == "Bearer secret-token"
+            self.gets += 1
+            if self.during_get:
+                self.during_get()
+            return httpx.Response(200, json={"subscriptions": self.jobs})
+        assert request.url.path == "/api/internal/decisions"
+        self.posts.append(json.loads(request.content))
+        return httpx.Response(200, json={"applied": 1, "dropped": 0})
+
+
+def decision(at: datetime) -> dict[str, Any]:
+    return {"subscriptionId": "sub-1", "rev": "r0", "state": {"a": 1}, "targets": {"BTC": 0.5}, "reason": "Test",
+            "at": at.isoformat().replace("+00:00", "Z")}
+
+
+def test_outbox_fetches_the_work_list_only_when_no_decision_is_waiting(tmp_path: Path) -> None:
+    api, clock = WorkApi(), Clock()
+    alive = tmp_path / "alive"
+    box = Outbox("http://api.test/api/", "secret-token", "steady-mix", httpx.Client(transport=httpx.MockTransport(api)),
+                 clock, alive)
+    assert box.work() == (0, []) and not alive.exists()
+    assert box.poll() and box.work() == (1, api.jobs)
+    assert alive.exists()  # the health check's sign that the API answers this engine
+    assert not box.poll() and api.gets == 1  # not due yet
+    clock.t += timedelta(seconds=5)
+    box.add_decisions([decision(clock.t)])
+    assert not box.poll() and api.gets == 1  # a decision waits: the list would not show what the API makes of it
+    assert box.flush() and api.posts == [{"decisions": [decision(clock.t)]}]
+    assert box.poll() and box.work()[0] == 2
+    # a decision made while the list was on its way: that list is thrown away, the next one counts
+    clock.t += timedelta(seconds=5)
+    api.during_get = lambda: box.add_decisions([decision(clock.t)])
+    assert not box.poll() and box.work()[0] == 2
+    api.during_get = None
+    box.flush()
+    clock.t += timedelta(seconds=5)
+    assert box.poll() and box.work()[0] == 3
+
+
+def test_outbox_drops_decisions_too_old_to_trade_on() -> None:
+    api, clock = WorkApi(), Clock()
+    box = Outbox("http://api.test/api/", "secret-token", "steady-mix", httpx.Client(transport=httpx.MockTransport(api)),
+                 clock)
+    box.add_decisions([decision(clock.t - timedelta(minutes=16)), decision(clock.t)])
+    assert box.flush() and api.posts == [{"decisions": [decision(clock.t)]}]

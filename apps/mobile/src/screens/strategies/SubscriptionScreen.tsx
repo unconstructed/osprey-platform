@@ -7,15 +7,15 @@ import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
-import { AmountField, Button, Card, Choice, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, PlaceholderBadge, Section, StaleNote } from '../../components/ui';
+import { AmountField, Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, Section, StaleNote } from '../../components/ui';
 import { checkAmount, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { aboveLevelText, changedSettings, fillsOf, formatDay, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, mixText, ownMixTargets, permissionNeed, stopFacts } from './logic';
-import { AboveLevelNote, FillRows, ModeChoice, PoolRows, permissionText, shared, type Mode } from './parts';
+import { aboveLevelText, changedSettings, fillsOf, formatDay, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
+import { AboveLevelNote, FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
@@ -82,7 +82,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   return (
     <ScreenFrame title={s.name} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n="01" title="Value" meta={s.own ? undefined : <PlaceholderBadge />}>
+      <Section n="01" title="Value">
         <Card padded>
           <View style={shared.between}>
             <View style={[shared.head, shared.grow]}>
@@ -108,7 +108,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
           </Text>
           {sub.pausedReason ? <Text style={[text.body, shared.gap8, shared.ink]}>{sub.pausedReason}</Text> : null}
           <Text style={[text.fine, shared.gap12]}>
-            {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the app every 5 minutes` : sub.customSettings ? 'custom settings, decided by the app every 5 minutes' : 'default settings, follows the model account'}`}
+            {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the strategy engine every 5 minutes` : sub.customSettings ? 'your own settings, decided by the strategy engine every 5 minutes' : 'default settings, follows the model account'}`}
           </Text>
         </Card>
       </Section>
@@ -177,8 +177,8 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 type ChangeForm = ReturnType<typeof useChangeForm>;
 
 /**
- * Change settings, mode, allocation and loss limit; sends only what changed. Your own mix moved above your level asks
- * you to confirm, and moved to a lower one its loss limit comes down to that level's budget.
+ * Change settings, mode, allocation and loss limit (each one of our picks or a typed value); sends only what
+ * changed. Your own mix moved above your level asks you to confirm.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
   const [saved, flash] = useSavedFlash();
@@ -187,16 +187,17 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
   const levels = useApi('riskLevels', api.getRiskLevels);
-  const [settings, setSettings] = useState(sub.settings);
+  const [texts, setTexts] = useState(() => settingTexts(sub.settings));
+  const { values: settings, problem } = readSettings(s, texts, sub.settings);
   const [mode, setMode] = useState<Mode>(sub.mode);
   const [amount, setAmount] = useState(String(sub.allocationUsd));
-  const [picked, setLossLimit] = useState(sub.lossLimitPct);
+  const [lossText, setLossText] = useState(String(sub.lossLimitPct));
   const [sheet, setSheet] = useState(false);
 
   const fit = levelFit(s, settings, levels.data);
   const was = levelFit(s, sub.settings, levels.data).level;
   const lossOptions = fit.level ? fit.lossOptions : s.lossLimitOptions;
-  const lossLimit = lossOptions.includes(picked) ? picked : (lossOptions[lossOptions.length - 1] ?? picked);
+  const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const raise = fit.level !== null && fit.level !== was && isAboveLevel(fit.level, me.riskLevel);
   const free = account.data?.free.cash;
   const max = free !== undefined ? Math.round((sub.allocationUsd + free) * 100) / 100 : undefined;
@@ -206,14 +207,15 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     ...(Object.keys(changed).length ? { settings: changed } : {}),
     ...(mode !== sub.mode ? { mode } : {}),
     ...(usd !== null && usd !== sub.allocationUsd ? { allocationUsd: usd } : {}),
-    ...(lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
+    ...(lossLimit !== null && lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
     ...(raise ? { confirmAboveLevel: true } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
   // Also an amount that isn't valid yet: the bar stays to say why Save is off.
-  const touched = dirty || (usd === null && amount.trim() !== String(sub.allocationUsd));
+  const typing = problem !== null || lossLimit === null;
+  const touched = dirty || typing || (usd === null && amount.trim() !== String(sub.allocationUsd));
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
-  const blocked = !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
+  const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
 
   const save = async () => {
     const done = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE });
@@ -222,10 +224,10 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     if (done) flash();
   };
   const reset = () => {
-    setSettings(sub.settings);
+    setTexts(settingTexts(sub.settings));
     setMode(sub.mode);
     setAmount(String(sub.allocationUsd));
-    setLossLimit(sub.lossLimitPct);
+    setLossText(String(sub.lossLimitPct));
   };
   const submit = () => (raise ? setSheet(true) : void save());
 
@@ -233,14 +235,15 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     saved,
     sub,
     settings,
-    setSettings,
+    texts,
+    setTexts,
     mode,
     setMode,
     amount,
     setAmount,
-    lossLimit,
+    lossText,
     lossOptions,
-    setLossLimit,
+    setLossText,
     fit,
     raise,
     free,
@@ -261,31 +264,23 @@ function useChangeForm(sub: Subscription, s: Strategy) {
 function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strategy }) {
   const nav = useNav();
   const { me } = useSession();
-  const { sub, settings, setSettings, fit } = form;
+  const { sub, settings, texts, setTexts, fit } = form;
+  const levels = useApi('riskLevels', api.getRiskLevels);
+  const budget = form.lossOptions[form.lossOptions.length - 1];
   return (
-    <Section n="04" title="Change it" meta={s.own ? undefined : <PlaceholderBadge label="Placeholder ranges" />}>
+    <Section n="04" title="Change it">
       <Card padded>
-        <View style={shared.stack}>
-          {s.settings.map((setting) => (
-            <View key={setting.key}>
-              <Choice<number>
-                label={setting.label}
-                options={setting.options}
-                value={settings[setting.key]}
-                unit={setting.unit}
-                onChange={(v) => setSettings((old) => ({ ...old, [setting.key]: v }))}
-              />
-              <Text style={[text.fine, shared.gap4]}>{setting.help}</Text>
-            </View>
-          ))}
+        <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level))} />
+        <View style={[shared.stack, shared.gap24]}>
+          <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
           <Text style={text.fine}>
             {s.own
               ? fit.level === null
                 ? fit.problem
                 : `${mixText(ownMixTargets(settings))} · ${LEVEL_NAMES[fit.level]} level`
               : isCustom(s, settings)
-                ? 'Custom settings: the app decides every 5 minutes.'
-                : 'Default settings: follows the model account.'}
+                ? 'Your own settings: the strategy engine decides with them every 5 minutes.'
+                : 'Our recommended settings: follows the model account.'}
           </Text>
           {form.raise && fit.level ? <AboveLevelNote level={fit.level} mine={me.riskLevel} own={s.own} /> : null}
         </View>
@@ -312,7 +307,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
         </View>
 
         <View style={shared.gap24}>
-          <Choice<number> label="Loss limit" options={form.lossOptions} value={form.lossLimit} unit="%" onChange={form.setLossLimit} />
+          <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
           <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. Nothing is sold.</Text>
         </View>
         <Text style={[text.fine, shared.gap24]}>{form.touched ? 'Save or undo below.' : 'Change anything here and Save comes up below.'}</Text>

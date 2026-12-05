@@ -19,8 +19,9 @@ def test_it_is_the_customers_own_and_takes_any_split():
     assert targets_for({}) == {"BTC": 0.24, "ETH": 0.16}
     assert targets_for({"cryptoSharePct": 100, "btcSplitPct": 100}) == {"BTC": 1.0, "ETH": 0.0}
     assert targets_for({"cryptoSharePct": 70, "btcSplitPct": 30}) == {"BTC": 0.21, "ETH": 0.49}
-    with pytest.raises(ValueError, match="Crypto share must be 10%"):
-        validate_settings(SPEC, {"cryptoSharePct": 15})
+    assert targets_for({"cryptoSharePct": 15, "btcSplitPct": 33}) == {"BTC": 0.0495, "ETH": 0.1005}
+    with pytest.raises(ValueError, match="Crypto share must be a whole number from 1% to 100%"):
+        validate_settings(SPEC, {"cryptoSharePct": 0})
 
 
 def test_all_btc_starts_then_rebalances_only_btc():

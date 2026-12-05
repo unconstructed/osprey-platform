@@ -30,7 +30,10 @@ def test_limits(user: TestClient) -> None:
     me = user.put("/api/me/limits", json={"maxPerTradeUsd": 500, "dailyLossLimitPct": 5}).json()
     assert me["limits"]["maxPerTradeUsd"] == 500 and me["limits"]["dailyLossLimitPct"] == 5
     assert user.put("/api/me/limits", json={"dailyLossLimitPct": None}).json()["limits"]["dailyLossLimitPct"] is None
-    assert user.put("/api/me/limits", json={"weeklyLossLimitPct": 7}).status_code == 400
+    # any typed value from 0.5 to 95 (owner, 2026-12-05), kept to one decimal
+    assert user.put("/api/me/limits", json={"weeklyLossLimitPct": 7.25}).json()["limits"]["weeklyLossLimitPct"] == 7.2
+    for bad in (0, 0.4, 96, -5):
+        assert user.put("/api/me/limits", json={"weeklyLossLimitPct": bad}).json()["error"]["code"] == "bad_limit"
     assert user.put("/api/me/limits", json={"maxPerTradeUsd": 20_000}).status_code == 200  # no daily limit set
     assert user.put("/api/me/limits", json={"maxPerDayUsd": 1000}).status_code == 400  # under the per-trade limit
     assert user.put("/api/me/limits", json={"maxPerTradeUsd": 500, "maxPerDayUsd": 1000}).status_code == 200

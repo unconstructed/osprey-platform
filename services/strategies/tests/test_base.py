@@ -9,7 +9,7 @@ from osprey_strategies.base import mix_text, pct_text
 def test_validate_fills_defaults():
     spec = by_slug("dip-buy-btc").spec
     assert validate_settings(spec, None) == {
-        "dropPct": 3, "buySharePct": 50, "takeProfitPct": 3, "stopLossPct": 3, "lookbackHours": 24,
+        "dropPct": 3, "buySharePct": 50, "takeProfitPct": 3, "stopLossPct": 0, "lookbackHours": 24,
     }
     assert validate_settings(spec, {"dropPct": 5.0})["dropPct"] == 5
 
@@ -19,17 +19,23 @@ def test_validate_rejects_unknown_key():
         validate_settings(by_slug("dip-buy-btc").spec, {"foo": 1})
 
 
-@pytest.mark.parametrize("value", [4, "3", True, None, float("nan")])
-def test_validate_rejects_values_not_in_options(value):
-    with pytest.raises(ValueError, match=r"^Fall to buy must be 2%, 3%, 5% or 8%\.$"):
+@pytest.mark.parametrize("value", [0, 51, 2.5, "3", True, None, float("nan"), float("inf")])
+def test_validate_rejects_values_outside_the_range(value):
+    with pytest.raises(ValueError, match=r"^Fall to buy must be a whole number from 1% to 50%\.$"):
         validate_settings(by_slug("dip-buy-btc").spec, {"dropPct": value})
 
 
 def test_validate_message_units():
-    with pytest.raises(ValueError, match=r"^Measure over must be 24 hours, 72 hours or 168 hours\.$"):
-        validate_settings(by_slug("momentum-bold").spec, {"lookbackHours": 12})
-    with pytest.raises(ValueError, match=r"^Coins to hold must be 2 coins, 3 coins or 4 coins\.$"):
-        validate_settings(by_slug("momentum-bold").spec, {"topK": 1})
+    with pytest.raises(ValueError, match=r"^Measure over must be a whole number from 1 hours to 168 hours\.$"):
+        validate_settings(by_slug("momentum-bold").spec, {"lookbackHours": 200})
+    with pytest.raises(ValueError, match=r"^Coins to hold must be a whole number from 1 coins to 8 coins\.$"):
+        validate_settings(by_slug("momentum-bold").spec, {"topK": 9})
+
+
+def test_validate_takes_any_typed_whole_number_in_the_range():
+    spec = by_slug("dip-buy-btc").spec
+    assert validate_settings(spec, {"dropPct": 4, "stopLossPct": 5, "lookbackHours": 12.0}) == {
+        "dropPct": 4, "buySharePct": 50, "takeProfitPct": 3, "stopLossPct": 5, "lookbackHours": 12}
 
 
 def test_guardrails_cap_coins_and_keep_cash():
@@ -50,3 +56,14 @@ def test_spec_json_is_camel_case_and_json_able():
     data = by_slug("steady-mix").spec.to_json()
     assert data["placeholder"] is True and data["howItWorks"] and data["settings"][0]["options"] == [20, 30, 40, 50, 60]
     assert json.loads(json.dumps(data)) == data
+
+
+def test_a_huge_whole_number_is_refused_like_any_other():
+    spec = by_slug("dip-buy-btc").spec
+    for value in (10**400, -(10**400), float("inf"), float("nan"), 2.5, True, "3"):
+        try:
+            validate_settings(spec, {"stopLossPct": value})
+        except ValueError as e:
+            assert str(e) == "Stop-loss at must be a whole number from 0% to 50%."
+        else:
+            raise AssertionError(value)
