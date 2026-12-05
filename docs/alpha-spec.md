@@ -9,7 +9,7 @@ a pretend bank, the backend on the AWS dev box, the full build.
 
 A tester uses the app like a customer, with pretend money (10,000 USD to start) at live Coinbase prices:
 
-- picks a risk level, browses strategy cards, subscribes on **Auto-trade** or **Approve each trade**, changes a
+- browses strategy cards (each with its risk level), subscribes on **Auto-trade** or **Approve each trade**, changes a
   strategy's settings, sets up their own mix, builds simple rules, sets up recurring buys;
 - gets suggestions from the **NautilusTrader engine**; approves or skips them (Approve), or they fill on their own,
   also while the app is closed (Auto-trade);
@@ -97,7 +97,9 @@ compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box
 ## 5. Accounts, pools and sleeves
 
 - A **user** is a Privy user (`privy:<did>`) or, without login, a device (`device:<uuid>`). Users hold settings:
-  risk level (default `steady`), limits, pause state, permission. A user has one **open account**; Reset closes it
+  limits, pause state, permission. Customers have no risk level of their own (owner, 2026-12-05: the slider confused
+  more than it helped); every strategy has one. (The `users.risk_level` column stays, unused: tables are never
+  migrated.) A user has one **open account**; Reset closes it
   and opens a new one (old rows stay; the ledger is append-only).
 - An account starts with 10,000 USD of pretend cash. Its money is split into:
   - the **free pool**: cash and coins the user trades by hand; recurring buys and rules also use it;
@@ -126,9 +128,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 2. **Risk checks, in order; any error inside a check blocks the trade (fail closed):**
    - *Platform:* the kill switch is off; the price is fresh (90 s); for signal trades, the price is within the
      user's slippage limit (default 2%) of `price_at_decision`, else dropped ("The price moved too far").
-   - *Strategy and risk level:* the strategy isn't halted; the coin is allowed by the level (the strategy's level
-     inside a sleeve, your own mix's from its mix; the user's level for rules and recurring
-     buys; hand trades may use any coin in `COINS` and skip this layer); after a buy, the coin's share of the pool
+   - *Strategy and risk level:* the strategy isn't halted; inside a sleeve, the coin is allowed by the strategy's
+     level (your own mix's from its mix); the free pool (hand trades, rules, recurring buys) may use any coin in
+     `COINS` and skips this layer (owner, 2026-12-05); after a buy in a sleeve, the coin's share of the pool
      is at most `maxCoinPct` and cash at least `minCashPct` (buys are cut down to fit, or blocked under 1 USD; sells
      always pass).
    - *User:* not paused (Pause everything, or a loss-limit pause) for anything but hand trades; the subscription or
@@ -223,15 +225,14 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
   today's price (it had moved too far before).", "Retried: our check failed the first time.", "Retried: trading is back on.", "Retried: the
   strategy is back on.", then its own reason.
-- A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
+- Any strategy can be subscribed to at any level, with no extra confirm: the customer has no level of their own (owner, 2026-12-05).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
   BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
   band of 5-100% of a coin's share (typed, any whole number, with quick picks like every strategy's settings). It trades back to the mix at the start, when the mix
   changes, and when a coin leaves its band. It has no model account, no track record and no signals (it is not a
   placeholder of ours); its own engine decides each one like custom settings (`customSettings` is always true).
   Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
-  16% ETH, 60% cash); a mix that fits no level is refused. Above the user's level it needs `confirmAboveLevel`, when
-  subscribing and when a change raises its level. Its loss limit is typed like any subscription's (1 to 95; the quick
+  16% ETH, 60% cash); a mix that fits no level is refused. Its loss limit is typed like any subscription's (1 to 95; the quick
   picks go up to its level's budget), and a change of level keeps the limit the customer typed. Its trades get its level's limits like any strategy's.
   The old "at most N rebalances a month" and "reset every N days" options are gone.
 
@@ -255,12 +256,12 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 ## 9. Customer controls
 
 - **Limits:** `maxPerTradeUsd` and `maxPerDayUsd` are the customer's own and optional: `null` is no limit, the
-  default for every new and reset account at every risk level (owner decision, 2026-11-30: "we should not limit the
+  default for every new and reset account (owner decision, 2026-11-30: "we should not limit the
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
 - **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the user's risk level: 2/4, 4/8, 6/12, 8/16 and
-  10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
+  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the level of the riskiest strategy the customer runs, Steady's
+  when none (owner, 2026-12-05): 2/4, 4/8, 6/12, 8/16 and 10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
   2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
   each suggestion can be set where it trips on a bad stretch and not on an ordinary one. Also asked (owner,
   2026-12-05, "yes"): the dip buyer's fall to buy (`dropPct`, 3% today). Crypto can swing by double digits in a day,
@@ -271,10 +272,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   at today's prices (section 7: Auto ones once the permission is granted again); recurring buys missed while paused
   are not made up.
 - **Auto-trading permission** (pretend version of Privy's signer and policy): grant with a plain-English screen and
-  Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = the user's level's coins plus the coins of
-  the strategies they subscribe to (set at grant; a grant may name the strategy being subscribed to, so the app's
-  above-level Auto subscribe does one confirm and one grant, then subscribes, and the starting position fills at
-  once; granting again later covers strategies added since, and what it had blocked catches up), optional per-trade and per-day caps (`null` is no cap, the default, also when the
+  Face ID on the phone (a confirm on web): swaps only, `allowedCoins` = every coin in `COINS` (owner, 2026-12-05; set at grant, so an Auto subscribe does one
+  confirm and one grant, then subscribes, and the starting position fills at once; a permission granted before then
+  covers fewer coins, and granting again covers them all and lets what it had blocked catch up), optional per-trade and per-day caps (`null` is no cap, the default, also when the
   user set limits: those are checked on every trade anyway; a cap is never above them: a higher one becomes the
   limit), money can never leave the wallet,
   expires in 90 days. Revoke any time. Inbox reminder 7 days before expiry.
@@ -290,7 +290,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   `dropped`, `approval_created`, `approval_approved`, `approval_skipped`, `approval_expired`, `cash_in`, `cash_out`,
   `subscription_started`, `subscription_changed`, `subscription_stopped`, `rule_changed`,
   `permission_granted`, `permission_revoked`, `permission_expired`, `paused`, `resumed`, `limits_changed`,
-  `level_changed`, `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
+  `level_changed` (older entries only), `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
 - **Inbox:** in-app messages (no push in the alpha) for Auto fills, approvals waiting and expired, blocks, limit
   hits, pauses, permission expiry, completed transfers, halted strategies.
 - **Tax export:** `GET /api/tax-export.csv`: every fill with date, coin, side, quantity, price, gross, fee,
@@ -318,7 +318,7 @@ Types (`packages/shared/src/api.ts`; `Usd` = number of dollars, `Iso` = ISO stri
 
 ```ts
 type Me = { userKey: string; kind: 'privy' | 'device'; email: string | null; accountId: string;
-  riskLevel: RiskLevelId; limits: Limits; pause: PauseState; devTools: boolean };
+  limits: Limits; pause: PauseState; devTools: boolean };
 type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePct: number;  // null: no limit
   dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null };
 type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null; since: Iso | null };
@@ -369,7 +369,6 @@ the last item you have):
 |---|---|---|
 | `GET /health` | | `{ ok, pricesUpdatedAt }` |
 | `GET /me` | | `Me` |
-| `PUT /me/risk-level` | `{ level, confirmAbove? }` | `Me` (raising a level needs `confirmAbove`) |
 | `PUT /me/limits` | `Partial<Limits>` | `Me` (`null` removes a trade or day limit) |
 | `POST /me/pause` · `POST /me/resume` | | `Me` (resume: strategies catch up, section 7) |
 | `GET /risk-levels` | | `RiskLevel[]` |
@@ -379,14 +378,14 @@ the last item you have):
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
-| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, confirmAboveLevel? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status?, confirmAboveLevel? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct? }` | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
 | `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, params, mode }` | `Rule[]` · `Rule` |
 | `GET /recurring` · `POST` · `PATCH /recurring/{id}` · `DELETE` | `{ coin, usd, every, weekday?, hourUtc?, mode }` | `RecurringBuy[]` · `RecurringBuy` |
-| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd?, strategy? }` (caps left out or `null`: no cap; `strategy`: also cover that strategy's coins) | `Permission` (a grant also lets strategies catch up, section 7) |
+| `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` (caps left out or `null`: no cap; it covers every coin) | `Permission` (a grant also lets strategies catch up, section 7) |
 | `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
 | `POST /bank/deposit` · `/withdraw` · `/card` | `{ usd }` | `Bank` |
 | `GET /inbox` · `POST /inbox/{id}/read` · `POST /inbox/read-all` | | `InboxMessage[]` |
@@ -407,16 +406,15 @@ shows the Privy wallet (web).
 - **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
   skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** your level (a slider: drag or tap to pick, then Confirm; raising says what it means first), level
-  filter, honest cards (summary, risks, the model account's live record, a bar of what it holds, "above your level"
-  warning), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
+- **Strategies:** a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
+  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,
-  risk level, limits, loss limits, Pause everything / Resume, auto-trading permission (grant, revoke, expiry),
+  limits, loss limits, Pause everything / Resume, auto-trading permission (grant, revoke, expiry),
   linked bank, tax export (web: download; phone: share), inbox, reset Demo, developer tools when `devTools`.
 - API base URL: `EXPO_PUBLIC_API_URL`, else on web the same origin's `/api` (or `http://localhost:8000/api` from
   the Expo dev server on port 8081). Device id: a UUID kept in AsyncStorage. On web when logged in, send the Privy

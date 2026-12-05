@@ -1,4 +1,4 @@
-import { CASH, type RecurringBuy, type RiskLevel, type TradeCoin } from '@osprey/shared';
+import { TRADE_COINS, type RecurringBuy, type TradeCoin } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
-import { levelCutNote, overTradeLimit } from '../../lib/buyLimits';
+import { overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, font, text } from '../../theme';
@@ -36,25 +36,17 @@ const MODE_LABEL: Record<(typeof MODES)[number], string> = { approve: 'Approve e
 /** Set up a recurring buy (no id) or change one. */
 export function RecurringEditScreen({ id }: { id?: string }) {
   const list = useApi(id ? 'recurring' : null, api.getRecurring);
-  const levels = useApi('riskLevels', api.getRiskLevels);
   const nav = useNav();
   const title = id ? 'Change recurring buy' : 'New recurring buy';
   const rb = id ? list.data?.find((r) => r.id === id) : undefined;
 
   // Loaded: the form brings its own frame, so it can pin Save in the thumb zone.
-  if (levels.data && (!id || rb)) return <RecurringForm title={title} levels={levels.data} existing={rb} />;
+  if (!id || rb) return <RecurringForm title={title} existing={rb} />;
   return (
     <ScreenFrame title={title}>
-      {id ? (
-        <Loaded q={list} skeleton={<FormSkeleton />}>
-          {() => (rb ? null : <Empty title="This recurring buy is gone" body="It may have been deleted." action={{ label: 'Back to recurring buys', onPress: nav.back }} />)}
-        </Loaded>
-      ) : null}
-      {!id || rb ? (
-        <Loaded q={levels} skeleton={<FormSkeleton />}>
-          {() => null}
-        </Loaded>
-      ) : null}
+      <Loaded q={list} skeleton={<FormSkeleton />}>
+        {() => <Empty title="This recurring buy is gone" body="It may have been deleted." action={{ label: 'Back to recurring buys', onPress: nav.back }} />}
+      </Loaded>
     </ScreenFrame>
   );
 }
@@ -62,7 +54,7 @@ export function RecurringEditScreen({ id }: { id?: string }) {
 /** While the form's facts load: its three cards, sized like the real ones. */
 function FormSkeleton() {
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel="Loading your coins" aria-busy>
+    <View accessibilityRole="progressbar" accessibilityLabel="Loading the recurring buy" aria-busy>
       {[120, 140, 96].map((h, i) => (
         <View key={i} style={i > 0 ? styles.gap32 : null}>
           <Skeleton width={120} height={12} />
@@ -76,24 +68,21 @@ function FormSkeleton() {
   );
 }
 
-function RecurringForm({ title, levels, existing }: { title: string; levels: RiskLevel[]; existing?: RecurringBuy }) {
+function RecurringForm({ title, existing }: { title: string; existing?: RecurringBuy }) {
   const { me } = useSession();
   const nav = useNav();
   const { run, busy } = useRun();
   const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));
   const set = (patch: Partial<RecurringDraft>) => setD((old) => ({ ...old, ...patch }));
 
-  const level = levels.find((l) => l.id === me.riskLevel);
-  const levelCoins = (level?.coins ?? []).filter((c): c is TradeCoin => c !== CASH);
-  // A buy set up before the level dropped keeps its coin.
-  const coins = existing && !levelCoins.includes(existing.coin) ? [...levelCoins, existing.coin] : levelCoins;
-  const coin = coins.includes(d.coin) ? d.coin : (coins[0] ?? d.coin);
+  // Any coin we trade (customers have no risk level since 2026-12-05).
+  const coins: readonly TradeCoin[] = TRADE_COINS;
+  const coin = d.coin;
 
   const offset = localOffsetMinutes();
   const body = toRequest({ ...d, coin });
   const amountError = checkRecurringAmount(d.amount).error;
   const overLimit = overTradeLimit(body?.usd ?? null, me.limits);
-  const cutNote = levelCutNote(level);
 
   const save = async () => {
     if (!body) return;
@@ -112,7 +101,7 @@ function RecurringForm({ title, levels, existing }: { title: string; levels: Ris
       variant="primary"
       onPress={() => void save()}
       loading={busy}
-      disabledReason={amountError ?? (body ? (coins.length === 0 ? 'Your risk level has no coins to buy.' : null) : 'Enter an amount.')}
+      disabledReason={amountError ?? (body ? null : 'Enter an amount.')}
     />
   );
 
@@ -120,12 +109,7 @@ function RecurringForm({ title, levels, existing }: { title: string; levels: Ris
     <ScreenFrame title={title} pinned={pinned}>
       <Section n="01" title="What to buy">
         <Card padded>
-          {coins.length > 0 ? (
-            <Choice label="Coin" options={coins} value={coin} onChange={(c) => set({ coin: c })} />
-          ) : (
-            <Text style={text.body}>Your risk level has no coins to buy.</Text>
-          )}
-          <Text style={[text.fine, styles.gap4]}>{`Coins in your risk level${level ? ` (${level.name})` : ''}. Change your level in Strategies for more.`}</Text>
+          <Choice label="Coin" options={coins} value={coin} onChange={(c) => set({ coin: c })} />
           <View style={styles.gap16}>
             <AmountField
               label="Amount each time"
@@ -137,7 +121,6 @@ function RecurringForm({ title, levels, existing }: { title: string; levels: Ris
             />
           </View>
           {overLimit ? <Text style={[text.fine, styles.gap8, styles.warn]}>{overLimit}</Text> : null}
-          {cutNote ? <Text style={[text.fine, styles.gap8]}>{cutNote}</Text> : null}
         </Card>
       </Section>
 

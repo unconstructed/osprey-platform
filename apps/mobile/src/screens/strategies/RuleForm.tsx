@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { AmountField, Button, Card, Choice, Led, Section, TextField } from '../../components/ui';
-import { levelCutNote, overTradeLimit } from '../../lib/buyLimits';
+import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -45,7 +45,7 @@ export function RuleForm({
   children,
 }: {
   template: RuleTemplate;
-  /** The coins of your level. */
+  /** The coins a rule may buy. */
   coins: TradeCoin[];
   initial: RuleValues;
   /** The first section's number. */
@@ -58,8 +58,6 @@ export function RuleForm({
   const nav = useNav();
   const { me } = useSession();
   const permission = useApi('permission', api.getPermission);
-  const levels = useApi('riskLevels', api.getRiskLevels);
-  const cutNote = levelCutNote(levels.data?.find((l) => l.id === me.riskLevel));
   // `base` holds the coin and the amount; every other setting is the text in its field, read by readRule.
   const [base, setBase] = useState<RuleParams>(initial.params);
   const [texts, setTexts] = useState(() => paramTexts(template, initial.params));
@@ -110,8 +108,8 @@ export function RuleForm({
       <Section n={num(n)} title="Coin">
         <Card padded>
           <Choice<TradeCoin> options={coinOptions} value={coin} onChange={(c) => set('coin', c)} />
-          <Text style={[text.fine, shared.gap8]}>Coins of your risk level. It buys with your free cash.</Text>
-          {coin && !coins.includes(coin) ? <Text style={[text.body, shared.gap8, shared.ink]}>{`${coin} isn't part of your level any more: pick another coin to save.`}</Text> : null}
+          <Text style={[text.fine, shared.gap8]}>Any coin we trade. It buys with your free cash.</Text>
+          {coin && !coins.includes(coin) ? <Text style={[text.body, shared.gap8, shared.ink]}>{`${coin} can't be bought here any more: pick another coin to save.`}</Text> : null}
         </Card>
       </Section>
 
@@ -145,7 +143,6 @@ export function RuleForm({
               })}
           </View>
           <Text style={[text.fine, shared.gap16]}>{template.note}</Text>
-          {cutNote ? <Text style={[text.fine, shared.gap8]}>{cutNote}</Text> : null}
         </Card>
       </Section>
 

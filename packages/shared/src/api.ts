@@ -18,7 +18,6 @@ export type Me = {
   kind: 'privy' | 'device';
   email: string | null;
   accountId: string;
-  riskLevel: RiskLevelId;
   limits: Limits;
   pause: PauseState;
   devTools: boolean;

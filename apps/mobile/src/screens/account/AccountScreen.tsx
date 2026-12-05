@@ -23,7 +23,6 @@ export function AccountScreen() {
   const { me, mode, setMode, loggedIn } = useSession();
   const nav = useNav();
   const wallet = useWallet();
-  const levels = useApi('riskLevels', api.getRiskLevels);
   const permission = useApi('permission', api.getPermission);
   const bank = useApi('bank', api.getBank);
   const inbox = useInbox();
@@ -31,7 +30,6 @@ export function AccountScreen() {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
 
-  const level = levels.data?.find((l) => l.id === me.riskLevel);
   const unread = inbox.data?.filter((m) => !m.read).length;
   const pause = pauseText(me.pause);
   const perm = permission.data ? permissionStatus(permission.data) : null;
@@ -97,13 +95,7 @@ export function AccountScreen() {
 
       <Section n="03" title="Your settings">
         <Card>
-          <Row
-            first
-            label="Risk level"
-            detail={level ? level.name : levels.error ? levels.error.message : 'Loading'}
-            onPress={() => nav.push({ name: 'level' })}
-          />
-          <Row label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />
+          <Row first label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />
           <Row label="Loss limits" detail={lossLimitsSummary(me.limits)} onPress={() => nav.push({ name: 'lossLimits' })} />
           <Row
             label="Auto-trading permission"

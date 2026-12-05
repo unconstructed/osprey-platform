@@ -8,15 +8,13 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
-import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
-import { AboveLevelNote, LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
+import { defaultSettings, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
-  const { me } = useSession();
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -58,11 +56,6 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   </View>
                   <Text style={[text.title, shared.gap8]}>{s.name}</Text>
                   <Text style={[text.body, shared.gap8]}>{s.summary}</Text>
-                  {!s.own && isAboveLevel(s.level, me.riskLevel) ? (
-                    <View style={shared.gap16}>
-                      <AboveLevelNote level={s.level} mine={me.riskLevel} />
-                    </View>
-                  ) : null}
                   {s.halted ? <Text style={[text.body, shared.gap16, shared.ink]}>{"It's on hold for everyone while we check it, so it can't be started right now."}</Text> : null}
                 </Card>
               </Section>

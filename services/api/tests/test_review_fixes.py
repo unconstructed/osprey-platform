@@ -20,7 +20,7 @@ from test_trading_subscriptions import engine_decisions, model_account
 
 from osprey_api import accounts, scheduler
 from osprey_api.freepool import rules
-from osprey_api.models import Fill, Pool, RuleLot, Subscription, User
+from osprey_api.models import Fill, Permission, Pool, RuleLot, Subscription, User
 from osprey_api.prices import Candle
 from osprey_api.trading import subscriptions
 
@@ -39,7 +39,7 @@ def pending(user: TestClient) -> list[dict[str, Any]]:
 
 def subscribe(user: TestClient, **body: Any) -> dict[str, Any]:
     out: dict[str, Any] = ok(user.post("/api/subscriptions", json={
-        "strategy": "dip-buy-btc", "allocationUsd": 1000, "mode": "auto", "confirmAboveLevel": True} | body))
+        "strategy": "dip-buy-btc", "allocationUsd": 1000, "mode": "auto"} | body))
     return out
 
 
@@ -151,47 +151,24 @@ def test_a_failed_approve_is_a_400_and_saves_the_approval(env: Env, user: TestCl
 
 # --- the auto-trading permission ---
 
-def test_a_grant_covers_the_coins_of_an_above_level_strategy(env: Env, user: TestClient) -> None:
-    model_account(env, "momentum-bold", {"BTC": 0.3, "SOL": 0.3, "LINK": 0.3})
-    assert ok(user.post("/api/permission/grant"))["allowedCoins"] == ["BTC", "ETH", "USDC"]  # Steady, no strategy yet
-    sub = subscribe(user, strategy="momentum-bold", allocationUsd=3000)
-    assert set(sub["sleeve"]["qty"]) == {"BTC"}  # granted before subscribing: SOL and LINK aren't covered yet
-    blocked = [m["body"] for m in ok(user.get("/api/inbox")) if m["kind"] == "blocked"]
-    assert len(blocked) == 2 and all("Turn it on again in Account to include it." in b for b in blocked)
-    coins = ok(user.post("/api/permission/grant"))["allowedCoins"]  # granting again covers the strategy's coins
-    assert coins == ["BTC", "ETH", "USDC", "SOL", "LINK", "AAVE", "UNI", "AERO", "AVAX"]
-    qty = next(s for s in ok(user.get("/api/subscriptions")) if s["id"] == sub["id"])["sleeve"]["qty"]
-    assert qty["SOL"] > 0 and qty["LINK"] > 0  # and the blocked buys caught up at once (test_catch_up.py)
-
-
 def test_an_auto_stop_loss_sells_a_coin_the_permission_no_longer_covers(env: Env, user: TestClient) -> None:
-    ok(user.put("/api/me/risk-level", json={"level": "balanced", "confirmAbove": True}))
     ok(user.post("/api/permission/grant"))
     bar(env, "SOL", 70, timedelta(hours=1))
     make_rule(user, "price_drop", {"coin": "SOL", "usd": 100, "dropPct": 5, "windowHours": 24, "maxRunsPer30d": 4,
                                    "stopLossPct": 10})
     run(env, 66, "SOL")  # 5.7% fall: buys the lot
     assert len(rule_now(user)["lots"]) == 1
-    ok(user.put("/api/me/risk-level", json={"level": "steady"}))
-    ok(user.post("/api/me/pause"))
-    ok(user.post("/api/me/resume"))
-    assert ok(user.post("/api/permission/grant"))["allowedCoins"] == ["BTC", "ETH", "USDC"]
+    with env.session() as s:  # a permission from before 2026-12-05 covers only some coins
+        perm = s.get(Permission, ok(user.get("/api/me"))["userKey"])
+        assert perm is not None
+        perm.allowed_coins = ["BTC", "ETH", "USDC"]
+        s.commit()
     run(env, 59, "SOL")  # 10.6% below the 66 buy price: stop-loss
     assert "blocked" not in [a["kind"] for a in ok(user.get("/api/activity"))]
     assert fills(user)[-1]["side"] == "sell" and rule_now(user)["lots"] == []
 
 
 # --- recurring buys and amounts ---
-
-def test_a_recurring_buy_can_be_paused_after_its_coin_leaves_the_level(env: Env, user: TestClient) -> None:
-    ok(user.put("/api/me/risk-level", json={"level": "bold", "confirmAbove": True}))
-    rb = ok(user.post("/api/recurring", json={"coin": "SOL", "usd": 25, "every": "hour", "mode": "auto"}))
-    ok(user.put("/api/me/risk-level", json={"level": "steady"}))
-    assert ok(user.patch(f"/api/recurring/{rb['id']}", json={"status": "paused"}))["status"] == "paused"
-    assert ok(user.patch(f"/api/recurring/{rb['id']}", json={"mode": "approve"}))["mode"] == "approve"
-    r = user.patch(f"/api/recurring/{rb['id']}", json={"coin": "LINK"})  # a new coin is still checked
-    assert r.status_code == 400 and r.json()["error"]["code"] == "coin_not_allowed"
-
 
 def test_bad_amounts_are_4xx_errors(env: Env) -> None:
     c = TestClient(env.app, headers={"X-Device-Id": str(uuid.uuid4())}, raise_server_exceptions=False)
@@ -246,7 +223,7 @@ def test_an_engine_decision_writes_nothing_before_it_has_the_lock(env: Env) -> N
     t = int(env.clock.now().timestamp()) // 300 * 300 - 300
     for coin, p in {"BTC": 50_000, "ETH": 2000}.items():
         env.prices.add_candles(coin, [Candle(t, p, p, p, p)])
-    sub = subscribe(user, strategy="steady-mix", settings={"cryptoSharePct": 60}, confirmAboveLevel=False)
+    sub = subscribe(user, strategy="steady-mix", settings={"cryptoSharePct": 60})
     first = {"decisions": engine_decisions(env)}
     assert ok(env.client.post("/api/internal/decisions", headers=ENGINE, json=first)) == {"applied": 1, "dropped": 0}
     env.advance(minutes=5)

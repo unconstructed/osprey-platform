@@ -119,20 +119,19 @@ def test_custom_settings_start_with_the_engines_decision_in_approve_mode(env: En
     assert user.post(f"/api/approvals/{eth['id']}/approve").json()["error"]["code"] == "already_skipped"
 
 
-def test_above_level_needs_confirm_and_bad_requests(env: Env, user: TestClient) -> None:
+def test_bad_requests(env: Env, user: TestClient) -> None:
     def err(**body: object) -> str:
         r = user.post("/api/subscriptions", json={"strategy": "momentum-bold", "allocationUsd": 100,
-                                                  "mode": "approve", "confirmAboveLevel": True} | body)
+                                                  "mode": "approve"} | body)
         assert r.status_code == 400, r.text
         return str(r.json()["error"]["code"])
 
-    assert err(confirmAboveLevel=False) == "confirm_needed"
     assert err(allocationUsd=5) == "too_small"
     assert err(allocationUsd=20_000) == "not_enough_cash"
     assert err(settings={"topK": 9}) == "bad_settings"
     assert err(lossLimitPct=96) == "bad_loss_limit" and err(lossLimitPct=0.5) == "bad_loss_limit"
     assert err(strategy="nope") == "unknown_strategy"
-    assert subscribe(user, strategy="momentum-bold", confirmAboveLevel=True)["lossLimitPct"] == 60
+    assert subscribe(user, strategy="momentum-bold")["lossLimitPct"] == 60
 
 
 def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -> None:
@@ -147,12 +146,9 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
 
     e = post(settings={"cryptoSharePct": 100, "btcSplitPct": 100})
     assert e["code"] == "bad_settings" and e["message"].startswith("No risk level allows 100% BTC.")
-    e = post(settings={"cryptoSharePct": 80, "btcSplitPct": 80})  # 64% BTC, 16% ETH, 20% cash: Balanced
-    assert e["code"] == "confirm_needed" and e["message"].startswith("This mix is at the Balanced level, above your "
-                                                                     "Steady level")
     # a typed loss limit may be above the level's budget (Balanced: 45, our recommendation)
-    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=47.5,
-                    confirmAboveLevel=True)
+    # 64% BTC, 16% ETH, 20% cash: Balanced, no confirm (customers have no level since 2026-12-05)
+    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=47.5)
     assert sub["customSettings"] is True and sub["lossLimitPct"] == 47.5 and sub["sleeve"]["qty"] == {}
     assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}  # its own engine: no model account
     sub = user.get("/api/subscriptions").json()[0]
@@ -165,8 +161,7 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
     got = user.patch(path, json={"settings": {"cryptoSharePct": 40}}).json()  # 32% BTC, 8% ETH: Steady
     assert got["lossLimitPct"] == 47.5 and got["settings"]["cryptoSharePct"] == 40  # the typed limit is kept
     assert user.get("/api/activity").json()[0]["detail"] == "Settings changed."
-    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}}).json()["error"]["code"] == "confirm_needed"
-    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}, "confirmAboveLevel": True}).status_code == 200
+    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}}).status_code == 200
     r = env.client.post("/api/internal/signals", headers=ENGINE,
                         json={"signals": [signal(env, "own-1", 0.5, strategy="own-mix")]})
     assert r.status_code == 404  # your own mix has no model account, so no signals of its own
@@ -175,9 +170,9 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
 def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:
     other = env.device_client()
     user.post("/api/permission/grant")
-    a = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)  # no bars yet: starts in cash
-    b = subscribe(other, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
-    custom = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, settings={"dropPct": 5})
+    a = subscribe(user, strategy="dip-buy-btc")  # no bars yet: starts in cash
+    b = subscribe(other, strategy="dip-buy-btc", mode="approve")
+    custom = subscribe(user, strategy="dip-buy-btc", settings={"dropPct": 5})
     s1 = signal(env, "sig-1", 0.5)
     assert post_signals(env, s1) == {"accepted": 1, "duplicates": 0}
     assert post_signals(env, s1) == {"accepted": 0, "duplicates": 1}
@@ -201,7 +196,7 @@ def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: 
 
 def test_patch_and_stop_return_the_sleeve_without_selling(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5))
     r = user.patch(f"/api/subscriptions/{sub['id']}", json={"mode": "approve", "lossLimitPct": 10, "status": "paused",
                                                             "settings": {"dropPct": 5}})
@@ -242,7 +237,7 @@ def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: Test
     # stop-loss on must not start over (sell the BTC, wait for a new fall): the position stays, measured from its buy.
     user.post("/api/permission/grant")
     add_bars(env, {"BTC": 50_000})
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5))
     held = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"]
     r = user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"stopLossPct": 5}})
@@ -257,7 +252,7 @@ def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: Test
     # in cash while following: it waits for a fall, with no "starting position" trade or note
     other = env.device_client()
     other.post("/api/permission/grant")
-    sub2 = subscribe(other, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub2 = subscribe(other, strategy="dip-buy-btc")
     other.patch(f"/api/subscriptions/{sub2['id']}", json={"settings": {"stopLossPct": 5}})
     before = kinds(other)
     engine_decides(env, "dip-buy-btc")
@@ -345,9 +340,9 @@ def test_on_the_defaults_before_the_engine_reports_it_waits_in_cash_for_its_sign
 def test_followers_of_the_model_account_show_todays_defaults(env: Env, user: TestClient) -> None:
     # The dip buyer's stop-loss default went from 3% to off. A subscription made before that follows the model
     # account, which now runs with it off, so at startup its stored settings say so too.
-    follower = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
-    custom = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, settings={"stopLossPct": 3})
-    stopped = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    follower = subscribe(user, strategy="dip-buy-btc")
+    custom = subscribe(user, strategy="dip-buy-btc", settings={"stopLossPct": 3})
+    stopped = subscribe(user, strategy="dip-buy-btc")
     user.delete(f"/api/subscriptions/{stopped['id']}")
     old = follower["settings"] | {"stopLossPct": 3}
     with env.session() as s:
@@ -367,7 +362,7 @@ def test_followers_of_the_model_account_show_todays_defaults(env: Env, user: Tes
 
 def test_subscription_loss_limit_pauses_it(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, lossLimitPct=10)
+    sub = subscribe(user, strategy="dip-buy-btc", lossLimitPct=10)
     post_signals(env, signal(env, "sig-1", 0.5))
     scheduler.run_job("subscription_loss_limits", env.clock.now())
     env.set_price("BTC", 40_000)  # the sleeve falls about 10%
@@ -383,12 +378,11 @@ def test_subscription_loss_limit_pauses_it(env: Env, user: TestClient) -> None:
 
 def test_halted_strategy_cannot_start_or_trade(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
-    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    subscribe(user, strategy="dip-buy-btc")
     assert env.client.post("/api/admin/strategies/dip-buy-btc/halt", json={"halted": True}, headers=ADMIN).json() == \
         {"ok": True}
     assert env.client.get("/api/strategies/dip-buy-btc").json()["halted"] is True
-    r = user.post("/api/subscriptions", json={"strategy": "dip-buy-btc", "allocationUsd": 100, "mode": "auto",
-                                              "confirmAboveLevel": True})
+    r = user.post("/api/subscriptions", json={"strategy": "dip-buy-btc", "allocationUsd": 100, "mode": "auto"})
     assert r.json()["error"]["code"] == "strategy_halted"
     post_signals(env, signal(env, "sig-1", 0.5))
     assert kinds(user)[0] == "blocked"
@@ -400,7 +394,7 @@ def test_dev_test_signal_and_tokens(env: Env, user: TestClient) -> None:
     other = env.device_client()
     for u in (user, other):
         u.post("/api/permission/grant")
-        subscribe(u, strategy="dip-buy-btc", confirmAboveLevel=True)
+        subscribe(u, strategy="dip-buy-btc")
     body = {"strategy": "dip-buy-btc", "coin": "BTC", "targetShare": 0.3, "reason": "Not signed in."}
     assert env.client.post("/api/dev/test-signal", json=body).status_code == 401  # signed out: nothing at all
     r = user.post("/api/dev/test-signal", json=body | {"reason": None})

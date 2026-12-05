@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -18,16 +18,15 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { defaultSettings, isAboveLevel, LEVEL_NAMES, LEVEL_ORDER, levelListText, mixPreview } from './logic';
-import { AboveLevelNote, LevelScale, LevelTag, MixBar, RecordStrip, shared } from './parts';
-import { raiseText, useLevelPick } from './useLevelPick';
+import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, levelListText, mixPreview } from './logic';
+import { LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { StrategyCardsSkeleton } from './skeletons';
 
 type Filter = 'all' | RiskLevelId;
 
 const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
 
-/** Your level, your running strategies, the strategy cards (with a level filter) and your rules. */
+/** Your running strategies, the strategy cards (with a level filter), your own mix and your rules. */
 export function StrategiesScreen() {
   const { me, refreshMe } = useSession();
   const nav = useNav();
@@ -37,16 +36,7 @@ export function StrategiesScreen() {
   const rules = useApi('rules', api.getRules);
   const permission = useApi('permission', api.getPermission);
   const paused = me.pause.paused;
-  const lp = useLevelPick();
-  // The list follows the slider: it opens on your level, and shows the level the slider is on as you move it.
-  // Tapping a level or All levels below still picks freely until the slider moves again.
-  const [filter, setFilter] = useState<Filter>(lp.at);
-  const [followed, setFollowed] = useState(lp.at);
-  if (followed !== lp.at) {
-    setFollowed(lp.at);
-    setFilter(lp.at);
-  }
-  const myLevel = levels.data?.find((l) => l.id === lp.at);
+  const [filter, setFilter] = useState<Filter>('all');
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
   // Pull to refresh (phones): everything on the page asks again.
@@ -75,59 +65,8 @@ export function StrategiesScreen() {
           />
         </View>
       ) : null}
-      <Section n="01" title="Your level" meta={lp.changed ? <Meta led={<Led on tint={color.mustard} still />}>Not confirmed yet</Meta> : undefined}>
-        <Card padded>
-          <View style={shared.between}>
-            <Text style={text.title}>{LEVEL_NAMES[lp.at]}</Text>
-            <Button label="Compare levels" variant="ghost" onPress={() => nav.push({ name: 'level' })} />
-          </View>
-          <View style={shared.gap16}>
-            <LevelScale mine={lp.mine} picked={lp.at} onPick={lp.pick} />
-          </View>
-          {myLevel ? (
-            <Text style={[text.body, shared.gap16]}>{myLevel.forWho}</Text>
-          ) : levels.loading ? (
-            <View accessibilityRole="progressbar" accessibilityLabel="Loading your level" aria-busy style={shared.gap16}>
-              <Skeleton width="100%" height={16} />
-              <Skeleton width="70%" height={16} style={shared.gap8} />
-            </View>
-          ) : levels.error ? (
-            <View style={shared.gap16}>
-              {quiet ? (
-                <NotLoaded />
-              ) : (
-                <ErrorBox error={levels.error} onRetry={() => void levels.refresh()} retrying={levels.refreshing} />
-              )}
-            </View>
-          ) : null}
-          {lp.changed ? (
-            <>
-              {myLevel && !lp.raising ? (
-                <Text style={[text.body, shared.gap8]}>
-                  {`At least ${myLevel.minCashPct}% kept in cash, at most ${myLevel.maxCoinPct}% in one coin, and a biggest fall of ${myLevel.drawdownBudgetPct}% from its best.`}
-                </Text>
-              ) : null}
-              {lp.raising && myLevel ? (
-                <View style={shared.gap16}>
-                  <AboveLevelNote text={raiseText(myLevel)} />
-                </View>
-              ) : null}
-              <View style={[shared.buttons, shared.gap16]}>
-                <Button label={`Keep ${LEVEL_NAMES[lp.mine]}`} variant="secondary" onPress={lp.cancel} disabled={lp.busy} style={shared.grow} />
-                <Button label={`Confirm ${LEVEL_NAMES[lp.at]}`} variant="primary" onPress={() => void lp.confirm()} loading={lp.busy} style={shared.grow} />
-              </View>
-            </>
-          ) : (
-            <Text style={[text.fine, shared.gap8]}>
-              How much up and down you are OK with. The strategies below follow it; one above your level asks you to confirm before it starts. Drag
-              the dot or tap a mark, then confirm.
-            </Text>
-          )}
-        </Card>
-      </Section>
-
       <Section
-        n="02"
+        n="01"
         title="Running"
         meta={
           subs.data?.length ? (
@@ -171,11 +110,12 @@ export function StrategiesScreen() {
         ) : null}
       </Section>
 
-      <Section n="03" title="Strategies">
+      <Section n="02" title="Strategies">
         <ScrollRow style={styles.chips}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
-        <Text style={[text.fine, styles.filter]}>{levelListText(filter, lp.at, me.riskLevel)}</Text>
+        <Text style={text.fine}>{levelListText(filter)}</Text>
+        <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={[shared.gap8, styles.filter]} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
@@ -198,7 +138,7 @@ export function StrategiesScreen() {
               <View style={shared.stack}>
                 {shown.map((s, i) => (
                   <Appear key={s.slug} index={i}>
-                    <StrategyCard strategy={s} mine={me.riskLevel} level={levels.data?.find((l) => l.id === s.level)} onOpen={() => nav.push({ name: 'strategy', slug: s.slug })} />
+                    <StrategyCard strategy={s} level={levels.data?.find((l) => l.id === s.level)} onOpen={() => nav.push({ name: 'strategy', slug: s.slug })} />
                   </Appear>
                 ))}
               </View>
@@ -207,7 +147,7 @@ export function StrategiesScreen() {
         </Loaded>
       </Section>
 
-      <Section n="04" title="Your own mix">
+      <Section n="03" title="Your own mix">
         <Card style={styles.clip}>
           <Row
             first
@@ -218,7 +158,7 @@ export function StrategiesScreen() {
         </Card>
       </Section>
 
-      <Section n="05" title="Rules">
+      <Section n="04" title="Rules">
         <Loaded q={rules} label="Loading your rules" skeleton={<RowsSkeleton label="Loading your rules" rows={1} />} quiet={quiet}>
           {(list) => {
             const on = list.filter((r) => r.status === 'active').length;
@@ -288,11 +228,10 @@ function SubscriptionRow({
 
 /**
  * An honest card, kept to what helps you choose: its level, what it does, the model account's record on a readout
- * strip, its main risk, and a bar of what it holds on our recommended settings. Above your level says so.
+ * strip, its main risk, and a bar of what it holds on our recommended settings.
  */
-function StrategyCard({ strategy: s, mine, level, onOpen }: { strategy: Strategy; mine: RiskLevelId; level?: RiskLevel; onOpen: () => void }) {
+function StrategyCard({ strategy: s, level, onOpen }: { strategy: Strategy; level?: RiskLevel; onOpen: () => void }) {
   const { cardPad } = useLayout();
-  const above = isAboveLevel(s.level, mine);
   const risk = s.risks[0];
   return (
     <Card style={styles.clip}>
@@ -301,7 +240,7 @@ function StrategyCard({ strategy: s, mine, level, onOpen }: { strategy: Strategy
         feedback="highlight"
         insetRing
         accessibilityRole="button"
-        accessibilityLabel={`${s.name}. ${LEVEL_NAMES[s.level]} level${above ? ', above your level' : ''}${s.halted ? ', on hold' : ''}. ${s.summary} Open`}
+        accessibilityLabel={`${s.name}. ${LEVEL_NAMES[s.level]} level${s.halted ? ', on hold' : ''}. ${s.summary} Open`}
         style={{ padding: cardPad }}
       >
         <View style={shared.between}>
@@ -320,11 +259,6 @@ function StrategyCard({ strategy: s, mine, level, onOpen }: { strategy: Strategy
         <Text style={[text.body, styles.summary]} numberOfLines={2}>
           {s.summary}
         </Text>
-        {above ? (
-          <View style={shared.gap12}>
-            <AboveLevelNote level={s.level} mine={mine} compact />
-          </View>
-        ) : null}
         <RecordStrip ma={s.modelAccount} style={shared.gap16} />
         {risk ? (
           <View style={shared.gap16}>

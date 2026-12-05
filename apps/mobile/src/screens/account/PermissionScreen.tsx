@@ -1,4 +1,4 @@
-import type { Permission } from '@osprey/shared';
+import { COINS, type Permission } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -146,15 +146,15 @@ function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>;
       <Section n="02" title={active ? 'Grant again' : 'Grant it'}>
         <Card padded>
           <Text style={text.name}>What it allows</Text>
-          <Bullet>{`Swaps only, in ${listCoins(p.allowedCoins)}: your level's coins and those of your strategies.`}</Bullet>
+          <Bullet>{`Swaps only, in every coin we trade: ${listCoins(COINS)}.`}</Bullet>
           <Bullet>Any amount, unless you set caps below.</Bullet>
           <Bullet>Money can never leave your wallet.</Bullet>
           <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
-          {active ? (
+          {active && COINS.some((c) => !p.allowedCoins.includes(c)) ? (
             <Text style={[text.fine, styles.gap8]}>
-              Subscribed to a strategy above your level since you granted it? Grant again to add its coins; trades it blocked are made then.
-              Granting again starts a new 90 days.
+              Granted before it covered every coin? Grant again to cover them all; trades it blocked are made then. Granting again starts a new 90
+              days.
             </Text>
           ) : null}
           <View style={styles.gap16}>

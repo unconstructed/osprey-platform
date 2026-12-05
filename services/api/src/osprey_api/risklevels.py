@@ -34,16 +34,6 @@ def get_level(level_id: str) -> dict[str, Any]:
     raise KeyError(level_id)
 
 
-def rank(level_id: str) -> int:
-    """0 = least risk (cash-first) ... 4 = most (explorer)."""
-    return level_ids().index(level_id)
-
-
-def level_coins(level_id: str) -> list[str]:
-    coins: list[str] = get_level(level_id)["coins"]
-    return coins
-
-
 def lowest_fitting(targets: Mapping[str, float]) -> str | None:
     """The least risky level whose coins, maxCoinPct and minCashPct fit these shares (cash is the rest), or None."""
     cash = 1 - sum(targets.values())

@@ -14,8 +14,8 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { aboveLevelText, coinsAfterGrant, defaultSettings, isAboveLevel, isCustom, LEVEL_NAMES, levelFit, listText, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
-import { AboveLevelNote, MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { defaultSettings, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
+import { MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
@@ -72,10 +72,8 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const lossText = lossTyped ?? (budget !== undefined ? String(budget) : '');
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const free = account.data?.free.cash;
-  const above = level !== null && isAboveLevel(level, me.riskLevel);
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
   const custom = isCustom(s, settings);
-  const grantCoins = permission.data ? coinsAfterGrant(permission.data.allowedCoins, s.coins) : [];
 
   const blocked =
     s.halted ? 'On hold right now, so it can’t be started.'
@@ -97,13 +95,13 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
           toast.show('Not confirmed, so nothing changed.', 'error');
           return;
         }
-        // One grant, first, naming this strategy: it covers its coins, so the starting position fills at once.
+        // One grant, first: it covers every coin we trade, so the starting position fills at once.
         const caps = { maxPerTradeUsd: permission.data.maxPerTradeUsd, maxPerDayUsd: permission.data.maxPerDayUsd };
-        const granted = await run(() => api.grantPermission({ ...caps, strategy: s.slug }), { invalidates: ['permission', 'activity'] });
+        const granted = await run(() => api.grantPermission(caps), { invalidates: ['permission', 'activity'] });
         if (!granted) return;
       }
       const sub = await run(
-        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit, confirmAboveLevel: above }),
+        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit }),
         { invalidates: AFTER_SUBSCRIBE },
       );
       if (!sub) return;
@@ -119,7 +117,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   }
 
   const grant = need !== null;
-  const press = () => (above || grant ? setSheet(true) : void go(false));
+  const press = () => (grant ? setSheet(true) : void go(false));
 
   // The screen's one action, pinned in the thumb zone (and above the keyboard while typing the amount).
   const pinned = (
@@ -215,11 +213,6 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
 
       <Section n={n()} title="Start">
         <Card padded>
-          {above ? (
-            <View style={{ marginBottom: 16 }}>
-              <AboveLevelNote level={level} mine={me.riskLevel} own={s.own} />
-            </View>
-          ) : null}
           <Text style={text.body}>
             {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
@@ -246,12 +239,11 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
         onConfirm={() => void go(grant)}
       >
         <View style={shared.stack}>
-          {above ? <Text style={[text.body, shared.ink]}>{aboveLevelText(s, level, me.riskLevel)}</Text> : null}
           {grant && permission.data ? (
             <View>
               <Text style={text.label}>Auto-trading permission (pretend)</Text>
               <Text style={[text.body, shared.gap4]}>
-                {`Lets Osprey swap coins for you, only in ${listText(grantCoins)}, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
+                {`Lets Osprey swap coins for you, only between the coins we trade, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
               </Text>
             </View>
           ) : null}

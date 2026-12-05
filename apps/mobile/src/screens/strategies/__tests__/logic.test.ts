@@ -3,15 +3,12 @@ import type { ActivityEntry, Fill, RiskLevel, RuleTemplate } from '@osprey/share
 import riskLevels from '../../../../../../packages/shared/risk-levels.json';
 import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-templates.json';
 import {
-  aboveLevelText,
   changedParams,
   changedSettings,
-  coinsAfterGrant,
   defaultSettings,
   deleteRuleFacts,
   fillsOf,
   initialParams,
-  isAboveLevel,
   isCustom,
   levelFit,
   listText,
@@ -46,11 +43,6 @@ const drop = templates.find((t) => t.template === 'price_drop')!;
 const param = (t: RuleTemplate, key: string) => t.params.find((p) => p.key === key)!;
 
 describe('levels', () => {
-  it('rank the five levels, lowest first', () => {
-    expect(isAboveLevel('bold', 'steady')).toBe(true);
-    expect(isAboveLevel('steady', 'steady')).toBe(false);
-    expect(isAboveLevel('cash-first', 'balanced')).toBe(false);
-  });
   it('give a mix the least risky level it fits, like the API', () => {
     const levels = riskLevels as RiskLevel[];
     expect(lowestFitting({ BTC: 0.1, ETH: 0.1 }, levels)).toBe('cash-first');
@@ -75,12 +67,6 @@ describe('your own mix', () => {
     });
     expect(levelFit(own, {}, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
     expect(levelFit({ ...own, own: false }, { cryptoSharePct: 100, btcSplitPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
-  });
-  it('says why a confirm is needed', () => {
-    expect(aboveLevelText({ name: 'Your own mix', own: true }, 'balanced', 'steady')).toBe(
-      'This mix is at the Balanced level, above your Steady level, so its value can swing more.',
-    );
-    expect(aboveLevelText({ name: 'Momentum', own: false }, 'bold', 'steady')).toBe('Momentum is a Bold strategy, above your Steady level, so its value can swing more.');
   });
   it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
@@ -143,8 +129,7 @@ describe('the auto-trading permission a subscription needs', () => {
     expect(permissionNeed(['BTC', 'SOL', 'LINK'], { status: 'active', allowedCoins: ['BTC', 'ETH', 'USDC'] })).toEqual({ kind: 'coins', coins: ['SOL', 'LINK'] });
     expect(permissionNeed(['BTC', 'ETH'], { status: 'active', allowedCoins: ['BTC', 'ETH', 'USDC'] })).toBeNull();
   });
-  it('lists the coins a grant then covers, without repeats', () => {
-    expect(coinsAfterGrant(['BTC', 'ETH', 'USDC'], ['BTC', 'SOL'])).toEqual(['BTC', 'ETH', 'USDC', 'SOL']);
+  it('lists items in words', () => {
     expect(listText(['BTC', 'ETH', 'SOL'])).toBe('BTC, ETH and SOL');
     expect(listText(['BTC'])).toBe('BTC');
   });
@@ -297,9 +282,8 @@ describe('simpleText', () => {
 });
 
 describe('levelListText', () => {
-  it('says what the list shows and how it ties to the slider and your level', () => {
-    expect(levelListText('steady', 'steady', 'steady')).toBe('Steady strategies: the level your slider is on. Any strategy above your level (Steady) asks you to confirm before it starts.');
-    expect(levelListText('bold', 'bold', 'steady')).toBe('Bold strategies: the level your slider is on. Above your level, so it asks you to confirm before it starts.');
-    expect(levelListText('all', 'steady', 'steady')).toBe('Every strategy, all five levels. Any strategy above your level (Steady) asks you to confirm before it starts.');
+  it('says what the list shows', () => {
+    expect(levelListText('steady')).toBe('Steady strategies only.');
+    expect(levelListText('all')).toBe('Every strategy, all five levels. Each card shows its level: a higher level can rise and fall more.');
   });
 });

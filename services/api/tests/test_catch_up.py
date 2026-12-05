@@ -14,7 +14,8 @@ from test_trading_risk import kinds, post_signals, signal
 from test_trading_subscriptions import model_account, subscribe
 
 from osprey_api import db, scheduler
-from osprey_api.models import CatchUp, Fill, InboxMessage, LedgerEntry, Subscription, User
+from osprey_api.models import CatchUp, Fill, InboxMessage, LedgerEntry, Permission, Subscription, User
+from osprey_api.risklevels import COINS
 from osprey_api.trading import approvals, catchup, controls, subscriptions
 
 ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
@@ -88,20 +89,23 @@ def test_after_a_user_pause_auto_waits_for_the_grant_then_catches_up(env: Env, u
     assert sleeve(user, sub["id"])["qty"].keys() == {"BTC", "ETH"}
 
 
-def test_a_grant_naming_the_strategy_fills_an_above_level_start_at_once(env: Env, user: TestClient) -> None:
+def test_a_grant_covers_every_coin_so_any_strategy_fills_at_once(env: Env, user: TestClient) -> None:
     model_account(env, "momentum-bold", {"BTC": 0.3, "SOL": 0.3, "LINK": 0.3})
-    p = ok(user.post("/api/permission/grant", json={"strategy": "momentum-bold"}))
-    assert p["allowedCoins"] == ["BTC", "ETH", "USDC", "SOL", "LINK", "AAVE", "UNI", "AERO", "AVAX"]
-    sub = subscribe(user, strategy="momentum-bold", allocationUsd=3000, confirmAboveLevel=True)
+    p = ok(user.post("/api/permission/grant"))
+    assert p["allowedCoins"] == list(COINS)  # customers have no risk level: every coin we trade
+    sub = subscribe(user, strategy="momentum-bold", allocationUsd=3000)
     assert set(sub["sleeve"]["qty"]) == {"BTC", "SOL", "LINK"} and "blocked" not in kinds(user)
-    r = user.post("/api/permission/grant", json={"strategy": "nope"})
-    assert r.status_code == 400 and r.json()["error"]["code"] == "unknown_strategy"
 
 
-def test_a_grant_again_catches_up_the_coins_it_did_not_cover(env: Env, user: TestClient) -> None:
+def test_a_grant_again_catches_up_the_coins_an_older_grant_did_not_cover(env: Env, user: TestClient) -> None:
     model_account(env, "momentum-bold", {"BTC": 0.3, "SOL": 0.3, "LINK": 0.3})
-    ok(user.post("/api/permission/grant"))  # Steady's coins only
-    sub = subscribe(user, strategy="momentum-bold", allocationUsd=3000, confirmAboveLevel=True)
+    ok(user.post("/api/permission/grant"))
+    with env.session() as s:  # a grant from before 2026-12-05 covered the old Steady level's coins only
+        perm = s.get(Permission, ok(user.get("/api/me"))["userKey"])
+        assert perm is not None
+        perm.allowed_coins = ["BTC", "ETH", "USDC"]
+        s.commit()
+    sub = subscribe(user, strategy="momentum-bold", allocationUsd=3000)
     assert set(sub["sleeve"]["qty"]) == {"BTC"} and owed(env) == {"SOL": "permission_coin", "LINK": "permission_coin"}
     ok(user.post("/api/permission/grant"))
     assert set(sleeve(user, sub["id"])["qty"]) == {"BTC", "SOL", "LINK"} and owed(env) == {}
@@ -109,7 +113,7 @@ def test_a_grant_again_catches_up_the_coins_it_did_not_cover(env: Env, user: Tes
 
 def test_a_loss_limit_pause_catches_up_when_the_user_resumes(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     with env.session() as s:  # as the loss-limit job does
         u = s.get(User, ok(user.get("/api/me"))["userKey"])
         assert u is not None
@@ -125,7 +129,7 @@ def test_a_loss_limit_pause_catches_up_when_the_user_resumes(env: Env, user: Tes
 
 def test_a_paused_subscription_records_new_targets_and_catches_up_on_its_resume(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"status": "paused"}))
     n = counts(env)
     post_signals(env, signal(env, "sig-1", 0.5))
@@ -137,7 +141,7 @@ def test_a_paused_subscription_records_new_targets_and_catches_up_on_its_resume(
 
 
 def test_a_mode_change_asks_for_what_auto_could_not_make(env: Env, user: TestClient) -> None:
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)  # Auto, no permission
+    sub = subscribe(user, strategy="dip-buy-btc")  # Auto, no permission
     post_signals(env, signal(env, "sig-1", 0.5))
     assert owed(env) == {"BTC": "no_permission"}
     ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"mode": "approve"}))
@@ -151,7 +155,7 @@ def test_a_mode_change_asks_for_what_auto_could_not_make(env: Env, user: TestCli
 
 def test_a_slippage_drop_is_retried_at_todays_price(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5, price=45_000))  # 11% away from today's 50,000
     dropped = activity(user)[0]
     assert dropped["kind"] == "dropped" and "tries again at the new price" in dropped["detail"]
@@ -163,7 +167,7 @@ def test_a_slippage_drop_is_retried_at_todays_price(env: Env, user: TestClient) 
 
 def test_live_prices_offline_retry_quietly_then_fill_or_give_up_after_24_hours(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     env.clock.advance(minutes=5)  # quotes not refreshed: stale
     post_signals(env, signal(env, "sig-1", 0.5))
     assert activity(user)[0]["kind"] == "blocked" and owed(env) == {"BTC": "prices_offline"}
@@ -188,7 +192,7 @@ def test_live_prices_offline_retry_quietly_then_fill_or_give_up_after_24_hours(e
 
 def test_a_newer_signal_replaces_what_is_owed(env: Env, user: TestClient) -> None:
     ok(user.post("/api/me/pause"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    sub = subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.5))
     env.advance(minutes=1)
     post_signals(env, signal(env, "sig-2", 0.2))
@@ -201,7 +205,7 @@ def test_a_newer_signal_replaces_what_is_owed(env: Env, user: TestClient) -> Non
 
 def test_the_emergency_stop_and_a_strategy_on_hold_are_retried_once_lifted(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     ok(env.client.post("/api/admin/kill-switch", headers=ADMIN, json={"on": True}))
     post_signals(env, signal(env, "sig-1", 0.5))
     blocked = activity(user)[0]
@@ -228,7 +232,7 @@ def test_the_emergency_stop_and_a_strategy_on_hold_are_retried_once_lifted(env: 
 # --- never what the customer declined ---
 
 def test_skipped_and_expired_approvals_are_never_retried(env: Env, user: TestClient) -> None:
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    sub = subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.5))
     ok(user.post(f"/api/approvals/{pending(user)[0]['id']}/skip"))
     env.advance(minutes=1)
@@ -244,7 +248,7 @@ def test_skipped_and_expired_approvals_are_never_retried(env: Env, user: TestCli
 
 
 def test_waiting_trades_cancelled_by_pause_everything_are_asked_again_on_resume(env: Env, user: TestClient) -> None:
-    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.5))
     ok(user.post("/api/me/pause"))
     assert pending(user) == [] and owed(env) == {"BTC": "paused"}
@@ -256,7 +260,7 @@ def test_waiting_trades_cancelled_by_pause_everything_are_asked_again_on_resume(
 
 def test_a_stopped_subscription_is_never_caught_up(env: Env, user: TestClient) -> None:
     ok(user.post("/api/me/pause"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    sub = subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.5))
     ok(user.delete(f"/api/subscriptions/{sub['id']}"))
     assert owed(env) == {}
@@ -268,7 +272,7 @@ def test_a_stopped_subscription_is_never_caught_up(env: Env, user: TestClient) -
 
 def test_a_repeat_block_writes_nothing_new(env: Env, user: TestClient) -> None:
     ok(user.post("/api/me/pause"))
-    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5))
     n = counts(env)
     ok(user.post("/api/permission/grant"))  # still paused: blocked again for the same reason
@@ -316,7 +320,7 @@ def test_two_triggers_at_once_trade_once(env: Env, user: TestClient) -> None:
 def _half_btc_then_approve(env: Env, user: TestClient) -> dict[str, Any]:
     """dip-buy-btc in Auto buys 50% BTC, then switches to Approve with an older decision (sell all) waiting."""
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5))
     ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"mode": "approve"}))
     env.advance(minutes=1)
@@ -362,7 +366,7 @@ def test_an_older_waiting_trade_never_replaces_a_newer_owed_one(env: Env, user: 
 
 
 def test_a_newer_decision_owed_for_stale_prices_cancels_the_older_waiting_trade(env: Env, user: TestClient) -> None:
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    sub = subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.3))
     old = pending(user)[0]
     env.clock.advance(minutes=5)  # live prices go stale
@@ -377,7 +381,7 @@ def test_a_newer_decision_owed_for_stale_prices_cancels_the_older_waiting_trade(
 
 
 def test_a_custom_run_replaces_the_older_waiting_trade_too(env: Env, user: TestClient) -> None:
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    sub = subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.3))
     assert [a["usd"] for a in pending(user)] == [300]
     with env.session() as s:  # a decision through subscriptions.emit (custom settings, a catch-up)
@@ -395,7 +399,7 @@ def test_a_custom_run_replaces_the_older_waiting_trade_too(env: Env, user: TestC
 
 def test_new_settings_drop_what_the_old_settings_owed(env: Env, user: TestClient) -> None:
     ok(user.post("/api/permission/grant"))
-    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    sub = subscribe(user, strategy="dip-buy-btc")
     ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"status": "paused"}))
     post_signals(env, signal(env, "sig-1", 0.5))  # the default settings' decision: owed
     assert owed(env) == {"BTC": "subscription_paused"}
@@ -406,7 +410,7 @@ def test_new_settings_drop_what_the_old_settings_owed(env: Env, user: TestClient
 
 
 def test_a_waiting_trade_past_its_time_is_not_owed_after_pause_everything(env: Env, user: TestClient) -> None:
-    subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, mode="approve")
+    subscribe(user, strategy="dip-buy-btc", mode="approve")
     post_signals(env, signal(env, "sig-1", 0.5))  # waits 15 minutes
     env.advance(minutes=15, seconds=10)  # past its time; the expiry job hasn't run yet
     ok(user.post("/api/me/pause"))
@@ -417,7 +421,7 @@ def test_a_waiting_trade_past_its_time_is_not_owed_after_pause_everything(env: E
 
 def test_the_retry_job_gives_up_only_on_what_is_still_a_day_old(env: Env, user: TestClient, monkeypatch: Any) -> None:
     ok(user.post("/api/permission/grant"))
-    first, second = sorted(subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)["id"] for _ in range(2))
+    first, second = sorted(subscribe(user, strategy="dip-buy-btc")["id"] for _ in range(2))
     env.clock.advance(minutes=5)  # stale prices: both owed
     post_signals(env, signal(env, "sig-1", 0.5))
     env.clock.advance(hours=24, minutes=1)

@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from osprey_api import accounts
 from osprey_api.models import InboxMessage, LedgerEntry, Rule, iso
+from osprey_api.risklevels import COINS
 from osprey_api.trading import risk
 from osprey_api.trading.intent import SubmitResult, TradeIntent
 from osprey_api.trading.router import submit
@@ -77,21 +78,26 @@ def test_signal_trade_is_dropped_when_the_price_moved_and_is_idempotent(env: Env
 
 
 def test_level_limits_cut_buys_down_then_block_and_sells_pass(env: Env, user: TestClient) -> None:
-    for _ in range(2):
-        assert user.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 2500}).status_code == 200
-    r = trade(env, user, usd_cents=200_000)  # a recurring buy uses the user's level, Steady: a coin at most 60%
-    assert r.status == "filled" and r.fill is not None and 100_000 < r.fill.usd_cents < 101_000
+    r0 = user.post("/api/subscriptions", json={"strategy": "steady-mix", "allocationUsd": 5000, "mode": "approve"})
+    assert r0.status_code == 200, r0.text
+    sub = r0.json()["id"]
+    leg = {"pool": sub, "source": "strategy", "source_id": sub}  # the strategy's level, Steady: a coin at most 60%
+    r = trade(env, user, usd_cents=400_000, **leg)
+    assert r.status == "filled" and r.fill is not None and 300_000 < r.fill.usd_cents < 301_000
     with env.session() as s:
-        pool = accounts.free_pool(s, me(user)["accountId"])
+        pool = accounts.get_pool(s, me(user)["accountId"], sub)
+        assert pool is not None
         value = accounts.pool_value_cents(s, pool)
         btc = accounts.holdings(s, pool.id)["BTC"] * 50_000 / 10**10
         assert value is not None and 0.599 < btc / value <= 0.6
-    r = trade(env, user)
+    r = trade(env, user, **leg)
     assert r.status == "blocked" and r.code == "level_limit" and "at most 60% in one coin" in (r.reason or "")
-    assert trade(env, user, side="sell").status == "filled"
-    r = trade(env, user, coin="SOL")  # a recurring buy uses the user's level (Steady: BTC, ETH)
+    assert trade(env, user, side="sell", **leg).status == "filled"
+    r = trade(env, user, coin="SOL", **leg)  # Steady: BTC and ETH
     assert r.status == "blocked" and r.code == "coin_not_allowed"
-    assert user.post("/api/trades", json={"coin": "SOL", "side": "buy", "usd": 10}).status_code == 200  # by hand
+    # Outside a strategy there is no level (owner, 2026-12-05): a recurring buy of any coin, no cut
+    r = trade(env, user, coin="SOL", usd_cents=300_000)
+    assert r.status == "filled" and r.fill is not None and r.fill.usd_cents == 300_000
 
 
 def test_pause_own_pauses_and_personal_limits(env: Env, user: TestClient) -> None:
@@ -155,12 +161,11 @@ def test_auto_needs_the_permission_within_its_caps(env: Env, user: TestClient) -
         msg = s.scalars(select(InboxMessage)).one()
         assert msg.kind == "blocked" and "Auto-trading permission" in msg.body
     p = user.post("/api/permission/grant", json={"maxPerTradeUsd": 50, "maxPerDayUsd": 120}).json()
-    assert p["status"] == "active" and p["allowedCoins"] == ["BTC", "ETH", "USDC"] and p["maxPerTradeUsd"] == 50
+    assert p["status"] == "active" and p["allowedCoins"] == list(COINS) and p["maxPerTradeUsd"] == 50
     assert trade(env, user, mode="auto").code == "permission_trade_cap"
     assert trade(env, user, mode="auto", usd_cents=5_000).status == "filled"
     assert trade(env, user, mode="auto", usd_cents=5_000).status == "filled"
     assert trade(env, user, mode="auto", usd_cents=5_000).code == "permission_day_cap"
-    assert trade(env, user, mode="auto", source="dev", coin="SOL", usd_cents=1_000).code == "permission_coin"
     assert trade(env, user, mode="approve", usd_cents=5_000).status == "pending"  # Approve needs no permission
     p = user.get("/api/permission").json()
     assert p["usedTodayUsd"] == 100
@@ -170,10 +175,10 @@ def test_auto_needs_the_permission_within_its_caps(env: Env, user: TestClient) -
 
 
 def test_an_error_inside_a_check_blocks_the_trade(env: Env, user: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(level_id: str) -> dict[str, Any]:
+    def boom(*_: Any) -> bool:
         raise RuntimeError("broken")
 
-    monkeypatch.setattr(risk.risklevels, "get_level", boom)
+    monkeypatch.setattr(risk, "kill_switch_on", boom)
     r = trade(env, user)
     assert r.status == "blocked" and r.code == "check_failed" and r.reason == risk.CHECK_FAILED
     with env.session() as s:

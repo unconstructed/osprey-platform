@@ -75,14 +75,6 @@ def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
     return spec.own or settings != validate_settings(spec, None)
 
 
-def _confirm_above(spec: StrategySpec, level: str, user: User, confirm_above: bool) -> None:
-    if risklevels.rank(level) > risklevels.rank(user.risk_level) and not confirm_above:
-        lv, mine = risklevels.get_level(level)["name"], risklevels.get_level(user.risk_level)["name"]
-        what = f"This mix is at the {lv} level" if spec.own else f"{spec.name} is a {lv} strategy"
-        raise bad_request("confirm_needed", f"{what}, above your {mine} level, so its value can swing more. Please "
-                                            "confirm to go ahead.")
-
-
 LOSS_LIMIT_RANGE = (1, 95)
 
 
@@ -124,8 +116,7 @@ def get_own(session: Session, user: User, sub_id: str) -> Subscription:
 
 
 def create(session: Session, user: User, now: datetime, *, strategy: str, allocation_cents: int, mode: str,
-           settings: dict[str, Any] | None = None, loss_limit_pct: float | None = None,
-           confirm_above: bool = False) -> Subscription:
+           settings: dict[str, Any] | None = None, loss_limit_pct: float | None = None) -> Subscription:
     """Moves `allocation_cents` of free cash into a new sleeve, then takes the starting position in `mode`.
     Commits."""
     spec = spec_of(strategy)
@@ -134,7 +125,6 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
     full = _settings(spec, settings)
     level = level_of(spec, full)
     limit = _loss_limit(level, loss_limit_pct)
-    _confirm_above(spec, level, user, confirm_above)
     if allocation_cents < MIN_ALLOCATION_CENTS:
         raise bad_request("too_small", "Put at least $10 into a strategy.")
     acc = accounts.current_account(session, user.key, now)
@@ -248,10 +238,9 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
 
 def update(session: Session, user: User, sub: Subscription, now: datetime, *, mode: str | None = None,
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
-           loss_limit_pct: float | None = None, status: str | None = None, confirm_above: bool = False) -> None:
+           loss_limit_pct: float | None = None, status: str | None = None) -> None:
     """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
-    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`. Turned back on,
-    or switched to another mode, it
+    or status (active | paused). Turned back on, or switched to another mode, it
     catches up on the trades it is owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
@@ -264,9 +253,7 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
         if settings is not None:
             full = _settings(spec, {**sub.settings, **settings})
             if full != sub.settings:  # what the old settings' decisions left owed no longer applies
-                level = level_of(spec, full)
-                if level != risklevels.strategy_level(spec, sub.settings):  # only your own mix's level can move
-                    _confirm_above(spec, level, user, confirm_above)
+                level_of(spec, full)  # your own mix must still fit a level
                 followed = not sub.custom_settings
                 sub.settings, sub.custom_settings = full, _custom(spec, full)
                 if followed and sub.custom_settings:

@@ -1,11 +1,11 @@
-"""GET /me, risk level, limits, Pause everything and resume."""
+"""GET /me, limits, Pause everything and resume."""
 
 from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import ledger, risklevels
+from .. import ledger
 from ..accounts import current_account
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
@@ -44,7 +44,7 @@ def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
 
 def me_json(db: Db, u: User) -> dict[str, Any]:
     acc = current_account(db, u.key, get_clock().now())
-    return {"userKey": u.key, "kind": u.kind, "email": u.email, "accountId": acc.id, "riskLevel": u.risk_level,
+    return {"userKey": u.key, "kind": u.kind, "email": u.email, "accountId": acc.id,
             "limits": limits_json(u),
             "pause": {"paused": u.paused, "reason": u.pause_reason, "since": iso(u.paused_at)},
             "devTools": get_settings().dev_tools}
@@ -52,28 +52,6 @@ def me_json(db: Db, u: User) -> dict[str, Any]:
 
 @router.get("/me")
 def get_me(db: Db, user: CurrentUser) -> dict[str, Any]:
-    out = me_json(db, user)
-    db.commit()
-    return out
-
-
-class LevelBody(BaseModel):
-    level: str
-    confirmAbove: bool = False
-
-
-@router.put("/me/risk-level")
-def put_level(body: LevelBody, db: Db, user: CurrentUser) -> dict[str, Any]:
-    if body.level not in risklevels.level_ids():
-        raise bad_request("unknown_level", "Please pick one of the five risk levels.")
-    new = risklevels.get_level(body.level)
-    if risklevels.rank(body.level) > risklevels.rank(user.risk_level) and not body.confirmAbove:
-        raise bad_request("confirm_needed", f"{new['name']} means bigger swings in value. Please confirm to switch.")
-    if body.level != user.risk_level:
-        old = risklevels.get_level(user.risk_level)["name"]
-        user.risk_level = body.level
-        ledger.add_entry(db, user_key=user.key, kind="level_changed", now=get_clock().now(),
-                         title=f"Risk level: {new['name']}", detail=f"Changed from {old} to {new['name']}.")
     out = me_json(db, user)
     db.commit()
     return out

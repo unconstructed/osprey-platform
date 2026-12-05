@@ -3,7 +3,17 @@
   "allowedCoins": [
     "BTC",
     "ETH",
-    "USDC"
+    "USDC",
+    "SOL",
+    "XRP",
+    "DOGE",
+    "ADA",
+    "LINK",
+    "AVAX",
+    "LTC",
+    "AAVE",
+    "UNI",
+    "AERO"
   ],
   "maxPerTradeUsd": 50.0,
   "maxPerDayUsd": 120.0,

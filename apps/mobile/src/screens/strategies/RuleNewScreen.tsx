@@ -1,4 +1,4 @@
-import type { Rule, TradeCoin } from '@osprey/shared';
+import { TRADE_COINS, type Rule } from '@osprey/shared';
 import { Text } from 'react-native';
 
 import * as api from '../../api/client';
@@ -6,7 +6,6 @@ import { useApi, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Empty, ErrorBox, Section } from '../../components/ui';
 import { useNav } from '../../nav/nav';
-import { useSession } from '../../state/session';
 import { text } from '../../theme';
 import { initialParams } from './logic';
 import { shared } from './parts';
@@ -16,13 +15,11 @@ import { FormSkeleton } from './skeletons';
 
 /** The rule builder for one template: its settings as quick picks or typed, a required stop-loss, mode and name. */
 export function RuleNewScreen({ template: id }: { template: Rule['template'] }) {
-  const { me } = useSession();
   const nav = useNav();
   const templates = useApi('ruleTemplates', api.getRuleTemplates);
-  const levels = useApi('riskLevels', api.getRiskLevels);
   const { run, busy } = useRun();
   const template = templates.data?.find((t) => t.template === id);
-  const coins = levels.data?.find((l) => l.id === me.riskLevel)?.coins.filter((c): c is TradeCoin => c !== 'USDC');
+  const coins = [...TRADE_COINS]; // any coin we trade (customers have no risk level since 2026-12-05)
 
   const create = async ({ params, mode, name }: RuleValues) => {
     const rule = await run(() => api.createRule({ template: id, params, mode, name: name.trim() || undefined }), {
@@ -61,17 +58,14 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
     );
   }
 
-  const failed = templates.error ?? levels.error;
+  const failed = templates.error;
   return (
     <ScreenFrame title={title}>
       {failed ? (
         <ErrorBox
           error={failed}
-          onRetry={() => {
-            void templates.refresh();
-            void levels.refresh();
-          }}
-          retrying={templates.refreshing || levels.refreshing}
+          onRetry={() => void templates.refresh()}
+          retrying={templates.refreshing}
         />
       ) : templates.data && !template ? (
         <Empty title="No such rule" body="This kind of rule isn't offered." action={{ label: 'Back', onPress: nav.back }} />

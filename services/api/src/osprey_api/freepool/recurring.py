@@ -73,14 +73,9 @@ def get_own(session: Session, user: User, rb_id: str) -> RecurringBuy:
 
 def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None, hour_utc: int | None,
               mode: str, new_coin: bool = True) -> tuple[int | None, int | None]:
-    """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None). The coin must be in the
-    user's level when it is new (an unchanged one stays, so a buy can still be paused after the level drops)."""
+    """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None). Any coin we trade."""
     if coin not in risklevels.TRADE_COINS:
         raise bad_request("unknown_coin", "That coin can't be bought here.")
-    level = risklevels.get_level(user.risk_level)
-    if new_coin and coin not in level["coins"]:
-        raise bad_request("coin_not_allowed", f"{coin} isn't part of your risk level ({level['name']}), so it "
-                                              "can't be bought automatically.")
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest recurring buy is $1.")
     if cents > MAX_AMOUNT_CENTS:
