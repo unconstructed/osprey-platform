@@ -1,45 +1,49 @@
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
+import { priceHealth, type PriceHealth } from '../lib/priceHealth';
 import { STALE_MS, usePrices } from '../state/prices';
 
-/**
- * Whether prices can be traded on right now, in one word that every screen shares:
- * 'loading' (none yet), 'live', 'late' (every fetch failed, or the last prices are
- * over 90 seconds old) or 'offline' (the browser has no network). Staleness arrives
- * with no new data, so it looks again every 5 seconds and the moment the app comes
- * back to the front (a phone woken, a browser tab shown again).
- */
-export type PriceHealth = 'loading' | 'live' | 'late' | 'offline';
+export { pricesDown, type PriceHealth } from '../lib/priceHealth';
 
-const isStale = (updatedAt: number | null) => updatedAt !== null && Date.now() - updatedAt > STALE_MS;
-
-export function usePriceHealth(): PriceHealth {
-  const { loading, offline, browserOffline, updatedAt } = usePrices();
-  const [checked, setChecked] = useState(() => ({ at: updatedAt, stale: isStale(updatedAt) }));
-
+/** Web: true while the browser says it has no network. Always false on phones, which can't tell cheaply. */
+export function useBrowserOffline(): boolean {
+  const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof navigator !== 'undefined';
+  const [offline, setOffline] = useState(() => (web ? navigator.onLine === false : false));
   useEffect(() => {
-    const check = () => {
-      const stale = isStale(updatedAt);
-      setChecked((c) => (c.at === updatedAt && c.stale === stale ? c : { at: updatedAt, stale }));
+    if (!web) return;
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
     };
-    const id = setInterval(check, 5_000);
+  }, [web]);
+  return offline;
+}
+
+/**
+ * The shared prices' health (lib/priceHealth.ts). Age arrives with no new data, so it
+ * looks again every 5 seconds and the moment the app comes back to the front.
+ */
+export function usePriceHealth(): PriceHealth {
+  const { error, updatedAt, stale } = usePrices();
+  const browserOffline = useBrowserOffline();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = setInterval(tick, 5_000);
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') check();
+      if (s === 'active') tick();
     });
     return () => {
       clearInterval(id);
       sub.remove();
     };
-  }, [updatedAt]);
-
-  // A new updatedAt means prices just came in, so they are fresh until the next check.
-  const stale = checked.at === updatedAt && checked.stale;
-  if (browserOffline) return 'offline';
-  if (offline || stale) return 'late';
-  if (loading || updatedAt === null) return 'loading';
-  return 'live';
+  }, []);
+  // A new updatedAt means prices just came in: fresh until the next look.
+  const at = updatedAt === null ? now : Math.max(now, updatedAt);
+  return priceHealth({ browserOffline, error, updatedAt, stale: updatedAt !== null && stale, now: at, staleMs: STALE_MS });
 }
-
-/** True when prices are too old or missing to trade on, and the reason is worth showing. */
-export const pricesDown = (h: PriceHealth) => h === 'late' || h === 'offline';

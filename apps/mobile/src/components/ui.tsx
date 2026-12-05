@@ -1,32 +1,40 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
   type DimensionValue,
   type GestureResponderEvent,
+  type KeyboardTypeOptions,
   type LayoutChangeEvent,
   type MouseEvent,
   type PressableProps,
   type StyleProp,
+  type TextInputProps,
   type TextStyle,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
+import type { ApiQuery } from '../api/hooks';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useAppear, useLoop, usePressScale, useReducedMotion, useTweenedNumber } from '../hooks/motion';
-import { formatSignedPct, formatSignedUsd, readsAsLoss } from '../lib/format';
+import { checkAmount, formatOption, formatSignedPct, formatSignedUsd, readsAsLoss } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { card, color, duration, ease, focusRing, font, glow, radius, shadow, text } from '../theme';
+import { Field } from './Field';
 import { Icon, type IconName } from './Icon';
+import { Sheet, SheetActions } from './Sheet';
+import { Notice } from './StateView';
 
-/** Height of a section's label row plus the gap below it. */
+export { ToastProvider, useToast } from './Toast';
+
 export const SECTION_HEAD = 24;
 
 const WEB = Platform.OS === 'web';
@@ -340,26 +348,34 @@ function useLabelFade(hidden: boolean): Animated.Value {
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink';
 
 type Look = { bg: string; fg: string; border?: string; overlay: string };
-const LOOKS: Record<Exclude<ButtonVariant, 'ink'>, Look> = {
+const LOOKS: Record<ButtonVariant, Look> = {
+  // The one action per screen or sheet.
   primary: { bg: color.accent, fg: color.onAccent, overlay: color.inkWash },
-  secondary: { bg: color.ink, fg: color.onDisplay, overlay: color.onDisplayWash },
-  ghost: { bg: 'transparent', fg: color.ink, border: color.borderStrong, overlay: color.sunk },
+  // Outlined in ink2 (3:1 or better): the everyday second choice.
+  secondary: { bg: 'transparent', fg: color.ink, border: color.borderStrong, overlay: color.sunk },
+  // A quiet sunk key, for small actions inside a card or list.
+  ghost: { bg: color.sunk, fg: color.ink, overlay: color.inkWash },
+  // Solid ink: a strong second choice that isn't the screen's action.
+  ink: { bg: color.ink, fg: color.onDisplay, overlay: color.onDisplayWash },
   // Hover darkens: a light wash would take the label under 4.5:1 on the loss colour.
   danger: { bg: color.danger, fg: color.onDanger, overlay: color.inkWash },
 };
 
 /**
- * 48 pt button. One primary (orange) per screen or sheet; the rest are secondary
- * (ink), ghost (outlined) or danger (loss colour, destructive only). 'ink' is the
- * old name for secondary. Pass `toggledOn` to make it a toggle that turns orange while on
- * (or `onVariant` while on, when another orange button already shares the view).
+ * 48 pt button with all six states: pressed (0.97 in 60 ms), hover (mouse only: a wash
+ * and a 1 pt lift), keyboard focus ring (web), loading (keeps its width, a spinner, no
+ * presses), disabled (45%, still). One primary (orange) per screen or sheet; the rest
+ * are secondary (outlined), ghost (sunk), ink, or danger (destructive only).
+ * `disabledReason` turns it off and says why under it. Pass `toggledOn` to make it a
+ * toggle that turns orange while on (or `onVariant` while on).
  */
 export function Button({
   label,
   icon,
-  variant,
+  variant = 'secondary',
   onPress,
   disabled = false,
+  disabledReason,
   loading = false,
   toggledOn,
   onVariant = 'primary',
@@ -371,14 +387,16 @@ export function Button({
 }: {
   label: string;
   icon?: IconName;
-  variant: ButtonVariant;
+  variant?: ButtonVariant;
   onPress: () => void;
   disabled?: boolean;
+  /** Off, and this sentence under it says why. */
+  disabledReason?: string | null;
   /** Keeps its width, shows a spinner and ignores presses. */
   loading?: boolean;
   toggledOn?: boolean;
   /** The look while toggled on. */
-  onVariant?: 'primary' | 'secondary';
+  onVariant?: 'primary' | 'ink';
   /** On tablet and desktop, size to the label (at least 200) instead of filling the row. */
   fit?: boolean;
   haptic?: keyof typeof haptics;
@@ -389,51 +407,51 @@ export function Button({
 }) {
   const { kind } = useLayout();
   const labelOpacity = useLabelFade(loading);
-  const look = LOOKS[toggledOn ? onVariant : variant === 'ink' ? 'secondary' : variant];
+  const look = LOOKS[toggledOn ? onVariant : variant];
   const isToggle = toggledOn !== undefined;
+  const off = disabled || !!disabledReason;
+  const name = accessibilityLabel ?? label;
   return (
-    <Tap
-      ref={ref}
-      onPress={loading ? undefined : onPress}
-      disabled={disabled}
-      feedback={loading ? 'none' : 'scale'}
-      lift={!loading}
-      hoverOverlay={loading ? undefined : look.overlay}
-      haptic={loading ? undefined : haptic}
-      // 'togglebutton' isn't an ARIA role, so the web gets a button with aria-pressed.
-      accessibilityRole={isToggle && !WEB ? 'togglebutton' : 'button'}
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ busy: loading, ...(isToggle ? { checked: toggledOn } : null) }}
-      aria-busy={loading || undefined}
-      {...webOnly(isToggle ? { 'aria-pressed': !!toggledOn } : {})}
-      style={[
-        styles.button,
-        { backgroundColor: look.bg },
-        look.border ? { borderWidth: 1, borderColor: look.border } : null,
-        fit && kind !== 'phone' ? styles.fit : null,
-        disabled ? styles.disabled : null,
-        style,
-      ]}
-    >
-      <Animated.View style={[styles.buttonInner, { opacity: labelOpacity }]}>
-        {icon ? <Icon name={icon} color={look.fg} /> : null}
-        <Text style={[styles.buttonText, { color: look.fg }]} numberOfLines={1}>
-          {label}
-        </Text>
-      </Animated.View>
-      {loading ? (
-        <View style={styles.spinner} pointerEvents="none">
-          <Spinner color={look.fg} />
-        </View>
-      ) : null}
-    </Tap>
+    <View style={style}>
+      <Tap
+        ref={ref}
+        onPress={loading ? undefined : onPress}
+        disabled={off}
+        feedback={loading ? 'none' : 'scale'}
+        lift={!loading}
+        hoverOverlay={loading ? undefined : look.overlay}
+        haptic={loading ? undefined : haptic}
+        // 'togglebutton' isn't an ARIA role, so the web gets a button with aria-pressed.
+        accessibilityRole={isToggle && !WEB ? 'togglebutton' : 'button'}
+        accessibilityLabel={disabledReason ? `${name}. ${disabledReason}` : name}
+        accessibilityState={{ busy: loading, ...(isToggle ? { checked: toggledOn } : null) }}
+        aria-busy={loading || undefined}
+        {...webOnly(isToggle ? { 'aria-pressed': !!toggledOn } : {})}
+        style={[
+          styles.button,
+          { backgroundColor: look.bg },
+          look.border ? { borderWidth: 1, borderColor: look.border } : null,
+          fit && kind !== 'phone' ? styles.fit : null,
+          off ? styles.disabled : null,
+        ]}
+      >
+        <Animated.View style={[styles.buttonInner, { opacity: labelOpacity }]}>
+          {icon ? <Icon name={icon} color={look.fg} /> : null}
+          <Text style={[styles.buttonText, { color: look.fg }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </Animated.View>
+        {loading ? (
+          <View style={styles.spinner} pointerEvents="none">
+            <Spinner color={look.fg} />
+          </View>
+        ) : null}
+      </Tap>
+      {disabledReason ? <Text style={[text.fine, styles.reason]}>{disabledReason}</Text> : null}
+    </View>
   );
 }
 
-/**
- * An underlined text action: "Show 7 more", "Try again". 44 tall, aligned with the
- * text around it. While `loading`, the label fades for a spinner and presses are ignored.
- */
 export function TextButton({
   label,
   onPress,
@@ -720,6 +738,507 @@ export function FoldAway({ after, onDone, children }: { after: number; onDone: (
   );
 }
 
+
+// ---------------------------------------------------------------------------
+// Forms. Label above (6 under it), 16 pt or more, the right keyboard, and errors on
+// blur: once a field has shown an error it checks as you type, so it clears the
+// moment it's fixed. Amounts are the exception: their money button is pinned above
+// the keyboard and greys out, so "too much" or "too little" shows as you type.
+
+/** On-blur checking: the error shows once the field has been left (or already showed one). */
+function useBlurError(error: string | null) {
+  const [touched, setTouched] = useState(false);
+  const [showing, setShowing] = useState(false);
+  const show = !!error && (touched || showing);
+  if (show !== showing) setShowing(show);
+  return { shown: show ? error : null, onBlur: () => setTouched(true) };
+}
+
+/** A dollar amount: "$" and a number pad. `onChange` gets the text and the amount (null while it isn't valid). */
+export function AmountField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  hint,
+  autoFocus = false,
+  disabled = false,
+  hideLabel = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (text: string, usd: number | null) => void;
+  /** Smallest allowed (default: anything above $0). */
+  min?: number;
+  max?: number;
+  hint?: string;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  /** The label is only read out (another control above shows it). */
+  hideLabel?: boolean;
+}) {
+  const id = useId();
+  // Empty is never an error; anything typed is checked at once.
+  const { error } = checkAmount(value, { min, max });
+  return (
+    <Field
+      label={label}
+      hideLabel={hideLabel}
+      nativeID={`amount${id}`}
+      prefix="$"
+      value={value}
+      onChangeText={(t) => onChange(t, checkAmount(t, { min, max }).usd)}
+      error={error}
+      hint={hint}
+      keyboardType="decimal-pad"
+      inputMode="decimal"
+      placeholder="0.00"
+      autoFocus={autoFocus}
+      editable={!disabled}
+      style={disabled ? styles.disabled : null}
+    />
+  );
+}
+
+/** An amount that may be left off: "No limit" or "Set a limit", then the amount. Off means none. */
+export function OptionalAmountField({
+  label,
+  on,
+  onToggle,
+  value,
+  onChange,
+  offLabel,
+  onLabel,
+  min,
+  max,
+  hint,
+}: {
+  label: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  value: string;
+  onChange: (text: string) => void;
+  /** "No limit". */
+  offLabel: string;
+  /** "Set a limit". */
+  onLabel: string;
+  min?: number;
+  max?: number;
+  hint?: string;
+}) {
+  return (
+    <View>
+      <Choice
+        label={label}
+        options={['off', 'on'] as const}
+        value={on ? 'on' : 'off'}
+        onChange={(v) => onToggle(v === 'on')}
+        format={(v) => (v === 'on' ? onLabel : offLabel)}
+      />
+      {on ? (
+        <View style={styles.gap8}>
+          <AmountField label={label} value={value} onChange={(t) => onChange(t)} min={min} max={max} hideLabel />
+        </View>
+      ) : null}
+      {hint ? <Text style={[text.fine, styles.gap8]}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** A line of text, such as a bank's name. `error` shows once the field has been left. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  keyboardType,
+  maxLength,
+  error,
+  autoComplete,
+}: {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  placeholder?: string;
+  keyboardType?: KeyboardTypeOptions;
+  maxLength?: number;
+  error?: string | null;
+  autoComplete?: TextInputProps['autoComplete'];
+}) {
+  const id = useId();
+  const blur = useBlurError(error ?? null);
+  return (
+    <Field
+      label={label}
+      size="text"
+      nativeID={`text${id}`}
+      value={value}
+      onChangeText={onChange}
+      onBlur={blur.onBlur}
+      error={blur.shown}
+      placeholder={placeholder}
+      keyboardType={keyboardType}
+      maxLength={maxLength}
+      autoComplete={autoComplete}
+      autoCorrect={false}
+    />
+  );
+}
+
+/**
+ * Pick one of a few values, such as a setting's steps: chips on a sunk track, the
+ * chosen one in ink. Values show with their unit ("5%", "12 hours"); null shows as
+ * "Off". Pass `format` for other labels.
+ */
+export function Choice<T extends string | number | null>({
+  label,
+  options,
+  value,
+  onChange,
+  unit = '',
+  format,
+  disabled = false,
+}: {
+  label?: string;
+  options: readonly T[];
+  value: T | undefined;
+  onChange: (value: T) => void;
+  unit?: string;
+  format?: (value: T) => string;
+  disabled?: boolean;
+}) {
+  return (
+    <View>
+      {label ? <Text style={[text.label, styles.fieldLabel]}>{label}</Text> : null}
+      <View style={[styles.choices, disabled && styles.disabled]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map((option) => {
+          const selected = option === value;
+          const name = format ? format(option) : formatOption(option, unit);
+          return (
+            <Tap
+              key={String(option)}
+              onPress={() => {
+                if (selected) return;
+                haptics.select();
+                onChange(option);
+              }}
+              disabled={disabled}
+              hoverOverlay={selected ? undefined : color.inkWash}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected, selected }}
+              aria-checked={selected}
+              hitSlop={{ top: 2, bottom: 2 }}
+              style={[styles.choice, selected && styles.choiceOn]}
+            >
+              <Text style={[text.action, styles.choiceText, selected && styles.choiceTextOn]}>{name}</Text>
+            </Tap>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * One row that scrolls sideways out to the screen's edges, so the next item peeks in
+ * at the edge instead of wrapping onto a second line (filter chips on phones).
+ */
+export function ScrollRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { gutter } = useLayout();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      decelerationRate="fast"
+      style={[{ marginHorizontal: -gutter }, style]}
+      contentContainerStyle={{ paddingHorizontal: gutter }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** An on/off switch with its label. The knob slides with a little overshoot; on is ink. */
+export function Toggle({
+  label,
+  value,
+  onChange,
+  hint,
+  disabled = false,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const [x] = useState(() => new Animated.Value(value ? 1 : 0));
+  useEffect(() => {
+    if (reduced) {
+      x.setValue(value ? 1 : 0);
+      return;
+    }
+    const a = Animated.timing(x, { toValue: value ? 1 : 0, duration: duration.toggle, easing: ease.overshoot, useNativeDriver: NATIVE_DRIVER });
+    a.start();
+    return () => a.stop();
+  }, [value, reduced, x]);
+  return (
+    <Tap
+      onPress={() => {
+        haptics.select();
+        onChange(!value);
+      }}
+      disabled={disabled}
+      feedback="highlight"
+      insetRing
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      style={[styles.toggleRow, disabled && styles.disabled]}
+    >
+      <View style={styles.grow}>
+        <Text style={text.name}>{label}</Text>
+        {hint ? <Text style={[text.fine, styles.gap4]}>{hint}</Text> : null}
+      </View>
+      <View style={[styles.switchTrack, value && styles.switchTrackOn]}>
+        <Animated.View style={[styles.knob, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]} />
+      </View>
+    </Tap>
+  );
+}
+
+/** One line in a list card: a label (and detail), a value, and a chevron when it opens something. */
+export function Row({
+  label,
+  value,
+  detail,
+  onPress,
+  chevron,
+  first = false,
+  right,
+}: {
+  label: string;
+  value?: string;
+  detail?: string;
+  onPress?: () => void;
+  /** Defaults to true when the row opens something. */
+  chevron?: boolean;
+  /** The first row in its card has no rule above it. */
+  first?: boolean;
+  /** Something other than text on the right, such as a badge. */
+  right?: ReactNode;
+}) {
+  const showChevron = chevron ?? !!onPress;
+  const body = (
+    <>
+      <View style={styles.grow}>
+        <Text style={text.name} numberOfLines={2}>
+          {label}
+        </Text>
+        {detail ? <Text style={[text.fine, styles.gap4]}>{detail}</Text> : null}
+      </View>
+      {right}
+      {value !== undefined ? <Text style={[text.number, styles.rowValue]}>{value}</Text> : null}
+      {showChevron ? <Icon name="chevron" color={color.ink2} size={20} /> : null}
+    </>
+  );
+  const rowStyle = [styles.row, !first && styles.rule];
+  return onPress ? (
+    <Tap onPress={onPress} feedback="highlight" insetRing accessibilityRole="button" style={rowStyle}>
+      {body}
+    </Tap>
+  ) : (
+    <View style={rowStyle}>{body}</View>
+  );
+}
+
+/**
+ * A yes-or-no bottom sheet. `danger` makes the confirm button the loss colour. Name both
+ * buttons after what they do ("Reset Demo" / "Keep Demo"), never OK and Cancel.
+ */
+export function ConfirmSheet({
+  visible,
+  title,
+  body,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = false,
+  busy = false,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  body?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Sheet
+      visible={visible}
+      kind="confirm"
+      title={title}
+      onClose={onCancel}
+      footer={
+        <SheetActions>
+          <Button label={confirmLabel} variant={danger ? 'danger' : 'primary'} haptic={danger ? 'warn' : undefined} onPress={onConfirm} loading={busy} />
+          <Button label={cancelLabel} variant="secondary" onPress={onCancel} />
+        </SheetActions>
+      }
+    >
+      {body ? <Text style={text.body}>{body}</Text> : null}
+      {children ? <View style={body ? styles.gap16 : null}>{children}</View> : null}
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The states around the happy path (see StateView.tsx for the pieces).
+
+/** A request that didn't work: what happened, in plain words, and Try again. */
+export function ErrorBox({ error, onRetry, retrying = false }: { error: { message: string } | string; onRetry?: () => void; retrying?: boolean }) {
+  return (
+    <Notice
+      tone="error"
+      body={typeof error === 'string' ? error : error.message}
+      action={onRetry ? { label: 'Try again', onPress: onRetry, loading: retrying } : undefined}
+    />
+  );
+}
+
+/** While something loads: a card of pulsing lines. Pass Loaded a `skeleton` shaped like the real thing where you can. */
+export function Loading({ label = 'Loading', lines = 2 }: { label?: string; lines?: number }) {
+  return (
+    <Card padded>
+      <View accessibilityRole="progressbar" accessibilityLabel={label} aria-busy>
+        <Skeleton width="55%" height={20} />
+        {Array.from({ length: lines }, (_, i) => (
+          <Skeleton key={i} width={i === lines - 1 ? '70%' : '100%'} height={14} style={styles.gap12} />
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+/** Nothing here yet, said plainly, with an optional way forward. An `icon` centres it as a first-use state. */
+export function Empty({
+  title,
+  body,
+  action,
+  icon,
+}: {
+  title: string;
+  body?: string;
+  action?: { label: string; onPress: () => void; variant?: ButtonVariant };
+  icon?: IconName;
+}) {
+  return (
+    <Card padded style={icon ? styles.emptyCentre : null}>
+      {icon ? (
+        <View style={styles.emptyIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <Icon name={icon} size={48} strokeWidth={1} color={color.ink2} />
+        </View>
+      ) : null}
+      <Text style={[text.heading, icon && styles.centreText]} accessibilityRole="header">
+        {title}
+      </Text>
+      {body ? <Text style={[text.body, styles.gap8, icon && styles.centreText]}>{body}</Text> : null}
+      {action ? (
+        <Button label={action.label} variant={action.variant ?? 'secondary'} onPress={action.onPress} style={[styles.gap16, icon && styles.stretch]} />
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * The usual three states of a useApi() result: a skeleton, a Notice with Try again, or
+ * `children(data)`. If a refresh fails while there is data, the data stays with a note above it.
+ */
+export function Loaded<T>({
+  q,
+  children,
+  label,
+  skeleton,
+  quiet = false,
+}: {
+  q: ApiQuery<T>;
+  children: (data: T) => ReactNode;
+  label?: string;
+  /** Drawn while loading, shaped like what's coming. Default: a card of pulsing lines. */
+  skeleton?: ReactNode;
+  /** One banner (or the shell's pill) already says what failed and has Try again: a failure here is one quiet line. */
+  quiet?: boolean;
+}) {
+  if (q.data !== undefined) {
+    return (
+      <>
+        {q.error ? <StaleNote error={q.error} /> : null}
+        {children(q.data)}
+      </>
+    );
+  }
+  if (q.error) return quiet ? <NotLoaded /> : <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />;
+  return q.loading ? (skeleton ?? <Loading label={label} />) : null;
+}
+
+/** Over data that's on screen but didn't refresh: a still loss light and what went wrong. */
+export function StaleNote({ error }: { error: { message: string } }) {
+  return (
+    <View style={styles.stale}>
+      <Led on tint={color.loss} still size={5} />
+      <Text style={[text.fine, styles.staleText]}>{`Not up to date. ${error.message}`}</Text>
+    </View>
+  );
+}
+
+/** In place of a section that failed to load while one banner above says why: a still light and two words. */
+export function NotLoaded() {
+  return (
+    <View style={styles.stale}>
+      <Led on tint={color.loss} still size={5} />
+      <Text style={[text.fine, styles.staleText]}>Not loaded.</Text>
+    </View>
+  );
+}
+
+/** Words the app uses everywhere for things that aren't real yet. */
+export const PLACEHOLDER_NOTE = 'Placeholder, not tested by the lab';
+export const NO_BACKTEST = 'No backtest yet';
+export const PRETEND_TRADE = 'Pretend trade, no blockchain record';
+
+/** A small printed tag: a light and mono capitals in a hairline box. */
+function Tag({ label, tint, lit = true, accessibilityLabel }: { label: string; tint: string; lit?: boolean; accessibilityLabel?: string }) {
+  return (
+    <View style={styles.tag} accessibilityLabel={accessibilityLabel}>
+      <Led on={lit} size={5} tint={tint} still />
+      <Text style={styles.tagText}>{label}</Text>
+    </View>
+  );
+}
+
+/** Marks a placeholder: a strategy, a range, a level's numbers. Mustard light, ink words. */
+export function PlaceholderBadge({ label = 'Placeholder' }: { label?: string }) {
+  return <Tag label={label} tint={color.mustard} accessibilityLabel={label === 'Placeholder' ? PLACEHOLDER_NOTE : label} />;
+}
+
+export type TradeMode = 'now' | 'auto' | 'approve';
+const MODE_LABEL: Record<TradeMode, string> = { now: 'Now', auto: 'Auto-trade', approve: 'Approve each' };
+const MODE_TINT: Record<TradeMode, string> = { now: color.ink2, auto: color.accent, approve: color.mustard };
+
+/** How a strategy, rule or buy trades: now, on its own (Auto-trade, a live light), or after your yes (Approve each trade). */
+export function ModeBadge({ mode }: { mode: TradeMode }) {
+  return <Tag label={MODE_LABEL[mode]} tint={MODE_TINT[mode]} lit={mode !== 'now'} />;
+}
+
 const styles = StyleSheet.create({
   label: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelRule: { width: 12, height: 1 },
@@ -760,4 +1279,41 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   loss: { color: color.loss },
   fold: { overflow: 'hidden' },
+  reason: { marginTop: 8 },
+  gap4: { marginTop: 4 },
+  gap8: { marginTop: 8 },
+  gap12: { marginTop: 12 },
+  gap16: { marginTop: 16 },
+  grow: { flex: 1 },
+  stretch: { alignSelf: 'stretch' },
+  fieldLabel: { marginBottom: 6 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 2, borderRadius: 24, backgroundColor: color.sunk, boxShadow: shadow.inset, alignSelf: 'flex-start' },
+  choice: { height: 44, minWidth: 52, paddingHorizontal: 12, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  choiceOn: { backgroundColor: color.ink },
+  choiceText: { fontFamily: font.monoMedium, fontSize: 12, letterSpacing: 0.24, textTransform: 'none', color: color.ink2 },
+  choiceTextOn: { color: color.onDisplay },
+  toggleRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radius.sm },
+  switchTrack: { width: 48, height: 28, borderRadius: 14, padding: 3, backgroundColor: color.sunk, borderWidth: 1, borderColor: color.borderStrong },
+  switchTrackOn: { backgroundColor: color.ink, borderColor: color.ink },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: color.surface, boxShadow: '0 1px 2px rgba(26,26,24,0.25)' },
+  row: { minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rule: { borderTopWidth: 1, borderTopColor: color.line },
+  rowValue: { textAlign: 'right' },
+  emptyCentre: { alignItems: 'center' },
+  emptyIcon: { opacity: 0.6, marginBottom: 16 },
+  centreText: { textAlign: 'center' },
+  stale: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  staleText: { flex: 1, color: color.ink },
+  tag: {
+    height: 24,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: color.borderStrong,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+  },
+  tagText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
 });

@@ -1,0 +1,219 @@
+import type { ActivityEntry, Fill, RiskLevel, RuleTemplate } from '@osprey/shared';
+
+import riskLevels from '../../../../../../packages/shared/risk-levels.json';
+import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-templates.json';
+import {
+  aboveLevelText,
+  changedParams,
+  changedSettings,
+  coinsAfterGrant,
+  defaultSettings,
+  deleteRuleFacts,
+  fillsOf,
+  isAboveLevel,
+  isCustom,
+  levelFit,
+  listText,
+  lossLimitSteps,
+  lowestFitting,
+  mixText,
+  modelRecord,
+  ownMixTargets,
+  paramSteps,
+  permissionNeed,
+  ruleProblem,
+  ruleSummary,
+  startingEntries,
+  startingText,
+  stopFacts,
+  stopPrice,
+} from '../logic';
+
+const templates = ruleTemplates as RuleTemplate[];
+const dip = templates.find((t) => t.template === 'buy_the_dip')!;
+const drop = templates.find((t) => t.template === 'price_drop')!;
+const param = (t: RuleTemplate, key: string) => t.params.find((p) => p.key === key)!;
+
+describe('levels', () => {
+  it('rank the five levels, lowest first', () => {
+    expect(isAboveLevel('bold', 'steady')).toBe(true);
+    expect(isAboveLevel('steady', 'steady')).toBe(false);
+    expect(isAboveLevel('cash-first', 'balanced')).toBe(false);
+  });
+  it('give a mix the least risky level it fits, like the API', () => {
+    const levels = riskLevels as RiskLevel[];
+    expect(lowestFitting({ BTC: 0.1, ETH: 0.1 }, levels)).toBe('cash-first');
+    expect(lowestFitting({ BTC: 0.24, ETH: 0.16 }, levels)).toBe('steady');
+    expect(lowestFitting({ BTC: 0.64, ETH: 0.16 }, levels)).toBe('balanced');
+    expect(lowestFitting({ BTC: 0.5, ETH: 0.5 }, levels)).toBe('bold');
+    expect(lowestFitting({ BTC: 1 }, levels)).toBeNull();
+    expect(lowestFitting({ SOL: 0.1 }, levels)).toBe('balanced');
+    expect(lossLimitSteps({ drawdownBudgetPct: 15 })).toEqual([5, 10, 15]);
+  });
+});
+
+describe('your own mix', () => {
+  const levels = riskLevels as RiskLevel[];
+  const own = { own: true, level: 'steady' as const, lossLimitOptions: [5, 10, 15, 20, 25, 30, 35] };
+  it('takes its level and loss limits from the mix', () => {
+    expect(ownMixTargets({ cryptoSharePct: 70, btcSplitPct: 30 })).toEqual({ BTC: 0.21, ETH: 0.49 });
+    expect(levelFit(own, { cryptoSharePct: 80, btcSplitPct: 80 }, levels)).toEqual({ level: 'balanced', lossOptions: [5, 10, 15, 20, 25, 30, 35, 40, 45] });
+    expect(levelFit(own, { cryptoSharePct: 100, btcSplitPct: 100 }, levels)).toEqual({
+      level: null,
+      problem: 'No risk level allows 100% BTC. Try a smaller crypto share, or a more even split of BTC and ETH.',
+    });
+    expect(levelFit(own, {}, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
+    expect(levelFit({ ...own, own: false }, { cryptoSharePct: 100, btcSplitPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
+  });
+  it('says why a confirm is needed', () => {
+    expect(aboveLevelText({ name: 'Your own mix', own: true }, 'balanced', 'steady')).toBe(
+      'This mix is at the Balanced level, above your Steady level, so its value can swing more.',
+    );
+    expect(aboveLevelText({ name: 'Momentum', own: false }, 'bold', 'steady')).toBe('Momentum is a Bold strategy, above your Steady level, so its value can swing more.');
+  });
+  it('is always decided by the app and buys the mix at once', () => {
+    expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
+    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('It buys your mix at once, at today’s prices.');
+  });
+});
+
+describe('strategy settings', () => {
+  const strategy = {
+    own: false,
+    settings: [
+      { key: 'cryptoSharePct', label: '', help: '', unit: '%' as const, options: [20, 40, 60], default: 40 },
+      { key: 'bandPct', label: '', help: '', unit: '%' as const, options: [30, 50], default: 30 },
+    ],
+  };
+  it('start at the defaults, and know when they are custom', () => {
+    expect(defaultSettings(strategy)).toEqual({ cryptoSharePct: 40, bandPct: 30 });
+    expect(isCustom(strategy, { cryptoSharePct: 40, bandPct: 30 })).toBe(false);
+    expect(isCustom(strategy, { cryptoSharePct: 60, bandPct: 30 })).toBe(true);
+  });
+  it('send only what changed', () => {
+    expect(changedSettings({ cryptoSharePct: 40, bandPct: 30 }, { cryptoSharePct: 60, bandPct: 30 })).toEqual({ cryptoSharePct: 60 });
+  });
+});
+
+describe('the auto-trading permission a subscription needs', () => {
+  it('says when there is none, or which coins it lacks', () => {
+    expect(permissionNeed(['BTC'], { status: 'none', allowedCoins: ['BTC', 'ETH', 'USDC'] })).toEqual({ kind: 'none' });
+    expect(permissionNeed(['BTC'], { status: 'revoked', allowedCoins: ['BTC'] })).toEqual({ kind: 'none' });
+    expect(permissionNeed(['BTC', 'SOL', 'LINK'], { status: 'active', allowedCoins: ['BTC', 'ETH', 'USDC'] })).toEqual({ kind: 'coins', coins: ['SOL', 'LINK'] });
+    expect(permissionNeed(['BTC', 'ETH'], { status: 'active', allowedCoins: ['BTC', 'ETH', 'USDC'] })).toBeNull();
+  });
+  it('lists the coins a grant then covers, without repeats', () => {
+    expect(coinsAfterGrant(['BTC', 'ETH', 'USDC'], ['BTC', 'SOL'])).toEqual(['BTC', 'ETH', 'USDC', 'SOL']);
+    expect(listText(['BTC', 'ETH', 'SOL'])).toBe('BTC, ETH and SOL');
+    expect(listText(['BTC'])).toBe('BTC');
+  });
+});
+
+describe('the model account', () => {
+  it('reads as value against start, worst fall and since when', () => {
+    const r = modelRecord({
+      startedAt: '2026-11-29T12:00:00Z',
+      startUsd: 10000,
+      valueUsd: 9650.2,
+      returnPct: -3.5,
+      maxDrawdownPct: 5.4,
+      targets: {},
+      updatedAt: '2026-11-30T12:00:00Z',
+      series: [],
+    });
+    expect(r).toMatchObject({ value: '$9,650.20', change: '−$349.80', changePct: '−3.50%', maxFall: '5.4%', down: true });
+    expect(r.since).toMatch(/Nov 2026$/);
+  });
+  it('says its mix with the cash left over', () => {
+    expect(mixText({ BTC: 0.24, ETH: 0.16 })).toBe('24% BTC, 16% ETH, 60% cash');
+    expect(mixText({})).toBe('All cash');
+  });
+  it('says the starting position is taken on resume when everything is paused', () => {
+    expect(startingText({ modelAccount: null, own: false }, false, true)).toMatch(/takes its starting position at today's prices when you resume/);
+  });
+});
+
+describe('rule settings', () => {
+  it('come in steps inside the range, with the default and current value in', () => {
+    expect(paramSteps(param(dip, 'lookbackDays'))).toEqual([1, 2, 3, 5, 7]);
+    expect(paramSteps(param(dip, 'stopLossPct'))).toEqual([1, 2, 3, 5, 10, 15, 20, 30, 50]);
+    expect(paramSteps(param(dip, 'stopLossPct'), 12)).toContain(12);
+    expect(paramSteps(param(drop, 'maxRunsPer30d'))).toEqual([1, 2, 4, 8, 15, 30]);
+  });
+  it('need a coin and a stop-loss, and say why', () => {
+    const ok = { coin: 'BTC', dropPct: 5, lookbackDays: 7, buyPctOfCash: 10, furtherDropPct: 5, maxPctOfCash: 30, stopLossPct: 10 };
+    expect(ruleProblem(dip, ok)).toBeNull();
+    expect(ruleProblem(dip, { ...ok, coin: '' })).toBe('Pick a coin.');
+    const { stopLossPct: _sl, ...noStop } = ok;
+    expect(ruleProblem(dip, noStop)).toBe('Pick a stop-loss: every rule needs one.');
+    expect(ruleProblem(dip, { ...ok, maxPctOfCash: 5 })).toMatch(/at least the size of one buy/);
+  });
+  it('read as one line', () => {
+    expect(ruleSummary('price_drop', { coin: 'ETH', usd: 50, dropPct: 5, windowHours: 24, maxRunsPer30d: 1, stopLossPct: 10, takeProfitPct: 8 })).toBe(
+      'Buys $50 of ETH when it falls 5% within 24 hours, at most 1 time in 30 days. Stop-loss 10%, take-profit 8%.',
+    );
+  });
+  it('send changes, and null for a setting turned off', () => {
+    expect(changedParams({ coin: 'BTC', stopLossPct: 10, takeProfitPct: 5 }, { coin: 'ETH', stopLossPct: 10 })).toEqual({ coin: 'ETH', takeProfitPct: null });
+    expect(stopPrice(100, 10)).toBeCloseTo(90);
+  });
+});
+
+describe('activity', () => {
+  const fill = (over: Partial<Fill>): Fill => ({
+    id: 'f',
+    at: '2026-11-30T12:00:00Z',
+    coin: 'BTC',
+    side: 'buy',
+    qty: 1,
+    price: 1,
+    usd: 1,
+    fee: 0,
+    source: 'strategy',
+    why: '',
+    subscriptionId: null,
+    ruleId: null,
+    ...over,
+  });
+  const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
+    id: Math.random().toString(),
+    at: '2026-11-30T12:00:00Z',
+    kind: 'trade',
+    title: '',
+    detail: '',
+    why: null,
+    fill: null,
+    amountUsd: null,
+    ...over,
+  });
+  const list = [
+    entry({ kind: 'trade', fill: fill({ subscriptionId: 's1' }) }),
+    entry({ kind: 'blocked', why: 'Starting position: 30% BTC' }),
+    entry({ kind: 'blocked', why: 'Something else' }),
+    entry({ kind: 'trade', fill: fill({ subscriptionId: 's2' }) }),
+    entry({ kind: 'trade', at: '2026-11-30T11:00:00Z', fill: fill({ subscriptionId: 's1' }) }),
+    entry({ kind: 'trade', fill: fill({ ruleId: 'r1' }) }),
+  ];
+  it('finds what a new subscription’s starting position became', () => {
+    expect(startingEntries(list, { id: 's1', createdAt: '2026-11-30T12:00:00Z' })).toHaveLength(2);
+  });
+  it('finds the trades of one subscription or rule', () => {
+    expect(fillsOf(list, { subscriptionId: 's1' })).toHaveLength(2);
+    expect(fillsOf(list, { ruleId: 'r1' })).toHaveLength(1);
+  });
+});
+
+describe('what a destructive confirm says', () => {
+  it('stopping a strategy hands back its cash and coins, nothing sold', () => {
+    expect(stopFacts({ cash: 400, qty: { BTC: 0.0041, ETH: 0 } })).toBe(
+      'It stops trading for good. Its $400.00 cash and 0.0041 BTC go back to your free pool; nothing is sold. Approvals it was waiting on are cancelled.',
+    );
+    expect(stopFacts({ cash: 1000, qty: {} })).toMatch(/^It stops trading for good\. Its \$1,000\.00 cash goes back/);
+  });
+  it('deleting a rule keeps its lots, which its stop-loss stops watching', () => {
+    expect(deleteRuleFacts({ lots: [] })).toMatch(/holds no open lots/);
+    const lot = { coin: 'BTC' as const, qty: 0.001, buyPrice: 90000, at: '2026-12-01T00:00:00Z' };
+    expect(deleteRuleFacts({ lots: [lot] })).toMatch(/Its open lot \(0\.001 BTC\) stay.*watches it\.$/);
+    expect(deleteRuleFacts({ lots: [lot, lot] })).toMatch(/Its 2 open lots \(0\.002 BTC\) stay.*watches them\.$/);
+  });
+});

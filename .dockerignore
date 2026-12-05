@@ -1,0 +1,24 @@
+# What the images (services/api/Dockerfile, services/engine/Dockerfile) may see: only these folders, without
+# installed packages, caches, local databases or .env files.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/mobile
+!packages/shared
+!services/api
+!services/engine
+!services/strategies
+
+**/node_modules
+**/.venv
+**/__pycache__
+**/.mypy_cache
+**/.pytest_cache
+**/.ruff_cache
+**/.expo
+**/dist
+**/*.db
+**/.env
+**/.env.*
+services/*/tests

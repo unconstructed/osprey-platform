@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
+import { useSession } from '../state/session';
 import { color, font, size, text } from '../theme';
 
 // Decorative barcode: bar and gap widths, alternating.
@@ -16,11 +17,17 @@ const RECTS = (() => {
   return rects;
 })();
 
-/** The small print at the foot of every screen, kept to a readable width. */
+/** What the money on screen is: Demo's pretend money kept by Osprey, or Live's own test wallet. */
+export const FOOTER_NOTE = {
+  demo: 'Demo: pretend money at live prices, kept by Osprey. No real money. Prices can fall as well as rise.',
+  live: 'Live: your own test wallet on Base Sepolia; your crypto stays in it. Test money only, not FDIC insured.',
+} as const;
+
 export function Footer({ screen }: { screen: string }) {
+  const { mode } = useSession();
   return (
     <View style={styles.foot}>
-      <Text style={text.fine}>Your crypto stays in your own wallet. Not FDIC insured. Prices can fall as well as rise.</Text>
+      <Text style={text.fine}>{FOOTER_NOTE[mode]}</Text>
       <View style={styles.tag} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
         <Svg width={112} height={24} viewBox="0 0 112 24">
           {RECTS.map((r) => (
@@ -34,6 +41,7 @@ export function Footer({ screen }: { screen: string }) {
 }
 
 const styles = StyleSheet.create({
+  // The small print stays at a readable width.
   foot: { marginTop: 32, paddingBottom: 32, maxWidth: size.prose },
   tag: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tagText: { fontFamily: font.mono, fontSize: 11, lineHeight: 16, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink2 },

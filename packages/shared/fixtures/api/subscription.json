@@ -1,0 +1,27 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "strategy": "steady-mix",
+  "mode": "auto",
+  "allocationUsd": 1000.0,
+  "settings": {
+    "cryptoSharePct": 40,
+    "btcSplitPct": 60,
+    "bandPct": 30
+  },
+  "customSettings": false,
+  "lossLimitPct": 35.0,
+  "status": "active",
+  "pausedReason": null,
+  "createdAt": "2026-11-30T12:00:00Z",
+  "sleeve": {
+    "cash": 600.12,
+    "qty": {
+      "BTC": 0.0047856,
+      "ETH": 0.0797
+    },
+    "subscriptionId": "00000000-0000-4000-8000-000000000001",
+    "strategy": "steady-mix",
+    "allocationUsd": 1000.0,
+    "valueUsd": 998.8
+  }
+}

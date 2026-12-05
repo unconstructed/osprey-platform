@@ -1,0 +1,348 @@
+"""Strategy subscriptions: subscribe (a sleeve and the starting position), change, stop, and each one's loss limit.
+
+Default settings follow the engine's signals; custom settings (and Your own mix, always) are decided by the API
+(strategy_runner.py).
+"""
+
+import logging
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from osprey_strategies import Bar, StrategySpec, by_slug, own_mix, validate_settings
+from osprey_strategies.base import mix_text
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import accounts, ledger, risklevels, scheduler
+from ..errors import bad_request, not_found
+from ..models import ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
+from ..money import qty, usd, value_cents
+from ..prices import get_prices
+from ..risklevels import TRADE_COINS
+from . import approvals, catchup, signals
+from .intent import SubmitResult
+
+log = logging.getLogger(__name__)
+MIN_ALLOCATION_CENTS = 1_000
+SIGNAL_MINUTES = 15
+MODES = {"auto": "Auto-trade", "approve": "Approve each trade"}
+
+
+def _m(cents: int) -> str:
+    return f"${cents / 100:,.2f}"
+
+
+def _sentence(text: str) -> str:
+    """Capital first letter (keeping names like Steady as they are) and a full stop."""
+    return text[:1].upper() + text[1:] + "."
+
+
+def loss_limit_options(level_id: str) -> list[int]:
+    """5, 10, ... up to the level's drawdown budget (placeholder steps)."""
+    return list(range(5, int(risklevels.get_level(level_id)["drawdownBudgetPct"]) + 1, 5))
+
+
+def spec_of(slug: str) -> StrategySpec:
+    try:
+        return by_slug(slug).spec
+    except KeyError:
+        raise bad_request("unknown_strategy", "We don't have that strategy.") from None
+
+
+def _settings(spec: StrategySpec, settings: dict[str, Any] | None) -> dict[str, int]:
+    try:
+        return validate_settings(spec, settings)
+    except ValueError as e:
+        raise bad_request("bad_settings", str(e)) from None
+
+
+def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
+    """The strategy's risk level with these settings. Your own mix's comes from the mix, and one that fits no level
+    is refused."""
+    level = risklevels.strategy_level(spec, settings)
+    if level is None:
+        raise bad_request("bad_settings", f"No risk level allows {mix_text(own_mix.targets_for(settings))}. Try "
+                                          "a smaller crypto share, or a more even split of BTC and ETH.")
+    return level
+
+
+def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
+    """Decided by the API rather than following the engine: your own mix always, others with custom settings."""
+    return spec.own or settings != validate_settings(spec, None)
+
+
+def _confirm_above(spec: StrategySpec, level: str, user: User, confirm_above: bool) -> None:
+    if risklevels.rank(level) > risklevels.rank(user.risk_level) and not confirm_above:
+        lv, mine = risklevels.get_level(level)["name"], risklevels.get_level(user.risk_level)["name"]
+        what = f"This mix is at the {lv} level" if spec.own else f"{spec.name} is a {lv} strategy"
+        raise bad_request("confirm_needed", f"{what}, above your {mine} level, so its value can swing more. Please "
+                                            "confirm to go ahead.")
+
+
+def _loss_limit(level: str, pct: float | None) -> float:
+    options = loss_limit_options(level)
+    if pct is None:
+        return float(options[-1])
+    if pct not in options:
+        raise bad_request("bad_loss_limit", f"The loss limit can be {', '.join(map(str, options[:-1]))} or "
+                                            f"{options[-1]} percent.")
+    return float(pct)
+
+
+def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
+    """The API's Subscription, with its sleeve."""
+    pool = accounts.get_pool(session, sub.account_id, sub.id)
+    q = accounts.holdings(session, pool.id) if pool else {}
+    cash = pool.cash_cents if pool else 0
+    value = value_cents(cash, q, get_prices().latest_prices())
+    return {"id": sub.id, "strategy": sub.strategy, "mode": sub.mode, "allocationUsd": usd(sub.allocation_cents),
+            "settings": sub.settings, "customSettings": sub.custom_settings, "lossLimitPct": sub.loss_limit_pct,
+            "status": "paused" if sub.status == "paused" else "active", "pausedReason": sub.paused_reason,
+            "createdAt": iso(sub.created_at),
+            "sleeve": {"cash": usd(cash), "qty": {c: qty(n) for c, n in q.items()}, "subscriptionId": sub.id,
+                       "strategy": sub.strategy, "allocationUsd": usd(sub.allocation_cents), "valueUsd": usd(value)}}
+
+
+def list_subscriptions(session: Session, user: User, now: datetime) -> list[Subscription]:
+    acc = accounts.current_account(session, user.key, now)
+    return list(session.scalars(select(Subscription).where(
+        Subscription.account_id == acc.id, Subscription.status != "stopped").order_by(Subscription.created_at.desc())))
+
+
+def get_own(session: Session, user: User, sub_id: str) -> Subscription:
+    sub = session.get(Subscription, sub_id)
+    if sub is None or sub.user_key != user.key or sub.status == "stopped":
+        raise not_found("We couldn't find that strategy subscription.")
+    return sub
+
+
+def create(session: Session, user: User, now: datetime, *, strategy: str, allocation_cents: int, mode: str,
+           settings: dict[str, Any] | None = None, loss_limit_pct: float | None = None,
+           confirm_above: bool = False) -> Subscription:
+    """Moves `allocation_cents` of free cash into a new sleeve, then takes the starting position in `mode`.
+    Commits."""
+    spec = spec_of(strategy)
+    if strategy_halted(session, spec.slug):
+        raise bad_request("strategy_halted", f"{spec.name} is on hold right now, so it can't be started.")
+    full = _settings(spec, settings)
+    level = level_of(spec, full)
+    limit = _loss_limit(level, loss_limit_pct)
+    _confirm_above(spec, level, user, confirm_above)
+    if allocation_cents < MIN_ALLOCATION_CENTS:
+        raise bad_request("too_small", "Put at least $10 into a strategy.")
+    acc = accounts.current_account(session, user.key, now)
+    with accounts.account_lock(acc.id):
+        free = accounts.free_pool(session, acc.id)
+        if allocation_cents > free.cash_cents:
+            raise bad_request("not_enough_cash", f"You have {_m(free.cash_cents)} of free cash.")
+        sub = Subscription(user_key=user.key, account_id=acc.id, strategy=spec.slug, mode=mode,
+                           allocation_cents=allocation_cents, settings=full,
+                           custom_settings=_custom(spec, full), loss_limit_pct=limit,
+                           created_at=now, peak_cents=allocation_cents, state={}, targets={})
+        session.add(sub)
+        session.flush()
+        accounts.open_sleeve(session, acc.id, sub.id, allocation_cents, now)
+        ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
+                         title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
+                         detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
+                                + ("Your own mix, not tested by the lab." if spec.own
+                                   else "Placeholder strategy, not tested by the lab."))
+        session.commit()
+    starting_position(session, sub, now)
+    return sub
+
+
+def history(spec: StrategySpec, now: datetime) -> dict[str, list[Bar]]:
+    """The API's own closed 5-minute bars for the strategy's coins, enough for decide()."""
+    since = int(now.timestamp()) - (spec.history_hours + 1) * 3600
+    p = get_prices()
+    return {c: [Bar(b.t, b.open, b.high, b.low, b.close) for b in p.candles(c, since)] for c in spec.coins}
+
+
+def starting_position(session: Session, sub: Subscription, now: datetime) -> list[SubmitResult]:
+    """Brings the new sleeve to the strategy's current targets: the engine's latest for default settings (the
+    API's own decide() until the engine has reported), its own decide() for custom settings. Commits."""
+    entry = by_slug(sub.strategy)
+    ma = None if sub.custom_settings else session.get(ModelAccount, sub.strategy)
+    if ma is not None:
+        targets = {c: float(v) for c, v in (ma.targets or {}).items()}
+        why = f"Starting position: {mix_text(targets)}, the same as the strategy's model account."
+    else:
+        state: dict[str, Any] = {}
+        d = entry.decide(history(entry.spec, now), sub.settings, state, now)
+        sub.state = state
+        if d is None:
+            session.commit()
+            return []
+        targets = d.targets
+        why = d.reason if d.reason.startswith("Starting position") else f"Starting position: {d.reason}"
+    return emit(session, sub, targets, why, now, "start")
+
+
+def emit(session: Session, sub: Subscription, targets: dict[str, float], why: str | Mapping[str, str],
+         now: datetime, tag: str, quiet: Mapping[str, str] | None = None) -> list[SubmitResult]:
+    """Trades the sleeve to a decision's targets through per-subscription signals (each stored once), sells first
+    so their cash can fund the buys. `why` is one line, or one per coin. A catch-up passes, per coin, the reason it
+    was stopped before (`quiet`). Holds the account lock from the first write to the commit. Commits."""
+    wanted = {c: float(t) for c, t in targets.items() if c in TRADE_COINS}
+    quiet = quiet or {}
+    results: list[SubmitResult] = []
+    with accounts.account_lock(sub.account_id):
+        sub.targets = {**(sub.targets or {}), **wanted}
+        prices, plan = get_prices(), []
+        for coin, target in wanted.items():
+            reason = why if isinstance(why, str) else why[coin]
+            approvals.replace_older(session, sub.id, coin, now)  # this decision replaces any older one still waiting
+            quote = prices.quote(coin)
+            if quote is None or (coin in quiet and prices.price(coin, now) is None):  # owed till prices are back
+                catchup.note(session, sub, coin, target, reason, "prices_offline", now, coin in quiet)
+                continue
+            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
+            if sized is None:  # nothing to trade: nothing owed
+                catchup.note(session, sub, coin, target, reason, None, now, coin in quiet)
+            else:
+                plan.append((sized[0] == "buy", coin, sized[0], quote.price, reason))
+        for _, coin, side, price, reason in sorted(plan):
+            sig_id = f"{tag}-{sub.id}-{int(now.timestamp())}-{coin}"
+            if session.get(SignalReceived, sig_id) is not None:
+                continue
+            sig = SignalReceived(id=sig_id, strategy=sub.strategy, coin=coin, direction=side,
+                                 target_share=wanted[coin], reason=reason, price_at_decision=price, created_at=now,
+                                 received_at=now, origin="api", expires_at=now + timedelta(minutes=SIGNAL_MINUTES),
+                                 subscription_id=sub.id)
+            session.add(sig)
+            session.flush()
+            r = signals.act(session, sub, sig, now, quiet.get(coin))
+            if r is not None:
+                results.append(r)
+        session.commit()
+    return results
+
+
+def update(session: Session, user: User, sub: Subscription, now: datetime, *, mode: str | None = None,
+           settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
+           loss_limit_pct: float | None = None, status: str | None = None, confirm_above: bool = False) -> None:
+    """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit
+    or status (active | paused). Your own mix moved above the user's level needs `confirm_above`, and moved to a
+    lower level its loss limit comes down to that level's most. Turned back on, or switched to another mode, it
+    catches up on the trades it is owed. Commits."""
+    spec = spec_of(sub.strategy)
+    changes: list[str] = []
+    trigger = None
+    with accounts.account_lock(sub.account_id):
+        if mode is not None and mode != sub.mode:
+            trigger = "mode"
+            sub.mode = mode
+            changes.append(MODES[mode])
+        if settings is not None:
+            full = _settings(spec, {**sub.settings, **settings})
+            if full != sub.settings:  # what the old settings' decisions left owed no longer applies
+                level = level_of(spec, full)
+                if level != risklevels.strategy_level(spec, sub.settings):  # only your own mix's level can move
+                    _confirm_above(spec, level, user, confirm_above)
+                sub.settings, sub.custom_settings = full, _custom(spec, full)
+                catchup.forget(session, sub.id)
+                changes.append("settings changed" + ("" if spec.own else
+                                                     " (custom: the app decides for you every 5 minutes)"
+                                                     if sub.custom_settings else " (back to the defaults)"))
+                most = loss_limit_options(level)[-1]
+                if sub.loss_limit_pct > most and loss_limit_pct is None:
+                    sub.loss_limit_pct = float(most)
+                    changes.append(f"loss limit {most}%, the most for the "
+                                   f"{risklevels.get_level(level)['name']} level")
+        if loss_limit_pct is not None:  # checked even when unchanged: the settings may have lowered the level
+            limit = _loss_limit(level_of(spec, sub.settings), loss_limit_pct)
+            if limit != sub.loss_limit_pct:
+                sub.loss_limit_pct = limit
+                changes.append(f"loss limit {limit:g}%")
+        if allocation_cents is not None and allocation_cents != sub.allocation_cents:
+            _reallocate(session, sub, allocation_cents)
+            changes.append(f"allocation {_m(allocation_cents)}")
+        if status is not None and status != sub.status:
+            if status == "paused":
+                sub.status, sub.paused_reason = "paused", "You paused it."
+            else:
+                sub.status, sub.paused_reason, sub.peak_cents = "active", None, _sleeve_value(session, sub)
+                trigger = "subscription"
+            changes.append("paused" if status == "paused" else "running again")
+        if changes:
+            ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed",
+                             now=now, title=f"Changed {spec.name}", detail=_sentence("; ".join(changes)),
+                             ref_id=sub.id)
+        session.commit()
+        if trigger is not None and sub.status == "active":
+            catchup.catch_up(session, user.key, now, trigger, sub.id)
+
+
+def _sleeve_value(session: Session, sub: Subscription) -> int | None:
+    pool = accounts.get_pool(session, sub.account_id, sub.id)
+    return accounts.pool_value_cents(session, pool) if pool else None
+
+
+def _reallocate(session: Session, sub: Subscription, cents: int) -> None:
+    if cents < MIN_ALLOCATION_CENTS:
+        raise bad_request("too_small", "Put at least $10 into a strategy.")
+    free = accounts.free_pool(session, sub.account_id)
+    sleeve = accounts.get_pool(session, sub.account_id, sub.id)
+    if sleeve is None:
+        raise bad_request("not_found", "We couldn't find that strategy's money.")
+    delta = cents - sub.allocation_cents
+    if delta > free.cash_cents:
+        raise bad_request("not_enough_cash", f"You have {_m(free.cash_cents)} of free cash.")
+    if -delta > sleeve.cash_cents:
+        raise bad_request("not_enough_cash", f"Only {_m(sleeve.cash_cents)} of this strategy's money is cash right "
+                                             "now, and nothing is sold to free up more.")
+    if delta > 0:
+        accounts.move_cash(session, free, sleeve, delta)
+    else:
+        accounts.move_cash(session, sleeve, free, -delta)
+    sub.allocation_cents, sub.peak_cents = cents, _sleeve_value(session, sub)
+
+
+def stop(session: Session, user: User, sub: Subscription, now: datetime) -> None:
+    """Moves the sleeve's cash and coins back to the free pool (nothing is sold). Commits."""
+    name = spec_of(sub.strategy).name
+    with accounts.account_lock(sub.account_id):
+        accounts.close_sleeve(session, sub.account_id, sub.id, now)
+        sub.status, sub.stopped_at = "stopped", now
+        approvals.cancel_pending(session, user.key, now, "Cancelled when you stopped the strategy.", sub.id)
+        catchup.forget(session, sub.id)
+        ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_stopped",
+                         now=now, title=f"Stopped {name}", ref_id=sub.id,
+                         detail="Its cash and coins moved back to your free pool. Nothing was sold.")
+        session.commit()
+
+
+def check_loss_limits(session: Session, now: datetime) -> None:
+    """Job: pauses a subscription whose sleeve fell `lossLimitPct` below its own peak (nothing is sold). Each one is
+    valued and changed inside its account lock (no trade between reading the cash and the coins)."""
+    prices = get_prices().latest_prices()
+    for sub in list(session.scalars(select(Subscription).where(Subscription.status == "active"))):
+        with accounts.account_lock(sub.account_id):
+            session.refresh(sub)  # the user may have changed it since the job started
+            pool = accounts.get_pool(session, sub.account_id, sub.id)
+            v = accounts.pool_value_cents(session, pool, prices) if pool and sub.status == "active" else None
+            if v is not None:
+                _check_loss_limit(session, sub, v, now)
+            session.commit()
+
+
+def _check_loss_limit(session: Session, sub: Subscription, v: int, now: datetime) -> None:
+    peak = sub.peak_cents = max(sub.peak_cents or v, v)
+    fell = Decimal(peak - v) / peak * 100 if peak > 0 else Decimal(0)
+    if fell < Decimal(str(sub.loss_limit_pct)):
+        return
+    name = spec_of(sub.strategy).name
+    sub.status = "paused"
+    sub.paused_reason = (f"Paused: it fell {fell:.1f}% below its peak, past your loss limit of "
+                         f"{sub.loss_limit_pct:g}%. Nothing was sold.")
+    ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
+                     now=now, title=f"{name} paused: loss limit reached", detail=sub.paused_reason, ref_id=sub.id)
+    ledger.add_inbox(session, user_key=sub.user_key, kind="loss_limit", now=now,
+                     title=f"{name} paused: loss limit reached",
+                     body=f"{sub.paused_reason} Turn it back on in Strategies when you're ready.")
+
+
+scheduler.register("subscription_loss_limits", 300, check_loss_limits)

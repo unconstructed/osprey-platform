@@ -1,0 +1,57 @@
+[
+  {
+    "id": "cash-first",
+    "name": "Cash-first",
+    "forWho": "For people who want most of their money kept as cash, with a small share in Bitcoin and Ethereum.",
+    "coins": ["BTC", "ETH", "USDC"],
+    "minCashPct": 70,
+    "maxCoinPct": 20,
+    "drawdownBudgetPct": 15,
+    "stopLossRequired": false,
+    "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "drawdownBudgetPct", "stopLossRequired"]
+  },
+  {
+    "id": "steady",
+    "name": "Steady",
+    "forWho": "For people who want a calm mix of Bitcoin, Ethereum and cash, and can accept moderate falls.",
+    "coins": ["BTC", "ETH", "USDC"],
+    "minCashPct": 20,
+    "maxCoinPct": 60,
+    "drawdownBudgetPct": 35,
+    "stopLossRequired": false,
+    "placeholderFields": ["stopLossRequired"]
+  },
+  {
+    "id": "balanced",
+    "name": "Balanced",
+    "forWho": "For people who accept bigger swings for a chance at more growth, with a stop-loss on every strategy.",
+    "coins": ["BTC", "ETH", "SOL", "LINK", "USDC"],
+    "minCashPct": 10,
+    "maxCoinPct": 70,
+    "drawdownBudgetPct": 45,
+    "stopLossRequired": true,
+    "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "drawdownBudgetPct", "stopLossRequired"]
+  },
+  {
+    "id": "bold",
+    "name": "Bold",
+    "forWho": "For people who accept large falls and want a wider choice of coins.",
+    "coins": ["BTC", "ETH", "SOL", "LINK", "AAVE", "UNI", "AERO", "AVAX", "USDC"],
+    "minCashPct": 0,
+    "maxCoinPct": 70,
+    "drawdownBudgetPct": 60,
+    "stopLossRequired": false,
+    "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "stopLossRequired"]
+  },
+  {
+    "id": "explorer",
+    "name": "Explorer",
+    "forWho": "For experienced people who want any coin we offer and accept very large falls.",
+    "coins": ["BTC", "ETH", "USDC", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "LTC", "AAVE", "UNI", "AERO"],
+    "minCashPct": 0,
+    "maxCoinPct": 70,
+    "drawdownBudgetPct": 75,
+    "stopLossRequired": false,
+    "placeholderFields": ["coins", "minCashPct", "maxCoinPct", "drawdownBudgetPct", "stopLossRequired"]
+  }
+]

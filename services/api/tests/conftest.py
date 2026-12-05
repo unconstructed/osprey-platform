@@ -1,0 +1,131 @@
+"""Test app on a temporary SQLite file, a fixed clock, a fake price feed and a fake Privy JWKS. No network.
+
+Use the `env` fixture: env.client (no auth), env.device_client(), env.privy.token(), env.set_price(),
+env.session(), env.user_key(client), env.clock.advance(seconds=...), scheduler.run_job(name, env.clock.now()).
+"""
+
+import json
+import re
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from osprey_api import db
+from osprey_api.clock import FixedClock
+from osprey_api.config import Settings
+from osprey_api.main import create_app
+from osprey_api.prices import Candle, PriceService, get_prices
+
+T0 = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+APP_ID = "test-privy-app"
+ENGINE_TOKEN, ADMIN_TOKEN = "engine-test-token", "admin-test-token"
+START_PRICES = {"BTC": "50000", "ETH": "2000", "SOL": "70", "XRP": "0.5", "DOGE": "0.2", "ADA": "0.4",
+                "LINK": "15", "AVAX": "30", "LTC": "80", "AAVE": "150", "UNI": "8", "AERO": "1.2"}
+FIXTURES = Path(__file__).resolve().parents[3] / "packages" / "shared" / "fixtures" / "api"
+
+
+class FakeFeed:
+    """Set `prices` and `bars`; the PriceService reads them on refresh."""
+
+    def __init__(self) -> None:
+        self.prices = {c: Decimal(p) for c, p in START_PRICES.items()}
+        self.bars: dict[str, list[Candle]] = {}
+
+    def quote(self, coin: str) -> Decimal:
+        return self.prices[coin]
+
+    def candles(self, coin: str, start: datetime, end: datetime) -> list[Candle]:
+        return [b for b in self.bars.get(coin, []) if start.timestamp() <= b.t <= end.timestamp()]
+
+
+class FakePrivy:
+    """A generated ES256 key standing in for Privy's JWKS."""
+
+    def __init__(self) -> None:
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.kid = "test-key-1"
+
+    def jwks(self) -> dict[str, Any]:
+        jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(self.key.public_key()))
+        return {"keys": [jwk | {"kid": self.kid, "alg": "ES256", "use": "sig"}]}
+
+    def token(self, sub: str = "did:privy:tester1", aud: str = APP_ID, iss: str = "privy.io",
+              expires_in: int = 3600) -> str:
+        now = datetime.now(UTC)  # PyJWT checks exp against the real clock
+        claims = {"sub": sub, "aud": aud, "iss": iss, "iat": now, "exp": now + timedelta(seconds=expires_in)}
+        return jwt.encode(claims, self.key, algorithm="ES256", headers={"kid": self.kid})
+
+
+@dataclass
+class Env:
+    app: FastAPI
+    client: TestClient
+    clock: FixedClock
+    feed: FakeFeed
+    privy: FakePrivy
+
+    @property
+    def prices(self) -> PriceService:
+        return get_prices()
+
+    def set_price(self, coin: str, price: str | float) -> None:
+        """Sets the feed's price and refreshes every quote at the current (fixed) time."""
+        self.feed.prices[coin] = Decimal(str(price))
+        self.prices.refresh_quotes(self.clock.now())
+
+    def advance(self, **delta: float) -> datetime:
+        """Moves the clock and refreshes quotes, so prices stay fresh."""
+        t = self.clock.advance(**delta)
+        self.prices.refresh_quotes(t)
+        return t
+
+    def device_client(self, device_id: str | None = None) -> TestClient:
+        return TestClient(self.app, headers={"X-Device-Id": device_id or str(uuid.uuid4())})
+
+    def privy_client(self, sub: str = "did:privy:tester1") -> TestClient:
+        return TestClient(self.app, headers={"Authorization": f"Bearer {self.privy.token(sub)}"})
+
+    def session(self) -> Session:
+        return db.new_session()
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> Iterator[Env]:
+    clock, feed, privy = FixedClock(T0), FakeFeed(), FakePrivy()
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'test.db'}", privy_app_id=APP_ID,
+                        engine_token=ENGINE_TOKEN, admin_token=ADMIN_TOKEN, dev_tools=True, run_scheduler=False,
+                        pretend_ach_seconds=20)
+    app = create_app(settings, clock, feed, privy.jwks)
+    get_prices().refresh_quotes(clock.now())
+    yield Env(app, TestClient(app), clock, feed, privy)
+
+
+@pytest.fixture
+def user(env: Env) -> TestClient:
+    """A device user with a fresh 10,000 USD account."""
+    return env.device_client()
+
+
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+
+def save_fixture(name: str, data: Any) -> None:
+    """Writes an example response to packages/shared/fixtures/api/<name>.json (the TS side checks its shape).
+    Random ids become 00000000-0000-4000-8000-000000000001, ...2, ... in order, so the files only change when the
+    responses do."""
+    ids: dict[str, str] = {}
+    text = UUID.sub(lambda m: ids.setdefault(m[0], f"00000000-0000-4000-8000-{len(ids) + 1:012d}"),
+                    json.dumps(data, indent=2))
+    FIXTURES.mkdir(parents=True, exist_ok=True)
+    (FIXTURES / f"{name}.json").write_text(text + "\n")

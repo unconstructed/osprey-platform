@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardShown, useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../hooks/motion';
 import { snapHeights, snapMove, snapRelease } from '../lib/snap';
+import { overlays } from '../nav/nav';
 import { color, duration, ease, radius, shadow, size, text } from '../theme';
 import { Icon } from './Icon';
 import { useToast } from './Toast';
@@ -135,6 +136,14 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
   // Toasts wait while the sheet is on screen, exit included.
   const { hold } = useToast();
   useEffect(() => (mounted ? hold() : undefined), [mounted, hold]);
+  // While it's up, Escape closes the sheet rather than going back a screen (nav.tsx).
+  useEffect(() => {
+    if (!mounted) return;
+    overlays.open++;
+    return () => {
+      overlays.open--;
+    };
+  }, [mounted]);
 
   const [t] = useState(() => new Animated.Value(0));
   const [ctl] = useState(() => new SheetDrag());

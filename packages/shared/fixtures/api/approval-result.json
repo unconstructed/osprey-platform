@@ -1,0 +1,31 @@
+{
+  "approval": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-11-30T12:00:00Z",
+    "expiresAt": "2026-11-30T12:15:00Z",
+    "source": "strategy",
+    "sourceName": "Steady mix (placeholder strategy)",
+    "coin": "BTC",
+    "side": "buy",
+    "usd": 360.0,
+    "priceAtDecision": 50000.0,
+    "why": "Starting position: 36% BTC, 24% ETH, 40% cash",
+    "status": "approved",
+    "subscriptionId": "00000000-0000-4000-8000-000000000002",
+    "ruleId": null
+  },
+  "fill": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "at": "2026-11-30T12:00:00Z",
+    "coin": "BTC",
+    "side": "buy",
+    "qty": 0.0071784,
+    "price": 50000.0,
+    "usd": 360.0,
+    "fee": 1.08,
+    "source": "strategy",
+    "why": "Starting position: 36% BTC, 24% ETH, 40% cash",
+    "subscriptionId": "00000000-0000-4000-8000-000000000002",
+    "ruleId": null
+  }
+}

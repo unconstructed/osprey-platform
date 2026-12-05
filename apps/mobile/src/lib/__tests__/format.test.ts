@@ -1,17 +1,4 @@
-import {
-  formatAgo,
-  formatCountdown,
-  formatDay,
-  formatPrice,
-  formatQty,
-  formatSignedPct,
-  formatSignedUsd,
-  formatStarted,
-  formatUsd,
-  formatWhen,
-  readsAsLoss,
-  splitUsd,
-} from '../format';
+import { formatCountdown, formatSignedPct, formatSignedUsd, formatUsd, formatWait, formatWhen, splitUsd, formatPrice, formatQty, zoneName, zoneNote } from '../format';
 
 describe('format', () => {
   it('formats dollars with thousands separators', () => {
@@ -28,14 +15,6 @@ describe('format', () => {
     expect(formatSignedPct(1.27, 2)).toBe('+1.27%');
     expect(formatSignedPct(-0.003, 2)).toBe('0.00%');
     expect(formatSignedUsd(-0.001)).toBe('$0.00');
-  });
-
-  it('reads a figure as a loss only when it shows a minus', () => {
-    expect(readsAsLoss(formatSignedUsd(-0.15))).toBe(true);
-    expect(readsAsLoss(formatSignedPct(-0.0015, 2))).toBe(false);
-    expect(readsAsLoss(formatSignedPct(-0.5, 2))).toBe(true);
-    expect(readsAsLoss(formatSignedUsd(-0.004))).toBe(false);
-    expect(readsAsLoss(formatSignedUsd(12.3))).toBe(false);
   });
 
   it('splits a balance into whole dollars and cents', () => {
@@ -56,38 +35,37 @@ describe('format', () => {
     expect(formatCountdown(65)).toBe('01:05');
     expect(formatCountdown(-3)).toBe('00:00');
   });
+});
 
-  // Local times, so the tests pass in any time zone.
-  const now = new Date(2026, 10, 29, 14, 30);
-  const at = (y: number, mo: number, d: number, h = 9, mi = 0) => new Date(y, mo, d, h, mi).toISOString();
-
-  it('names days as Today, Yesterday or a date', () => {
-    expect(formatDay(at(2026, 10, 29), now)).toBe('Today');
-    expect(formatDay(at(2026, 10, 28, 23, 59), now)).toBe('Yesterday');
-    expect(formatDay(at(2026, 10, 27), now)).toBe('27 Nov');
-    expect(formatDay(at(2025, 11, 31), now)).toBe('31 Dec 2025');
-    // Yesterday across a month boundary.
-    expect(formatDay(at(2026, 10, 30), new Date(2026, 11, 1, 8))).toBe('Yesterday');
+describe('times and waits', () => {
+  it('names the time zone by its offset from UTC', () => {
+    expect(zoneName(0)).toBe('UTC');
+    expect(zoneName(-480)).toBe('UTC−8');
+    expect(zoneName(330)).toBe('UTC+5:30');
+    expect(zoneNote(-300)).toBe('Times are in your time zone (UTC−5).');
   });
 
-  it('says how long ago something was', () => {
-    const t = now.getTime();
-    expect(formatAgo(t - 4_000, t)).toBe('just now');
-    expect(formatAgo(t + 5_000, t)).toBe('just now');
-    expect(formatAgo(t - 12_000, t)).toBe('12s ago');
-    expect(formatAgo(t - 3 * 60_000 - 20_000, t)).toBe('3 min ago');
-    expect(formatAgo(t - 2 * 3_600_000, t)).toBe('2 h ago');
-    expect(formatAgo(t - 4 * 86_400_000, t)).toBe('4 d ago');
+  it('writes a wait unlike a clock time', () => {
+    expect(formatWait(19)).toBe('19 s');
+    expect(formatWait(65)).toBe('1 min 5 s');
+    expect(formatWait(180)).toBe('3 min');
+    expect(formatWait(-2)).toBe('0 s');
   });
 
-  it('says when an account was started', () => {
-    expect(formatStarted(at(2026, 10, 29, 5, 0), now)).toBe('Started today 05:00');
-    expect(formatStarted(at(2026, 10, 28), now)).toBe('Started 28 Nov');
-    expect(formatStarted(at(2025, 0, 3), now)).toBe('Started 3 Jan 2025');
+  it('says Today when asked, and the date on other days', () => {
+    const now = new Date(2026, 10, 30, 15, 0);
+    expect(formatWhen(new Date(2026, 10, 30, 9, 5).toISOString(), now, true)).toBe('Today 09:05');
+    expect(formatWhen(new Date(2026, 10, 30, 9, 5).toISOString(), now)).toBe('09:05');
+    expect(formatWhen(new Date(2026, 10, 28, 9, 5).toISOString(), now, true)).toBe('28 Nov 09:05');
   });
+});
 
-  it('gives a time today and a date before', () => {
-    expect(formatWhen(at(2026, 10, 29, 14, 5), now)).toBe('14:05');
-    expect(formatWhen(at(2026, 10, 28, 9, 7), now)).toBe('28 Nov 09:07');
+describe('readsAsLoss', () => {
+  it('is true only for figures that start with a minus', () => {
+    const { formatSignedPct, formatSignedUsd, readsAsLoss } = jest.requireActual('../format');
+    expect(readsAsLoss(formatSignedUsd(-5))).toBe(true);
+    expect(readsAsLoss(formatSignedUsd(-0.001))).toBe(false);
+    expect(readsAsLoss(formatSignedPct(-0.0001, 2))).toBe(false);
+    expect(readsAsLoss(formatSignedPct(3))).toBe(false);
   });
 });

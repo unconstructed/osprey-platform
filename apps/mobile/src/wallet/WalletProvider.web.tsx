@@ -1,38 +1,96 @@
-import { PrivyProvider, useModalStatus, usePrivy } from '@privy-io/react-auth';
-import type { ReactNode } from 'react';
+import { PrivyProvider, usePrivy, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
+import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { baseSepolia } from 'viem/chains';
 
-import { PRIVY_APP_ID } from '../config';
+import { BASE_SEPOLIA, PRIVY_APP_ID } from '../config';
+import { sendTestUsdc, WALLET_LOADING, type Hex } from '../lib/chain';
 import { color } from '../theme';
 import type { Wallet } from './types';
 
 // Web: Privy's login (email code) and an embedded wallet on Base Sepolia, made
 // automatically at first login. Privy holds the keys; the app never sees them.
+// If Privy can't load (its servers unreachable), the app still runs: login says
+// it's unavailable and Demo works as usual.
+
+const WalletContext = createContext<Wallet>({ status: 'loading' });
+const PRIVY_DOWN: Wallet = { status: 'unavailable', reason: "Login couldn't start in this browser. Demo still works with pretend money." };
+/** Privy loads in a few seconds; past this, it's most likely unreachable. Login still turns up if it loads later. */
+const PRIVY_SLOW_MS = 12_000;
+const PRIVY_UNREACHABLE: Wallet = {
+  status: 'unavailable',
+  reason: "Osprey can't reach Privy, the service that runs login and your wallet. Demo still works with pretend money.",
+};
+
+class PrivyBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function PrivyWallet({ children }: { children: ReactNode }) {
+  const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
+  const { wallets } = useWallets();
+  const hasUser = !!user;
+  const email = user?.email?.address ?? null;
+  const address = user?.wallet?.address;
+
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (ready) return;
+    const id = setTimeout(() => setSlow(true), PRIVY_SLOW_MS);
+    return () => clearTimeout(id);
+  }, [ready]);
+
+  // The connected wallets change often; the send reads the latest without remaking the Wallet each time.
+  const walletsRef = useRef<ConnectedWallet[]>(wallets);
+  useEffect(() => {
+    walletsRef.current = wallets;
+  }, [wallets]);
+  const sendUsdc = useCallback(
+    async (to: Hex, units: bigint): Promise<Hex> => {
+      const own = walletsRef.current.find((w) => !!address && w.address.toLowerCase() === address.toLowerCase());
+      if (!own || !address) throw new Error(WALLET_LOADING);
+      await own.switchChain(BASE_SEPOLIA.chainId);
+      return sendTestUsdc(await own.getEthereumProvider(), address as Hex, to, units);
+    },
+    [address],
+  );
+
+  const wallet = useMemo<Wallet>(() => {
+    if (!ready) return slow ? PRIVY_UNREACHABLE : { status: 'loading' };
+    if (!authenticated || !hasUser) return { status: 'out', login: () => login() };
+    const signOut = () => void logout();
+    return address
+      ? { status: 'in', address, email, logout: signOut, getAccessToken, sendUsdc }
+      : { status: 'creating', email, logout: signOut, getAccessToken };
+  }, [ready, slow, authenticated, hasUser, address, email, login, logout, getAccessToken, sendUsdc]);
+  return <WalletContext.Provider value={wallet}>{children}</WalletContext.Provider>;
+}
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   return (
-    <PrivyProvider
-      appId={PRIVY_APP_ID}
-      config={{
-        loginMethods: ['email'],
-        appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Log in to Osprey' },
-        embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
-        defaultChain: baseSepolia,
-        supportedChains: [baseSepolia],
-      }}
-    >
-      {children}
-    </PrivyProvider>
+    <PrivyBoundary fallback={<WalletContext.Provider value={PRIVY_DOWN}>{children}</WalletContext.Provider>}>
+      <PrivyProvider
+        appId={PRIVY_APP_ID}
+        config={{
+          loginMethods: ['email'],
+          appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Log in to Osprey' },
+          embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
+          defaultChain: baseSepolia,
+          supportedChains: [baseSepolia],
+        }}
+      >
+        <PrivyWallet>{children}</PrivyWallet>
+      </PrivyProvider>
+    </PrivyBoundary>
   );
 }
 
+/** The user's own wallet. Logged in, it carries Privy's access-token getter (the session sends it to the API). */
 export function useWallet(): Wallet {
-  const { ready, authenticated, user, login, logout } = usePrivy();
-  const { isOpen } = useModalStatus();
-  if (!ready) return { status: 'loading' };
-  if (!authenticated || !user) return { status: 'out', login: () => login(), windowOpen: isOpen };
-  const email = user.email?.address ?? null;
-  const signOut = () => void logout();
-  const address = user.wallet?.address;
-  return address ? { status: 'in', address, email, logout: signOut } : { status: 'creating', email, logout: signOut };
+  return useContext(WalletContext);
 }

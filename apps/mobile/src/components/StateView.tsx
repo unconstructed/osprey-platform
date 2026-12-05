@@ -1,13 +1,13 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useState, useSyncExternalStore, type Ref } from 'react';
 import { Animated, StyleSheet, Text, View, type StyleProp, type ViewInstance, type ViewStyle } from 'react-native';
 
+import { invalidateAll } from '../api/hooks';
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER } from '../hooks/motion';
-import { usePriceHealth } from '../hooks/prices';
-import { usePrices } from '../state/prices';
+import { useBrowserOffline, usePriceHealth } from '../hooks/prices';
 import { color, duration, ease, radius, size, text } from '../theme';
 import { Icon, type IconName } from './Icon';
-import { Button, TextButton, type ButtonVariant } from './ui';
+import { Button, Led, TextButton, type ButtonVariant } from './ui';
 
 // The states around the happy path: nothing here yet, something went wrong, and
 // prices that are late or offline. Plain words, and always a way forward.
@@ -58,7 +58,11 @@ export function EmptyState({
   );
 }
 
-/** An inline banner: what happened, in plain words, and a way to try again. */
+/**
+ * An inline banner on a sunk panel: what happened, in plain words, and a way forward.
+ * 'error' has the loss-colour alert, 'warn' a mustard light (something is blocked until
+ * you act), 'info' an ink2 alert.
+ */
 export function Notice({
   tone,
   title,
@@ -67,7 +71,7 @@ export function Notice({
   live,
   style,
 }: {
-  tone: 'error' | 'info';
+  tone: 'error' | 'warn' | 'info';
   title?: string;
   body: string;
   action?: { label: string; onPress: () => void; loading?: boolean };
@@ -86,7 +90,13 @@ export function Notice({
       <View style={styles.noticeRow}>
         {/* As tall as the first line, so the icon sits centred on it. */}
         <View style={[styles.noticeIcon, { height: title ? 20 : 24 }]}>
-          <Icon name="alert" color={error ? color.loss : color.ink2} />
+          {tone === 'warn' ? (
+            <View style={styles.noticeLed}>
+              <Led on tint={color.mustard} size={8} still />
+            </View>
+          ) : (
+            <Icon name="alert" color={error ? color.loss : color.ink2} />
+          )}
         </View>
         <View style={styles.noticeText}>
           {title ? <Text style={text.name}>{title}</Text> : null}
@@ -94,23 +104,63 @@ export function Notice({
         </View>
       </View>
       {action ? (
-        <Button label={action.label} variant="ghost" onPress={action.onPress} loading={action.loading} fit style={styles.noticeAction} />
+        <Button label={action.label} variant="secondary" onPress={action.onPress} loading={action.loading} fit style={styles.noticeAction} />
       ) : null}
     </View>
   );
 }
 
-type PillMessage = 'offline' | 'late';
+// The pill's height while it shows (0 when it doesn't), measured by the shell, so each
+// screen can open room for it under its bar (ScreenFrame's PillRoom).
+let pillHeight = 0;
+const pillListeners = new Set<() => void>();
+
+/** The shell reports the pill's measured height here. */
+export function setPillHeight(h: number) {
+  const next = Math.round(h);
+  if (next === pillHeight) return;
+  pillHeight = next;
+  pillListeners.forEach((l) => l());
+}
+
+/** How tall the shell's pill is right now (0: not showing). */
+export function usePillHeight(): number {
+  return useSyncExternalStore(
+    (l) => {
+      pillListeners.add(l);
+      return () => {
+        pillListeners.delete(l);
+      };
+    },
+    () => pillHeight,
+    () => pillHeight,
+  );
+}
+
+type PillMessage = 'offline' | 'unreachable' | 'late';
+
+const PILL_TEXT: Record<PillMessage, string> = {
+  offline: "You're offline. Prices will update when you're back.",
+  unreachable: "Can't reach Osprey. What you see may be out of date.",
+  late: 'Prices are late.',
+};
 
 /**
- * A slim pill when prices can't be trusted: the browser is offline, or every fetch
- * failed, or the last prices are older than 90 seconds. Nothing at all otherwise.
- * Its parent decides where it sits.
+ * A slim pill when what's on screen can't be trusted: the browser is offline, Osprey
+ * can't be reached, or the prices are late (refused, or older than 90 seconds).
+ * Nothing at all otherwise. Try again refetches everything shown. Its parent decides
+ * where it sits.
  */
 export function OfflinePill({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { retry, fetching } = usePrices();
   const health = usePriceHealth();
-  const message: PillMessage | null = health === 'offline' ? 'offline' : health === 'late' ? 'late' : null;
+  const browserOffline = useBrowserOffline();
+  const [fetching, setFetching] = useState(false);
+  const retry = () => {
+    setFetching(true);
+    void invalidateAll().finally(() => setFetching(false));
+  };
+  const message: PillMessage | null =
+    health === 'offline' ? (browserOffline ? 'offline' : 'unreachable') : health === 'late' ? 'late' : null;
 
   // The last message stays while the pill fades out; the current one always wins.
   const [last, setLast] = useState<PillMessage | null>(message);
@@ -136,9 +186,9 @@ export function OfflinePill({ style }: { style?: StyleProp<ViewStyle> }) {
     <Animated.View role="status" aria-live="polite" accessibilityLiveRegion="polite" style={[styles.pill, { opacity: t }, style]}>
       <Icon name="offline" size={16} color={color.ink2} />
       <Text style={[text.readout, styles.pillText]} numberOfLines={2}>
-        {shown === 'offline' ? "You're offline. Prices will update when you're back." : 'Prices are late.'}
+        {PILL_TEXT[shown]}
       </Text>
-      {shown === 'late' ? <TextButton label="Try again" onPress={retry} loading={fetching} icon="refresh" style={styles.pillAction} /> : null}
+      {shown !== 'offline' ? <TextButton label="Try again" onPress={retry} loading={fetching} icon="refresh" style={styles.pillAction} /> : null}
     </Animated.View>
   );
 }
@@ -154,6 +204,7 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: color.sunk, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 16 },
   noticeRow: { flexDirection: 'row', gap: 12 },
   noticeIcon: { justifyContent: 'center' },
+  noticeLed: { width: 20, alignItems: 'center' },
   noticeText: { flex: 1, gap: 4 },
   // Lined up with the text, clear of the icon.
   noticeAction: { marginTop: 12, marginLeft: 32 },

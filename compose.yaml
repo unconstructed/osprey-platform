@@ -1,0 +1,107 @@
+# The whole testnet alpha on one Linux box (pretend money only): Postgres, the API serving the web app, and one
+# engine per placeholder strategy. Settings and passwords come from .env next to this file (git-ignored; the names
+# are in .env.example). Run from the repo root:
+#   docker compose up -d --build     then open http://localhost:8000
+# The AWS dev box runs this file through deploy/devbox/install.sh.
+# Memory limits fit the dev box (2 GB plus 2 GB swap) next to its Valkey. Measured with docker stats: Postgres about
+# 60 MB, the API about 90 MB, each engine 95 to 115 MB (about 150 MB at most in longer runs).
+
+x-logging: &logging # keep at most 30 MB of logs per container
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-engine: &engine
+  image: osprey-engine # built here, once, by engine-steady-mix; never pulled
+  pull_policy: never
+  restart: unless-stopped
+  depends_on: { api: { condition: service_healthy } }
+  mem_limit: 320m
+  logging: *logging
+  # Healthy while the engine's model account has reported to the API in the last 11 minutes (it reports every 5).
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - |
+        import datetime as d, json, os, urllib.request as u
+        m = json.load(u.urlopen(os.environ["API_URL"] + "/strategies/" + os.environ["STRATEGY"], timeout=5))
+        age = d.datetime.now(d.UTC) - d.datetime.fromisoformat(m["modelAccount"]["updatedAt"])
+        raise SystemExit(0 if age < d.timedelta(minutes=11) else 1)
+    interval: 60s
+    timeout: 10s
+    retries: 3
+    start_period: 3m
+
+x-engine-env: &engine-env
+  API_URL: http://api:8000/api
+  ENGINE_TOKEN: ${ENGINE_TOKEN:?ENGINE_TOKEN is missing from .env}
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-osprey}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env}
+      POSTGRES_DB: ${POSTGRES_DB:-osprey}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 384m
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    image: osprey-api # built here; never pulled
+    pull_policy: never
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-osprey}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-osprey}
+      PRIVY_APP_ID: ${PRIVY_APP_ID:-}
+      ENGINE_TOKEN: ${ENGINE_TOKEN:?ENGINE_TOKEN is missing from .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      DEV_TOOLS: ${DEV_TOOLS:-0}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      PRETEND_ACH_SECONDS: ${PRETEND_ACH_SECONDS:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000" # this machine only; reach it from elsewhere with a port forward or tunnel
+    mem_limit: 384m
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+
+  engine-steady-mix:
+    <<: *engine
+    build: { context: ., dockerfile: services/engine/Dockerfile }
+    environment: { <<: *engine-env, STRATEGY: steady-mix }
+
+  engine-dip-buy-btc:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: dip-buy-btc }
+
+  engine-momentum-bold:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: momentum-bold }
+
+  # Optional public https address for the web app (a free Cloudflare quick tunnel; a new address each start).
+  # Start it with: docker compose --profile tunnel up -d tunnel   (deploy/devbox/tunnel.sh prints the address)
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.0
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://api:8000
+    depends_on: [api]
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  pgdata:

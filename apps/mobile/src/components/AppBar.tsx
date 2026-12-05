@@ -1,14 +1,11 @@
 import type { AccountMode } from '@osprey/shared';
-import { useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { useLayout } from '../hooks/layout';
+import { useInbox } from '../api/hooks';
+import { useNav } from '../nav/nav';
 import { useSession } from '../state/session';
-import { color, font, radius, size, text, z } from '../theme';
+import { color, font, radius, size } from '../theme';
 import { Icon } from './Icon';
-import { NotificationsSheet } from './NotificationsSheet';
-import { barGlass } from './TabBar';
 import { Segmented, Tap } from './ui';
 
 const MODES: readonly { value: AccountMode; label: string }[] = [
@@ -16,9 +13,7 @@ const MODES: readonly { value: AccountMode; label: string }[] = [
   { value: 'demo', label: 'Demo' },
 ];
 
-const WEB = Platform.OS === 'web';
-
-/** The orange mark: a dot in a thin ink ring. */
+/** The orange mark: a dot in a thin ink ring (the logo, the one decorative orange). */
 export function Mark({ size: d = 12 }: { size?: number }) {
   return (
     <View
@@ -33,7 +28,7 @@ export function Mark({ size: d = 12 }: { size?: number }) {
 /** The mark and "osprey". */
 export function Wordmark() {
   return (
-    <View style={styles.wordmark} accessibilityRole="image" accessibilityLabel="Osprey">
+    <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Osprey">
       <Mark />
       <Text style={styles.wordmarkText}>osprey</Text>
     </View>
@@ -41,85 +36,42 @@ export function Wordmark() {
 }
 
 /** Live or Demo: an ink thumb that slides, with a tick you can feel. */
-export function ModeSwitch({ mode, onModeChange }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void }) {
-  return <Segmented options={MODES} value={mode} onChange={onModeChange} accessibilityLabel="Account mode" shape="pill" style={styles.mode} />;
+export function ModeSwitch() {
+  const { mode, setMode } = useSession();
+  return <Segmented options={MODES} value={mode} onChange={setMode} accessibilityLabel="Account mode" shape="pill" style={styles.mode} />;
 }
 
-/** The bell. Its dot shows while the session's signal is waiting (the one Home shows); it opens Notifications. */
+/** The inbox bell. Its ink dot shows while something is unread (a notice, so ink, not orange). */
 export function Bell() {
-  const { unread } = useSession();
-  const [open, setOpen] = useState(false);
+  const { push } = useNav();
+  const inbox = useInbox();
+  const unread = inbox.data?.filter((m) => !m.read).length ?? 0;
   return (
-    <>
-      <Tap
-        onPress={() => setOpen(true)}
-        hitSlop={2}
-        accessibilityRole="button"
-        accessibilityLabel={unread ? 'Notifications, 1 new' : 'Notifications'}
-        aria-expanded={open}
-        hoverOverlay={color.hoverWash}
-        style={styles.bell}
-      >
-        <Icon name="bell" color={color.ink} />
-        {unread ? <View style={styles.badge} /> : null}
-      </Tap>
-      <NotificationsSheet visible={open} onClose={() => setOpen(false)} />
-    </>
+    <Tap
+      onPress={() => push({ name: 'inbox' })}
+      hitSlop={2}
+      accessibilityRole="button"
+      accessibilityLabel={unread > 0 ? `Inbox, ${unread} unread` : 'Inbox'}
+      hoverOverlay={color.hoverWash}
+      style={styles.bell}
+    >
+      <Icon name="bell" color={color.ink} />
+      {unread > 0 ? <View style={styles.badge} /> : null}
+    </Tap>
   );
 }
 
-/** Phones: the wordmark, Live/Demo and the bell, at the top of each screen's scroll. */
-export function AppBar({ mode, onModeChange }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void }) {
+/** The top bar of every first screen: wordmark, Live/Demo, and the inbox bell with its unread dot. */
+export function AppBar() {
   return (
     <View style={styles.bar}>
       <Wordmark />
       <View style={styles.right}>
-        <ModeSwitch mode={mode} onModeChange={onModeChange} />
+        <ModeSwitch />
         <Bell />
       </View>
     </View>
   );
-}
-
-/**
- * Tablet and desktop: a fixed 64-tall row with the screen's title on the left and
- * Live/Demo, the bell and the screen's main action on the right. Place it over the
- * top of the scroll and start the content `useHeaderHeight()` down. The wordmark
- * lives in the sidebar on these screens.
- */
-export function PageHeader({
-  title,
-  mode,
-  onModeChange,
-  action,
-}: {
-  title: string;
-  mode: AccountMode;
-  onModeChange: (mode: AccountMode) => void;
-  action?: ReactNode;
-}) {
-  const layout = useLayout();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.header, WEB ? barGlass : styles.headerSolid, { paddingTop: insets.top, height: size.header + insets.top }]}>
-      <View style={[styles.headerRow, { paddingHorizontal: layout.gutter }]}>
-        {/* The same screen title as on phones (25, inside the 22 to 28 range), at every width. */}
-        <Text accessibilityRole="header" numberOfLines={1} style={[text.title, styles.title]}>
-          {title}
-        </Text>
-        <View style={styles.right}>
-          <ModeSwitch mode={mode} onModeChange={onModeChange} />
-          <Bell />
-          {action}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-/** How far down a wide screen's content starts, to clear the PageHeader. */
-export function useHeaderHeight(): number {
-  return size.header + useSafeAreaInsets().top;
 }
 
 const styles = StyleSheet.create({
@@ -148,29 +100,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    // Ink, like the tab bar's dot: a badge is a notice, and orange is kept for act and live.
     backgroundColor: color.ink,
     boxShadow: `0 0 0 2px ${color.surface}`,
   },
-  header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: z.nav,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
-  },
-  headerSolid: { backgroundColor: color.paper },
-  headerRow: {
-    flex: 1,
-    width: '100%',
-    maxWidth: size.container,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  title: { flexShrink: 1 },
 });

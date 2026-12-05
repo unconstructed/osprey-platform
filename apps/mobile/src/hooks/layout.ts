@@ -3,15 +3,19 @@ import { Keyboard, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { layoutFor, type Layout } from '../lib/layout';
+import { size } from '../theme';
 
 /**
- * The layout for the current window. It reads the window size rather than waiting for
- * onLayout, so the very first frame already has the right navigation and spacing.
+ * The layout for the app's column. It reads the window size rather than waiting for
+ * onLayout, so the very first frame already has the right spacing. The app stays a
+ * phone-width column (at most size.appColumn) on wide screens, so for now this is
+ * always the phone layout there too; the tablet and desktop values wait for later.
  */
 export function useLayout(): Layout {
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
-  return useMemo(() => layoutFor(width, height, { top, bottom }), [width, height, top, bottom]);
+  const column = Math.min(width, size.appColumn);
+  return useMemo(() => layoutFor(column, height, { top, bottom }), [column, height, top, bottom]);
 }
 
 /** True while the on-screen keyboard is up. Always false on the web, which can't tell. */

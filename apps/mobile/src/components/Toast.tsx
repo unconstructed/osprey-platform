@@ -20,8 +20,11 @@ export type ToastSpec = {
   action?: { label: string; onPress: () => void };
 };
 
+export type ToastTone = NonNullable<ToastSpec['tone']>;
+
 type ToastApi = {
-  show: (t: ToastSpec) => void;
+  /** `show('Saved', 'success')`, or a spec with an action. Errors stay 6 s, the rest 3.5 s. */
+  show: (t: ToastSpec | string, tone?: ToastTone) => void;
   hide: () => void;
   /** Toasts wait until this is let go (a Sheet holds them while it is on screen). Returns the release. */
   hold: () => () => void;
@@ -48,7 +51,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [topClear, setTopClear] = useState(0);
   const api = useMemo<ToastApi>(
     () => ({
-      show: (t) => setToast({ ...t, id: nextId++ }),
+      show: (t, tone) => setToast({ ...(typeof t === 'string' ? { text: t, tone: tone ?? 'info' } : t), id: nextId++ }),
       hide: () => setToast(null),
       hold: () => {
         setHolds((n) => n + 1);

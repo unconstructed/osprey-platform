@@ -3,13 +3,14 @@ import { Animated, Platform, StyleSheet, Text, View, type ViewStyle } from 'reac
 
 import { useLayout } from '../hooks/layout';
 import { NATIVE_DRIVER, usePressScale, useReducedMotion } from '../hooks/motion';
+import { type Tab } from '../nav/stack';
 import { color, duration, ease, font, radius, size, z } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Tap } from './ui';
 
 export const TAB_BAR_HEIGHT = size.tabBar;
 
-export type Tab = 'home' | 'strategies' | 'trade' | 'activity' | 'account';
+export type { Tab };
 
 export const TABS: readonly { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'home', label: 'Home', icon: 'home' },
@@ -18,9 +19,6 @@ export const TABS: readonly { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'activity', label: 'Activity', icon: 'activity' },
   { tab: 'account', label: 'Account', icon: 'account' },
 ];
-
-/** Tabs whose screens aren't built yet. They read as unavailable, and a tap says so. */
-export const LATER: readonly Tab[] = ['strategies'];
 
 const WEB = Platform.OS === 'web';
 
@@ -36,19 +34,11 @@ const MARK = 16;
 // tracking (60 of type plus 0.6 a letter): it gets 0.2, which fits down to 320.
 const TIGHT_BELOW = 340;
 
-/** Phones: the bottom tab bar, 60 tall plus the home indicator. */
-export function TabBar({
-  current,
-  onSelect,
-  unseenActivity = false,
-  bottomInset,
-}: {
-  current: Tab;
-  onSelect: (tab: Tab) => void;
-  /** A Demo trade has happened since Activity was last open. */
-  unseenActivity?: boolean;
-  bottomInset: number;
-}) {
+/**
+ * The bottom tab bar: 60 tall plus the home indicator, icon and label on every tab, and
+ * one orange mark that slides to the chosen tab with a little overshoot.
+ */
+export function TabBar({ current, onSelect, bottomInset }: { current: Tab; onSelect: (tab: Tab) => void; bottomInset: number }) {
   const reduced = useReducedMotion();
   const tight = useLayout().width < TIGHT_BELOW;
   const [width, setWidth] = useState(0);
@@ -56,7 +46,6 @@ export function TabBar({
   const tabWidth = (width - 2 * PAD) / TABS.length;
   const target = PAD + index * tabWidth + tabWidth / 2 - MARK / 2;
 
-  // One accent mark that slides to the chosen tab, with a little overshoot.
   const [x] = useState(() => new Animated.Value(0));
   const placed = useRef(false);
   useEffect(() => {
@@ -78,38 +67,14 @@ export function TabBar({
       style={[styles.bar, barGlass, { height: TAB_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}
     >
       {TABS.map((t) => (
-        <TabItem
-          key={t.tab}
-          {...t}
-          selected={t.tab === current}
-          later={LATER.includes(t.tab)}
-          dot={t.tab === 'activity' && unseenActivity}
-          tight={tight}
-          onPress={() => onSelect(t.tab)}
-        />
+        <TabItem key={t.tab} {...t} selected={t.tab === current} tight={tight} onPress={() => onSelect(t.tab)} />
       ))}
       {width > 0 && index >= 0 ? <Animated.View style={[styles.mark, { transform: [{ translateX: x }] }]} /> : null}
     </View>
   );
 }
 
-function TabItem({
-  label,
-  icon,
-  selected,
-  later,
-  dot,
-  tight,
-  onPress,
-}: {
-  label: string;
-  icon: IconName;
-  selected: boolean;
-  later: boolean;
-  dot: boolean;
-  tight: boolean;
-  onPress: () => void;
-}) {
+function TabItem({ label, icon, selected, tight, onPress }: { label: string; icon: IconName; selected: boolean; tight: boolean; onPress: () => void }) {
   const press = usePressScale();
   const tint = selected ? color.ink : color.ink2;
   return (
@@ -119,19 +84,15 @@ function TabItem({
       onPressOut={press.onPressOut}
       feedback="none"
       hoverOverlay={color.hoverWash}
-      unavailable={later}
       accessibilityRole="tab"
-      accessibilityLabel={dot ? `${label}, new trades` : label}
-      accessibilityHint={later ? 'Not built yet' : undefined}
+      accessibilityLabel={label}
+      accessibilityHint={selected ? 'Back to the top' : undefined}
       accessibilityState={{ selected }}
       aria-selected={selected}
-      style={[styles.tab, later && styles.later]}
+      style={styles.tab}
     >
       <Animated.View style={[styles.group, press.style]}>
-        <View>
-          <Icon name={icon} size={24} color={tint} strokeWidth={selected ? 2 : 1.5} />
-          {dot ? <View style={styles.dot} /> : null}
-        </View>
+        <Icon name={icon} size={24} color={tint} strokeWidth={selected ? 2 : 1.5} />
         <Text style={[styles.label, { color: tint }, selected && styles.labelOn, tight && styles.labelTight]} numberOfLines={1}>
           {label}
         </Text>
@@ -139,18 +100,6 @@ function TabItem({
     </Tap>
   );
 }
-
-/** The small "new" dot on a nav icon: ink, not accent (nothing to act on). */
-export const navDot: ViewStyle = {
-  position: 'absolute',
-  top: -1,
-  right: -3,
-  width: 6,
-  height: 6,
-  borderRadius: 3,
-  backgroundColor: color.ink,
-  boxShadow: `0 0 0 1.5px ${color.surface}`,
-};
 
 const styles = StyleSheet.create({
   bar: {
@@ -167,8 +116,6 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, height: 52, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   group: { maxWidth: '100%', alignItems: 'center', gap: 4 },
-  later: { opacity: 0.45 },
-  dot: navDot,
   mark: { position: 'absolute', pointerEvents: 'none', top: 0, left: 0, width: MARK, height: 2, borderRadius: 1, backgroundColor: color.accent },
   label: { maxWidth: '100%', fontFamily: font.mono, fontSize: 10, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
   labelOn: { fontFamily: font.monoMedium },

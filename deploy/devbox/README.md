@@ -1,0 +1,119 @@
+# Osprey on the AWS dev box
+
+The whole testnet alpha (pretend money only) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
+the API serving the web app, and three engines, one per placeholder strategy. The box accepts no connections from
+the internet; you reach it through AWS Session Manager.
+
+**Cost:** running, about 19 USD a month; stopped, about 5 (`infra/README.md`). Stop it when you are not using it:
+EC2, Instances, `osprey-dev`, Instance state, Stop. When you start it again, the app starts by itself.
+
+## Install or update
+
+1. AWS console: EC2, Instances, `osprey-dev`, Connect, Session Manager, Connect.
+2. Paste this and press Enter:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/main/deploy/devbox/install.sh | sudo bash
+   ```
+
+It gets the code into `/opt/osprey/src`, makes the engine and admin tokens once (in `/opt/osprey/.env`, readable by
+root only, never shown), builds, starts everything, waits for the API and prints the next steps with the box's
+instance ID filled in. The first time takes about 10 minutes, later updates about 1 to 5. Running it again is safe:
+the data and tokens are kept. Another branch: `... | sudo bash -s -- <branch>`.
+
+## Open the app on your computer
+
+A port forward connects `localhost:8000` on your computer to the box. Privy login works there
+(`http://localhost:8000` is in Privy's allowed domains).
+
+Once, on your computer:
+
+1. **The AWS CLI with the `osprey-dev` profile** (the computer you run Terraform from has both already). Windows:
+   download and run `https://awscli.amazonaws.com/AWSCLIV2.msi`, then open a new terminal. Linux:
+   `https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html`. Then run
+   `aws configure --profile osprey-dev`, paste the access key you use for Terraform when it asks, and answer
+   `us-east-1` for the region. The key stays on that computer: never in chat or in a file in the repo.
+2. **The Session Manager plugin.**
+
+- **Windows:** download and run
+  `https://s3.amazonaws.com/session-manager-downloads/plugin/latest/windows/SessionManagerPluginSetup.exe`, then open
+  a new terminal.
+- **Linux** (Ubuntu or Debian; on an ARM computer use `ubuntu_arm64` instead of `ubuntu_64bit`):
+
+  ```sh
+  curl -fsSLo /tmp/session-manager-plugin.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+  sudo dpkg -i /tmp/session-manager-plugin.deb
+  ```
+
+Check with `session-manager-plugin` (it says it was installed successfully).
+
+Each time (the instance ID is printed by the install, shown in EC2, Instances, or given by
+`terraform output devbox_instance_id` in `infra/envs/dev`):
+
+```sh
+aws ssm start-session --target <instance id> --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=8000" --profile osprey-dev --region us-east-1
+```
+
+Leave that window open and go to http://localhost:8000. Ctrl-C ends it.
+
+## On a phone, or a browser without AWS tools
+
+In the Session Manager window:
+
+```sh
+sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh        # prints an https://...trycloudflare.com address
+sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh stop   # the address stops working
+```
+
+It is a free Cloudflare quick tunnel (no account). Open the address on the phone: Demo works straight away. Live
+login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
+time the tunnel starts, including after the box restarts (it starts again by itself until you stop it). Anyone
+with the address can use the app and make as many pretend accounts as they like (pretend money, dev tools on), so
+stop it when you are done. Expo Go can use it too: start Expo with
+`EXPO_PUBLIC_API_URL=<the address>`.
+
+## Everyday commands
+
+In the Session Manager window, always from `/opt/osprey/src` (not `/opt/osprey`):
+
+```sh
+cd /opt/osprey/src
+sudo docker compose ps                                 # what runs, and whether it is healthy
+sudo docker compose logs -f api                        # the API's log; Ctrl-C to leave
+sudo docker compose logs --tail 50 engine-steady-mix   # an engine's latest lines
+sudo docker compose restart api                        # restart one part
+sudo docker compose --profile tunnel stop              # stop the app and the tunnel (the box still runs and costs money)
+sudo docker compose up -d                              # start it again
+sudo docker compose exec postgres psql -U osprey       # database shell
+```
+
+An engine is "healthy" when it has reported to the API in the last 11 minutes. Settings are in `/opt/osprey/.env`
+(`sudo nano /opt/osprey/.env`, then `sudo docker compose up -d`). To make a new token, delete its line and run the
+install again.
+
+## Reset the Demo data
+
+This deletes every pretend account, trade and setting on the box. There is no backup (the data is pretend).
+
+```sh
+cd /opt/osprey/src
+sudo docker compose exec postgres psql -U osprey -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+sudo docker compose restart api
+```
+
+The API makes empty tables when it starts, and the engines report their model accounts again within 5 minutes.
+A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
+
+## What runs, and how much memory it uses
+
+| Part | Memory limit | Measured |
+|---|---|---|
+| Postgres (the box's data volume, kept) | 384 MB | about 60 MB |
+| API with the web app | 384 MB | about 90 MB |
+| Each of the three engines | 320 MB | 95 to 115 MB (up to about 150 MB) |
+| Valkey (the box's own, left as it was; nothing uses it yet) | none | about 10 MB |
+| Cloudflare tunnel, when on | 128 MB | |
+
+About 0.5 GB of the box's 2 GB in use. A build peaks at about 0.7 GB (the web app's build, with Node's memory
+capped), so it fits next to the running app, with the 2 GB of swap as a cushion. Each part keeps at most 30 MB of
+logs. Old images are removed after each update.

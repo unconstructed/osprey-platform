@@ -1,0 +1,197 @@
+"""Catch-up (spec section 7): a strategy's money follows its latest targets, even when something stopped a trade.
+
+A trade toward a sleeve's latest target that the system stopped (a pause, the auto-trading permission, live prices,
+slippage, a failed check, the platform's emergency stop, the strategy on hold) is owed: one CatchUp row per sleeve and
+coin, replaced by the strategy's next decision for that coin. It is made at today's price, through subscriptions.emit
+(the sizing every strategy trade uses), once the cause clears: on Resume, a permission grant, a subscription's resume
+or mode change. Passing causes (all but a pause or the permission) are also retried every 5 minutes, for at most 24
+hours (then one inbox note). Nothing the customer declined is owed: a skipped or expired approval, a stopped
+subscription. A retry stopped again for the same reason writes nothing new.
+Recurring buys keep their own retries (freepool/recurring.py) in the same table.
+"""
+
+import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from osprey_strategies import by_slug
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import accounts, ledger, scheduler
+from ..models import Approval, CatchUp, SignalReceived, Subscription
+from . import subscriptions  # (imported in a cycle: used at call time only)
+
+log = logging.getLogger(__name__)
+RETRY_HOURS = 24
+# What clears each cause, said on the trade that is not made (strategy trades only).
+WAITING = {"paused": "The strategy catches up when you resume.",
+           "subscription_paused": "It catches up when you turn the strategy back on.",
+           "no_permission": "The strategy catches up when you do.",
+           "permission_coin": "The strategy catches up when you do.",
+           "permission_trade_cap": "The strategy catches up if you turn it on again with a higher cap, or none.",
+           "permission_day_cap": "The strategy catches up if you turn it on again with a higher cap, or none."}
+PASSING = {"prices_offline": "The strategy tries again every 5 minutes.",
+           "price_moved": "The strategy tries again at the new price within 5 minutes.",
+           "check_failed": "The strategy tries again every 5 minutes.",
+           # owner decision, 2026-11-30: the emergency stop and a strategy on hold are retried too
+           "kill_switch": "The strategy tries again every 5 minutes until trading is back on.",
+           "strategy_halted": "It tries again every 5 minutes until the strategy is back on."}
+LATER = WAITING | PASSING
+# The why line of a trade a retry makes, by the cause it got past.
+RETRIED = {"prices_offline": "Retried: live prices are back.",
+           "price_moved": "Retried at today's price (it had moved too far before).",
+           "check_failed": "Retried: our check failed the first time.",
+           "kill_switch": "Retried: trading is back on.",
+           "strategy_halted": "Retried: the strategy is back on."}
+AFTER = {"resume": "Made after you resumed trading.",
+         "grant": "Made after you turned on the auto-trading permission.",
+         "subscription": "Made after you turned this strategy back on."}
+# Each trigger's own signal ids (`<tag>-<subscription>-<unix seconds>-<coin>`, at most 64 characters): the same trigger
+# twice at once trades once; another trigger right after a blocked one still tries.
+TAGS = {"resume": "resume", "grant": "grant", "subscription": "sub-on", "mode": "mode", "retry": "retry"}
+GAVE_UP = {"prices_offline": "live prices were offline", "price_moved": "the price kept moving too far",
+           "check_failed": "our check kept failing", "kill_switch": "trading stayed on hold for everyone",
+           "strategy_halted": "the strategy stayed on hold"}
+
+
+def key_of(sub_id: str, coin: str) -> str:
+    return f"{sub_id}:{coin}"
+
+
+def note(session: Session, sub: Subscription, coin: str, target: float, why: str, code: str | None,
+         now: datetime, retry: bool = False) -> None:
+    """Records what became of a trade toward `target` of `coin` in the sleeve: owed when `code` is a cause we wait
+    for or retry; otherwise (made, waiting for an OK, not needed, or stopped for a reason we don't retry) nothing is
+    owed. A retry keeps the trade's own why and target. Does not commit."""
+    row = session.get(CatchUp, key_of(sub.id, coin))
+    if code not in LATER:
+        if row is not None:
+            session.delete(row)
+        return
+    if row is None:
+        row = CatchUp(key=key_of(sub.id, coin), user_key=sub.user_key, account_id=sub.account_id,
+                      subscription_id=sub.id, coin=coin, target_share=target, why=base_why(why), since=now)
+        session.add(row)
+    elif not retry:  # a newer decision replaces it
+        row.target_share, row.why, row.since = target, base_why(why), now
+    elif code in PASSING and row.cause not in PASSING:  # the 24 hours start when the cause becomes a passing one
+        row.since = now
+    row.cause, row.updated_at = code, now
+
+
+def note_approval(session: Session, a: Approval, code: str | None, now: datetime) -> None:
+    """Records what became of a strategy's waiting trade (as `note`), only if it is toward the sleeve's latest target
+    for its coin: an older decision's trade never replaces or clears what a newer one left owed. Does not commit."""
+    sub = session.get(Subscription, a.subscription_id) if a.subscription_id else None
+    sig = session.get(SignalReceived, a.signal_id) if a.signal_id else None
+    if sub is not None and sig is not None and (sub.targets or {}).get(a.coin, sig.target_share) == sig.target_share:
+        note(session, sub, a.coin, sig.target_share, a.why, code, now)
+
+
+def note_cancelled(session: Session, a: Approval, now: datetime) -> None:
+    """A strategy's waiting trade cancelled by Pause everything is owed: asked again after Resume. Not one that had
+    already run out of time (the customer let it expire)."""
+    if a.expires_at > now:
+        note_approval(session, a, "paused", now)
+
+
+def forget(session: Session, sub_id: str) -> None:
+    """Drops what a subscription was owed (stopped, or its settings changed). Does not commit."""
+    for row in session.scalars(select(CatchUp).where(CatchUp.subscription_id == sub_id)):
+        session.delete(row)
+
+
+def base_why(why: str) -> str:
+    """The why line without the words a catch-up put in front of it."""
+    while why.startswith(("Made after ", "Retried")) and ". " in why:
+        why = why.split(". ", 1)[1]
+    return why
+
+
+def catch_up(session: Session, user_key: str, now: datetime, trigger: str, sub_id: str | None = None) -> None:
+    """After `trigger` ("resume", "grant", "subscription" or "mode") cleared what stopped them, makes the trades the
+    user's strategies (or one) are owed, at today's prices, in each one's mode. Commits."""
+    acc = accounts.current_account(session, user_key, now)
+    q = select(CatchUp.subscription_id).where(CatchUp.account_id == acc.id, CatchUp.subscription_id.is_not(None))
+    if sub_id is not None:
+        q = q.where(CatchUp.subscription_id == sub_id)
+    for sid in sorted({s for s in session.scalars(q) if s}):
+        try:
+            _sleeve(session, sid, now, TAGS[trigger], lambda sub, _row: _after(trigger, sub))
+        except Exception:  # one sleeve failing must not stop the others
+            log.exception("catch-up of subscription %s failed", sid)
+            session.rollback()
+
+
+def _after(trigger: str, sub: Subscription) -> str:
+    if trigger == "mode":
+        return f"Made after you switched to {subscriptions.MODES[sub.mode]}."
+    return AFTER[trigger]
+
+
+def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Callable[[Subscription, CatchUp], str],
+            passing_only: bool = False) -> None:
+    """Trades one sleeve to what it is owed (re-read under the account lock, so two triggers at once trade once, and
+    the retry job gives up only on what is still 24 hours old). In Approve mode a coin whose trade already waits for
+    an OK is not asked again yet: it stays owed. Commits."""
+    sub = session.get(Subscription, sub_id, populate_existing=True)
+    if sub is None:
+        return
+    with accounts.account_lock(sub.account_id):
+        session.refresh(sub)
+        rows = list(session.scalars(select(CatchUp).where(CatchUp.subscription_id == sub_id)
+                                    .execution_options(populate_existing=True)))
+        if sub.status == "stopped":
+            forget(session, sub_id)
+            rows = []
+        if passing_only:  # the retry job: passing causes only, and none past 24 hours
+            rows = [r for r in rows if r.cause in PASSING]
+            for r in [r for r in rows if now - r.since >= timedelta(hours=RETRY_HOURS)]:
+                _give_up(session, r, now)
+                rows.remove(r)
+        if sub.status != "active":  # paused: it waits for the subscription's resume
+            for r in rows:
+                r.cause = "subscription_paused"
+            rows = []
+        if rows and sub.mode == "approve":
+            waiting = set(session.scalars(select(Approval.coin).where(Approval.pool_key == sub.id,
+                                                                      Approval.status == "pending")))
+            rows = [r for r in rows if r.coin not in waiting]
+        if not rows:
+            session.commit()
+            return
+        targets = {r.coin: float(r.target_share or 0.0) for r in rows}
+        whys = {r.coin: f"{prefix(sub, r)} {r.why}" for r in rows}
+        quiet = {r.coin: r.cause for r in rows}
+        subscriptions.emit(session, sub, targets, whys, now, tag, quiet=quiet)
+
+
+def retry_due(session: Session, now: datetime) -> None:
+    """Job: retries every sleeve's trades owed for a passing cause (live prices, slippage, a failed check, the emergency
+    stop, the strategy on hold); after 24 hours, gives up with one inbox note (the strategy's next decision trades as
+    usual)."""
+    sids = session.scalars(select(CatchUp.subscription_id).where(CatchUp.subscription_id.is_not(None),
+                                                                CatchUp.cause.in_(PASSING)))
+    for sid in sorted({s for s in sids if s}):
+        try:
+            _sleeve(session, sid, now, TAGS["retry"], lambda _sub, row: RETRIED[row.cause], passing_only=True)
+        except Exception:
+            log.exception("catch-up retry of subscription %s failed", sid)
+            session.rollback()
+
+
+def _give_up(session: Session, row: CatchUp, now: datetime) -> None:
+    sub = session.get(Subscription, row.subscription_id) if row.subscription_id else None
+    if sub is not None and sub.status != "stopped":
+        name = by_slug(sub.strategy).spec.name
+        share = f"{(row.target_share or 0) * 100:.0f}%"
+        cause = GAVE_UP.get(row.cause, "it kept failing")
+        ledger.add_inbox(session, user_key=row.user_key, kind="catch_up_stopped", now=now,
+                         title=f"{name}: a trade wasn't made",
+                         body=f"It wanted {share} of its money in {row.coin}, but {cause}. We tried every 5 minutes "
+                              "for 24 hours and stopped. It trades again at the strategy's next change.")
+    session.delete(row)
+
+
+scheduler.register("catch_up_retries", 300, retry_due)

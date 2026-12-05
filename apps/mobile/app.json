@@ -22,7 +22,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-sharing",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Osprey uses Face ID to confirm trades you approve."
+        }
+      ]
     ],
     "backgroundColor": "#ECEAE4"
   }

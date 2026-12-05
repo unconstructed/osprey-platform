@@ -48,13 +48,16 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
    test-ETH and test-USDC balances. Web: done (Privy's React SDK, `src/wallet/WalletProvider.web.tsx`; the public
    App ID is in `apps/mobile/src/config.ts`). Phone: waits for the development build (below).
 3. **"Hold this mix" screen:** pick a mix of BTC, ETH and USDC, see the current mix against the target, and a
-   preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent.
+   preview of the trades a rebalance would make. Placeholder prices and balances; no swap is sent. Since 2026-12-04
+   (owner) it is **Your own mix**, a strategy the customer sets up, its risk level taken from the mix
+   (`docs/alpha-spec.md` section 7).
 4. **Placeholder strategy signals:** a fake feed of signals in the schema of `docs/app/technical.md`, shown in
    the app. No real strategy, no trading.
 5. **Pretend trading (Demo):** 10,000 USD of pretend money kept on the device; buy and sell any coin in
    `COINS` (`packages/shared`) at live prices from Coinbase's free public feed, with a 0.3% placeholder fee;
    the sample signal's Approve fills at the live price; Activity lists every trade. Done (owner, 2026-11-29:
-   "both", "we want access to more coin"). Built before step 2.
+   "both", "we want access to more coin"). Built before step 2. Since the alpha (2026-11-30) Demo runs on
+   the API (`services/api`), not on the device; see `docs/alpha-spec.md`.
 
 ## Running the app
 
@@ -65,6 +68,9 @@ owner's own phone. No iOS Simulator (it needs a Mac).
   the free Expo Go app on the phone (the tunnel lets the phone reach the dev box).
 - **Web (login works here):** `cd apps/mobile && npx expo start --web`, then open http://localhost:8081. The
   Privy dashboard must list that address under allowed domains. The first login window takes a few seconds in dev.
+- **AWS dev box (the whole alpha):** one command in Session Manager installs or updates it, then open
+  http://localhost:8000 through a port forward, or a phone through a Cloudflare tunnel: `deploy/devbox/README.md`.
+  The box costs about 19 USD a month while running; stop it when not in use.
 - **Login on the phone:** Privy's phone SDK uses native code, so it does not run in Expo Go. It needs a
   development build (EAS Build, Expo's cloud builder; free plan) installed on the phone. Android: an APK, free.
   iPhone (the owner's phone): needs an Apple Developer account (99 USD a year); ask the owner before anything

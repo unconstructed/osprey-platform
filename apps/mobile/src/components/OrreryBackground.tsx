@@ -1,10 +1,9 @@
-import type { Coin } from '@osprey/shared';
 import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useLoop } from '../hooks/motion';
-import { fadeBefore, halftonePath } from '../lib/halftone';
+import { halftonePath } from '../lib/halftone';
 import { color } from '../theme';
 
 // The printed background: a halftone sun behind the balance, with the user's
@@ -13,55 +12,42 @@ import { color } from '../theme';
 // Ornament stays behind the cards or in the gutters, never under a label.
 
 export type Box = { x: number; y: number; width: number; height: number };
-export type Planet = { coin: Coin; orbit: number; radius: number; tint: string; startDeg: number };
+export type Planet = { orbit: number; radius: number; tint: string; startDeg: number };
 
 const ORBITS = [168, 214, 272, 346];
 const INNER_PERIOD_MS = 48_000;
-/** The design is drawn around a 358-wide display. Wider displays grow it up to 430's worth, never more. */
-const DESIGN_DISPLAY = 358;
-const MAX_DISPLAY = 430;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function OrreryBackground({
   width,
   height,
   display,
-  guardrails,
+  guardrailsY,
   scrollY,
   still,
   planets,
-  skyWidth = null,
-  planetsTop = 0,
 }: {
-  /** The whole page's content, which the boxes below are measured against. */
   width: number;
   height: number;
   /** Where the balance display sits: the sun rises from its top right corner. */
   display: Box | null;
-  /** Where the guardrails card sits: a small sage moon rides its right edge. */
-  guardrails: Box | null;
+  /** Top of the guardrails card: a small sage moon sits beside it. */
+  guardrailsY: number | null;
   scrollY: Animated.Value;
   /** Reduced motion: no orbits turning, no parallax. */
   still: boolean;
   planets: Planet[];
-  /** Wide screens: the sky stops here, at the balance column's edge, so it never reaches the signal. Null: full width. */
-  skyWidth?: number | null;
-  /** Phones: planets stay below this line (the app bar's bottom), clear of the wordmark. */
-  planetsTop?: number;
 }) {
-  // Sized by the display, not the window, so a wide screen doesn't flood with sun.
-  const k = display ? Math.min(display.width, MAX_DISPLAY) / DESIGN_DISPLAY : 1;
-  const layerWidth = Math.min(width, skyWidth ?? width);
-  const cut = layerWidth < width;
+  const k = width / 390;
 
   const sky = useMemo(() => {
-    if (!display || layerWidth <= 0 || height === 0) return null;
+    if (!display || width === 0 || height === 0) return null;
     const cx = display.x + display.width - 56 * k;
     const cy = display.y - 12;
     const right = display.x + display.width;
     const bottom = display.y + display.height;
     const underDisplay = (x: number, y: number) => x > display.x + 3 && x < right - 3 && y > display.y + 3 && y < bottom - 3;
-    const box = { width: layerWidth, height };
+    const box = { width, height };
     const radii = ORBITS.map((r) => r * k);
     const r0 = radii[0];
     let ticks = '';
@@ -75,84 +61,86 @@ export function OrreryBackground({
       cy,
       radii,
       ticks,
-      // Where the sky is cut (wide screens), the dots shrink away over 48 pt instead of stopping dead.
-      sun: halftonePath(cx, cy, 150 * k, 6, 2.8, 0.6, box, underDisplay, cut ? fadeBefore(layerWidth, 48) : undefined),
-      glow: halftonePath(cx + 2, cy - 2, 104 * k, 6, 1.3, 0.9, box, underDisplay, cut ? fadeBefore(layerWidth, 48) : undefined),
+      sun: halftonePath(cx, cy, 150 * k, 6, 2.8, 0.6, box, underDisplay),
+      glow: halftonePath(cx + 2, cy - 2, 104 * k, 6, 1.3, 0.9, box, underDisplay),
       layerHeight: Math.min(height, Math.max(0, cy + radii[3] + 12)),
     };
-  }, [display, layerWidth, cut, height, k]);
+  }, [display, width, height, k]);
 
-  // The moon: on the guardrails card's right edge (on phones, that's the screen's edge).
-  // Its dots sit inside the card's height; its rings are cut at the card's top, so
-  // none crosses the section's label row above it.
-  const moon = useMemo(() => {
-    if (!guardrails || width === 0 || height === 0) return null;
-    const x = Math.min(width - 8 * k, guardrails.x + guardrails.width);
-    const y = guardrails.y + 140;
-    const top = Math.max(0, guardrails.y);
-    return { x, y, top, dots: halftonePath(x, y, 116 * k, 7, 2.6, 0.75, { width, height }), rings: [132 * k, 170 * k] };
-  }, [guardrails, width, height, k]);
+  const paper = useMemo(() => {
+    if (width === 0 || height === 0) return null;
+    const m = 16;
+    const col = (width - 2 * m - 24) / 4;
+    const columns = [m, m + col + 4, width / 2, m + 3 * col + 20, width - m];
+    let ruler = '';
+    for (let y = 0; y <= height; y += 8) ruler += `M0 ${y}h${y % 64 === 0 ? 8 : y % 32 === 0 ? 5 : 3}`;
+    const moonX = width - 8 * k;
+    const moonY = guardrailsY === null ? 0 : guardrailsY + 110;
+    return {
+      grid: columns.map((x) => `M${r1(x)} 0V${r1(height)}`).join(''),
+      ruler,
+      moon:
+        guardrailsY === null
+          ? null
+          : { x: moonX, y: moonY, dots: halftonePath(moonX, moonY, 116 * k, 7, 2.6, 0.75, { width, height }), rings: [132 * k, 170 * k] },
+    };
+  }, [width, height, guardrailsY, k]);
 
   // The orrery drifts slower than the page as you scroll.
   const drift = useMemo(
     () => scrollY.interpolate({ inputRange: [0, 1], outputRange: [0, 0.22], extrapolateLeft: 'clamp' }),
     [scrollY],
   );
-  const driftStyle = still ? null : { transform: [{ translateY: drift }] };
+
+  const moon = paper?.moon;
 
   return (
-    <View style={styles.fill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      {moon ? (
-        <View style={[styles.clip, { top: moon.top, width, height: Math.max(0, height - moon.top) }]}>
-          <Svg width={width} height={height} style={[styles.layer, { top: -moon.top }]}>
-            <Path d={moon.dots} fill={color.sage} />
-            {moon.rings.map((r) => (
-              <Circle key={r} cx={moon.x} cy={moon.y} r={r} fill="none" stroke={color.ink} strokeOpacity={0.14} strokeWidth={0.75} />
-            ))}
-          </Svg>
-        </View>
-      ) : null}
+    <View style={styles.fill}>
       {sky ? (
-        // Cut at the balance column on wide screens.
-        <View style={[styles.clip, { width: layerWidth, height: sky.layerHeight }]}>
-          <Animated.View style={[styles.layer, { width: layerWidth, height: sky.layerHeight }, driftStyle]}>
-            <Svg width={layerWidth} height={sky.layerHeight}>
-              <Path d={sky.sun} fill={color.accent} />
-              <Path d={sky.glow} fill={color.mustard} />
-              {sky.radii.map((r, i) => (
-                <Circle
-                  key={r}
-                  cx={sky.cx}
-                  cy={sky.cy}
-                  r={r}
-                  fill="none"
-                  stroke={color.ink}
-                  strokeOpacity={i === 0 ? 0.28 : 0.18}
-                  strokeWidth={0.75}
-                  strokeDasharray={i === 3 ? '2 4' : undefined}
-                />
-              ))}
-              <Path d={sky.ticks} stroke={color.ink} strokeOpacity={0.42} strokeWidth={0.75} fill="none" />
-              <Path d={`M${r1(sky.cx - 7)} ${r1(sky.cy)}h14M${r1(sky.cx)} ${r1(sky.cy - 7)}v14`} stroke={color.ink} strokeWidth={1} />
-            </Svg>
-          </Animated.View>
-          {/* Planets: cut below the app bar on phones. The window stays put while the planets drift. */}
-          <View style={[styles.clip, { top: planetsTop, width: layerWidth, height: Math.max(0, sky.layerHeight - planetsTop) }]}>
-            <Animated.View style={[styles.layer, { top: -planetsTop, width: layerWidth, height: sky.layerHeight }, driftStyle]}>
-              {planets.map((p) => (
-                <Orbiter
-                  key={p.orbit}
-                  cx={sky.cx}
-                  cy={sky.cy}
-                  orbitRadius={sky.radii[p.orbit]}
-                  innerRadius={sky.radii[0]}
-                  planet={p}
-                  still={still}
-                />
-              ))}
-            </Animated.View>
-          </View>
-        </View>
+        <Animated.View style={[styles.layer, { width, height: sky.layerHeight }, !still && { transform: [{ translateY: drift }] }]}>
+          <Svg width={width} height={sky.layerHeight}>
+            <Path d={sky.sun} fill={color.accent} />
+            <Path d={sky.glow} fill={color.mustard} />
+            {sky.radii.map((r, i) => (
+              <Circle
+                key={r}
+                cx={sky.cx}
+                cy={sky.cy}
+                r={r}
+                fill="none"
+                stroke={color.ink}
+                strokeOpacity={i === 0 ? 0.28 : 0.18}
+                strokeWidth={0.75}
+                strokeDasharray={i === 3 ? '2 4' : undefined}
+              />
+            ))}
+            <Path d={sky.ticks} stroke={color.ink} strokeOpacity={0.42} strokeWidth={0.75} fill="none" />
+            <Path d={`M${r1(sky.cx - 7)} ${r1(sky.cy)}h14M${r1(sky.cx)} ${r1(sky.cy - 7)}v14`} stroke={color.ink} strokeWidth={1} />
+          </Svg>
+          {planets.map((p) => (
+            <Orbiter
+              key={p.orbit}
+              cx={sky.cx}
+              cy={sky.cy}
+              orbitRadius={sky.radii[p.orbit]}
+              innerRadius={sky.radii[0]}
+              planet={p}
+              still={still}
+            />
+          ))}
+        </Animated.View>
+      ) : null}
+      {paper ? (
+        <Svg width={width} height={height} style={styles.layer}>
+          {moon ? <Path d={moon.dots} fill={color.sage} /> : null}
+          {moon
+            ? moon.rings.map((r) => (
+                <Circle key={r} cx={moon.x} cy={moon.y} r={r} fill="none" stroke={color.ink} strokeOpacity={0.14} strokeWidth={0.75} />
+              ))
+            : null}
+          <Path d={paper.grid} stroke={color.ink} strokeOpacity={0.06} fill="none" />
+          <Path d={paper.ruler} stroke={color.ink} strokeOpacity={0.3} strokeWidth={1} fill="none" />
+        </Svg>
       ) : null}
     </View>
   );
@@ -199,7 +187,6 @@ function Orbiter({
 const styles = StyleSheet.create({
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none' },
   layer: { position: 'absolute', left: 0, top: 0 },
-  clip: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
   orbit: { position: 'absolute' },
   planet: { position: 'absolute', borderWidth: 1, borderColor: color.ink },
 });

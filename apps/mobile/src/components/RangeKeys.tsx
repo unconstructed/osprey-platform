@@ -2,12 +2,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useLayout } from '../hooks/layout';
 import { haptics } from '../lib/haptics';
-import { RANGES, type RangeKey } from '../lib/ranges';
+import { RANGES, type RangeKey } from '../hooks/useValueHistory';
 import { color, font, radius, shadow } from '../theme';
 import { Tap } from './ui';
 
 /**
- * Keyboard-style keys under the balance: 1D, 1W, 1M, 1Y, ALL. Picking one is a filter,
+ * Keyboard-style keys under the balance: 1D, 1W, 1M, ALL. Picking one is a filter,
  * not an action, so the chosen key is ink, never orange.
  */
 export function RangeKeys({ value, onChange }: { value: RangeKey; onChange: (range: RangeKey) => void }) {

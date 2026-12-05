@@ -254,7 +254,8 @@ numbers in your report.
    one primary CTA per view, the active tab mark, focus rings, and "live" status (0.1). Never use orange for
    decoration, illustration or passive badges. Agreed exceptions (owner, 2026-12-04): the halftone sun on Home, the
    orange dot in the "osprey" wordmark (the logo), and BTC's orange tint in the mix bar, legend and orrery (every coin
-   is labelled). Notification badges are ink, not orange (owner chose this over the design's orange).
+   is labelled), and the "AUTO" mode tag on strategies that trade on their own (auto-trading counts as live; owner,
+   2026-12-05). Notification badges are ink, not orange (owner chose this over the design's orange).
 2. **Perceptual uniformity (OKLCH).** Status colours should carry equal visual weight, so match their OKLCH
    lightness (L) when they appear side by side. Today they don't: success = `ink` (L 0.22), danger = `loss` (L 0.53),
    warning = `mustard` (L 0.78). Gain is deliberately ink, not green: keep that. If warning and danger ever sit

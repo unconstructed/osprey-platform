@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "too_small",
+    "message": "The smallest order is $1."
+  }
+}

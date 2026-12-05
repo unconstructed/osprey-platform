@@ -31,6 +31,10 @@ export type FieldProps = Omit<TextInputProps, 'style' | 'value' | 'onChangeText'
   error?: string | null;
   hint?: string | null;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  /** 'amount' (default): big light figures in a 56 box. 'text': body text in a 48 box. */
+  size?: 'amount' | 'text';
+  /** The label is only read out (another control above shows it). */
+  hideLabel?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -45,6 +49,8 @@ export function Field({
   error,
   hint,
   inputRef,
+  size = 'amount',
+  hideLabel = false,
   style,
   ...rest
 }: FieldProps) {
@@ -63,10 +69,12 @@ export function Field({
 
   return (
     <View style={style}>
-      <Text nativeID={labelId} style={[text.label, styles.label]}>
-        {label}
-      </Text>
-      <View style={[styles.box, error ? styles.boxError : focused ? styles.boxFocused : styles.boxIdle]}>
+      {hideLabel ? null : (
+        <Text nativeID={labelId} style={[text.label, styles.label]}>
+          {label}
+        </Text>
+      )}
+      <View style={[styles.box, size === 'text' && styles.boxText, error ? styles.boxError : focused ? styles.boxFocused : styles.boxIdle]}>
         {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
         <TextInput
           placeholderTextColor={color.ink2}
@@ -84,8 +92,8 @@ export function Field({
             onBlur?.(e);
           }}
           accessibilityLabel={label}
-          accessibilityLabelledBy={labelId}
-          aria-labelledby={labelId}
+          accessibilityLabelledBy={hideLabel ? undefined : labelId}
+          aria-labelledby={hideLabel ? undefined : labelId}
           {...(Platform.OS === 'web'
             ? {
                 'aria-invalid': !!error,
@@ -94,7 +102,7 @@ export function Field({
                 dataSet: { field: 'true' },
               }
             : { accessibilityHint: error || shownHint || undefined })}
-          style={styles.input}
+          style={[styles.input, size === 'text' && styles.inputText]}
         />
       </View>
       {shownHint ? (
@@ -207,6 +215,7 @@ const styles = StyleSheet.create({
   boxIdle: { borderWidth: 1, borderColor: color.borderStrong, paddingHorizontal: 16 },
   boxFocused: { borderWidth: 2, borderColor: color.ink, paddingHorizontal: 15 },
   boxError: { borderWidth: 2, borderColor: color.loss, paddingHorizontal: 15 },
+  boxText: { height: 48 },
   prefix: { fontFamily: font.light, fontSize: 25, lineHeight: 32, color: color.ink2 },
   input: {
     flex: 1,
@@ -222,6 +231,7 @@ const styles = StyleSheet.create({
     // The box's own border is the focus indicator.
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
+  inputText: { fontFamily: font.regular, fontSize: 16, fontVariant: [] },
   message: { marginTop: 8 },
   // An empty line can still take a line's height on Android.
   empty: { height: 0 },

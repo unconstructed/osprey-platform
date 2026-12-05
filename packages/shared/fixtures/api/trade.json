@@ -1,0 +1,38 @@
+{
+  "fill": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "at": "2026-11-30T12:00:00Z",
+    "coin": "BTC",
+    "side": "sell",
+    "qty": 0.001994,
+    "price": 60000.0,
+    "usd": 119.64,
+    "fee": 0.36,
+    "source": "manual",
+    "why": "Sold by hand.",
+    "subscriptionId": null,
+    "ruleId": null
+  },
+  "account": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "startedAt": "2026-11-30T12:00:00Z",
+    "startUsd": 10000.0,
+    "free": {
+      "cash": 10019.28,
+      "qty": {}
+    },
+    "sleeves": [],
+    "totalValueUsd": 10019.28,
+    "dayChangeUsd": 19.28,
+    "dayStartUsd": 10000.0,
+    "tradedTodayUsd": 219.64,
+    "pnlUsd": 19.28,
+    "pendingCashOutUsd": 0.0,
+    "holdings": [
+      {
+        "coin": "USDC",
+        "valueUsd": 10019.28
+      }
+    ]
+  }
+}

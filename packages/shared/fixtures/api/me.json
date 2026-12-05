@@ -1,0 +1,20 @@
+{
+  "userKey": "device:00000000-0000-4000-8000-000000000001",
+  "kind": "device",
+  "email": null,
+  "accountId": "00000000-0000-4000-8000-000000000002",
+  "riskLevel": "steady",
+  "limits": {
+    "maxPerTradeUsd": null,
+    "maxPerDayUsd": null,
+    "slippagePct": 2.0,
+    "dailyLossLimitPct": null,
+    "weeklyLossLimitPct": null
+  },
+  "pause": {
+    "paused": false,
+    "reason": null,
+    "since": null
+  },
+  "devTools": true
+}

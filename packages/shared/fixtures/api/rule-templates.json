@@ -1,0 +1,137 @@
+[
+  {
+    "template": "buy_the_dip",
+    "name": "Buy the dip",
+    "summary": "Buys when a coin falls from its recent high, and again at each further fall, up to a cap.",
+    "placeholder": true,
+    "note": "Placeholder ranges, not tested by the lab.",
+    "params": [
+      {
+        "key": "dropPct",
+        "label": "Fall from the high",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "optional": false
+      },
+      {
+        "key": "lookbackDays",
+        "label": "Look back",
+        "min": 1,
+        "max": 7,
+        "unit": "days",
+        "default": 7,
+        "optional": false
+      },
+      {
+        "key": "buyPctOfCash",
+        "label": "Each buy",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 10,
+        "optional": false
+      },
+      {
+        "key": "furtherDropPct",
+        "label": "Buy again every further",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "optional": false
+      },
+      {
+        "key": "maxPctOfCash",
+        "label": "Use at most",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 30,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "template": "price_drop",
+    "name": "Price drop",
+    "summary": "Buys a set amount when a coin falls fast, a limited number of times a month.",
+    "placeholder": true,
+    "note": "Placeholder ranges, not tested by the lab.",
+    "params": [
+      {
+        "key": "usd",
+        "label": "Amount",
+        "min": 1,
+        "max": 10000000,
+        "unit": "usd",
+        "default": 100,
+        "optional": false
+      },
+      {
+        "key": "dropPct",
+        "label": "Fall",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "optional": false
+      },
+      {
+        "key": "windowHours",
+        "label": "Within",
+        "min": 1,
+        "max": 168,
+        "unit": "hours",
+        "default": 24,
+        "optional": false
+      },
+      {
+        "key": "maxRunsPer30d",
+        "label": "At most, per 30 days",
+        "min": 1,
+        "max": 30,
+        "unit": "",
+        "default": 4,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "optional": true
+      }
+    ]
+  }
+]
