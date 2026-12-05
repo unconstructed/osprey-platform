@@ -404,7 +404,9 @@ the last item you have):
 Five tabs, each with a simple in-tab stack (push and back) built on the existing shell; Demo uses the API, Live
 shows the Privy wallet (web).
 
-- **Home:** total value, today's change, the holdings orrery, approvals waiting (real `SignalCard`s: approve or
+- **Home:** total value, today's change, the holdings orrery, holdings with a Crypto / Cash switch (owner,
+  2026-12-05: the picture shows the coins, or the cash in each pool, free cash first; the other total sits in a
+  bubble that switches too), approvals waiting (real `SignalCard`s: approve or
   skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
 - **Strategies:** a level filter (All levels at first) and "What levels mean" (the five side by side, read only),

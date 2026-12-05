@@ -62,6 +62,24 @@ export function poolsOf(account: Account, strategies: readonly Strategy[] | unde
   ];
 }
 
+export type CashLine = { key: string; label: string; valueUsd: number; subscriptionId: string | null };
+
+/** The cash in each pool, in the order "Where it sits" lists them: free cash (the free pool's), then each strategy's. */
+export function cashByPool(account: Account, strategies: readonly Strategy[] | undefined): CashLine[] {
+  return [
+    { key: 'free', label: 'Free cash', valueUsd: account.free.cash, subscriptionId: null },
+    ...account.sleeves.map((s) => ({ key: s.subscriptionId, label: strategyName(s.strategy, strategies), valueUsd: s.cash, subscriptionId: s.subscriptionId })),
+  ];
+}
+
+/** Home's Crypto / Cash switch: what is in coins (null while a coin has no price) and what is in cash, every pool. */
+export function cryptoAndCash(account: Account): { cryptoUsd: number | null; cashUsd: number } {
+  const cents = (usd: number) => Math.round(usd * 100);
+  const crypto = account.holdings.filter((h) => h.coin !== 'USDC').reduce((sum, h) => sum + cents(h.valueUsd), 0);
+  const cash = account.sleeves.reduce((sum, s) => sum + cents(s.cash), cents(account.free.cash));
+  return { cryptoUsd: account.totalValueUsd === null ? null : crypto / 100, cashUsd: cash / 100 };
+}
+
 export type SetUp = {
   subscriptions?: readonly Subscription[];
   rules?: readonly Rule[];

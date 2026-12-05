@@ -32,7 +32,7 @@ import { AutomationsCard, automationsMeta } from './AutomationsCard';
 import { homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
 import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
-import { justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
+import { cashByPool, cryptoAndCash, justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
 
 // Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails.
@@ -318,7 +318,16 @@ export function HomeScreen() {
 
             <Section n={n2(num.holdings)} title="Holdings" meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
               <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
-                {(a) => <HoldingsCard holdings={a.holdings} tints={tints} pools={pools} onOpenPool={(id) => push({ name: 'subscription', id })} />}
+                {(a) => (
+                  <HoldingsCard
+                    holdings={a.holdings}
+                    tints={tints}
+                    cash={cashByPool(a, strategies.data)}
+                    totals={cryptoAndCash(a)}
+                    pools={pools}
+                    onOpenPool={(id) => push({ name: 'subscription', id })}
+                  />
+                )}
               </Loaded>
             </Section>
 

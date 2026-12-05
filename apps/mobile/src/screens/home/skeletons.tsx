@@ -61,11 +61,19 @@ export function RowsSkeleton({ label, rows = 2, rowHeight = 56 }: { label: strin
   );
 }
 
-/** Holdings: the mix bar, then a line per coin. */
+/** Holdings: the Crypto / Cash switch, the total and its bubble, the mix bar, then a line per coin. */
 export function HoldingsSkeleton() {
   return (
     <Busy label="Loading holdings">
       <Card padded>
+        <Skeleton width="100%" height={52} radius={radius.key} />
+        <View style={styles.holdingsHead}>
+          <Skeleton width={72} height={12} />
+          <Skeleton width={140} height={36} radius={radius.full} />
+        </View>
+        <View style={styles.holdingsFigure}>
+          <Skeleton width={150} height={32} />
+        </View>
         <Skeleton width="100%" height={16} />
         <View style={styles.gap16}>
           {[0, 1].map((i) => (
@@ -119,6 +127,8 @@ const styles = StyleSheet.create({
   listRow: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   legendRow: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  holdingsHead: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  holdingsFigure: { height: 40, marginTop: 4, marginBottom: 12, justifyContent: 'center' },
   message: { paddingHorizontal: 16, paddingVertical: 16, flexDirection: 'row', gap: 12 },
   dot: { width: 8, paddingTop: 2 },
   gap8: { marginTop: 8 },
