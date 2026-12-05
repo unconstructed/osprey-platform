@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Row, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Row, Section, Skeleton, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -162,9 +162,10 @@ export function StrategiesScreen() {
       </Section>
 
       <Section n="03" title="Strategies">
-        <ScrollRow style={styles.filter}>
+        {/* Wraps onto a second line on a phone, so every level shows without scrolling sideways. */}
+        <View style={styles.filter}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
-        </ScrollRow>
+        </View>
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
