@@ -107,7 +107,8 @@ def _check_user(session: Session, user: User, day: datetime, week: datetime, now
         word = "daily" if reason == "daily_loss_limit" else "weekly"
         pause_everything(session, user, now, reason, detail=(
             f"Your account fell {fell:.1f}% {when}, past your {word} loss limit of {pct:g}%. Automatic "
-            "trading is paused and nothing was sold. Resume in Account when you're ready."))
+            "trading is paused. Nothing was sold: you still hold your coins, and they keep moving with prices. "
+            "Resume in Account when you're ready."))
 
 
 scheduler.register("loss_limits", 300, check_loss_limits)

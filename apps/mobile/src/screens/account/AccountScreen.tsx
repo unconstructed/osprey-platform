@@ -164,7 +164,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'pause'}
         title="Pause everything?"
-        body="This stops every automatic trade: strategies, rules and recurring buys. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold. You can still trade by hand. Resume any time; then grant the permission again."
+        body="This stops every automatic trade: strategies, rules and recurring buys. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold: you still hold your coins, and they keep rising and falling with prices. You can still trade by hand. Resume any time; then grant the permission again."
         confirmLabel="Pause everything"
         cancelLabel="Keep trading"
         danger

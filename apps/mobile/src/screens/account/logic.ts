@@ -84,7 +84,7 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
     return { title: 'Trading is on', detail: 'Strategies, rules and recurring buys can trade on their own.' };
   }
   const since = pause.since ? ` since ${formatWhen(pause.since, now)}` : '';
-  const after = 'No automatic trades run until you resume. Nothing was sold.';
+  const after = 'No automatic trades run until you resume. Nothing was sold: you still hold your coins, and they still move with prices.';
   if (pause.reason === 'daily_loss_limit') return { title: `Paused by your daily loss limit${since}`, detail: after };
   if (pause.reason === 'weekly_loss_limit') return { title: `Paused by your weekly loss limit${since}`, detail: after };
   return { title: `Paused by you${since}`, detail: after };

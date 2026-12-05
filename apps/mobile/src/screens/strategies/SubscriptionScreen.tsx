@@ -308,7 +308,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
 
         <View style={shared.gap24}>
           <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
-          <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. Nothing is sold.</Text>
+          <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.</Text>
         </View>
         <Text style={[text.fine, shared.gap24]}>{form.touched ? 'Save or undo below.' : 'Change anything here and Save comes up below.'}</Text>
       </Card>
