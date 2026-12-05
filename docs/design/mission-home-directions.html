@@ -12,7 +12,7 @@
    (View + react-native-svg). The striped fills below are hard-stop stripes: an SVG <Pattern> in the app. */
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
-body{background:#121211;color:#C9DCCB;font-family:'Inter Tight','Helvetica Neue',Arial,sans-serif;line-height:1.45}
+body{background:#070D0E;color:#CFE2D2;font-family:'Inter Tight','Helvetica Neue',Arial,sans-serif;line-height:1.45}
 .mono,.micro,.num{font-family:'DM Mono',ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
 .micro{font-size:11px;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;font-weight:500}
 svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:square;stroke-linejoin:miter;flex:none}
@@ -27,17 +27,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .col>h2{font-size:20px;font-weight:800;letter-spacing:-.015em;padding:0 16px 4px}
 .col>.sub{font-size:14px;color:#98A89B;padding:0 16px 16px}
 .phone{position:relative;width:100%;overflow:hidden}
+/* optional film grain: one SVG overlay the app can skip (or swap for a tiled PNG) */
+.grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 
 /* ---------- legend under each phone ---------- */
 .legend{padding:24px 16px 0;font-size:14px;color:#C9DCCB}
 .legend h3{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;color:#98A89B;margin:20px 0 8px}
 .sw{display:flex;flex-wrap:wrap;gap:8px}
 .sw div{width:calc(25% - 6px);min-width:78px}
-.sw i{display:block;height:40px;border:1px solid #454A45;border-radius:3px}
+.sw i{display:block;height:40px;border:1px solid #2C4347;border-radius:3px}
 .sw b{display:block;font-family:'DM Mono',monospace;font-size:11px;font-weight:500;margin-top:4px}
 .sw span{display:block;font-size:11px;color:#98A89B;line-height:1.3}
 .legend table{width:100%;border-collapse:collapse;font-family:'DM Mono',monospace;font-size:11px}
-.legend td{padding:5px 0;border-top:1px solid #2A2A28;vertical-align:top}
+.legend td{padding:5px 0;border-top:1px solid #13262A;vertical-align:top}
 .legend td:last-child{text-align:right;white-space:nowrap;padding-left:8px}
 .legend ul{padding-left:18px}
 .legend li{margin-bottom:6px;color:#C9DCCB}
@@ -45,8 +47,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* =====================================================================
    A  "CONTROL"  (dark, open, typographic, square)
    ===================================================================== */
-.a{--bg:#1F1F1D;--up:#2A2A28;--sage:#C9DCCB;--dim:#98A89B;--hair:#454A45;--act:#F26A3D;
-   background:var(--bg);color:var(--sage);outline:1px solid #454A45}
+.a{--bg:#0C181A;--up:#13262A;--sage:#CFE2D2;--dim:#8DA9A6;--hair:#2C4347;--act:#F26A3D;--btc:#E8B54D;--eth:#4FA8A3;--loss:#E5607C;
+   /* vignette: the canvas falls off to a deeper teal-black at the top and bottom edges */
+   background:linear-gradient(180deg,#060E10 0,#0C181A 150px,#0C181A calc(100% - 320px),#060E10 100%);color:var(--sage);outline:1px solid #2C4347}
 .a .pad{padding:0 16px}
 .a .status{height:44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 24px 8px;font-size:14px;font-weight:700}
 .a .bar{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
@@ -61,7 +64,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .strapline{display:flex;justify-content:space-between;margin-top:8px;color:var(--sage)}
 .a .rule-thick{height:6px;background:var(--sage);margin-top:8px}
 .a .hero{position:relative;padding-top:12px}
-.a .hex{position:absolute;right:-56px;top:10px;width:200px;height:200px;stroke:var(--up);stroke-width:1.5;fill:none}
+/* warm key light behind the balance: a radial amber glow (RadialGradient in the app) */
+.a .hero::before{content:"";position:absolute;inset:-70px -16px 40px;background:radial-gradient(ellipse 72% 58% at 80% 42%,rgba(232,181,77,.18),rgba(232,181,77,.06) 45%,transparent 72%)}
+.a .chart,.a .keys{position:relative}
+.a .hex{position:absolute;right:-56px;top:10px;width:200px;height:200px;stroke:#3A4A3C;stroke-width:1.5;fill:none}
 .a .bal{position:relative;display:flex;align-items:flex-start;font-weight:800;letter-spacing:-.045em;line-height:.9}
 .a .bal .cur,.a .bal .cents{font-size:28px;letter-spacing:-.02em;line-height:1;margin-top:6px}
 .a .bal .cur{margin-right:4px}
@@ -86,7 +92,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .led.act{background:var(--act)}
 .a .led.off{background:none;border:1.5px solid var(--dim)}
 
-.a .card{background:var(--up);border-radius:3px}
+.a .card{background:var(--up);border-radius:3px;border-top:1px solid #24403F}
 .a .hatch{background:repeating-linear-gradient(135deg,var(--sage) 0 2px,transparent 2px 7px)}
 .a .pend{height:28px;display:flex;align-items:stretch;justify-content:space-between;border-radius:3px 3px 0 0;overflow:hidden}
 .a .pend span{display:flex;align-items:center;gap:6px;background:var(--sage);color:var(--bg);padding:0 10px}
@@ -124,9 +130,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .tl-lab{position:relative;display:flex;justify-content:space-between;color:var(--dim);margin:10px 0 4px}
 .a .tl-bar{position:relative;display:flex;gap:2px;height:40px}
 .a .blk{position:relative;display:flex;align-items:center;padding-left:8px;font:500 12px/1 'DM Mono',monospace;border-radius:2px;min-width:0;white-space:nowrap}
-.a .blk.btc{background:var(--sage);color:var(--bg)}
-.a .blk.eth{background:var(--dim);color:var(--bg)}
-.a .blk.cash{border:1.5px solid var(--sage);color:var(--sage);background:var(--bg)}
+.a .blk.btc{background:var(--btc);color:var(--bg)}
+.a .blk.eth{background:var(--eth);color:var(--bg)}
+.a .blk.cash{background:var(--sage);color:var(--bg)}
 .a .blk.pending{padding:0;border:1.5px solid var(--sage)}
 .a .leader{position:relative;height:44px}
 .a .leader i{position:absolute;top:0;height:30px;border-left:2px dotted var(--sage)}
@@ -142,6 +148,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .trio .micro{color:var(--dim)}
 .a .trio .big{font-size:64px;font-weight:800;letter-spacing:-.045em;line-height:1;display:flex;align-items:flex-start;margin-top:4px}
 .a .trio .big sup{font-size:18px;letter-spacing:0;margin:6px 0 0 3px;font-weight:700}
+.a .trio>div:nth-child(1) .big{color:var(--btc)}
+.a .trio>div:nth-child(2) .big{color:var(--eth)}
 .a .trio .nm{font-size:14px;font-weight:700;margin-top:4px}
 .a .trio .num{font-size:13px;color:var(--sage);margin-top:2px}
 .a .sits{margin-top:20px}
@@ -159,7 +167,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .a .meter{display:flex;gap:3px;height:12px;margin:0 0 8px}
 .a .meter i{flex:1;border:1.5px solid var(--dim);border-radius:1px}
 .a .meter i.lit{background:var(--sage);border-color:var(--sage)}
-.a .hazard{height:12px;margin:16px 0 8px;background:repeating-linear-gradient(135deg,var(--sage) 0 8px,transparent 8px 16px);border-radius:1px}
+.a .hazard{height:12px;margin:16px 0 8px;background:repeating-linear-gradient(135deg,var(--loss) 0 8px,transparent 8px 16px);border-radius:1px}
 
 .a .foot{margin-top:40px;padding-bottom:24px}
 .a .foot .tagline{display:flex;align-items:center;gap:12px;margin-top:12px;color:var(--dim)}
@@ -172,8 +180,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* =====================================================================
    B  "CONTAINER"  (light, modular, recessed, ribbed)
    ===================================================================== */
-.b{--bg:#C9DCCB;--rib:#B9CFBE;--rib2:#A9C0AE;--ink:#1F1F1D;--up:#2A2A28;--mid:#4A514B;--sage:#C9DCCB;--dim:#98A89B;--act:#F26A3D;
-   background:var(--bg);color:var(--ink)}
+.b{--bg:#BCD3C8;--rib:#B3CDC1;--rib2:#9CBCB0;--ink:#0F2023;--up:#17302F;--mid:#3A4F4D;--petrol:#1F4A4D;--sage:#D3E4D2;--dim:#8FB0AB;--act:#F26A3D;--btc:#E0A93A;--eth:#1F6B69;--cash:#EEF2DC;--loss:#E5607C;
+   /* golden hour: low warm light from the top left, cooling to sage in the shade (LinearGradient in the app) */
+   background:linear-gradient(158deg,#E6E3C4 0,#D3DEC6 14%,#BCD3C8 46%,#B4CEC6 100%);color:var(--ink)}
 .b .pad{padding:0 16px}
 .b .status{height:44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 24px 8px;font-size:14px;font-weight:700}
 .b .bar{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
@@ -187,8 +196,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .strapline{display:flex;justify-content:space-between;margin-top:12px}
 .b .rule-thick{height:6px;background:var(--ink);margin:8px 0 12px}
 
-.b .module{background:var(--ink);color:var(--sage);border-radius:28px;padding:16px}
+.b .module{position:relative;background:linear-gradient(158deg,#17302F 0,#0F2023 58%);color:var(--sage);border-radius:28px;padding:16px}
 .b .bar{margin-bottom:4px}
+/* the sun, low on the right, and its horizon line */
+.b .sun{position:absolute;inset:0;border-radius:28px;background:radial-gradient(ellipse 60% 46% at 86% 60%,rgba(224,169,58,.16),rgba(224,169,58,.05) 50%,transparent 75%)}
+.b .module>*:not(.sun){position:relative}
+.b .horizon{height:2px;background:linear-gradient(90deg,rgba(79,168,163,.3),#F0E3B8 80%,rgba(224,169,58,.4));border-radius:1px}
 .b .module .mh{display:flex;justify-content:space-between;align-items:center;color:var(--dim)}
 .b .module .mh .meta{display:flex;align-items:center;gap:6px;color:var(--sage)}
 .b .led{width:8px;height:8px;border-radius:50%;background:var(--sage);flex:none}
@@ -203,10 +216,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .strip>div:first-child{border-left:0}
 .b .strip .micro{display:block;opacity:1}
 .b .strip b{display:flex;align-items:center;gap:5px;font-size:18px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:2px;white-space:nowrap}
-.b .strip.sage{background:var(--sage);color:var(--ink)}
+.b .strip.sage{background:linear-gradient(90deg,#F0E3B8,#D3E4D2 70%);color:var(--ink)}
 .b .strip.act{background:var(--act);color:var(--ink)}
 .b .cols{display:flex;align-items:flex-end;gap:3px;height:48px;margin-top:16px}
-.b .cols i{flex:1;background:var(--dim);border-radius:2px 2px 0 0}
+.b .cols i{flex:1;background:#4FA8A3;border-radius:2px 2px 0 0}
 .b .cols i.now{background:var(--sage)}
 .b .axis{display:flex;justify-content:space-between;color:var(--dim);margin-top:6px;font:400 11px 'DM Mono',monospace}
 .b .keys{display:flex;gap:4px;margin-top:8px;background:var(--up);border-radius:16px;padding:4px}
@@ -216,7 +229,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .sec{position:relative;margin-top:44px}
 .b .sec.first{margin-top:28px}
 .b .sec.first .sec-h{margin-bottom:8px}
-.b .ghost-n{position:absolute;right:-28px;top:-52px;font-size:190px;font-weight:800;letter-spacing:-.06em;line-height:1;color:var(--rib);pointer-events:none}
+.b .ghost-n{position:absolute;right:-28px;top:-52px;font-size:190px;font-weight:800;letter-spacing:-.06em;line-height:1;color:rgba(31,107,105,.10);pointer-events:none}
 .b .sec-h{position:relative;display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
 .b .sec-h h3{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
 .b .sec-h h3 .micro{display:block;letter-spacing:.08em;color:var(--mid);margin-bottom:4px}
@@ -256,8 +269,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .drift .dh{display:flex;justify-content:space-between;color:var(--mid);margin-bottom:6px}
 .b .dr{display:flex;align-items:center;gap:8px;height:28px}
 .b .dr .c{width:36px;font:500 12px 'DM Mono',monospace}
-.b .dr .track{position:relative;flex:1;height:14px;border:1.5px solid var(--ink);border-radius:3px;background:var(--bg)}
-.b .dr .fill{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.b .dr .track{position:relative;flex:1;height:16px;border:1.5px solid var(--ink);border-radius:3px;background:var(--rib2)}
+.b .dr .fill{position:absolute;left:0;top:0;bottom:0;border-right:1.5px solid var(--ink)}
 .b .dr .hat{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px)}
 .b .dr .tick{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
 .b .dr .v{width:74px;text-align:right;font:500 12px 'DM Mono',monospace;white-space:nowrap}
@@ -267,8 +280,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* two-tone tiles */
 .b .tiles{display:flex;gap:8px}
 .b .tile{flex:1;min-width:0;height:148px;border-radius:8px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;color:var(--sage)}
-.b .tile.k{background:var(--ink)}
-.b .tile.m{background:var(--mid)}
+.b .tile.k{background:linear-gradient(158deg,#17302F 0,#0F2023 70%)}
+.b .tile.m{background:var(--petrol)}
 .b .tile .tt{display:flex;justify-content:space-between;align-items:flex-start}
 .b .tile .micro{display:block}
 .b .tile b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin-top:4px}
@@ -277,9 +290,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* holdings: allocation blocks with dotted leaders */
 .b .alloc{display:flex;gap:3px;height:64px}
 .b .alloc>div{border-radius:4px;padding:6px;display:flex;flex-direction:column;justify-content:space-between;font:500 13px/1 'DM Mono',monospace;min-width:0}
-.b .alloc .btc{background:var(--ink);color:var(--sage)}
-.b .alloc .eth{background:var(--mid);color:var(--sage)}
-.b .alloc .cash{border:2px solid var(--ink);color:var(--ink);background:var(--bg)}
+.b .alloc>div{border:2px solid var(--ink)}
+.b .alloc .btc{background:var(--btc);color:var(--ink)}
+.b .alloc .eth{background:var(--eth);color:#F2F5E6}
+.b .alloc .cash{color:var(--ink);background:var(--cash)}
 .b .leads{position:relative;height:124px}
 .b .leads .v{position:absolute;top:0;border-left:2px dotted var(--ink)}
 .b .leads .lab{position:absolute}
@@ -288,7 +302,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .leads .lab .num{font-size:13px;white-space:nowrap}
 .b .sits{background:var(--rib);border-radius:8px;border:2px solid var(--ink);margin-top:4px}
 .b .sits .micro{display:block;padding:10px 12px;border-bottom:2px solid var(--ink);background:repeating-linear-gradient(90deg,var(--rib2) 0 3px,var(--rib) 3px 9px)}
-.b .sits .micro span{background:var(--rib);padding:2px 6px;border-radius:3px}
+.b .sits .micro span{background:var(--cash);padding:2px 6px;border-radius:3px}
 .b .row{display:flex;align-items:center;gap:8px;min-height:60px;padding:8px 8px 8px 12px}
 .b .row+.row{border-top:1.5px solid var(--rib2)}
 .b .row .main{flex:1;min-width:0}
@@ -308,7 +322,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .b .meter{display:flex;gap:4px;height:14px;margin:0 0 8px}
 .b .meter i{flex:1;border-radius:4px;background:var(--up);border:1.5px solid var(--dim)}
 .b .meter i.lit{background:var(--sage);border-color:var(--sage)}
-.b .hazard{height:14px;margin:16px 0 8px;border-radius:7px;background:repeating-linear-gradient(135deg,var(--sage) 0 8px,var(--ink) 8px 16px);border:1.5px solid var(--sage)}
+.b .hazard{height:14px;margin:16px 0 8px;border-radius:7px;background:repeating-linear-gradient(135deg,var(--loss) 0 8px,var(--ink) 8px 16px);border:1.5px solid var(--loss)}
 
 .b .foot{margin-top:36px;padding-bottom:20px}
 .b .foot .fine{color:var(--mid);font-weight:500}
@@ -357,6 +371,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <p class="sub">Open charcoal canvas, huge sage numerals, square blocks, numbered grid.</p>
 
   <div class="phone a" id="phone-a">
+    <svg class="grain" aria-hidden="true"><filter id="g-a"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .81  0 0 0 0 .89  0 0 0 0 .82  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#g-a)" opacity=".3"/></svg>
     <div class="status"><span>9:41</span><span class="micro">5G &nbsp;100%</span></div>
     <div class="bar">
       <div class="word">osprey</div>
@@ -378,16 +393,25 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
           <span class="txt">+$182.40</span>
           <span class="txt when">Today</span>
         </div>
-        <svg class="chart" viewBox="0 0 358 96" role="img" aria-label="Value today, rising">
-          <path stroke="#454A45" stroke-width="1" d="M.5 0v80M45 0v80M89.5 0v80M134 0v80M178.5 0v80M223 0v80M267.5 0v80M312 0v80M357.5 0v80"/>
-          <path d="M0 80h358" stroke="#98A89B" stroke-width="1"/>
-          <path d="M0 64H30V58H62V61H96V50H130V54H168V42H204V46H240V35H276V38H312V26H330" fill="none" stroke="#C9DCCB" stroke-width="2.5"/>
-          <path d="M330 26V80" stroke="#C9DCCB" stroke-width="2" stroke-dasharray="1 5"/>
-          <rect x="325" y="21" width="10" height="10" fill="#C9DCCB"/>
-          <g font-family="'DM Mono',monospace" font-size="11" fill="#98A89B">
-            <text x="4" y="93">00</text><text x="48.5" y="93">03</text><text x="93" y="93">06</text><text x="137.5" y="93">09</text><text x="182" y="93">12</text><text x="226.5" y="93">15</text><text x="271" y="93">18</text><text x="315.5" y="93">21</text>
+        <svg class="chart" viewBox="0 0 358 98" role="img" aria-label="Value today, rising">
+          <defs>
+            <linearGradient id="a-line" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#4FA8A3"/><stop offset=".7" stop-color="#CFE2D2"/><stop offset="1" stop-color="#F3E7C4"/></linearGradient>
+            <linearGradient id="a-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E8B54D" stop-opacity=".26"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></linearGradient>
+            <linearGradient id="a-hor" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#4FA8A3" stop-opacity=".25"/><stop offset=".78" stop-color="#F3D9A0"/><stop offset="1" stop-color="#E8B54D" stop-opacity=".35"/></linearGradient>
+            <radialGradient id="a-flare" cx="280" cy="80" r="170" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 80) scale(1 .05) translate(0 -80)"><stop offset="0" stop-color="#F3D9A0" stop-opacity=".55"/><stop offset="1" stop-color="#E8B54D" stop-opacity="0"/></radialGradient>
+          </defs>
+          <path stroke="#2C4347" stroke-width="1" d="M.5 0v80M45 0v80M89.5 0v80M134 0v80M178.5 0v80M223 0v80M267.5 0v80M312 0v80M357.5 0v80"/>
+          <path d="M0 64H30V58H62V61H96V50H130V54H168V42H204V46H240V35H276V38H312V26H330V80H0z" fill="url(#a-area)"/>
+          <!-- horizon: one anamorphic-style streak along the chart floor -->
+          <rect x="0" y="68" width="358" height="24" fill="url(#a-flare)"/>
+          <path d="M0 80h358" stroke="url(#a-hor)" stroke-width="1.5"/>
+          <path d="M0 64H30V58H62V61H96V50H130V54H168V42H204V46H240V35H276V38H312V26H330" fill="none" stroke="url(#a-line)" stroke-width="2.5"/>
+          <path d="M330 26V80" stroke="#CFE2D2" stroke-width="2" stroke-dasharray="1 5"/>
+          <rect x="325" y="21" width="10" height="10" fill="#F3E7C4"/>
+          <g font-family="'DM Mono',monospace" font-size="11" fill="#8DA9A6">
+            <text x="4" y="96">00</text><text x="48.5" y="96">03</text><text x="93" y="96">06</text><text x="137.5" y="96">09</text><text x="182" y="96">12</text><text x="226.5" y="96">15</text><text x="271" y="96">18</text><text x="315.5" y="96">21</text>
           </g>
-          <text x="319" y="14" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#C9DCCB">NOW 22:14</text>
+          <text x="319" y="14" text-anchor="end" font-family="'DM Mono',monospace" font-size="11" fill="#CFE2D2">NOW 22:14</text>
         </svg>
         <div class="keys" role="radiogroup" aria-label="Chart range"><button class="on">1D</button><button>1W</button><button>1M</button><button>ALL</button></div>
       </div>
@@ -471,7 +495,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div class="sec">
         <div class="sec-h micro"><span><span class="n">05 —</span>Holdings</span><span class="meta">3 held</span></div>
         <div class="alloc" role="img" aria-label="Allocation: Bitcoin 54%, Ethereum 27%, Cash 19%">
-          <i style="flex:54;background:var(--sage)"></i><i style="flex:27;background:var(--dim)"></i><i style="flex:19;border:1.5px solid var(--sage)"></i>
+          <i style="flex:54;background:var(--btc)"></i><i style="flex:27;background:var(--eth)"></i><i style="flex:19;background:var(--sage)"></i>
         </div>
         <div class="trio">
           <div><span class="micro">BTC</span><div class="big">54<sup>%</sup></div><div class="nm">Bitcoin</div><div class="num">$6,739.53</div></div>
@@ -520,34 +544,47 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   </div>
 
   <div class="legend">
-    <h3>Palette</h3>
+    <h3>Palette (night grade: teal shadows, warm key light)</h3>
     <div class="sw">
-      <div><i style="background:#1F1F1D"></i><b>#1F1F1D</b><span>Canvas</span></div>
-      <div><i style="background:#2A2A28"></i><b>#2A2A28</b><span>Raised card</span></div>
-      <div><i style="background:#C9DCCB"></i><b>#C9DCCB</b><span>Sage: type, blocks</span></div>
-      <div><i style="background:#98A89B"></i><b>#98A89B</b><span>Sage dim: second text, ETH block</span></div>
-      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange: act, live</span></div>
-      <div><i style="background:#454A45"></i><b>#454A45</b><span>Grid hairline (decoration only)</span></div>
+      <div><i style="background:#0C181A"></i><b>#0C181A</b><span>Canvas: teal-black shadow (edges fall to #060E10)</span></div>
+      <div><i style="background:#13262A"></i><b>#13262A</b><span>Raised card: petrol</span></div>
+      <div><i style="background:#CFE2D2"></i><b>#CFE2D2</b><span>Sage: the light. Type, cash</span></div>
+      <div><i style="background:#8DA9A6"></i><b>#8DA9A6</b><span>Teal-grey: second text</span></div>
+      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange-coral: act and live only</span></div>
+      <div><i style="background:#E8B54D"></i><b>#E8B54D</b><span>Gold: Bitcoin, and the glow</span></div>
+      <div><i style="background:#4FA8A3"></i><b>#4FA8A3</b><span>Teal: Ethereum</span></div>
+      <div><i style="background:#E5607C"></i><b>#E5607C</b><span>Dusty crimson: loss, danger</span></div>
+      <div><i style="background:#2C4347"></i><b>#2C4347</b><span>Grid hairline (decoration)</span></div>
     </div>
-    <h3>Text contrast (WCAG, measured)</h3>
+    <h3>Text contrast (WCAG, measured at the worst point)</h3>
     <table>
-      <tr><td>Sage #C9DCCB on canvas #1F1F1D</td><td>11.5 : 1</td></tr>
-      <tr><td>Sage on raised card #2A2A28</td><td>10.0 : 1</td></tr>
-      <tr><td>Sage dim #98A89B on canvas</td><td>6.6 : 1</td></tr>
-      <tr><td>Sage dim on raised card</td><td>5.8 : 1</td></tr>
-      <tr><td>Charcoal #1F1F1D on sage (blocks, keys, active tab)</td><td>11.5 : 1</td></tr>
-      <tr><td>Charcoal on sage dim (ETH block)</td><td>6.6 : 1</td></tr>
-      <tr><td>Charcoal on orange (Approve, AUTO)</td><td>5.4 : 1</td></tr>
-      <tr><td>Not used: sage on orange 2.1, orange on sage 2.1</td><td>fail</td></tr>
+      <tr><td>Sage #CFE2D2 on canvas #0C181A</td><td>13.3 : 1</td></tr>
+      <tr><td>Sage on card #13262A</td><td>11.6 : 1</td></tr>
+      <tr><td>Sage on the brightest point of the glow (#343423)</td><td>9.3 : 1</td></tr>
+      <tr><td>Teal-grey #8DA9A6 on canvas / card / glow</td><td>7.2 / 6.3 / 5.0</td></tr>
+      <tr><td>Canvas-dark text on sage (cash, keys, active tab)</td><td>13.3 : 1</td></tr>
+      <tr><td>Dark text on gold (BTC block)</td><td>9.6 : 1</td></tr>
+      <tr><td>Dark text on teal (ETH block)</td><td>6.4 : 1</td></tr>
+      <tr><td>Dark text on orange (Approve, AUTO)</td><td>6.0 : 1</td></tr>
+      <tr><td>Gold numeral 54% on canvas (large)</td><td>9.6 : 1</td></tr>
+      <tr><td>Teal numeral 27% on canvas (large)</td><td>6.4 : 1</td></tr>
+      <tr><td>Crimson on canvas / card (stripes; text-safe on canvas)</td><td>5.4 / 4.7</td></tr>
     </table>
+    <h3>Light</h3>
+    <ul>
+      <li>A warm amber glow behind the balance, like a lamp off-frame to the right (radial gradient, 18% at its brightest).</li>
+      <li>One horizon streak along the chart floor; the chart line runs from teal in the past to warm white at "now", with a faint amber wash under it.</li>
+      <li>The canvas darkens toward the top and bottom edges (vignette). Cards get a 1 px lighter top edge instead of shadows.</li>
+      <li>Very light film grain as a separate overlay the app can leave out.</li>
+    </ul>
     <h3>Fonts</h3>
     <p>Inter Tight 600–800 (headings, numerals, tight tracking) and DM Mono 400–500 (micro-labels, money). Both are already in the app.</p>
     <h3>What makes it distinct</h3>
     <ul>
       <li>The balance is a poster numeral (84 pt) straight on the canvas, under one thick rule. No card around it.</li>
       <li>Your own mix is a numbered timeline: target row over now row; the hatched block is the trade waiting for a yes.</li>
-      <li>Holdings are three giant percentages, like instrument readouts.</li>
-      <li>Square corners (3 px), flat tiles, edge-to-edge tab blocks. Calm, serious, "control room at night".</li>
+      <li>Holdings are three giant percentages in their coin colours: gold Bitcoin, teal Ethereum, sage cash.</li>
+      <li>Square corners (3 px), flat tiles, edge-to-edge tab blocks. A control room at night.</li>
     </ul>
   </div>
 </div>
@@ -558,6 +595,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <p class="sub">Pale sage canvas, dark recessed modules, ribbed crates, orange readout strip.</p>
 
   <div class="phone b" id="phone-b">
+    <svg class="grain" aria-hidden="true"><filter id="g-b"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="8"/><feColorMatrix values="0 0 0 0 .06  0 0 0 0 .13  0 0 0 0 .14  0 0 0 .55 -.18"/></filter><rect width="100%" height="100%" filter="url(#g-b)" opacity=".28"/></svg>
     <div class="status"><span>9:41</span><span class="micro">5G &nbsp;100%</span></div>
     <div class="bar">
       <div class="word">osprey</div>
@@ -571,6 +609,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
       <!-- 01 balance -->
       <div class="module">
+        <div class="sun" aria-hidden="true"></div>
         <div class="mh micro"><span>01 Balance · Sat 05 Dec</span><span class="meta"><i class="led off"></i>Demo</span></div>
         <div class="bal" aria-label="Demo balance $12,480.62"><span class="cur">$</span><span class="whole">12,480</span><span class="cents">.62</span></div>
         <div class="strip sage" aria-label="Today: up $182.40, up 1.48 percent">
@@ -580,6 +619,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         <div class="cols" role="img" aria-label="Value today, rising">
           <i style="height:38%"></i><i style="height:38%"></i><i style="height:44%"></i><i style="height:44%"></i><i style="height:41%"></i><i style="height:41%"></i><i style="height:52%"></i><i style="height:55%"></i><i style="height:52%"></i><i style="height:50%"></i><i style="height:60%"></i><i style="height:64%"></i><i style="height:62%"></i><i style="height:58%"></i><i style="height:66%"></i><i style="height:72%"></i><i style="height:74%"></i><i style="height:70%"></i><i style="height:69%"></i><i style="height:78%"></i><i style="height:84%"></i><i style="height:88%"></i><i class="now" style="height:96%"></i><i style="height:0"></i>
         </div>
+        <div class="horizon" aria-hidden="true"></div>
         <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
         <div class="keys" role="radiogroup" aria-label="Chart range"><button class="on">1D</button><button>1W</button><button>1M</button><button>ALL</button></div>
       </div>
@@ -624,9 +664,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
             <div class="val"><span class="num">$4,120.36</span><small>of $4,000</small></div>
             <div class="drift" role="img" aria-label="Now against target. Bitcoin 46 of 50 percent, Ethereum 30 of 30, cash 24 of 20.">
               <div class="dh micro"><span>Now</span><span>Now / target</span></div>
-              <div class="dr"><span class="c">BTC</span><div class="track"><div class="fill" style="width:46%"></div><div class="hat" style="left:46%;width:4%"></div><div class="tick" style="left:50%"></div></div><span class="v">46 / 50%</span></div>
-              <div class="dr"><span class="c">ETH</span><div class="track"><div class="fill" style="width:30%"></div><div class="tick" style="left:30%"></div></div><span class="v">30 / 30%</span></div>
-              <div class="dr"><span class="c">CASH</span><div class="track"><div class="fill" style="width:20%"></div><div class="hat" style="left:20%;width:4%"></div><div class="tick" style="left:20%"></div></div><span class="v">24 / 20%</span></div>
+              <div class="dr"><span class="c">BTC</span><div class="track"><div class="fill" style="width:46%;background:var(--btc)"></div><div class="hat" style="left:46%;width:4%"></div><div class="tick" style="left:50%"></div></div><span class="v">46 / 50%</span></div>
+              <div class="dr"><span class="c">ETH</span><div class="track"><div class="fill" style="width:30%;background:var(--eth)"></div><div class="tick" style="left:30%"></div></div><span class="v">30 / 30%</span></div>
+              <div class="dr"><span class="c">CASH</span><div class="track"><div class="fill" style="width:20%;background:var(--cash)"></div><div class="hat" style="left:20%;width:4%"></div><div class="tick" style="left:20%"></div></div><span class="v">24 / 20%</span></div>
               <div class="note micro"><em></em>Hatched: trade waiting</div>
             </div>
           </div>
@@ -710,37 +750,54 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   </div>
 
   <div class="legend">
-    <h3>Palette</h3>
+    <h3>Palette (golden-hour grade: warm light, teal shade)</h3>
     <div class="sw">
-      <div><i style="background:#C9DCCB"></i><b>#C9DCCB</b><span>Canvas; type on modules</span></div>
-      <div><i style="background:#B9CFBE"></i><b>#B9CFBE</b><span>Crate panel, rib light</span></div>
-      <div><i style="background:#A9C0AE"></i><b>#A9C0AE</b><span>Rib shade (decoration only)</span></div>
-      <div><i style="background:#1F1F1D"></i><b>#1F1F1D</b><span>Ink, recessed module</span></div>
-      <div><i style="background:#2A2A28"></i><b>#2A2A28</b><span>Inside-module well</span></div>
-      <div><i style="background:#4A514B"></i><b>#4A514B</b><span>Mid: second text, second tile</span></div>
-      <div><i style="background:#98A89B"></i><b>#98A89B</b><span>Second text on modules</span></div>
-      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange: act, live</span></div>
+      <div><i style="background:#E6E3C4"></i><b>#E6E3C4</b><span>Canvas in the light (top left)</span></div>
+      <div><i style="background:#BCD3C8"></i><b>#BCD3C8</b><span>Canvas in the shade (to #B4CEC6)</span></div>
+      <div><i style="background:#B3CDC1"></i><b>#B3CDC1</b><span>Crate panel</span></div>
+      <div><i style="background:#9CBCB0"></i><b>#9CBCB0</b><span>Rib shade (decoration)</span></div>
+      <div><i style="background:#0F2023"></i><b>#0F2023</b><span>Ink; modules (lit edge #17302F)</span></div>
+      <div><i style="background:#1F4A4D"></i><b>#1F4A4D</b><span>Petrol: second tile</span></div>
+      <div><i style="background:#3A4F4D"></i><b>#3A4F4D</b><span>Second text on light</span></div>
+      <div><i style="background:#D3E4D2"></i><b>#D3E4D2</b><span>Sage: type on modules</span></div>
+      <div><i style="background:#8FB0AB"></i><b>#8FB0AB</b><span>Second text on modules</span></div>
+      <div><i style="background:#F26A3D"></i><b>#F26A3D</b><span>Orange-coral: act and live only</span></div>
+      <div><i style="background:#E0A93A"></i><b>#E0A93A</b><span>Gold: Bitcoin, and the sun</span></div>
+      <div><i style="background:#1F6B69"></i><b>#1F6B69</b><span>Teal: Ethereum</span></div>
+      <div><i style="background:#EEF2DC"></i><b>#EEF2DC</b><span>Cream: cash</span></div>
+      <div><i style="background:#E5607C"></i><b>#E5607C</b><span>Dusty crimson: loss, danger</span></div>
     </div>
-    <h3>Text contrast (WCAG, measured)</h3>
+    <h3>Text contrast (WCAG, measured at the worst point)</h3>
     <table>
-      <tr><td>Ink #1F1F1D on canvas #C9DCCB</td><td>11.5 : 1</td></tr>
-      <tr><td>Ink on crate panel #B9CFBE</td><td>10.0 : 1</td></tr>
-      <tr><td>Mid #4A514B on canvas</td><td>5.7 : 1</td></tr>
-      <tr><td>Mid on crate panel</td><td>5.0 : 1</td></tr>
-      <tr><td>Sage #C9DCCB on module #1F1F1D</td><td>11.5 : 1</td></tr>
-      <tr><td>Sage on mid tile #4A514B</td><td>5.7 : 1</td></tr>
-      <tr><td>Sage dim #98A89B on module</td><td>6.6 : 1</td></tr>
-      <tr><td>Ink on orange (readout strip, Approve, AUTO)</td><td>5.4 : 1</td></tr>
-      <tr><td>Not used: sage on orange 2.1, orange on sage 2.1</td><td>fail</td></tr>
+      <tr><td>Ink #0F2023 on canvas, darkest point #B4CEC6</td><td>10.1 : 1</td></tr>
+      <tr><td>Ink on crate panel #B3CDC1</td><td>9.9 : 1</td></tr>
+      <tr><td>Second text #3A4F4D on canvas, darkest point</td><td>5.2 : 1</td></tr>
+      <tr><td>Second text on crate panel</td><td>5.2 : 1</td></tr>
+      <tr><td>Sage #D3E4D2 on module, lit edge #17302F</td><td>10.5 : 1</td></tr>
+      <tr><td>Sage on module under the sun glow (#333C2D)</td><td>8.7 : 1</td></tr>
+      <tr><td>Second text #8FB0AB on module lit edge / glow</td><td>6.0 / 4.9</td></tr>
+      <tr><td>Sage on petrol tile #1F4A4D</td><td>7.4 : 1</td></tr>
+      <tr><td>Ink on orange (readout strip, Approve, AUTO)</td><td>5.5 : 1</td></tr>
+      <tr><td>Ink on gold (BTC block)</td><td>7.9 : 1</td></tr>
+      <tr><td>Near-white #F2F5E6 on teal (ETH block)</td><td>5.6 : 1</td></tr>
+      <tr><td>Ink on cream (cash block)</td><td>14.7 : 1</td></tr>
+      <tr><td>Teal block edge on canvas (plus a 2 px ink outline)</td><td>4.0 : 1</td></tr>
     </table>
+    <h3>Light</h3>
+    <ul>
+      <li>Low sun from the top left: the canvas runs from warm cream-sage to cool sage in the shade (one linear gradient).</li>
+      <li>Modules are teal-black, a little lighter on the lit corner. The balance module has a soft sun glow low on the right and a horizon line under the chart.</li>
+      <li>The "Today" strip is lit warm on the left, sage on the right.</li>
+      <li>Very light film grain as a separate overlay the app can leave out.</li>
+    </ul>
     <h3>Fonts</h3>
     <p>Inter Tight 600–800 (big section titles, numerals) and DM Mono 400–500 (micro-labels, money). Both are already in the app.</p>
     <h3>What makes it distinct</h3>
     <ul>
       <li>Everything important lives in a dark recessed module with big round corners; the page itself is light.</li>
       <li>The waiting trade is an orange readout strip (what, how much, time left) with Approve right under it.</li>
-      <li>Strategies are ribbed crates with a number plate; holdings are solid blocks with dotted leaders to their labels.</li>
-      <li>Big bold section titles and cropped ghost numerals. Brighter, more tactile, "equipment in daylight".</li>
+      <li>Strategies are ribbed crates with a number plate; holdings are gold, teal and cream blocks with dotted leaders to their labels.</li>
+      <li>Big bold section titles and cropped ghost numerals. Equipment in late-afternoon light.</li>
     </ul>
   </div>
 </div>
