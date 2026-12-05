@@ -2,26 +2,27 @@ import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import { ProgressRing, SuccessMark } from '../../components/Celebrate';
-import { Button, Card, FoldAway, Row } from '../../components/ui';
+import { Icon } from '../../components/Icon';
+import { Button, Card, FoldAway, Row, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { useNav } from '../../nav/nav';
 import { color, duration, ease, font, size, text } from '../../theme';
 import { startSteps, type StartStep } from './summary';
 
-// "Get started" on Home while nothing runs on its own: two steps, the first already done (the account is open), so
-// it starts at 1 of 2. Then the moment something is set up, a short "You're set up" that folds away. It rewards
+// "Get started" on Home while nothing runs on its own: three steps, the first already done (the account is open), so
+// it starts at 1 of 3. The loss-limit step opens Loss limits until it is done. Then the moment something is set up, a short "You're set up" that folds away. It rewards
 // setting up, never trading: nothing here counts trades.
 
-/** "1 of 2 done", for the section's label row. */
+/** "1 of 3 done", for the section's label row. */
 export function startMeta(steps: readonly StartStep[]): string {
   return `${steps.filter((s) => s.done).length} of ${steps.length} done`;
 }
 
-export function GetStartedCard({ valueUsd }: { valueUsd: number | null }) {
+export function GetStartedCard({ valueUsd, dailyLossLimitPct }: { valueUsd: number | null; dailyLossLimitPct: number | null }) {
   const { push } = useNav();
   const { cardPad } = useLayout();
-  const steps = startSteps(valueUsd);
+  const steps = startSteps(valueUsd, dailyLossLimitPct);
   const done = steps.filter((s) => s.done).length;
   return (
     <Card style={styles.clip}>
@@ -37,7 +38,7 @@ export function GetStartedCard({ valueUsd }: { valueUsd: number | null }) {
         <Segments done={done} total={steps.length} />
         <View style={styles.steps}>
           {steps.map((s, i) => (
-            <StepRow key={s.key} step={s} n={i + 1} />
+            <StepRow key={s.key} step={s} n={i + 1} onPress={s.key === 'limit' && !s.done ? () => push({ name: 'lossLimits' }) : undefined} />
           ))}
         </View>
         <Button label="Pick a strategy" variant="primary" onPress={() => push({ name: 'strategies' })} style={styles.gap16} />
@@ -73,10 +74,11 @@ function Segments({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** A done step has the ink check; the next one its number in a ring. */
-function StepRow({ step, n }: { step: StartStep; n: number }) {
-  return (
-    <View style={styles.step} accessible accessibilityLabel={`Step ${n}, ${step.done ? 'done' : 'next'}: ${step.title}. ${step.detail}`}>
+/** A done step has the ink check; the others their number in a ring. A step with onPress opens its screen. */
+function StepRow({ step, n, onPress }: { step: StartStep; n: number; onPress?: () => void }) {
+  const label = `Step ${n}, ${step.done ? 'done' : 'to do'}: ${step.title}. ${step.detail}`;
+  const body = (
+    <>
       {step.done ? (
         <SuccessMark size={24} play={false} haptic={false} />
       ) : (
@@ -90,6 +92,16 @@ function StepRow({ step, n }: { step: StartStep; n: number }) {
           {step.detail}
         </Text>
       </View>
+      {onPress ? <Icon name="chevron" color={color.ink2} size={20} /> : null}
+    </>
+  );
+  return onPress ? (
+    <Tap feedback="highlight" onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.step, styles.stepTap]}>
+      {body}
+    </Tap>
+  ) : (
+    <View style={styles.step} accessible accessibilityLabel={label}>
+      {body}
     </View>
   );
 }
@@ -140,6 +152,8 @@ const styles = StyleSheet.create({
   segmentFill: { flex: 1, backgroundColor: color.ink, transformOrigin: 'left' },
   steps: { marginTop: 16, gap: 12 },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  // A tappable step: at least 48 tall, its highlight reaching a little past the text.
+  stepTap: { minHeight: 48, marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, alignItems: 'center' },
   number: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: color.ink, alignItems: 'center', justifyContent: 'center' },
   numberText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, color: color.ink },
   stepText: { flex: 1, gap: 2, maxWidth: size.prose },

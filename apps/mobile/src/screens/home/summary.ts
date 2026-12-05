@@ -89,19 +89,29 @@ export function justSetUp(before: SetUpState | null, now: SetUpState): boolean {
   return before === 'fresh' && now === 'set';
 }
 
-export type StartStep = { key: 'account' | 'choose'; title: string; detail: string; done: boolean };
+export type StartStep = { key: 'account' | 'limit' | 'choose'; title: string; detail: string; done: boolean };
 
 /**
- * "Get started" as two steps. The account is already open, so it starts at 1 of 2 (people finish what they've
- * started); the second is choosing what runs on the money. Nothing here counts trades.
+ * "Get started" as three steps. The account is already open, so it starts at 1 of 3 (people finish what they've
+ * started); then a daily loss limit (a safety net, owner 2026-12-05) and choosing what runs on the money. It
+ * rewards setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null): StartStep[] {
+export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null): StartStep[] {
   return [
     {
       key: 'account',
       title: 'Pretend account ready',
       detail: valueUsd === null ? 'Pretend money at live prices' : `${formatUsd(valueUsd)} to practise with, at live prices`,
       done: true,
+    },
+    {
+      key: 'limit',
+      title: 'Set a daily loss limit',
+      detail:
+        dailyLossLimitPct === null
+          ? 'Pauses everything automatic if a day goes badly.'
+          : `Everything automatic pauses after a ${dailyLossLimitPct}% loss in a day.`,
+      done: dailyLossLimitPct !== null,
     },
     {
       key: 'choose',

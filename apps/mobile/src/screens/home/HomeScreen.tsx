@@ -157,8 +157,8 @@ export function HomeScreen() {
     : { approvals: 2, strategies: 3, own: 4, holdings: 5, guardrails: 6 };
 
   const getStarted = (
-    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(startSteps(total))}</Meta>}>
-      <GetStartedCard valueUsd={total} />
+    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(startSteps(total, me.limits.dailyLossLimitPct))}</Meta>}>
+      <GetStartedCard valueUsd={total} dailyLossLimitPct={me.limits.dailyLossLimitPct} />
     </Section>
   );
 

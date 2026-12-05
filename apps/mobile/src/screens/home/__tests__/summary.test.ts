@@ -82,10 +82,17 @@ describe('getting started on Home', () => {
     expect(justSetUp('fresh', 'loading')).toBe(false);
   });
 
-  it('starts at 1 of 2: the account is already open', () => {
-    const steps = startSteps(10_000);
-    expect(steps.map((s) => s.done)).toEqual([true, false]);
+  it('starts at 1 of 3: the account is already open', () => {
+    const steps = startSteps(10_000, null);
+    expect(steps.map((s) => s.key)).toEqual(['account', 'limit', 'choose']);
+    expect(steps.map((s) => s.done)).toEqual([true, false, false]);
     expect(steps[0].detail).toBe('$10,000.00 to practise with, at live prices');
-    expect(startSteps(null)[0].detail).toBe('Pretend money at live prices');
+    expect(startSteps(null, null)[0].detail).toBe('Pretend money at live prices');
+  });
+
+  it('ticks the loss-limit step once a daily limit is set, and says what it does', () => {
+    const steps = startSteps(10_000, 5);
+    expect(steps.map((s) => s.done)).toEqual([true, true, false]);
+    expect(steps[1].detail).toBe('Everything automatic pauses after a 5% loss in a day.');
   });
 });
