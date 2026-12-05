@@ -3,7 +3,7 @@ import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
+import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
@@ -48,6 +48,35 @@ describe('where the money sits', () => {
     const sleeve = { ...subscriptions[0].sleeve, valueUsd: null };
     expect(poolsOf({ ...account, sleeves: [sleeve] }, undefined)[0].valueUsd).toBeNull();
     expect(poolsOf({ ...account, sleeves: [sleeve] }, undefined)[1].label).toBe('steady-mix');
+  });
+});
+
+describe("Home's Crypto / Cash switch", () => {
+  const sleeve = { ...subscriptions[0].sleeve, cash: 250.1 };
+  const withSleeve: Account = {
+    ...account,
+    sleeves: [sleeve],
+    holdings: [
+      { coin: 'USDC', valueUsd: 9250.1 },
+      { coin: 'SOL', valueUsd: 1096.7 },
+      { coin: 'BTC', valueUsd: 748.75 },
+    ],
+  };
+
+  it('lists the cash in each pool: free cash first, then each strategy', () => {
+    expect(cashByPool(withSleeve, strategies).map((p) => [p.label, p.valueUsd, p.subscriptionId])).toEqual([
+      ['Free cash', 9000, null],
+      ['Steady mix', 250.1, subscriptions[0].id],
+    ]);
+  });
+
+  it('adds up the coins and the cash of every pool, to the cent', () => {
+    expect(cryptoAndCash(withSleeve)).toEqual({ cryptoUsd: 1845.45, cashUsd: 9250.1 });
+    expect(cryptoAndCash(account)).toEqual({ cryptoUsd: 1096.7, cashUsd: 9000 });
+  });
+
+  it("doesn't give a crypto total while a coin has no price", () => {
+    expect(cryptoAndCash({ ...withSleeve, totalValueUsd: null })).toEqual({ cryptoUsd: null, cashUsd: 9250.1 });
   });
 });
 

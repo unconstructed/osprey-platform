@@ -250,4 +250,10 @@ export type RiskLevel = {
 
 export type Quote = { price: number; at: Iso };
 export type Prices = { quotes: Partial<Record<TradeCoin, Quote>>; updatedAt: Iso | null; stale: boolean };
+/** A chart's range: a day, a week, a month or a year. */
+export type PriceRange = '1d' | '1w' | '1m' | '1y';
+/** One closing price; `t` in unix seconds. */
+export type PricePoint = { t: number; price: number };
+/** GET /prices/{coin}/history: closing prices over the range, oldest first; the last point is the live price. */
+export type PriceHistory = { coin: TradeCoin; range: PriceRange; points: PricePoint[] };
 export type Health = { ok: boolean; pricesUpdatedAt: Iso | null };

@@ -87,6 +87,12 @@ export function coinTints(coins: readonly Coin[]): Partial<Record<Coin, string>>
   return out;
 }
 
+// The Cash view of the holdings picture: the free pool's cash in cash's graphite, each strategy's in the next tint.
+const SLEEVE_TINTS = [color.mustard, color.sage, '#B6B3AA', '#747169', color.chartDim];
+
+/** The tint of the pool at `index` (0 is the free pool, then each strategy in order). */
+export const poolTint = (index: number) => (index === 0 ? color.graphite : SLEEVE_TINTS[(index - 1) % SLEEVE_TINTS.length]);
+
 export const radius = { card: 24, inner: 8, key: 12, sm: 8, md: 12, lg: 20, full: 999 } as const;
 
 /** Layers, lowest first. */
