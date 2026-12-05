@@ -63,6 +63,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     set_settings(settings)
     set_clock(clock)
     db.configure(settings.database_url)
+    with db.session_scope() as s:
+        importlib.import_module("osprey_api.trading.subscriptions").refresh_defaults(s)
     set_prices(PriceService(feed or CoinbaseFeed()))
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()

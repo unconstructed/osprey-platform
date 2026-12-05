@@ -177,7 +177,7 @@ export function RuleForm({
 
       <Section n={num(n + 4)} title="Name">
         <Card padded>
-          <TextField label="Name (optional)" value={name} onChange={setName} placeholder={coin ? defaultRuleName(template.template, params) : 'A name for this rule'} maxLength={60} />
+          <TextField label="Name (optional)" value={name} onChange={setName} placeholder={coin && !read.problem ? defaultRuleName(template.template, params) : 'A name for this rule'} maxLength={60} />
           {!problem ? (
             <View style={[styles.readout, shared.gap16]}>
               <Text style={text.small}>What it does</Text>

@@ -51,7 +51,7 @@ LAYERS = [
             ('Notifications', 'an in-app inbox; push and email later', PARTLY, 'box'),
         ]),
         ('Trading side: from a decision to a trade', [
-            ('Nautilus engine', '3 placeholder strategies; signals to the API', BUILT, 'box'),
+            ('Nautilus engine', '5 stand-in strategies, one per risk level; signals to the API', BUILT, 'box'),
             ('Rules and mixes', 'your own mix, rules, recurring buys; in the API', BUILT, 'box'),
             ('Trade router', 'pretend fills at live prices; in the API', BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
@@ -88,7 +88,7 @@ LINKS = [
     ('5', '6', 'wallets, balances', True),
 ]
 WHERE_IT_RUNS = [
-    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and three engines in Docker '
+    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and five engines in Docker '
      'Compose. Its tokens are in a root-only file on the box.'),
     ('Production, not decided:', 'the lab plan (ECS, RDS, ElastiCache, SQS, Secrets Manager and KMS, S3 archive), '
      'or one server with Docker and Supabase. The auto-trading key needs a safer home before real money.'),
@@ -183,7 +183,7 @@ GROUPS = [
     ]),
     G('hosting', None, 'APP DELIVERY AND HOSTING', 'how the app reaches phones, and where our services run',
       (22.5, 2.8, 13.0, 3.1), 5, [
-          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 3 engines, in Docker '
+          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 5 engines, in Docker '
             'Compose', BUILT),
           I('host_expogo', 'Expo Go testing', "the phone runs the app from Expo's dev server and reaches the API "
             'through the tunnel', BUILT),

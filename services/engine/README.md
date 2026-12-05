@@ -67,7 +67,8 @@ token or body). The engine never stops because of the API.
 
 Measured here (live smoke run, Linux x86-64): about 150 MB RSS for `steady-mix` (2 coins) and about 160 MB for
 `momentum-bold` (8 coins), flat over the run. Most of it is Nautilus itself (its Coinbase client loads all ~900
-Coinbase products); the bars are a few hundred KB. Three engines need roughly 0.5 GB on the 2 GB dev box.
+Coinbase products); the bars are a few hundred KB. Five engines need roughly 0.5 to 0.8 GB on the 2 GB dev box
+(five times the per-engine figures; not measured with all five running).
 
 ## Checks
 

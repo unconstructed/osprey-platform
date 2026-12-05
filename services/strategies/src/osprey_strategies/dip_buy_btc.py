@@ -48,6 +48,14 @@ SPEC = StrategySpec(
 )
 
 
+def state_holding(bought: Mapping[str, float]) -> dict[str, Any]:
+    """decide()'s state for money that already holds what `bought` says (coin -> the price it was last bought at).
+    For a customer who followed the model account and then changes a setting: the BTC they hold stays a position,
+    with take-profit and stop-loss measured from that buy, instead of a fresh start that sells it all."""
+    entry = bought.get("BTC")
+    return {"in_position": entry is not None, "entry_price": entry, "exit_t": None}
+
+
 def decide(
     history: Mapping[str, Sequence[Bar]], settings: Mapping[str, Any], state: dict[str, Any], now: datetime
 ) -> Decision | None:

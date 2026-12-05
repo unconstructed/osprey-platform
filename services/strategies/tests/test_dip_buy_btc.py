@@ -1,6 +1,6 @@
 import json
 
-from osprey_strategies.dip_buy_btc import decide
+from osprey_strategies.dip_buy_btc import decide, state_holding
 
 from .series import bars, ramp, upto
 
@@ -108,3 +108,13 @@ def test_stop_loss_is_off_by_default_so_it_holds_through_the_fall_and_still_take
     sells = [(i, d) for i, d in out.items() if i > DAY and d.targets["BTC"] == 0]
     (i, d), = sells  # nothing sold on the way down to 80: the only sell is the profit
     assert "took the profit" in d.reason and closes[i] >= 96.0 * 1.03
+
+
+def test_state_holding_keeps_a_position_bought_elsewhere():
+    assert state_holding({}) == {"in_position": False, "entry_price": None, "exit_t": None}
+    state = state_holding({"BTC": 100.0})
+    h, now = upto({"BTC": bars([100.0] * DAY + [99.0])}, DAY + 1)
+    assert decide(h, {"stopLossPct": 5}, state, now) is None  # no fresh start: it holds
+    h, now = upto({"BTC": bars([100.0] * DAY + [99.0, 94.0])}, DAY + 2)
+    d = decide(h, {"stopLossPct": 5}, state, now)
+    assert d is not None and d.reason == "BTC fell 6.0% since the buy at $100, so the stop-loss sold it"

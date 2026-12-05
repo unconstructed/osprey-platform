@@ -114,6 +114,7 @@ A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
 | Valkey (the box's own, left as it was; nothing uses it yet) | none | about 10 MB |
 | Cloudflare tunnel, when on | 128 MB | |
 
-About 0.5 GB of the box's 2 GB in use. A build peaks at about 0.7 GB (the web app's build, with Node's memory
+About 0.7 GB of the box's 2 GB in use (the parts added up, up to about 0.9 GB in longer runs; not yet measured
+with all five engines running). A build peaks at about 0.7 GB (the web app's build, with Node's memory
 capped), so it fits next to the running app, with the 2 GB of swap as a cushion. Each part keeps at most 30 MB of
 logs. Old images are removed after each update.

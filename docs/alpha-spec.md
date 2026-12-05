@@ -185,6 +185,11 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   settings and state on the API's own 5-minute candles, and turns changed targets into per-subscription signals.
   On subscribe, the sleeve is brought to the strategy's current targets at once ("Starting position"), in the
   chosen mode: the engine's latest targets for default settings, the API's own `decide()` otherwise.
+  A subscription that leaves the defaults while it holds coins keeps its position: a strategy that tracks one (the
+  dip buyer) gets its state from the sleeve, each coin at the price of its latest buy, so turning a stop-loss on
+  does not sell and start over. A subscription on the defaults stores today's defaults: at startup the API brings
+  those rows up to date, so a default that changes between versions (the dip buyer's stop-loss, 3% to off) never
+  leaves the app showing a setting nothing acts on.
 - **Catch-up** (owner decision, 2026-11-30: "i agree with making the server retry, trades are important"): a
   subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
   starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
@@ -208,14 +213,14 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   strategy is back on.", then its own reason.
 - A strategy above the user's risk level needs `confirmAboveLevel: true` (the app shows a warning and a confirm).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
-  BTC, ETH and cash in the shares they pick: crypto share 10-100% and BTC's part of it 0-100%, both in steps of 10,
-  and a drift band of 10, 20, 30 or 50% of a coin's share. It trades back to the mix at the start, when the mix
+  BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
+  band of 5-100% of a coin's share (typed, any whole number, with quick picks like every strategy's settings). It trades back to the mix at the start, when the mix
   changes, and when a coin leaves its band. It is never run by the engine (no model account, no track record, not a
   placeholder of ours); the API decides it every 5 minutes like custom settings (`customSettings` is always true).
   Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
   16% ETH, 60% cash); a mix that fits no level is refused. Above the user's level it needs `confirmAboveLevel`, when
-  subscribing and when a change raises its level. Its loss limit choices go up to its level's budget, and a change to
-  a lower level brings a higher limit down to that budget. Its trades get its level's limits like any strategy's.
+  subscribing and when a change raises its level. Its loss limit is typed like any subscription's (1 to 95; the quick
+  picks go up to its level's budget), and a change of level keeps the limit the customer typed. Its trades get its level's limits like any strategy's.
   The old "at most N rebalances a month" and "reset every N days" options are gone.
 
 ## 8. Rules and recurring buys (the free pool)

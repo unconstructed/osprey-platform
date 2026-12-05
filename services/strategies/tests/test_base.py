@@ -56,3 +56,14 @@ def test_spec_json_is_camel_case_and_json_able():
     data = by_slug("steady-mix").spec.to_json()
     assert data["placeholder"] is True and data["howItWorks"] and data["settings"][0]["options"] == [20, 30, 40, 50, 60]
     assert json.loads(json.dumps(data)) == data
+
+
+def test_a_huge_whole_number_is_refused_like_any_other():
+    spec = by_slug("dip-buy-btc").spec
+    for value in (10**400, -(10**400), float("inf"), float("nan"), 2.5, True, "3"):
+        try:
+            validate_settings(spec, {"stopLossPct": value})
+        except ValueError as e:
+            assert str(e) == "Stop-loss at must be a whole number from 0% to 50%."
+        else:
+            raise AssertionError(value)

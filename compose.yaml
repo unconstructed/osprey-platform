@@ -3,7 +3,8 @@
 # are in .env.example). Run from the repo root:
 #   docker compose up -d --build     then open http://localhost:8000
 # The AWS dev box runs this file through deploy/devbox/install.sh.
-# Memory limits fit the dev box (2 GB plus 2 GB swap) next to its Valkey. Measured with docker stats: Postgres about
+# Memory limits (about 2.4 GB in all, far above what is used) fit the dev box's 2 GB plus 2 GB swap next to its
+# Valkey. Measured with docker stats: Postgres about
 # 60 MB, the API about 90 MB, each engine 95 to 115 MB (about 150 MB at most in longer runs).
 
 x-logging: &logging # keep at most 30 MB of logs per container

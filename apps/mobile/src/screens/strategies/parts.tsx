@@ -316,7 +316,7 @@ export function NumberSetting({
     .join(' · ');
   return (
     <View>
-      <Choice<number | null> label={label} options={picks} value={off ? null : n} onChange={(o) => onChange(o === null ? '' : String(o))} format={name} />
+      <Choice<number | null> label={label} options={picks} value={off ? null : (n ?? undefined)} onChange={(o) => onChange(o === null ? '' : String(o))} format={name} />
       <Field
         label={`${label}, your own value${unit ? ` in ${unit === '%' ? 'percent' : unit}` : ''}`}
         hideLabel

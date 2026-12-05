@@ -121,8 +121,8 @@ def validate_settings(spec: StrategySpec, settings: Mapping[str, Any] | None) ->
         s = by_key.get(key)
         if s is None:
             raise ValueError(f'{spec.name} has no setting called "{key}".')
-        if (isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value)
-                or value != int(value) or not s.min <= value <= s.max):
+        whole = isinstance(value, int) or (isinstance(value, float) and math.isfinite(value) and value == int(value))
+        if isinstance(value, bool) or not whole or not s.min <= value <= s.max:
             raise ValueError(f"{s.label} must be a whole number from {_option_text(s.min, s.unit)} to "
                              f"{_option_text(s.max, s.unit)}.")
         out[key] = int(value)

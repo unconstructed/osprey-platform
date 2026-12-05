@@ -10,14 +10,14 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from osprey_strategies import Bar, StrategySpec, by_slug, own_mix, validate_settings
+from osprey_strategies import ALL, Bar, StrategySpec, by_slug, own_mix, validate_settings
 from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
-from ..models import ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
+from ..models import Fill, ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
 from ..money import qty, usd, value_cents
 from ..prices import get_prices
 from ..risklevels import TRADE_COINS
@@ -157,6 +157,41 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
     return sub
 
 
+def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
+    """decide()'s state for a subscription that leaves the model account for its own settings. The API never ran
+    decide() for it, and a first run with no state can trade away what it holds (the dip buyer would sell its BTC
+    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, at the
+    price of its latest buy."""
+    state_holding = by_slug(sub.strategy).state_holding
+    if state_holding is None:
+        return {}
+    pool = accounts.get_pool(session, sub.account_id, sub.id)
+    bought: dict[str, float] = {}
+    if pool is not None:
+        for coin in accounts.holdings(session, pool.id):
+            last = session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
+                                   .order_by(Fill.at.desc())).first()
+            quote = get_prices().quote(coin)
+            price = last.price if last is not None else quote.price if quote is not None else None
+            if price is not None:
+                bought[coin] = float(price)
+    return state_holding(bought)
+
+
+def refresh_defaults(session: Session) -> None:
+    """At startup. A subscription that follows the model account runs on today's defaults, so its stored settings
+    say so: a default can change between versions (the dip buyer's stop-loss went from 3% to off on 2026-12-05) and
+    the alpha has no migrations. Without this the app would show a setting nothing acts on."""
+    for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(False),
+                                                          Subscription.status != "stopped")):
+        entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
+        if entry is not None and not entry.spec.own:
+            defaults = validate_settings(entry.spec, None)
+            if sub.settings != defaults:
+                sub.settings = defaults
+    session.commit()
+
+
 def history(spec: StrategySpec, now: datetime) -> dict[str, list[Bar]]:
     """The API's own closed 5-minute bars for the strategy's coins, enough for decide()."""
     since = int(now.timestamp()) - (spec.history_hours + 1) * 3600
@@ -245,7 +280,10 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                 level = level_of(spec, full)
                 if level != risklevels.strategy_level(spec, sub.settings):  # only your own mix's level can move
                     _confirm_above(spec, level, user, confirm_above)
+                followed = not sub.custom_settings
                 sub.settings, sub.custom_settings = full, _custom(spec, full)
+                if followed and sub.custom_settings:
+                    sub.state = _state_holding(session, sub)
                 catchup.forget(session, sub.id)
                 changes.append("settings changed" + ("" if spec.own else
                                                      " (custom: the app decides for you every 5 minutes)"

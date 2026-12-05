@@ -27,7 +27,7 @@ Environments use the bucket like this (S3-native locking, no DynamoDB):
 
 One `t4g.small` server (2 vCPU, 2 GB memory plus 2 GB swap, Ubuntu 24.04, ARM) in a public subnet with a fixed
 address and **no inbound ports**. Docker Compose in `/opt/osprey` runs Postgres 17 and Valkey 8 (Redis-compatible).
-The app runs next to them from `/opt/osprey/src`: the API serving the web app and three engines (pretend money).
+The app runs next to them from `/opt/osprey/src`: the API serving the web app and five engines (pretend money).
 Ubuntu installs security updates automatically.
 
 - **Get in:** AWS console, EC2, Instances, `osprey-dev`, Connect, Session Manager. No SSH keys.

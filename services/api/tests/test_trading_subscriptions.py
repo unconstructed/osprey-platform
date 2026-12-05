@@ -14,6 +14,7 @@ from osprey_api import scheduler
 from osprey_api.config import get_settings, set_settings
 from osprey_api.models import Fill, InboxMessage, Subscription, iso
 from osprey_api.prices import Candle
+from osprey_api.trading import subscriptions
 
 
 def add_bars(env: Env, prices: dict[str, float]) -> None:
@@ -201,6 +202,72 @@ def test_custom_settings_runner_rebalances_on_its_own_candles(env: Env, user: Te
     with env.session() as s:
         row = s.get(Subscription, sub["id"])
         assert row is not None and row.state["prices"]["BTC"] == 100_000
+
+
+def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: TestClient) -> None:
+    # Following the model account, the API never ran decide(), so there is no state. Turning the stop-loss on must
+    # not start over (sell the BTC, wait for a new fall): the position stays, measured from its buy.
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000})
+    sub = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    post_signals(env, signal(env, "sig-1", 0.5))
+    held = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"]
+    r = user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"stopLossPct": 5}})
+    assert r.json()["customSettings"] is True
+    with env.session() as s:
+        row = s.get(Subscription, sub["id"])
+        assert row is not None and row.state == {"in_position": True, "entry_price": 50_000.0, "exit_t": None}
+    env.advance(minutes=5)
+    add_bars(env, {"BTC": 50_000})
+    scheduler.run_job("strategy_runs", env.clock.now())
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"] == held  # nothing sold
+    # in cash while following: it waits for a fall, with no "starting position" trade or note
+    other = env.device_client()
+    other.post("/api/permission/grant")
+    sub2 = subscribe(other, strategy="dip-buy-btc", confirmAboveLevel=True)
+    other.patch(f"/api/subscriptions/{sub2['id']}", json={"settings": {"stopLossPct": 5}})
+    before = kinds(other)
+    scheduler.run_job("strategy_runs", env.clock.now())
+    assert kinds(other) == before
+    with env.session() as s:
+        row = s.get(Subscription, sub2["id"])
+        assert row is not None and row.state["in_position"] is False
+    env.advance(minutes=5)
+    env.set_price("BTC", 47_000)  # 6% below the buy: the stop-loss the customer just set sells it
+    add_bars(env, {"BTC": 47_000})
+    scheduler.run_job("strategy_runs", env.clock.now())
+    last = user.get("/api/activity").json()[0]["fill"]
+    assert last["side"] == "sell" and last["why"] == "BTC fell 6.0% since the buy at $50,000, so the stop-loss sold it"
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"] == {}
+    # a mix has no position to keep: its first own run rebalances to the new mix, as before
+    mix = subscribe(other)
+    other.patch(f"/api/subscriptions/{mix['id']}", json={"settings": {"cryptoSharePct": 60}})
+    with env.session() as s:
+        row = s.get(Subscription, mix["id"])
+        assert row is not None and row.state == {}
+
+
+def test_followers_of_the_model_account_show_todays_defaults(env: Env, user: TestClient) -> None:
+    # The dip buyer's stop-loss default went from 3% to off. A subscription made before that follows the model
+    # account, which now runs with it off, so at startup its stored settings say so too.
+    follower = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    custom = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True, settings={"stopLossPct": 3})
+    stopped = subscribe(user, strategy="dip-buy-btc", confirmAboveLevel=True)
+    user.delete(f"/api/subscriptions/{stopped['id']}")
+    old = follower["settings"] | {"stopLossPct": 3}
+    with env.session() as s:
+        for sub_id in (follower["id"], stopped["id"]):
+            row = s.get(Subscription, sub_id)
+            assert row is not None and row.custom_settings is False
+            row.settings = old
+        s.commit()
+        subscriptions.refresh_defaults(s)
+    with env.session() as s:
+        after = {i: s.get(Subscription, i) for i in (follower["id"], custom["id"], stopped["id"])}
+        assert after[follower["id"]].settings["stopLossPct"] == 0  # type: ignore[union-attr]
+        assert after[custom["id"]].settings["stopLossPct"] == 3  # type: ignore[union-attr]
+        assert after[custom["id"]].custom_settings is True  # type: ignore[union-attr]
+        assert after[stopped["id"]].settings["stopLossPct"] == 3  # type: ignore[union-attr]  # history, left alone
 
 
 def test_subscription_loss_limit_pauses_it(env: Env, user: TestClient) -> None:

@@ -44,7 +44,7 @@ def sample_settings(spec) -> list[dict]:
 
 @pytest.mark.parametrize("entry", [e for e in ALL if not e.spec.own], ids=lambda e: e.spec.slug)
 def test_guardrails_hold_on_random_markets(entry):
-    spec, decide = entry
+    spec, decide = entry.spec, entry.decide
     level = LEVELS[spec.level]
     start = spec.history_hours * 12
     for seed, settings in enumerate(sample_settings(spec)):
