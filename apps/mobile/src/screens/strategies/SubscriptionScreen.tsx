@@ -108,7 +108,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
           </Text>
           {sub.pausedReason ? <Text style={[text.body, shared.gap8, shared.ink]}>{sub.pausedReason}</Text> : null}
           <Text style={[text.fine, shared.gap12]}>
-            {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the app every 5 minutes` : sub.customSettings ? 'custom settings, decided by the app every 5 minutes' : 'default settings, follows the model account'}`}
+            {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the strategy engine every 5 minutes` : sub.customSettings ? 'your own settings, decided by the strategy engine every 5 minutes' : 'default settings, follows the model account'}`}
           </Text>
         </Card>
       </Section>
@@ -279,7 +279,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
                 ? fit.problem
                 : `${mixText(ownMixTargets(settings))} · ${LEVEL_NAMES[fit.level]} level`
               : isCustom(s, settings)
-                ? 'Your own settings: the app decides every 5 minutes.'
+                ? 'Your own settings: the strategy engine decides with them every 5 minutes.'
                 : 'Our recommended settings: follows the model account.'}
           </Text>
           {form.raise && fit.level ? <AboveLevelNote level={fit.level} mine={me.riskLevel} own={s.own} /> : null}

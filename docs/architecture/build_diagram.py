@@ -51,8 +51,8 @@ LAYERS = [
             ('Notifications', 'an in-app inbox; push and email later', PARTLY, 'box'),
         ]),
         ('Trading side: from a decision to a trade', [
-            ('Nautilus engine', '5 stand-in strategies, one per risk level; signals to the API', BUILT, 'box'),
-            ('Rules and mixes', 'your own mix, rules, recurring buys; in the API', BUILT, 'box'),
+            ('Nautilus engine', "5 stand-in strategies, and each customer's own settings", BUILT, 'box'),
+            ('Rules', 'customer rules and recurring buys; in the API', BUILT, 'box'),
             ('Trade router', 'pretend fills at live prices; in the API', BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
             ('Chain watcher', 'confirms swaps, checks balances', PLANNED, 'box'),
@@ -88,7 +88,7 @@ LINKS = [
     ('5', '6', 'wallets, balances', True),
 ]
 WHERE_IT_RUNS = [
-    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and five engines in Docker '
+    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and six engines in Docker '
      'Compose. Its tokens are in a root-only file on the box.'),
     ('Production, not decided:', 'the lab plan (ECS, RDS, ElastiCache, SQS, Secrets Manager and KMS, S3 archive), '
      'or one server with Docker and Supabase. The auto-trading key needs a safer home before real money.'),
@@ -175,7 +175,7 @@ GROUPS = [
           'placeholders', PARTLY),
         I('lab_export', 'Export config', "exports/<name>/config.yaml: each setting's default and approved range",
           PLANNED),
-        I('lab_parity', 'Decision-parity test', "for the lab's strategies: the API decides exactly like Nautilus",
+        I('lab_parity', 'Decision-parity test', "for the lab's strategies: Nautilus decides exactly like the decision code called directly",
           PLANNED),
         I('lab_risk', 'Risk levels', "config/risk_levels.yaml: the app's five levels use some of its values; "
           'the rest are placeholders', BUILT),
@@ -183,7 +183,7 @@ GROUPS = [
     ]),
     G('hosting', None, 'APP DELIVERY AND HOSTING', 'how the app reaches phones, and where our services run',
       (22.5, 2.8, 13.0, 3.1), 5, [
-          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 5 engines, in Docker '
+          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 6 engines, in Docker '
             'Compose', BUILT),
           I('host_expogo', 'Expo Go testing', "the phone runs the app from Expo's dev server and reaches the API "
             'through the tunnel', BUILT),
@@ -218,8 +218,8 @@ GROUPS = [
       (1.25, 12.95, 7.0, 3.75), 3, [
           I('api_auth', 'Login check', 'the Privy token, checked on every request; or a device ID for Demo', BUILT),
           I('api_portfolio', 'Portfolio and trades', 'account, buy and sell, Activity, tax export', BUILT),
-          I('api_subs', 'Strategies', 'subscribe; Auto or Approve; settings; a sleeve of cash each', BUILT),
-          I('api_rules', 'Automations', 'your own mix, rules, recurring buys', BUILT),
+          I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
+          I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
           I('api_approvals', 'Approvals', 'approve or skip; every check runs again first', BUILT),
           I('api_limits', 'Controls', 'risk level, limits, loss limits, Pause everything', BUILT),
           I('api_prices', 'Live prices', "kept in the API's memory: every 15 s, and 5-minute candles", BUILT),
@@ -245,25 +245,25 @@ GROUPS = [
         I('ntf_email', 'Monthly email', 'statements', PLANNED),
     ]),
     G('engine', None, 'DECISION ENGINE', 'decides what to trade; never touches a wallet', (13.5, 12.2, 8.0, 8.6)),
-    G('nautilus', 'engine', 'Nautilus engine', 'services/engine: one process per strategy',
-      (13.75, 12.95, 7.5, 4.1), 3, [
+    G('nautilus', 'engine', 'Nautilus engine', 'services/engine: one process per strategy; the only place a '
+      'strategy decides', (13.75, 12.95, 7.5, 5.3), 3, [
           I('nt_steady', 'cash-first-mix, steady-mix', 'stand-in rebalancing; each trades its own pretend model account', BUILT),
           I('nt_dip', 'dip-buy-btc', 'stand-in dip buying; trades its own pretend model account', BUILT),
           I('nt_bold', 'momentum-bold, momentum-explorer', 'stand-in momentum; each trades its own pretend model account', BUILT),
+          I('nt_custom', 'Your own settings', "each customer's settings and state come from the API; decided on "
+            'every bar', BUILT),
+          I('nt_mix', 'Your own mix', 'its own engine, no model account: BTC, ETH and cash, back to the mix past '
+            'the band', BUILT),
           I('nt_market', 'Market data', 'Coinbase candles: a REST warm-up, then the live WebSocket', BUILT),
+          I('nt_code', 'Strategy code', 'services/strategies: the placeholders and your own mix; only the engines '
+            'run it', BUILT),
           I('nt_parity', 'Parity test', 'a Nautilus backtest makes the same decisions as decide()', BUILT),
           I('nt_pinned', 'Pinned versions', "the lab's package, export and model hash; refuses to start on a "
             'mismatch', PLANNED),
       ]),
-    G('rules', 'engine', 'Automations', 'inside the API: its scheduler decides', (13.75, 17.3, 7.5, 3.25), 3, [
-        I('rl_mix', 'Your own mix', 'BTC, ETH and cash; back to the mix past the drift band; every 5 minutes',
-          BUILT),
+    G('rules', 'engine', 'Automations', 'inside the API: its scheduler decides', (13.75, 18.5, 7.5, 2.05), 2, [
         I('rl_rules', 'Customer rules', 'buy the dip, price drop; a stop-loss on each lot; every minute', BUILT),
         I('rl_recurring', 'Recurring buys', 'a coin every hour, day, week or month', BUILT),
-        I('rl_custom', 'Custom settings', 'a strategy on your own settings: the API runs its decide() every 5 '
-          'minutes', BUILT),
-        I('rl_code', 'Strategy code', 'services/strategies: the placeholders and your own mix; the API and the '
-          'engines share it', BUILT),
     ]),
     G('money', None, 'MONEY PATH', 'one decision becomes one right-sized trade per customer',
       (22.5, 12.2, 13.0, 8.6)),
@@ -292,7 +292,7 @@ GROUPS = [
     G('market', None, 'OUTSIDE SERVICES: MARKET AND CHAIN', '', (36.5, 12.2, 10.5, 8.6)),
     G('coinbase', 'market', 'Coinbase Exchange', 'free public market data, no keys', (36.75, 12.95, 10.0, 2.95), 1, [
         I('cb_stats', 'Prices', 'the latest price of each coin; the API asks every 15 seconds', BUILT),
-        I('cb_candles', 'Candles', "5-minute bars: the API's charts and decisions, the engines' warm-up", BUILT),
+        I('cb_candles', 'Candles', "5-minute bars: the API's charts and rules, the engines' warm-up", BUILT),
         I('cb_feed', 'Live feed', 'WebSocket candles into each Nautilus node', BUILT),
     ]),
     G('rpc', 'market', 'RPC provider', 'the free public Base Sepolia RPC today', (36.75, 16.15, 10.0, 2.3), 1, [
@@ -310,7 +310,7 @@ GROUPS = [
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.6), 2, [
         I('db_users', 'users', 'Privy or device user: risk level, limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
-        I('db_subs', 'subscriptions', 'strategy, mode, settings, allocation', BUILT, store=True),
+        I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation", BUILT, store=True),
         I('db_rules', 'rules', 'with their lots; and recurring_buys', BUILT, store=True),
         I('db_perms', 'permissions', 'the pretend permission: coins, caps, expiry', BUILT, store=True),
         I('db_bank', 'bank', 'bank_links and transfers, all pretend', BUILT, store=True),
@@ -323,7 +323,7 @@ GROUPS = [
         I('db_platform', 'platform_settings', 'kill switch, halted strategies', BUILT, store=True),
     ]),
     G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.6), 2, [
-        I('db_signals', 'signals', 'from the engines and the API; unique ID', BUILT, store=True),
+        I('db_signals', 'signals', "the engines' signals and their decisions for each customer; unique ID", BUILT, store=True),
         I('db_intents', 'trade_intents', 'one per signal and pool: never twice', BUILT, store=True),
         I('db_approvals', 'approvals', 'waiting for an OK; they expire', BUILT, store=True),
         I('db_fills', 'fills', 'every pretend trade: price, fee, why', BUILT, store=True),
@@ -416,10 +416,12 @@ FLOWS = [
     # The trade path
     F('lab_package:bottom:0.8', 'engine:top', 'lab', 'pinned package and export', at=(20.53, 8.86)),
     F('cb_feed:left', 'nautilus:top:0.95', 'trade', 'live candles', BUILT, via=(35.6, 11.5)),
-    F('nautilus:right:0.6', 'tr_intake:left:0.25', 'trade', 'signals', BUILT, via=(22.2,), at=(22.2, 16.2)),
-    F('nautilus:right:0.92', 'rd_signals:right:0.3', 'trade', '', via=(21.75,)),
+    F('nautilus:right:0.464', 'tr_intake:left:0.25', 'trade', "signals, and each\ncustomer's decisions", BUILT, via=(22.2,),
+      at=(22.2, 16.2)),
+    F('nautilus:right:0.71', 'rd_signals:right:0.3', 'trade', '', via=(21.75,)),
     F('rd_signals:right:0.7', 'tr_intake:bottom', 'trade', '', via=(22.3, 21.35)),
-    F('rules:right:0.566', 'tr_intake:left:0.75', 'trade', '', BUILT),
+    F('customer:right:0.416', 'nt_custom:left', 'trade', "each customer's\nsettings and state", BUILT, at=(13.0, 16.2)),
+    F('rules:right:0.31', 'tr_intake:left:0.75', 'trade', '', BUILT),
     F('tr_intake:right', 'tr_fanout:left', 'trade', '', BUILT),
     F('tr_fanout:right', 'tr_size:left', 'trade', '', BUILT),
     F('tr_size:right', 'tr_check:left', 'trade', '', BUILT),

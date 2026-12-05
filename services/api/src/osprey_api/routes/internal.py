@@ -1,8 +1,9 @@
-"""The engine's endpoints (Bearer ENGINE_TOKEN, checked in main.py): signals in, model-account status."""
+"""The engine's endpoints (Bearer ENGINE_TOKEN, checked in main.py): signals in, model-account status, and the
+subscriptions it decides for with their own settings (the list out, its decisions in)."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from osprey_strategies import by_slug
@@ -12,7 +13,7 @@ from ..auth import Db
 from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..risklevels import TRADE_COINS
-from ..trading import signals
+from ..trading import decisions, signals
 
 router = APIRouter()
 
@@ -40,6 +41,19 @@ class ModelAccountBody(BaseModel):
     maxDrawdownPct: float = Field(ge=0, le=100)
     targets: dict[str, float]
     at: datetime
+
+
+class DecisionBody(BaseModel):
+    subscriptionId: str = Field(min_length=1, max_length=64)
+    rev: str = Field(min_length=1, max_length=64)  # from the work list: the settings and state it was decided from
+    state: dict[str, Any]
+    targets: dict[str, float] | None = None  # none: only the state moved on
+    reason: str | None = Field(default=None, max_length=500)
+    at: datetime
+
+
+class DecisionsBody(BaseModel):
+    decisions: list[DecisionBody] = Field(max_length=500)
 
 
 def utc(t: datetime) -> datetime:
@@ -76,3 +90,28 @@ def post_model_account(slug: str, body: ModelAccountBody, db: Db) -> dict[str, b
                                  at=utc(body.at))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/internal/strategies/{slug}/work")
+def get_work(slug: str, db: Db) -> dict[str, list[dict[str, Any]]]:
+    """Every running subscription of this strategy on its own settings (Your own mix: all of them), with the
+    decide() state kept for it. The engine decides for each and posts what changed to /internal/decisions."""
+    try:
+        by_slug(slug)
+    except KeyError:
+        raise not_found(f"No strategy called {slug!r}.") from None
+    return {"subscriptions": decisions.work(db, slug)}
+
+
+@router.post("/internal/decisions")
+def post_decisions(body: DecisionsBody, db: Db) -> dict[str, int]:
+    for d in body.decisions:
+        shares = (d.targets or {}).values()
+        if any(not 0 <= s <= 1 for s in shares) or sum(shares) > 1 + 1e-9:
+            raise bad_request("bad_targets", "Target shares must be from 0 to 1 and add up to at most 1.")
+        if d.targets is not None and not d.reason:
+            raise bad_request("no_reason", "A decision with targets needs its reason.")
+    applied, dropped = decisions.take(db, [decisions.DecisionIn(
+        subscription_id=d.subscriptionId, rev=d.rev, state=d.state, targets=d.targets, reason=d.reason,
+        at=utc(d.at)) for d in body.decisions], get_clock().now())
+    return {"applied": applied, "dropped": dropped}

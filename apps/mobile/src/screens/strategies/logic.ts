@@ -170,8 +170,8 @@ export function defaultSettings(strategy: Pick<Strategy, 'settings'>): Record<st
 }
 
 /**
- * True when the app decides every 5 minutes rather than following the model account: Your own mix always, others when
- * the settings differ from the defaults.
+ * True when the strategy engine decides with the customer's own settings rather than them following the model account:
+ * Your own mix always, others when the settings differ from the defaults.
  */
 export function isCustom(strategy: Pick<Strategy, 'settings' | 'own'>, settings: Record<string, number>): boolean {
   return strategy.own || strategy.settings.some((s) => (settings[s.key] ?? s.default) !== s.default);
@@ -236,23 +236,26 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
 }
 
 /**
- * What the subscribe form promises about the starting position. Default settings copy the model account's mix (none
- * yet: the strategy's own rule decides); custom settings decide for themselves; while everything is paused nothing
- * trades, and the starting position isn't made later either.
+ * What the subscribe form promises about the starting position. Default settings copy the model account's mix at once
+ * (none yet: cash until the engine's first trades). With your own settings, and for Your own mix, the strategy engine
+ * decides it within a minute. While everything is paused nothing trades until you resume.
  */
 export function startingText(strategy: Pick<Strategy, 'modelAccount' | 'own'>, custom: boolean, paused: boolean): string {
   if (paused) {
     return "Everything is paused, so it holds cash for now. It takes its starting position at today's prices when you resume.";
   }
-  if (strategy.own) return 'It buys your mix at once, at today’s prices.';
-  const ma = custom ? null : strategy.modelAccount;
+  if (strategy.own) return 'The strategy engine buys your mix within a minute, at the prices then.';
+  if (custom) {
+    return 'The strategy engine takes it up within a minute. It buys a starting position then only if the strategy wants coins right now. If not, it holds cash until its targets change.';
+  }
+  const ma = strategy.modelAccount;
   if (ma) {
     const mix = mixText(ma.targets);
     return mix === 'All cash'
       ? 'The model account holds only cash right now, so there are no starting trades. It trades when the strategy’s targets change.'
       : `It takes its starting position at once: ${mix}, like the model account.`;
   }
-  return 'It buys a starting position at once only if the strategy wants coins right now. If not, it holds cash until the strategy’s targets change.';
+  return 'The strategy engine has not reported yet, so it holds cash until the engine’s first trades.';
 }
 
 // ---------------------------------------------------------------------------------------------------------------

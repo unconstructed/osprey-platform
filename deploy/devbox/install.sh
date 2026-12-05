@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs or updates the Osprey testnet alpha (pretend money only) on the AWS dev box: the API serving the web app
-# and the five engines, next to the box's own Postgres (its data is kept) and Valkey. Run as root through Session
+# and the six engines, next to the box's own Postgres (its data is kept) and Valkey. Run as root through Session
 # Manager. Safe to run again: it updates the code, rebuilds and restarts what changed, and keeps data and tokens.
 #
 #   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/main/deploy/devbox/install.sh | sudo bash
@@ -111,7 +111,7 @@ next_steps() {
       http://169.254.169.254/latest/meta-data/instance-id 2>/dev/null) || true
   cat <<MSG
 
-Osprey is running on this box (pretend money only): the API and web app on port $port, five engines, Postgres.
+Osprey is running on this box (pretend money only): the API and web app on port $port, six engines, Postgres.
 
 Next, on your computer (needs the AWS CLI and its Session Manager plugin; see deploy/devbox/README.md):
   aws ssm start-session --target ${id:-<instance id>} --document-name AWS-StartPortForwardingSession --parameters "portNumber=$port,localPortNumber=8000" --profile osprey-dev --region us-east-1

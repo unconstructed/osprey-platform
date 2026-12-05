@@ -66,7 +66,7 @@ Holdings = tuple[float, dict[str, float], dict[str, float]]  # cash, coins held,
 
 
 def run_backtest(
-    slug: str, bars: dict[str, list[Bar]], settings: dict[str, Any]
+    slug: str, bars: dict[str, list[Bar]], settings: dict[str, Any], sink: Any = None
 ) -> tuple[ModelAccountStrategy, Holdings]:
     entry = by_slug(slug)
     coins = [c for c in entry.spec.coins if c in bars]  # the fixture has BTC, ETH and SOL only
@@ -118,7 +118,7 @@ def run_backtest(
                     (b.t + STEP) * NS,
                 )
             )
-    strategy = ModelAccountStrategy(entry, book, settings=settings)
+    strategy = ModelAccountStrategy(entry, book, sink, settings=settings)
     try:
         engine.add_data(data)
         engine.add_strategy(strategy)
@@ -158,3 +158,50 @@ def test_model_account_follows_the_targets() -> None:
     for coin, share in strategy.targets.items():
         weight = held.get(coin, 0.0) * prices[coin] / value
         assert abs(weight - share) < 0.05  # steady-mix lets coins drift inside a band before it rebalances
+
+
+class CustomerApi:
+    """Stands in for the API and the outbox: one customer's subscription on their own settings. It keeps the state
+    of each decision and hands out a new work list, as the API does."""
+
+    def __init__(self, settings: dict[str, Any]) -> None:
+        self.job: dict[str, Any] = {"id": "sub-1", "settings": settings, "state": {}, "rev": "0"}
+        self.seq = 1
+        self.decided: list[tuple[dict[str, float], str]] = []
+
+    def add_signals(self, signals: list[dict[str, Any]]) -> None: ...
+    def set_status(self, body: dict[str, Any]) -> None: ...
+
+    def work(self) -> tuple[int, list[dict[str, Any]]]:
+        return self.seq, [dict(self.job)]
+
+    def add_decisions(self, decisions: list[dict[str, Any]]) -> None:
+        for d in decisions:
+            assert d["subscriptionId"] == "sub-1" and d["rev"] == self.job["rev"]  # never from an older state
+            self.job["state"] = d["state"]
+            self.job["rev"] = str(int(self.job["rev"]) + 1)
+            if d["targets"] is not None:
+                self.decided.append((d["targets"], d["reason"]))
+        self.seq += 1
+
+
+CUSTOMERS = [
+    ("steady-mix", {"cryptoSharePct": 37, "btcSplitPct": 55, "bandPct": 5}),
+    ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "stopLossPct": 2, "lookbackHours": 6}),
+    ("momentum-bold", {"topK": 2, "lookbackHours": 24, "rotateHours": 6}),
+    ("own-mix", {"cryptoSharePct": 70, "btcSplitPct": 40, "bandPct": 5}),  # no model account: customers only
+]
+
+
+@pytest.mark.parametrize(("slug", "settings"), CUSTOMERS)
+def test_nautilus_decides_for_a_customer_on_their_own_settings_like_decide(slug: str, settings: dict[str, Any]) -> None:
+    bars = load_fixture()
+    expected = [(targets, reason) for _, targets, reason in reference(slug, bars, settings)]
+    api = CustomerApi(settings)
+    strategy, (cash, held, _) = run_backtest(slug, bars, {}, api)  # the model account stays on the defaults
+    assert expected, "the fixture should make these settings decide at least once"
+    assert slug.endswith("mix") or len(expected) > 1  # the dip buyer and momentum decide again on later bars
+    assert api.decided == expected
+    assert list(strategy.problems) == []
+    if slug == "own-mix":
+        assert (cash, held, list(strategy.decisions)) == (10_000.0, {}, [])  # nothing traded for a model account

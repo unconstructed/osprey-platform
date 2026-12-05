@@ -80,9 +80,9 @@ describe('your own mix', () => {
     );
     expect(aboveLevelText({ name: 'Momentum', own: false }, 'bold', 'steady')).toBe('Momentum is a Bold strategy, above your Steady level, so its value can swing more.');
   });
-  it('is always decided by the app and buys the mix at once', () => {
+  it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
-    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('It buys your mix at once, at today’s prices.');
+    expect(startingText({ modelAccount: null, own: true }, true, false)).toBe('The strategy engine buys your mix within a minute, at the prices then.');
   });
 });
 

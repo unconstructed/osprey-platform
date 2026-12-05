@@ -1,7 +1,7 @@
 """Strategy subscriptions: subscribe (a sleeve and the starting position), change, stop, and each one's loss limit.
 
-Default settings follow the engine's signals; custom settings (and Your own mix, always) are decided by the API
-(strategy_runner.py).
+Default settings follow the engine's model-account signals; for custom settings (and Your own mix, always) the
+engine decides with the subscription's own settings and sends the targets back (decisions.py). The API never decides.
 """
 
 import logging
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from osprey_strategies import ALL, Bar, StrategySpec, by_slug, own_mix, validate_settings
+from osprey_strategies import ALL, StrategySpec, by_slug, own_mix, validate_settings
 from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -70,7 +70,8 @@ def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
 
 
 def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
-    """Decided by the API rather than following the engine: your own mix always, others with custom settings."""
+    """Decided by the engine with the subscription's own settings rather than following the model account: your own
+    mix always, others with custom settings."""
     return spec.own or settings != validate_settings(spec, None)
 
 
@@ -192,30 +193,16 @@ def refresh_defaults(session: Session) -> None:
     session.commit()
 
 
-def history(spec: StrategySpec, now: datetime) -> dict[str, list[Bar]]:
-    """The API's own closed 5-minute bars for the strategy's coins, enough for decide()."""
-    since = int(now.timestamp()) - (spec.history_hours + 1) * 3600
-    p = get_prices()
-    return {c: [Bar(b.t, b.open, b.high, b.low, b.close) for b in p.candles(c, since)] for c in spec.coins}
-
-
 def starting_position(session: Session, sub: Subscription, now: datetime) -> list[SubmitResult]:
-    """Brings the new sleeve to the strategy's current targets: the engine's latest for default settings (the
-    API's own decide() until the engine has reported), its own decide() for custom settings. Commits."""
-    entry = by_slug(sub.strategy)
+    """Brings a new sleeve on the default settings to the engine's latest targets. Everything else starts in cash and
+    waits for the engine, which is the only one that decides: a subscription on its own settings (and Your own mix)
+    gets its starting position at the engine's next check, within a minute; one on the defaults before the engine
+    has reported follows its first signals. Commits."""
     ma = None if sub.custom_settings else session.get(ModelAccount, sub.strategy)
-    if ma is not None:
-        targets = {c: float(v) for c, v in (ma.targets or {}).items()}
-        why = f"Starting position: {mix_text(targets)}, the same as the strategy's model account."
-    else:
-        state: dict[str, Any] = {}
-        d = entry.decide(history(entry.spec, now), sub.settings, state, now)
-        sub.state = state
-        if d is None:
-            session.commit()
-            return []
-        targets = d.targets
-        why = d.reason if d.reason.startswith("Starting position") else f"Starting position: {d.reason}"
+    if ma is None:
+        return []
+    targets = {c: float(v) for c, v in (ma.targets or {}).items()}
+    why = f"Starting position: {mix_text(targets)}, the same as the strategy's model account."
     return emit(session, sub, targets, why, now, "start")
 
 
@@ -286,7 +273,7 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                     sub.state = _state_holding(session, sub)
                 catchup.forget(session, sub.id)
                 changes.append("settings changed" + ("" if spec.own else
-                                                     " (custom: the app decides for you every 5 minutes)"
+                                                     " (custom: the engine decides with them every 5 minutes)"
                                                      if sub.custom_settings else " (back to the defaults)"))
         if loss_limit_pct is not None:
             limit = _loss_limit(level_of(spec, sub.settings), loss_limit_pct)

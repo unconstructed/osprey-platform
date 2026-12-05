@@ -19,6 +19,8 @@ import { AboveLevelNote, MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows
 import { FormSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
+const ENGINE_POLL_MS = 4000; // how often the started screen looks for the engine's first trades
+const ENGINE_WAIT_MS = 90_000; // and for how long
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
 
 /** Subscribe to a strategy: its settings (`settings`: what was set on its page), allocation, mode, loss limit; then the starting position. */
@@ -140,14 +142,14 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
                 {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
               </Text>
               <Text style={[text.fine, shared.gap8]}>
-                {fit.level === null ? fit.problem : 'The app checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+                {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
               </Text>
             </>
           ) : (
             <>
               <Text style={[text.body, shared.gap16]}>
                 {custom
-                  ? 'Your own settings: the app decides for you every 5 minutes, so you may trade differently from the model account.'
+                  ? 'Your own settings: the strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
                   : 'Our recommended settings: you follow the model account’s trades.'}
               </Text>
               {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
@@ -244,10 +246,29 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
 }
 
 /** After subscribing: what the starting position became, and where the money is. */
-function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
+function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strategy }) {
   const nav = useNav();
   const { me } = useSession();
   const paused = me.pause.paused;
+  // On your own settings the strategy engine decides the starting position within a minute: watch for it.
+  const awaited = sub.customSettings && !paused;
+  const [entries, setEntries] = useState(first);
+  const subs = useApi('subscriptions', api.getSubscriptions, { pollMs: awaited ? ENGINE_POLL_MS : undefined });
+  const sleeve = subs.data?.find((x) => x.id === sub.id)?.sleeve ?? sub.sleeve;
+  useEffect(() => {
+    if (!awaited) return;
+    const look = () =>
+      void api.getActivity({ limit: 30 }).then(
+        (list) => setEntries((old) => (old === null || startingEntries(list, sub).length > old.length ? startingEntries(list, sub) : old)),
+        () => undefined,
+      );
+    const id = setInterval(look, ENGINE_POLL_MS);
+    const stop = setTimeout(() => clearInterval(id), ENGINE_WAIT_MS);
+    return () => {
+      clearInterval(id);
+      clearTimeout(stop);
+    };
+  }, [awaited, sub]);
   const why = entries?.find((e) => e.why)?.why;
   const asked = entries?.filter((e) => e.kind === 'approval_created').length ?? 0;
   useEffect(() => {
@@ -282,7 +303,11 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
             </Card>
           ) : entries.length === 0 ? (
             <Card padded>
-              <Text style={text.body}>No starting trades: it holds cash for now and trades when the strategy’s targets change.</Text>
+              <Text style={text.body}>
+                {awaited
+                  ? 'The strategy engine takes it up within a minute. Its first trades show here and in Activity; if the strategy wants no coins right now, it holds cash.'
+                  : 'No starting trades: it holds cash for now and trades when the strategy’s targets change.'}
+              </Text>
             </Card>
           ) : (
             <Card>
@@ -298,7 +323,7 @@ function Started({ strategy: s, sub, entries }: Done & { strategy: Strategy }) {
       </Section>
 
       <Section n="02" title="Its money now">
-        <PoolRows pool={sub.sleeve} />
+        <PoolRows pool={sleeve} />
         <Text style={[text.fine, shared.gap8]}>Pretend trades, no blockchain record.</Text>
       </Section>
 

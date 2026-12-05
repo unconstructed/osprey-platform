@@ -36,7 +36,7 @@ apps/mobile/            Expo app (web + Expo Go). Talks to the API only (plus Pr
 packages/shared/        TS types (src/index.ts, src/api.ts), risk-levels.json, fixtures/ (contract examples)
 services/strategies/    osprey_strategies: placeholder decision functions, pure Python, no I/O
 services/api/           osprey_api: FastAPI app: accounts, trade router, risk checks, rules, scheduler, bank, ...
-services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, emit signals to the API
+services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, send signals and each customer's decisions to the API
 compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box; deploy/devbox/ for the AWS box
 ```
 
@@ -173,25 +173,37 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
   that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
   targets, and POSTs a signal to the API for each coin whose target changed. It warms up with recent history
-  (Coinbase REST candles) at start, and POSTs model-account status every 5 minutes. A **parity test** replays a
+  (Coinbase REST candles) at start, and POSTs model-account status every 5 minutes. The same Nautilus `Strategy`
+  also decides for **every customer on their own settings** (owner, 2026-12-05: "wasnt the point to have nautalis
+  trade user preferences"): every 5 seconds it fetches its strategy's work list from the API (each such
+  subscription's settings and `decide()` state), calls `decide()` for each on the engine's own bars, once per bar
+  and again at once when the settings change, and POSTs the decisions. The engine keeps nothing per customer:
+  settings and state live in the API's database, so a restart loses nothing. `own-mix` gets an engine too (six in
+  all), with no model account. A **parity test** replays a
   fixed bar series through Nautilus (`BacktestEngine`, same `Strategy` class) and checks it makes the same
-  decisions as calling `decide()` directly. If Nautilus's Coinbase live client cannot work, fall back to feeding
+  decisions as calling `decide()` directly, for the model account and for a customer on their own settings. If Nautilus's Coinbase live client cannot work, fall back to feeding
   Coinbase REST bars into the node yourself, keep the same `Strategy` class, and say so in the engine README.
 - **Signals** follow `packages/shared` `Signal` (camelCase JSON): `id`, `strategy`, `coin`, `direction`,
   `targetShare`, `reason`, `priceAtDecision`, `createdAt`, `expiresAt` (created + 15 minutes).
 - **Who decides for each user:** subscriptions on default settings follow engine signals: the router sizes each
   sleeve to `targetShare` of the sleeve's value (buy or sell the difference; skip under 1 USD). Subscriptions with
-  custom settings are decided by the API itself: every 5 minutes it runs `decide()` with that subscription's
-  settings and state on the API's own 5-minute candles, and turns changed targets into per-subscription signals.
-  On subscribe, the sleeve is brought to the strategy's current targets at once ("Starting position"), in the
-  chosen mode: the engine's latest targets for default settings, the API's own `decide()` otherwise.
+  custom settings are decided by the engine too, one by one (above): the API never runs `decide()`. It hands the
+  engine the work list (`GET /internal/strategies/{slug}/work`: `id`, `settings`, `state` and a `rev`, a hash of
+  settings and state) and takes its decisions (`POST /internal/decisions`): each one saves the new state and, when
+  the targets changed, becomes per-subscription signals through the same router and risk checks. A decision counts
+  only if its `rev` still matches (so one made from older settings or state is dropped, and the engine decides
+  again from the new list), the subscription is still active and on custom settings, and it is under 15 minutes old.
+  On subscribe, a default-settings sleeve is brought to the engine's latest targets at once ("Starting position"),
+  in the chosen mode; with no model account yet it holds cash until the engine's first signals. A custom-settings
+  sleeve starts in cash and gets its starting position from the engine's first decision, within about 10 seconds.
+  With no engine running, custom-settings subscriptions and Your own mix do not trade.
   A subscription that leaves the defaults while it holds coins keeps its position: a strategy that tracks one (the
   dip buyer) gets its state from the sleeve, each coin at the price of its latest buy, so turning a stop-loss on
   does not sell and start over. A subscription on the defaults stores today's defaults: at startup the API brings
   those rows up to date, so a default that changes between versions (the dip buyer's stop-loss, 3% to off) never
   leaves the app showing a setting nothing acts on.
 - **Catch-up** (owner decision, 2026-11-30: "i agree with making the server retry, trades are important"): a
-  subscription's money follows its strategy's latest targets. A trade toward them (a signal, a custom run, the
+  subscription's money follows its strategy's latest targets. A trade toward them (a signal, an engine decision on custom settings, the
   starting position) that the system stopped is **owed**, one per sleeve and coin (`catch_ups` table), replaced by
   the strategy's next decision for that coin (an older decision's waiting approval never replaces or clears it) and
   dropped when the subscription's settings change. A newer decision for a coin also cancels the sleeve's older trade
@@ -215,8 +227,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
   BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
   band of 5-100% of a coin's share (typed, any whole number, with quick picks like every strategy's settings). It trades back to the mix at the start, when the mix
-  changes, and when a coin leaves its band. It is never run by the engine (no model account, no track record, not a
-  placeholder of ours); the API decides it every 5 minutes like custom settings (`customSettings` is always true).
+  changes, and when a coin leaves its band. It has no model account, no track record and no signals (it is not a
+  placeholder of ours); its own engine decides each one like custom settings (`customSettings` is always true).
   Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
   16% ETH, 60% cash); a mix that fits no level is refused. Above the user's level it needs `confirmAboveLevel`, when
   subscribing and when a change raises its level. Its loss limit is typed like any subscription's (1 to 95; the quick
@@ -291,7 +303,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   (`/api/admin/*`): `Bearer <ADMIN_TOKEN>`. Unset token = endpoint refused. **Dev tools** (`/api/dev/*`, and
   `devTools: true` in `/api/me`) only when `DEV_TOOLS=1`.
 - **Scheduler jobs** (each callable directly with a `now` in tests): prices every 15 s; candles every 5 min;
-  custom-settings strategy runs, catch-up and recurring-buy retries, rules, value snapshots and loss
+  catch-up and recurring-buy retries, rules, value snapshots and loss
   limits every 5 min (rules every minute); recurring buys, approval expiry, bank transfers and permission expiry every
   30 s.
 - **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
@@ -378,6 +390,8 @@ the last item you have):
 | `GET /tax-export.csv` | | CSV |
 | `POST /internal/signals` | `{ signals: Signal[] }` | `{ accepted, duplicates }` |
 | `POST /internal/model-accounts/{slug}` | `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }` | `{ ok }` |
+| `GET /internal/strategies/{slug}/work` | | `{ subscriptions: [{ id, settings, state, rev }] }` (active, on custom settings, account open) |
+| `POST /internal/decisions` | `{ decisions: [{ subscriptionId, rev, state, targets?, reason?, at }] }` (at most 500) | `{ applied, dropped }` |
 | `POST /admin/kill-switch` · `/admin/strategies/{slug}/halt` | `{ on }` · `{ halted }` | `{ ok }` |
 | `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine, for the caller's own subscriptions only) |
 | `POST /dev/finish-transfers` | | `Bank` |

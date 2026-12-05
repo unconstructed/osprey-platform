@@ -1,6 +1,6 @@
 """Your own mix: BTC, ETH and cash in the shares the customer picks, rebalanced when a coin drifts out of its band.
 
-Not a lab strategy, so the engine never runs it and it has no track record: the API decides it every 5 minutes. Its
+Not a lab strategy, so it has no model account and no track record: its own engine decides each customer's mix. Its
 risk level comes from the mix (the API's risklevels.strategy_level), not from the spec. Stays in the platform when
 the lab's package replaces the placeholders.
 """

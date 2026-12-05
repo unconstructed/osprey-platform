@@ -15,8 +15,8 @@ from conftest import Env
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_freepool_rules import bar, fills, make_rule, rule_now, run
-from test_trading_risk import post_signals, signal
-from test_trading_subscriptions import model_account
+from test_trading_risk import ENGINE, post_signals, signal
+from test_trading_subscriptions import engine_decisions, model_account
 
 from osprey_api import accounts, scheduler
 from osprey_api.freepool import rules
@@ -240,29 +240,35 @@ def test_paging_keeps_entries_written_at_the_same_time(env: Env, user: TestClien
 
 # --- concurrency: strategies ---
 
-def test_a_strategy_run_writes_nothing_before_it_has_the_lock(env: Env) -> None:
+def test_an_engine_decision_writes_nothing_before_it_has_the_lock(env: Env) -> None:
     user = env.device_client()
     ok(user.post("/api/permission/grant"))
     t = int(env.clock.now().timestamp()) // 300 * 300 - 300
     for coin, p in {"BTC": 50_000, "ETH": 2000}.items():
         env.prices.add_candles(coin, [Candle(t, p, p, p, p)])
     sub = subscribe(user, strategy="steady-mix", settings={"cryptoSharePct": 60}, confirmAboveLevel=False)
+    first = {"decisions": engine_decisions(env)}
+    assert ok(env.client.post("/api/internal/decisions", headers=ENGINE, json=first)) == {"applied": 1, "dropped": 0}
     env.advance(minutes=5)
-    env.set_price("BTC", 100_000)  # BTC drifted: the next 5-minute run rebalances
+    env.set_price("BTC", 100_000)  # BTC drifted: the engine's next decision rebalances
     t = int(env.clock.now().timestamp()) // 300 * 300 - 300
     for coin, p in {"BTC": 100_000, "ETH": 2000}.items():
         env.prices.add_candles(coin, [Candle(t, p, p, p, p)])
     now = env.clock.now()
+    body = {"decisions": engine_decisions(env)}
+    assert len(body["decisions"]) == 1
+    answers: list[Any] = []
     with env.session() as s:  # the user's PATCH (pause): get_own, then update()
         row = s.get(Subscription, sub["id"])
         assert row is not None
         owner = s.get(User, row.user_key)
         assert owner is not None
         with accounts.account_lock(row.account_id):  # the PATCH has just taken the account lock
-            job = Bg(lambda: scheduler.run_job("strategy_runs", now))
-            time.sleep(WAIT)  # the run waits for the lock, with nothing written yet
+            job = Bg(lambda: answers.append(env.client.post("/api/internal/decisions", headers=ENGINE, json=body)))
+            time.sleep(WAIT)  # the decision waits for the lock, with nothing written yet
             subscriptions.update(s, owner, row, now, status="paused")  # SQLite: "database is locked" if it had
     job.join()
+    assert ok(answers[0]) == {"applied": 0, "dropped": 1}  # paused by then: the decision is not traded
     assert next(x for x in ok(user.get("/api/subscriptions")) if x["id"] == sub["id"])["status"] == "paused"
 
 

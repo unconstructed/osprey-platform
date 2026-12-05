@@ -26,7 +26,7 @@ from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
 
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
-               "trading.subscriptions", "trading.strategy_runner", "trading.catchup", "freepool.rules",
+               "trading.subscriptions", "trading.catchup", "freepool.rules",
                "freepool.recurring"]
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
