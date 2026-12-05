@@ -13,7 +13,7 @@ EC2, Instances, `osprey-dev`, Instance state, Stop. When you start it again, the
 2. Paste this and press Enter:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/claude/hopeful-feynman-d4i8bv/deploy/devbox/install.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/main/deploy/devbox/install.sh | sudo bash
    ```
 
 It gets the code into `/opt/osprey/src`, makes the engine and admin tokens once (in `/opt/osprey/.env`, readable by

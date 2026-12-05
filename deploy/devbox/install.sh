@@ -3,7 +3,7 @@
 # and the three engines, next to the box's own Postgres (its data is kept) and Valkey. Run as root through Session
 # Manager. Safe to run again: it updates the code, rebuilds and restarts what changed, and keeps data and tokens.
 #
-#   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/claude/hopeful-feynman-d4i8bv/deploy/devbox/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/main/deploy/devbox/install.sh | sudo bash
 #
 # Optional: a branch as the first argument (... | sudo bash -s -- <branch>). OSPREY_DIR (default /opt/osprey) and
 # OSPREY_REPO change where it installs and what it clones, for testing elsewhere.
@@ -13,7 +13,7 @@ say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
 main() {
-  local branch="${1:-claude/hopeful-feynman-d4i8bv}"
+  local branch="${1:-main}"
   local base="${OSPREY_DIR:-/opt/osprey}"
   local repo="${OSPREY_REPO:-https://github.com/unconstructed/osprey-platform.git}"
   local src="$base/src"
