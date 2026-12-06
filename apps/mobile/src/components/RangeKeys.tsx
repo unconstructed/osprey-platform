@@ -2,20 +2,19 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useLayout } from '../hooks/layout';
 import { haptics } from '../lib/haptics';
-import { RANGES, type RangeKey } from '../hooks/useValueHistory';
 import { color, font, radius, shadow } from '../theme';
 import { Tap } from './ui';
 
 /**
- * Keyboard-style keys under the balance: 1D, 1W, 1M, ALL. Picking one is a filter,
- * not an action, so the chosen key is ink, never orange.
+ * Keyboard-style keys under a chart: 1D, 1W, 1M, ALL under the balance, 1D to 1Y under a coin's price. Picking one
+ * is a filter, not an action, so the chosen key is ink, never orange.
  */
-export function RangeKeys({ value, onChange }: { value: RangeKey; onChange: (range: RangeKey) => void }) {
+export function RangeKeys<T extends string>({ options, value, onChange }: { options: readonly T[]; value: T; onChange: (range: T) => void }) {
   const { kind } = useLayout();
   const wide = kind !== 'phone';
   return (
     <View style={styles.keys} accessibilityRole="radiogroup" accessibilityLabel="Chart range">
-      {RANGES.map((r) => {
+      {options.map((r) => {
         const on = r === value;
         return (
           <Tap

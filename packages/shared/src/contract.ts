@@ -5,7 +5,7 @@
 // Wide<T>: every field of T, with the right kind of value. NoExtra also refuses fields that T doesn't declare.
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
-  Me, Permission, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
+  Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   Subscription, TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
@@ -19,6 +19,7 @@ import history from '../fixtures/api/history.json';
 import inbox from '../fixtures/api/inbox.json';
 import me from '../fixtures/api/me.json';
 import permission from '../fixtures/api/permission.json';
+import priceHistory from '../fixtures/api/price-history.json';
 import prices from '../fixtures/api/prices.json';
 import recurring from '../fixtures/api/recurring.json';
 import riskLevelsServed from '../fixtures/api/risk-levels.json';
@@ -69,6 +70,8 @@ permission satisfies Wide<Permission>;
 true satisfies NoExtra<typeof permission, Permission>;
 prices satisfies Wide<Prices>;
 true satisfies NoExtra<typeof prices, Prices>;
+priceHistory satisfies Wide<PriceHistory>;
+true satisfies NoExtra<typeof priceHistory, PriceHistory>;
 recurring satisfies Wide<RecurringBuy[]>;
 true satisfies NoExtra<typeof recurring, RecurringBuy[]>;
 riskLevelsServed satisfies Wide<RiskLevel[]>;

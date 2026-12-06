@@ -9,6 +9,8 @@ export type ChartPaths = {
   openY: number;
   /** The latest value, where the live dot sits. */
   last: { x: number; y: number };
+  /** Every value's place, for a marker on one (a finger on the chart). */
+  points: { x: number; y: number }[];
 };
 
 /**
@@ -31,5 +33,6 @@ export function chartPaths(values: number[], width: number, height = 84, top = 1
     area: `${line} L${xEnd} ${height} L0 ${height} Z`,
     openY: points[0].y,
     last: points[points.length - 1],
+    points,
   };
 }

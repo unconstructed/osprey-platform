@@ -22,7 +22,7 @@ import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useScrollToTop } from '../../hooks/scrollTop';
-import { useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
+import { RANGES, useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
 import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -32,7 +32,7 @@ import { AutomationsCard, automationsMeta } from './AutomationsCard';
 import { homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
 import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
-import { justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
+import { cashByPool, cryptoAndCash, justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
 
 // Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails.
@@ -293,7 +293,7 @@ export function HomeScreen() {
               still={still}
               onLayout={(e) => setDisplay(toBox(e))}
             />
-            <RangeKeys value={range} onChange={setRange} />
+            <RangeKeys options={RANGES} value={range} onChange={setRange} />
             {quiet ? (
               offline ? null : (
                 <View style={styles.gap16}>
@@ -318,7 +318,16 @@ export function HomeScreen() {
 
             <Section n={n2(num.holdings)} title="Holdings" meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
               <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
-                {(a) => <HoldingsCard holdings={a.holdings} tints={tints} pools={pools} onOpenPool={(id) => push({ name: 'subscription', id })} />}
+                {(a) => (
+                  <HoldingsCard
+                    holdings={a.holdings}
+                    tints={tints}
+                    cash={cashByPool(a, strategies.data)}
+                    totals={cryptoAndCash(a)}
+                    pools={pools}
+                    onOpenPool={(id) => push({ name: 'subscription', id })}
+                  />
+                )}
               </Loaded>
             </Section>
 

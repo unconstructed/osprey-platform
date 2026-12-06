@@ -1,20 +1,18 @@
 import type { AccountMode } from '@osprey/shared';
-import { useMemo, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, Path, Pattern, Rect } from 'react-native-svg';
+import { useState } from 'react';
+import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
-import { useFadeIn, useLoop, useTweenedNumber } from '../hooks/motion';
-import { chartPaths } from '../lib/chart';
+import { useFadeIn, useTweenedNumber } from '../hooks/motion';
 import { formatSignedPct, formatSignedUsd, formatUsd, splitUsd } from '../lib/format';
 import type { Period } from '../hooks/useValueHistory';
 import { color, font, radius, shadow, text } from '../theme';
+import { ChartChange, DotChart } from './DotChart';
 import { Label, Led, Meta, Skeleton } from './ui';
 
 // The dark balance display. Its proportions follow the golden ratio:
 // 358 x 221, split 137 (text) over 84 (chart).
 
 const CHART_HEIGHT = 84;
-const PING_EASING = Easing.out(Easing.quad);
 
 /** A flat line while the history loads. */
 const FLAT = [1, 1];
@@ -77,7 +75,11 @@ export function BalanceDisplay({
           </View>
           <View style={styles.delta}>
             {period ? (
-              <Change changeUsd={period.changeUsd} changePct={period.changePct} when={period.when} />
+              <ChartChange
+                sign={Math.abs(period.changeUsd) < 0.005 ? 0 : Math.sign(period.changeUsd)}
+                figures={[formatSignedUsd(period.changeUsd), formatSignedPct(period.changePct, 2)]}
+                when={period.when}
+              />
             ) : status ? (
               <Text style={styles.when}>{status}</Text>
             ) : (
@@ -86,7 +88,7 @@ export function BalanceDisplay({
           </View>
         </Animated.View>
       </View>
-      {width > 0 ? <Chart values={period?.values ?? FLAT} width={width} still={still || !period} /> : null}
+      {width > 0 ? <DotChart values={period?.values ?? FLAT} width={width} height={CHART_HEIGHT} still={still || !period} style={styles.chart} /> : null}
     </View>
   );
 }
@@ -114,80 +116,6 @@ function Hero({ value }: { value: number | null }) {
   );
 }
 
-/** The change: an arrow (or a flat bar) and signed figures, so it never rests on colour alone. */
-function Change({ changeUsd, changePct, when }: { changeUsd: number; changePct: number; when: string }) {
-  return (
-    <>
-      {Math.abs(changeUsd) < 0.005 ? (
-        <View style={styles.flat} />
-      ) : (
-        <Svg width={8} height={7} viewBox="0 0 8 7" style={changeUsd < 0 ? styles.flip : undefined}>
-          <Path d="M4 0 8 7H0z" fill={color.onDisplay} />
-        </Svg>
-      )}
-      <Text style={styles.deltaText}>{formatSignedUsd(changeUsd)}</Text>
-      <Text style={styles.deltaText}>{formatSignedPct(changePct, 2)}</Text>
-      <Text style={styles.when} numberOfLines={1}>
-        {when}
-      </Text>
-    </>
-  );
-}
-
-/** Dot-matrix chart: dim dots everywhere, lit dots under the line, a live dot at the end. */
-function Chart({ values, width, still }: { values: number[]; width: number; still: boolean }) {
-  // A move of under half a percent stays small on the chart.
-  const p = useMemo(() => chartPaths(values, width, CHART_HEIGHT, undefined, undefined, undefined, Math.max(...values) * 0.005), [values, width]);
-  return (
-    <View style={[styles.chart, { width }]}>
-      <Svg width={width} height={CHART_HEIGHT}>
-        <Defs>
-          <Pattern id="dotDim" width={6} height={6} patternUnits="userSpaceOnUse">
-            <Circle cx={3} cy={3} r={0.8} fill={color.chartDim} fillOpacity={0.25} />
-          </Pattern>
-          <Pattern id="dotLit" width={6} height={6} patternUnits="userSpaceOnUse">
-            <Circle cx={3} cy={3} r={1.1} fill={color.chartLit} />
-          </Pattern>
-          <ClipPath id="areaClip">
-            <Path d={p.area} />
-          </ClipPath>
-        </Defs>
-        <Rect width={width} height={CHART_HEIGHT} fill="url(#dotDim)" />
-        <Rect width={width} height={CHART_HEIGHT} fill="url(#dotLit)" clipPath="url(#areaClip)" opacity={0.6} />
-        <Path
-          d={`M0 ${p.openY.toFixed(1)} H${width}`}
-          stroke={color.onDisplay2}
-          strokeOpacity={0.5}
-          strokeWidth={1}
-          strokeDasharray="2 4"
-          fill="none"
-        />
-        <Path d={p.line} stroke={color.chartLine} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" fill="none" />
-        <Circle cx={p.last.x} cy={p.last.y} r={3.5} fill={color.accent} />
-      </Svg>
-      {still ? null : <Ping x={p.last.x} y={p.last.y} />}
-    </View>
-  );
-}
-
-/** A ring that keeps rippling out from the live dot. */
-function Ping({ x, y }: { x: number; y: number }) {
-  const t = useLoop(2400, true, PING_EASING);
-  return (
-    <Animated.View
-      style={[
-        styles.ping,
-        {
-          left: x - 7,
-          top: y - 7,
-          opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
-          transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.6] }) }],
-        },
-      ]}
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   display: {
     height: 221,
@@ -207,10 +135,6 @@ const styles = StyleSheet.create({
   dim: { color: color.onDisplay2 },
   cents: { fontFamily: font.light, fontSize: 25, letterSpacing: -0.75, color: color.onDisplay2, fontVariant: ['tabular-nums'] },
   delta: { height: 16, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  flip: { transform: [{ rotate: '180deg' }] },
-  flat: { width: 8, height: 2, backgroundColor: color.onDisplay2 },
-  deltaText: { fontFamily: font.mono, fontSize: 13, lineHeight: 16, color: color.onDisplay, fontVariant: ['tabular-nums'] },
   when: { flexShrink: 1, fontFamily: font.mono, fontSize: 11, lineHeight: 16, letterSpacing: 0.88, textTransform: 'uppercase', color: color.onDisplay2 },
-  chart: { position: 'absolute', left: 0, bottom: 0, height: CHART_HEIGHT },
-  ping: { position: 'absolute', width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: color.accent },
+  chart: { position: 'absolute', left: 0, bottom: 0 },
 });

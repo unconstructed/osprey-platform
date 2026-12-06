@@ -41,11 +41,16 @@ class FakeFeed:
     def __init__(self) -> None:
         self.prices = {c: Decimal(p) for c, p in START_PRICES.items()}
         self.bars: dict[str, list[Candle]] = {}
+        self.calls: list[tuple[str, int]] = []  # (coin, granularity) of each candles call
+        self.fail = False  # candles raises, as when Coinbase is down
 
     def quote(self, coin: str) -> Decimal:
         return self.prices[coin]
 
-    def candles(self, coin: str, start: datetime, end: datetime) -> list[Candle]:
+    def candles(self, coin: str, start: datetime, end: datetime, granularity: int = 300) -> list[Candle]:
+        self.calls.append((coin, granularity))
+        if self.fail:
+            raise RuntimeError("feed down")
         return [b for b in self.bars.get(coin, []) if start.timestamp() <= b.t <= end.timestamp()]
 
 

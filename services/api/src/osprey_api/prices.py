@@ -1,4 +1,6 @@
 """Live prices: quotes every 15 s and 5-minute candles from Coinbase's free public feed, behind an injectable feed.
+Also each coin's price history over a day, week, month or year for the app's charts, fetched when asked and kept a
+while.
 
 Everything is in memory; candles are backfilled from Coinbase at start. Tests inject a fake feed.
 """
@@ -22,6 +24,14 @@ COINBASE = "https://api.exchange.coinbase.com"
 STALE_SECONDS = 90
 BAR_SECONDS = 300
 OFFLINE = "Live prices are offline, so nothing was traded."
+# A chart's ranges: how far back, the seconds between points (Coinbase allows 60, 300, 900, 3600, 21600 and 86400)
+# and how long a fetched history is kept before Coinbase is asked again.
+HISTORY_RANGES: dict[str, tuple[int, int, int]] = {
+    "1d": (86_400, 300, 60),
+    "1w": (7 * 86_400, 3600, 600),
+    "1m": (30 * 86_400, 21_600, 1800),
+    "1y": (365 * 86_400, 86_400, 21_600),
+}
 
 
 @dataclass(frozen=True)
@@ -32,7 +42,8 @@ class Quote:
 
 @dataclass(frozen=True)
 class Candle:
-    """One 5-minute bar; `t` is its start in unix seconds (same fields as osprey_strategies.base.Bar)."""
+    """One bar (5 minutes unless asked otherwise); `t` is its start in unix seconds (same fields as
+    osprey_strategies.base.Bar)."""
 
     t: int
     open: float
@@ -44,7 +55,7 @@ class Candle:
 class PriceFeed(Protocol):
     def quote(self, coin: str) -> Decimal: ...
 
-    def candles(self, coin: str, start: datetime, end: datetime) -> list[Candle]: ...
+    def candles(self, coin: str, start: datetime, end: datetime, granularity: int = BAR_SECONDS) -> list[Candle]: ...
 
 
 class CoinbaseFeed:
@@ -56,10 +67,10 @@ class CoinbaseFeed:
         r.raise_for_status()
         return Decimal(str(r.json()["price"]))
 
-    def candles(self, coin: str, start: datetime, end: datetime) -> list[Candle]:
+    def candles(self, coin: str, start: datetime, end: datetime, granularity: int = BAR_SECONDS) -> list[Candle]:
         time.sleep(0.15)  # stay well under Coinbase's public rate limit
         r = self.client.get(f"/products/{coin}-USD/candles", params={
-            "granularity": BAR_SECONDS, "start": start.isoformat(), "end": end.isoformat()})
+            "granularity": granularity, "start": start.isoformat(), "end": end.isoformat()})
         r.raise_for_status()
         # rows: [time, low, high, open, close, volume], newest first
         return sorted((Candle(int(t), float(o), float(h), float(lo), float(c)) for t, lo, h, o, c, _v in r.json()),
@@ -73,6 +84,7 @@ class PriceService:
         self.keep_bars, self.backfill_hours = keep_bars, backfill_hours
         self._quotes: dict[str, Quote] = {}
         self._bars: dict[str, list[Candle]] = {}
+        self._history: dict[tuple[str, str], tuple[datetime, list[tuple[int, float]]]] = {}
         self._lock = threading.Lock()
 
     # --- updating (scheduler jobs) ---
@@ -133,6 +145,38 @@ class PriceService:
         """Closed 5-minute bars, oldest first."""
         bars = self._bars.get(coin, [])
         return bars if since_t is None else [b for b in bars if b.t >= since_t]
+
+    def history(self, coin: str, span: str, now: datetime) -> list[tuple[int, float]]:
+        """(time, closing price) over `span` (a HISTORY_RANGES key), oldest first, ending with the latest quote.
+        Fetched from Coinbase and kept a while; when the feed fails, what was kept is used, else it raises."""
+        back, step, keep = HISTORY_RANGES[span]
+        kept = self._history.get((coin, span))
+        if kept is None or (now - kept[0]).total_seconds() >= keep:
+            try:
+                kept = (now, self._fetch_history(coin, int(now.timestamp()) // step * step - back, back, step))
+            except Exception as e:
+                log.warning("history %s %s failed: %s", coin, span, e)
+                if kept is None:
+                    raise
+            else:
+                with self._lock:
+                    self._history[(coin, span)] = kept
+        q = self._quotes.get(coin)
+        if q is None:
+            return list(kept[1])
+        at = int(q.at.timestamp())  # the live price closes the line; a bar starting then is still open
+        return [p for p in kept[1] if p[0] < at] + [(at, float(q.price))]
+
+    def _fetch_history(self, coin: str, start_t: int, back: int, step: int) -> list[tuple[int, float]]:
+        end_t, t = start_t + back, start_t
+        bars: dict[int, float] = {}
+        while t <= end_t:  # Coinbase returns at most 300 bars per call
+            chunk_end = min(end_t, t + 299 * step)
+            for b in self.feed.candles(coin, _utc(t), _utc(chunk_end), step):
+                if start_t <= b.t <= end_t:
+                    bars[b.t] = b.close
+            t = chunk_end + step
+        return sorted(bars.items())
 
     def updated_at(self) -> datetime | None:
         return max((q.at for q in self._quotes.values()), default=None)
