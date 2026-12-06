@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
@@ -125,7 +126,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 
       <ChangeFields form={form} strategy={s} />
 
-      <Section n="05" title="Pause or stop">
+      <Section n="05" title="Pause or stop" hint={<Hint id="pauseOrStop" />}>
         <Card padded>
           <Text style={text.body}>
             {paused

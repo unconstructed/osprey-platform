@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
@@ -110,7 +111,7 @@ export function StrategiesScreen() {
         ) : null}
       </Section>
 
-      <Section n="02" title="Strategies">
+      <Section n="02" title="Strategies" hint={<Hint id="strategies" />}>
         <ScrollRow style={styles.chips}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
@@ -147,7 +148,7 @@ export function StrategiesScreen() {
         </Loaded>
       </Section>
 
-      <Section n="03" title="Your own mix">
+      <Section n="03" title="Your own mix" hint={<Hint id="ownMix" />}>
         <Card style={styles.clip}>
           <Row
             first
@@ -158,7 +159,7 @@ export function StrategiesScreen() {
         </Card>
       </Section>
 
-      <Section n="04" title="Rules">
+      <Section n="04" title="Rules" hint={<Hint id="rules" />}>
         <Loaded q={rules} label="Loading your rules" skeleton={<RowsSkeleton label="Loading your rules" rows={1} />} quiet={quiet}>
           {(list) => {
             const on = list.filter((r) => r.status === 'active').length;

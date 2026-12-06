@@ -414,6 +414,9 @@ shows the Privy wallet (web).
   subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
+- **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile
+  (Apple's Liquid Glass on iPhones that have it, a frosted tile everywhere else). Account's **Hints** switch turns
+  them all off; it is kept on the device (`osprey.hints`), not on the server.
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,

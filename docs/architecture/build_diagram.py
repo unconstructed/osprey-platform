@@ -33,7 +33,7 @@ LAYERS = [
     ('1', 'APPLICATION', 'what people use', [('', [
         ('Mobile app', 'iOS and Android with Expo; in Expo Go for now, no login yet', PARTLY, 'box'),
         ('Web app', 'the same code in a browser; login works here', BUILT, 'box'),
-        ('Device storage', 'only a device ID; the money is kept by the API', BUILT, 'store'),
+        ('Device storage', 'a device ID and the hints switch; the money is kept by the API', BUILT, 'store'),
         ('Admin dashboard', 'no screens yet; the kill switch and halt work through the API', PLANNED, 'box'),
     ])]),
     ('2', 'HOSTING', 'where it runs', [('', [
@@ -157,8 +157,8 @@ GROUPS = [
     ]),
     G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
         I('dev_storage', 'Device storage',
-          'osprey.device.v1: a device ID, made once, that names your Demo account to the API. Nothing else: '
-          'money, trades and settings are on the server', BUILT, store=True),
+          'osprey.device.v1: a device ID that names your Demo account to the API; osprey.hints: hints on or off. '
+          'Money, trades and settings are on the server', BUILT, store=True),
         I('dev_session', 'Privy session', "the login, kept by Privy's SDK on the web; keys stay inside Privy", PARTLY),
     ]),
     G('frontdoor', None, 'FRONT DOOR', 'how requests reach our servers', (1.0, 9.9, 11.5, 1.8), 5, [

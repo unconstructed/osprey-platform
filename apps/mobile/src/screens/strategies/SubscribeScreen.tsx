@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, ConfirmSheet, Led, Loaded, Row, Section, StaleNote, useToast } from '../../components/ui';
 import { announce } from '../../lib/announce';
@@ -163,7 +164,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
         </Section>
       ) : null}
 
-      <Section n={n()} title="How much">
+      <Section n={n()} title="How much" hint={<Hint id="howMuch" />}>
         <Card padded>
           <AmountField
             label="Put in"
@@ -182,7 +183,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
 
       {more ? (
         <>
-          <Section n={n()} title="How it trades">
+          <Section n={n()} title="How it trades" hint={<Hint id="howItTrades" />}>
             <Card padded>
               <ModeChoice value={mode} onChange={setMode} />
               {need ? (
@@ -200,7 +201,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
             </Card>
           </Section>
 
-          <Section n={n()} title="Loss limit">
+          <Section n={n()} title="Loss limit" hint={<Hint id="strategyLossLimit" />}>
             <Card padded>
               <NumberSetting label="Pause it after a fall of" unit="%" options={lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={lossText} onChange={setLossText} />
               <Text style={[text.body, shared.gap8]}>

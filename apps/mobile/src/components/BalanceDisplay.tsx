@@ -7,6 +7,7 @@ import { formatSignedPct, formatSignedUsd, formatUsd, splitUsd } from '../lib/fo
 import type { Period } from '../hooks/useValueHistory';
 import { color, font, radius, shadow, text } from '../theme';
 import { ChartChange, DotChart } from './DotChart';
+import { Hint } from './Hint';
 import { Label, Led, Meta, Skeleton } from './ui';
 
 // The dark balance display. Its proportions follow the golden ratio:
@@ -58,7 +59,10 @@ export function BalanceDisplay({
     >
       <View style={styles.top}>
         <View style={styles.head}>
-          <Label n="01" title="Balance" dark />
+          <View style={styles.labelRow}>
+            <Label n="01" title="Balance" dark />
+            <Hint id="balance" dark />
+          </View>
           <Meta dark led={<Led on tint={demo ? color.mustard : color.accent} />}>
             {label}
           </Meta>
@@ -128,6 +132,7 @@ const styles = StyleSheet.create({
   },
   top: { paddingHorizontal: 16, paddingTop: 16 },
   head: { height: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  labelRow: { flexDirection: 'row', alignItems: 'center' },
   balance: { height: 56, marginTop: 12, flexDirection: 'row', alignItems: 'baseline' },
   digitsSkeleton: { height: 56, justifyContent: 'center' },
   currency: { alignSelf: 'flex-start', marginTop: 8, marginRight: 4, fontFamily: font.light, fontSize: 25, lineHeight: 28, color: color.onDisplay2, fontVariant: ['tabular-nums'] },

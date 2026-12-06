@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
@@ -94,7 +95,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="06" title="Settings">
+              <Section n="06" title="Settings" hint={<Hint id="strategySettings" />}>
                 <Card padded>
                   <Text style={text.body}>
                     {s.own || open

@@ -4,10 +4,12 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { invalidateAll, useAccount, useApi, useInbox, useRun } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section } from '../../components/ui';
+import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section, Toggle } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
+import { setHintsOn, useHintsOn } from '../../state/hints';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
@@ -29,6 +31,7 @@ export function AccountScreen() {
   const account = useAccount();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
+  const hintsOn = useHintsOn();
 
   const unread = inbox.data?.filter((m) => !m.read).length;
   const pause = pauseText(me.pause);
@@ -102,6 +105,9 @@ export function AccountScreen() {
             detail={perm ? perm.detail : permission.error ? permission.error.message : 'Loading'}
             onPress={() => nav.push({ name: 'permission' })}
           />
+          <View style={styles.toggle}>
+            <Toggle label="Hints" hint="Shows the ⓘ buttons that explain each part of the app." value={hintsOn} onChange={setHintsOn} />
+          </View>
         </Card>
       </Section>
 
@@ -126,7 +132,7 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      <Section n="05" title="Demo account" meta={<Meta>Pretend money</Meta>}>
+      <Section n="05" title="Demo account" hint={<Hint id="demo" />} meta={<Meta>Pretend money</Meta>}>
         <Card padded>
           <Text style={text.body}>
             {account.data
@@ -199,6 +205,8 @@ export function AccountScreen() {
 const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  // A switch row in a list card: the rows' inset and the rule above.
+  toggle: { paddingHorizontal: 16, paddingVertical: 4, borderTopWidth: 1, borderTopColor: color.line },
   inset: { padding: 16, borderTopWidth: 1, borderTopColor: color.line },
   factsHead: { marginBottom: 8 },
 });
