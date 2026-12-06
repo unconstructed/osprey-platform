@@ -126,6 +126,8 @@ export type StrategySetting = {
   /** Any whole number from `min` to `max` may be typed. */
   min: number;
   max: number;
+  /** 0 is also accepted and turns the setting off (the dip buyer's stop-loss). */
+  off?: boolean;
 };
 export type ModelAccount = {
   startedAt: Iso;
@@ -148,6 +150,8 @@ export type Subscription = {
   status: 'active' | 'paused';
   pausedReason: string | null;
   createdAt: Iso;
+  /** What its trades paid in fees over the last 30 days, shown beside its gain (owner, 2026-12-06). */
+  fees30dUsd: Usd;
   sleeve: Sleeve;
 };
 

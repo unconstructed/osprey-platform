@@ -38,6 +38,7 @@ class Setting:
     default: int  # our recommendation
     min: int  # the typed value's range
     max: int
+    off: bool = False  # 0 is also accepted and turns the setting off (the dip buyer's stop-loss)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +69,7 @@ class StrategySpec:
             "own": self.own,
             "settings": [
                 {"key": s.key, "label": s.label, "help": s.help, "unit": s.unit, "options": list(s.options),
-                 "default": s.default, "min": s.min, "max": s.max}
+                 "default": s.default, "min": s.min, "max": s.max, "off": s.off}
                 for s in self.settings
             ],
         }
@@ -122,9 +123,9 @@ def validate_settings(spec: StrategySpec, settings: Mapping[str, Any] | None) ->
         if s is None:
             raise ValueError(f'{spec.name} has no setting called "{key}".')
         whole = isinstance(value, int) or (isinstance(value, float) and math.isfinite(value) and value == int(value))
-        if isinstance(value, bool) or not whole or not s.min <= value <= s.max:
+        if isinstance(value, bool) or not whole or not (s.min <= value <= s.max or (s.off and value == 0)):
             raise ValueError(f"{s.label} must be a whole number from {_option_text(s.min, s.unit)} to "
-                             f"{_option_text(s.max, s.unit)}.")
+                             f"{_option_text(s.max, s.unit)}{', or 0 for off' if s.off else ''}.")
         out[key] = int(value)
     return out
 

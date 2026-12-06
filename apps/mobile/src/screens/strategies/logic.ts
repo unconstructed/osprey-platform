@@ -31,7 +31,8 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
 export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
 
-export type NumberRange = { min: number; max: number; decimals?: number };
+/** `off`: 0 is also accepted and turns the setting off. */
+export type NumberRange = { min: number; max: number; decimals?: number; off?: boolean };
 
 /** A typed number inside its range, or null: empty, not a number, too many decimals, or out of range. */
 export function parseNumber(input: string, range: NumberRange): number | null {
@@ -39,7 +40,9 @@ export function parseNumber(input: string, range: NumberRange): number | null {
   if (!/^\d+(\.\d*)?$/.test(t)) return null;
   const decimals = (t.split('.')[1] ?? '').length;
   const n = Number(t);
-  if (decimals > (range.decimals ?? 0) || n < range.min || n > range.max) return null;
+  if (decimals > (range.decimals ?? 0)) return null;
+  if (range.off && n === 0) return 0;
+  if (n < range.min || n > range.max) return null;
   return n;
 }
 
@@ -47,7 +50,15 @@ export function parseNumber(input: string, range: NumberRange): number | null {
 export function numberProblem(input: string, range: NumberRange, unit = ''): string | null {
   if (parseNumber(input, range) !== null) return null;
   const kind = range.decimals ? 'a number' : 'a whole number';
-  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}.`;
+  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}${range.off ? ', or 0 for off' : ''}.`;
+}
+
+/** "Fees, last 30 days: $8.40 (0.8% of its money)": what a strategy's trades paid, beside its gain (owner, 2026-12-06). */
+export function feesText(fees: number, value: number | null): string {
+  if (fees <= 0) return 'Fees, last 30 days: none';
+  const share = value !== null && value > 0 ? (fees / value) * 100 : null;
+  const of = share === null ? '' : share < 0.1 ? ' (under 0.1% of its money)' : ` (${formatPct(share, 1)} of its money)`;
+  return `Fees, last 30 days: ${formatUsd(fees)}${of}`;
 }
 
 /** Settings as the text in their fields. */

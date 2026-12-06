@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
+import { changedSettings, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
@@ -107,6 +107,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
               `${formatUsd(sub.allocationUsd)} put in`
             )}
           </Text>
+          <Text style={[text.small, shared.gap4]}>{feesText(sub.fees30dUsd, value)}</Text>
           {sub.pausedReason ? <Text style={[text.body, shared.gap8, shared.ink]}>{sub.pausedReason}</Text> : null}
           <Text style={[text.fine, shared.gap12]}>
             {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the strategy engine every 5 minutes` : sub.customSettings ? 'your own settings, decided by the strategy engine every 5 minutes' : 'default settings, follows the model account'}`}

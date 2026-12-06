@@ -165,12 +165,26 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
-| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
-| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
+| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
+| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 
   Every subscription also has `lossLimitPct` (typed, 1 to 95, one decimal; `lossLimitOptions` are quick picks in
   steps of 5 up to the level's drawdown budget, and the budget is the default and our recommendation): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
+- **Fees** (owner, 2026-12-06: keep frequent trading from losing the money to fees, without stalling strategies).
+  Every exit a strategy or rule sets (take-profit, stop-loss, and the coming trailing stop) is at least 2% from the
+  buy price: below that, the fees on the buy and the sell (about 0.6%) take most of the move. Momentum switches at
+  most every 6 hours, and keeps a coin it holds until the coin falls two places below the cut (out of the top 5 when
+  it holds 3). Rebalancers (Steady mix, Your own mix) are unchanged: they trade only the drift. A setting where 0
+  turns it off (the dip buyer's stop-loss) has `off: true`. At startup the API raises a subscription's or rule's
+  own value below a new lowest to it, like a change the customer made (what it was owed is forgotten), with an
+  Activity entry and an inbox message. Each subscription shows its fees in the last 30 days (`fees30dUsd`) beside
+  its gain. Next (step B): a fee budget per strategy, 1% of its money in any 30 days by default, typed like the loss
+  limit; past it, at most one buy a week until it is back under, sells always pass, and then one catch-up trade.
+  Osprey charges no fee per trade (owner, 2026-12-06): when prices are set, a flat or small yearly fee, so Osprey
+  never earns more when customers trade more. Asked of the lab (owner, 2026-12-06): what fees cost each strategy
+  over a long test, losing trades included; setting limits and buffers such that at its fastest setting fees take at
+  most a third of what it earns before fees; and each strategy's recommended fee budget.
 - **The engine** (`services/engine`) runs one Nautilus `LiveNode` per strategy: Coinbase market data (public, no
   keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
   that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
@@ -243,7 +257,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
   check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
-- **Rule templates** (simple mode; a stop-loss is required on both). Every setting is typed, like a strategy's:
+- **Rule templates** (simple mode; a stop-loss is required on both, and every exit is at least 2% from the buy
+  price: `stopLossPct` 2 to 50, `takeProfitPct` 2 to 100; section 7, Fees). Every setting is typed, like a strategy's:
   the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
   value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers). A rule has one or more
   `coins` (owner, 2026-12-05: "any coin(s) they want"); each coin is watched on its own with the same settings, as
@@ -342,12 +357,13 @@ type Strategy = { slug: string; name: string; level: RiskLevelId; summary: strin
   risks: string[]; coins: TradeCoin[]; placeholder: boolean; own: boolean; halted: boolean; settings: StrategySetting[];
   lossLimitOptions: number[]; modelAccount: ModelAccount | null };
 type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
-  options: number[]; default: number; min: number; max: number };  // options: quick picks; default: recommended
+  options: number[]; default: number; min: number; max: number; off?: boolean };  // options: quick picks;
+  // default: recommended; off: 0 also accepted, it turns the setting off
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
-  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; sleeve: Sleeve };
+  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd; sleeve: Sleeve };
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };

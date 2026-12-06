@@ -14,6 +14,7 @@
     "status": "active",
     "pausedReason": null,
     "createdAt": "2026-11-30T12:00:00Z",
+    "fees30dUsd": 1.2,
     "sleeve": {
       "cash": 600.12,
       "qty": {
