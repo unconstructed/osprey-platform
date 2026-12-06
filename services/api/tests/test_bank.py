@@ -13,8 +13,9 @@ def test_amounts_are_only_checked_for_typos(user: TestClient) -> None:
     assert user.put("/api/me/limits", json={"maxPerTradeUsd": 10_000_001}).status_code != 200
     rb = {"coin": "BTC", "usd": 200_000, "every": "hour", "mode": "auto"}
     assert user.post("/api/recurring", json=rb).status_code == 200
-    rule = {"coin": "ETH", "usd": 200_000, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2, "stopLossPct": 30}
-    assert user.post("/api/rules", json={"template": "price_drop", "params": rule, "mode": "auto"}).status_code == 200
+    rule = {"usd": 200_000, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2, "stopLossPct": 30}
+    assert user.post("/api/rules", json={"template": "price_drop", "coins": ["ETH"], "params": rule,
+                                         "mode": "auto"}).status_code == 200
 
 
 def test_link_deposit_withdraw_and_card(env: Env, user: TestClient) -> None:

@@ -113,10 +113,10 @@ def test_free_pool_tools_run_on_the_scheduler(env: Env, user: TestClient) -> Non
 
     t = int((env.clock.now() - timedelta(hours=1)).timestamp()) // 300 * 300
     env.prices.add_candles("ETH", [Candle(t, 2000, 2000, 2000, 2000)])
-    drop = ok(user.post("/api/rules", json={"template": "price_drop", "mode": "auto", "params": {
-        "coin": "ETH", "usd": 100, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2, "stopLossPct": 3}}))
-    dip = ok(user.post("/api/rules", json={"template": "buy_the_dip", "mode": "approve", "params": {
-        "coin": "ETH", "dropPct": 5, "lookbackDays": 1, "buyPctOfCash": 10, "furtherDropPct": 5, "maxPctOfCash": 20,
+    drop = ok(user.post("/api/rules", json={"template": "price_drop", "mode": "auto", "coins": ["ETH"], "params": {
+        "usd": 100, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2, "stopLossPct": 3}}))
+    dip = ok(user.post("/api/rules", json={"template": "buy_the_dip", "mode": "approve", "coins": ["ETH"], "params": {
+        "dropPct": 5, "lookbackDays": 1, "buyPctOfCash": 10, "furtherDropPct": 5, "maxPctOfCash": 20,
         "stopLossPct": 30}}))
     env.advance(minutes=1)
     env.set_price("ETH", 1880)  # 6% below the high

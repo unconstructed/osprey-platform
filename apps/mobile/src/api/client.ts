@@ -187,8 +187,9 @@ export type SubscribeRequest = {
 };
 export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>>;
 
-export type RuleRequest = { template: Rule['template']; name?: string; params: Rule['params']; mode: Mode };
-export type RulePatch = Partial<RuleRequest> & { status?: Rule['status'] };
+export type RuleRequest = { template: Rule['template']; name?: string; coins: TradeCoin[]; params: Rule['params']; mode: Mode };
+/** Params are merged into the rule's; null turns an optional setting off. */
+export type RulePatch = Partial<Omit<RuleRequest, 'params'>> & { params?: Record<string, number | null>; status?: Rule['status'] };
 
 export type RecurringRequest = Pick<RecurringBuy, 'coin' | 'usd' | 'every' | 'mode'> & { weekday?: number | null; hourUtc?: number | null };
 export type RecurringPatch = Partial<RecurringRequest> & { status?: RecurringBuy['status'] };

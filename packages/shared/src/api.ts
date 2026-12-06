@@ -182,7 +182,10 @@ export type Rule = {
   id: string;
   template: 'buy_the_dip' | 'price_drop';
   name: string;
-  params: Record<string, number | string>;
+  /** One or more, in the order of TRADE_COINS. Each is watched on its own with the same settings. */
+  coins: TradeCoin[];
+  /** The template's settings by key (RuleTemplate['params']); an optional one turned off is left out. */
+  params: Record<string, number>;
   mode: 'auto' | 'approve';
   status: 'active' | 'paused';
   createdAt: Iso;

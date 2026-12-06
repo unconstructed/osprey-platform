@@ -1,5 +1,6 @@
 """Rules: validation, the dip ladder (cap and reset), price drops in a window (and the 30-day cap), lots with
-stop-loss and take-profit, sells capped by the free pool, Approve mode, one try a day for trades not made."""
+stop-loss and take-profit, sells capped by the free pool, Approve mode, one try a day for trades not made, and
+rules for several coins (each coin on its own; rules from before coin lists still run)."""
 
 from datetime import timedelta
 from typing import Any
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from test_trading_risk import kinds
 
 from osprey_api import scheduler
+from osprey_api.models import Rule
 from osprey_api.prices import Candle
 
 DIP = {"coin": "BTC", "dropPct": 5, "lookbackDays": 1, "buyPctOfCash": 10, "furtherDropPct": 5, "maxPctOfCash": 25,
@@ -22,8 +24,15 @@ def bar(env: Env, coin: str, high: float, ago: timedelta) -> None:
     env.prices.add_candles(coin, [Candle(t, high, high, high, high)])
 
 
+def body(template: str, params: dict[str, Any], mode: str = "auto") -> dict[str, Any]:
+    """A new rule's request. For short, `params` may hold its coins: "coin" (one) or "coins" (a list)."""
+    coins = params.get("coins", [params.get("coin")])
+    return {"template": template, "coins": coins, "mode": mode,
+            "params": {k: v for k, v in params.items() if k not in ("coin", "coins")}}
+
+
 def make_rule(user: TestClient, template: str, params: dict[str, Any], mode: str = "auto") -> dict[str, Any]:
-    r = user.post("/api/rules", json={"template": template, "params": params, "mode": mode})
+    r = user.post("/api/rules", json=body(template, params, mode))
     assert r.status_code == 200, r.text
     out: dict[str, Any] = r.json()
     return out
@@ -47,7 +56,7 @@ def rule_now(user: TestClient) -> dict[str, Any]:
 
 def test_validation_has_plain_messages(env: Env, user: TestClient) -> None:
     def err(template: str, params: dict[str, Any]) -> str:
-        r = user.post("/api/rules", json={"template": template, "params": params, "mode": "auto"})
+        r = user.post("/api/rules", json=body(template, params))
         assert r.status_code == 400, r.text
         out: str = r.json()["error"]["message"]
         return out
@@ -60,7 +69,11 @@ def test_validation_has_plain_messages(env: Env, user: TestClient) -> None:
     assert err("buy_the_dip", DIP | {"maxPctOfCash": 5}) == ("The most this rule may use must be at least the size "
                                                              "of one buy.")
     assert err("price_drop", DROP | {"usd": 0}) == "Pick the amount to buy from $1 to $10,000,000."
-    assert err("price_drop", DROP | {"coin": "XYZ"}) == "Pick a coin for this rule."  # any coin we trade is fine
+    assert err("price_drop", DROP | {"coin": "XYZ"}) == "Pick only coins we trade for this rule."  # any we trade
+    assert err("price_drop", DROP | {"coins": ["ETH", "USDC"]}) == "Pick only coins we trade for this rule."
+    assert err("price_drop", DROP | {"coins": []}) == "Pick at least one coin for this rule."
+    no_coins = user.post("/api/rules", json={"template": "price_drop", "params": DROP, "mode": "auto"})
+    assert no_coins.json()["error"]["message"] == "This rule doesn't have a setting called coin."
     assert err("price_drop", DROP | {"windowHours": None}) == "Please pick the time window."
     assert err("price_drop", DROP | {"lookbackDays": 3}) == "This rule doesn't have a setting called lookbackDays."
     assert err("sell_the_rip", DROP) == "Pick a rule: Buy the dip or Price drop."
@@ -70,16 +83,31 @@ def test_validation_has_plain_messages(env: Env, user: TestClient) -> None:
 
     rule = make_rule(user, "price_drop", DROP | {"takeProfitPct": 8}, mode="approve")
     assert rule["name"] == "Buy ETH after a 5% drop" and rule["status"] == "active" and rule["lots"] == []
-    assert rule["params"]["takeProfitPct"] == 8
+    assert rule["params"]["takeProfitPct"] == 8 and rule["coins"] == ["ETH"] and "coin" not in rule["params"]
     patched = user.patch(f"/api/rules/{rule['id']}", json={"params": {"takeProfitPct": None, "dropPct": 8},
                                                             "name": "My ETH rule", "status": "paused"}).json()
     assert "takeProfitPct" not in patched["params"] and patched["params"]["dropPct"] == 8
     assert patched["name"] == "My ETH rule" and patched["status"] == "paused"
+    patched = user.patch(f"/api/rules/{rule['id']}", json={"coins": ["SOL", "ETH", "ETH"]}).json()
+    assert patched["coins"] == ["ETH", "SOL"] and patched["params"]["dropPct"] == 8  # our order, once each
+    assert patched["name"] == "My ETH rule"  # the customer's own name stays
+    dip = make_rule(user, "buy_the_dip", DIP)
+    patched = user.patch(f"/api/rules/{dip['id']}", json={"coins": ["BTC", "SOL"]}).json()
+    assert patched["name"] == "Buy the BTC and SOL dip"  # ours follows the coins
+    user.delete(f"/api/rules/{dip['id']}")
+    assert user.patch(f"/api/rules/{rule['id']}", json={"coins": []}).json()["error"]["code"] == "unknown_coin"
+    more = [make_rule(user, t, p | {"coins": c}) for t, p, c in [
+        ("buy_the_dip", DIP, ["ETH", "BTC"]), ("price_drop", DROP, ["BTC", "ETH", "SOL"]),
+        ("buy_the_dip", DIP, ["BTC", "ETH", "SOL", "XRP"]), ("price_drop", DROP, ["BTC", "ETH", "SOL", "XRP"])]]
+    assert [r["name"] for r in more] == ["Buy the BTC and ETH dip", "Buy BTC, ETH and SOL after a 5% drop",
+                                         "Buy the dip in 4 coins", "Buy any of 4 coins after a 5% drop"]
+    for r in more:
+        user.delete(f"/api/rules/{r['id']}")
     r = user.patch(f"/api/rules/{rule['id']}", json={"template": "buy_the_dip"})
     assert r.json()["error"]["code"] == "template_fixed"
     assert user.delete(f"/api/rules/{rule['id']}").json() == {"ok": True}
     assert user.get("/api/rules").json() == []
-    assert kinds(user) == ["rule_changed"] * 3
+    assert kinds(user) == ["rule_changed"] * 15
 
 
 def test_dip_ladder_buys_each_step_up_to_its_cap_and_resets_on_a_new_high(env: Env, user: TestClient) -> None:
@@ -189,3 +217,80 @@ def test_a_blocked_trade_is_tried_again_the_next_day(env: Env, user: TestClient)
     user.post("/api/permission/grant")
     run(env, 1_890, "ETH")
     assert kinds(user).count("blocked") == 2 and fills(user) == []  # once a day
+
+
+def test_each_coin_has_its_own_dip_buys_and_cap(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=3))
+    bar(env, "ETH", 2_000, timedelta(hours=3))
+    rule = make_rule(user, "buy_the_dip", DIP | {"coins": ["BTC", "ETH"]})
+    detail = user.get("/api/activity").json()[0]["detail"]
+    assert detail.startswith("Buys 10% of free cash when BTC or ETH is 5% below its 1-day high, again every "
+                             "further 5%, up to 25% for each coin; stop-loss 30%.")
+    env.set_price("ETH", 1_896)
+    run(env, 47_400)  # both 5.2% down in the same minute: one buy each, BTC first
+    f = fills(user)
+    assert [(x["coin"], x["usd"]) for x in f] == [("BTC", 1000), ("ETH", 900)]  # ETH: 10% of the cash left
+    assert f[1]["why"] == 'Your rule "Buy the BTC and ETH dip": ETH is 5.2% below its 1-day high of $2,000.00.'
+    run(env, 44_900)  # BTC's second step; ETH hasn't fallen further
+    run(env, 42_400)  # BTC's third, cut to what is left of its own cap (25% of the $10,000 its dip began with)
+    assert [(x["coin"], x["usd"]) for x in fills(user)[2:]] == [("BTC", 1000), ("BTC", 500)]
+    env.set_price("ETH", 1_796)  # 10.2%: ETH's second step, 10% of the cash its own dip began with
+    run(env, 39_000)  # BTC's cap is used up
+    assert [(x["coin"], x["usd"]) for x in fills(user)[4:]] == [("ETH", 900)]
+    assert [lot["coin"] for lot in rule_now(user)["lots"]] == ["BTC", "ETH", "BTC", "BTC", "ETH"]
+    assert rule_now(user)["id"] == rule["id"]
+
+
+def test_a_waiting_approval_holds_back_only_its_own_coin(env: Env, user: TestClient) -> None:
+    bar(env, "BTC", 50_000, timedelta(hours=1))
+    bar(env, "ETH", 2_000, timedelta(hours=1))
+    make_rule(user, "price_drop", DROP | {"coins": ["BTC", "ETH"]}, mode="approve")
+    run(env, 47_000)  # BTC 6% down
+    run(env, 46_000)  # no second BTC approval while one waits
+    env.set_price("ETH", 1_880)
+    run(env)  # ETH 6% down: asks too, though BTC's waits
+    assert sorted(a["coin"] for a in user.get("/api/approvals?status=pending").json()) == ["BTC", "ETH"]
+
+
+def test_price_drop_counts_each_coins_buys(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=1))
+    bar(env, "ETH", 2_000, timedelta(hours=1))
+    make_rule(user, "price_drop", DROP | {"coins": ["BTC", "ETH"], "maxRunsPer30d": 1})
+    run(env, 47_000)
+    env.set_price("ETH", 1_880)
+    run(env)  # ETH's own first buy, though BTC has used its one
+    run(env, None, minutes=10)
+    bar(env, "BTC", 50_000, timedelta(minutes=5))
+    run(env, 47_000)  # BTC again: its 30-day count is used up
+    assert [(x["coin"], x["usd"]) for x in fills(user)] == [("BTC", 100), ("ETH", 100)]
+
+
+def test_a_coin_taken_off_the_rule_keeps_its_stop_loss(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=1))
+    rule = make_rule(user, "price_drop", DROP | {"coins": ["BTC", "ETH"], "stopLossPct": 10})
+    run(env, 47_000)
+    assert user.patch(f"/api/rules/{rule['id']}", json={"coins": ["ETH"]}).status_code == 200
+    run(env, 41_000)  # 12.8% below the buy
+    assert [(x["coin"], x["side"]) for x in fills(user)] == [("BTC", "buy"), ("BTC", "sell")]
+
+
+def test_a_rule_from_before_coin_lists_carries_on(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=3))
+    rule = make_rule(user, "buy_the_dip", DIP)
+    run(env, 47_400)  # the first step of a dip
+    with env.session() as s:  # as it was stored before 2026-12-06: one coin, one dip
+        r = s.get(Rule, rule["id"])
+        assert r is not None
+        r.params = {"coin": "BTC"} | {k: v for k, v in r.params.items() if k != "coins"}
+        r.state = {k: v for k, v in r.state.items() if k != "dips"} | {"dip": r.state["dips"]["BTC"]}
+        s.commit()
+    assert rule_now(user)["coins"] == ["BTC"] and "coin" not in rule_now(user)["params"]
+    bar(env, "ETH", 2_000, timedelta(hours=3))
+    assert user.patch(f"/api/rules/{rule['id']}", json={"coins": ["BTC", "ETH"]}).status_code == 200
+    run(env, 44_900)  # BTC's dip carried on: its second step, not a new dip
+    f = fills(user)
+    assert [x["usd"] for x in f] == [1000, 1000] and f[1]["why"].endswith("(buy 2 of this dip).")

@@ -1,4 +1,4 @@
-import type { Permission, RecurringBuy, Rule, TradeCoin } from '@osprey/shared';
+import type { Permission, RecurringBuy, Rule } from '@osprey/shared';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -17,7 +17,7 @@ import { describeSchedule, localOffsetMinutes } from '../trade/schedule';
 type Line = { key: string; label: string; detail: string; mode: 'auto' | 'approve'; route: Route };
 type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
 
-const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: typeof r.params.coin === 'string' ? [r.params.coin as TradeCoin] : [] });
+const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: r.coins });
 const buyItem = (b: RecurringBuy): Runnable => ({ status: b.status, mode: b.mode, coins: [b.coin] });
 
 /** Rules and recurring buys as things that trade on their own. */

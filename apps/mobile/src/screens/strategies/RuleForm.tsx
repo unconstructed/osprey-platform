@@ -5,16 +5,16 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
-import { AmountField, Button, Card, Choice, Led, Section, TextField } from '../../components/ui';
+import { AmountField, Button, Card, Choices, Led, Section, TextField } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
-import { defaultRuleName, paramRange, paramSteps, paramTexts, permissionNeed, readRule, ruleSummary, type RuleParams, type TemplateParam } from './logic';
+import { defaultRuleName, listText, paramRange, paramSteps, paramTexts, permissionNeed, readRule, ruleSummary, type RuleParams, type TemplateParam } from './logic';
 import { ModeChoice, NumberSetting, permissionText, shared, type Mode } from './parts';
 
-export type RuleValues = { params: RuleParams; mode: Mode; name: string };
+export type RuleValues = { coins: TradeCoin[]; params: RuleParams; mode: Mode; name: string };
 
 const STOP_LOSS_WHY =
   'Required on every rule. Each buy is sold if the price falls this far below what it paid, so one fall can’t take more than this from that buy.';
@@ -32,7 +32,7 @@ export type RuleFormParts = {
 };
 
 /**
- * The rule builder: the coin, each setting as quick picks and a field for your own value (or an amount), the stop-loss
+ * The rule builder: its coins, each setting as quick picks and a field for your own value (or an amount), the stop-loss
  * (required, and it says why), mode and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
  * button needs, so the screen can keep that button in the thumb zone.
  */
@@ -59,7 +59,8 @@ export function RuleForm({
   const nav = useNav();
   const { me } = useSession();
   const permission = useApi('permission', api.getPermission);
-  // `base` holds the coin and the amount; every other setting is the text in its field, read by readRule.
+  const [picked, setPicked] = useState<TradeCoin[]>(initial.coins);
+  // `base` holds the amount; every other setting is the text in its field, read by readRule.
   const [base, setBase] = useState<RuleParams>(initial.params);
   const [texts, setTexts] = useState(() => paramTexts(template, initial.params));
   const [mode, setMode] = useState<Mode>(initial.mode);
@@ -67,20 +68,21 @@ export function RuleForm({
   const usdParam = template.params.find((p) => p.unit === 'usd');
   const [usdText, setUsdText] = useState(usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '');
 
-  const coin = typeof base.coin === 'string' ? (base.coin as TradeCoin) : undefined;
-  const coinOptions = coin && !coins.includes(coin) ? [...coins, coin] : coins;
-  const set = (key: string, value: number | string | null) =>
+  // A coin we no longer trade still shows, so it can be taken off.
+  const gone = picked.filter((c) => !coins.includes(c));
+  const set = (key: string, value: number | null) =>
     setBase((old) => {
       const next = { ...old };
       if (value === null) delete next[key];
       else next[key] = value;
       return next;
     });
-  const need = mode === 'auto' && coin && permission.data ? permissionNeed([coin], permission.data) : null;
-  const read = readRule(template, base, texts);
+  const need = mode === 'auto' && picked.length && permission.data ? permissionNeed(picked, permission.data) : null;
+  const read = readRule(template, picked, base, texts);
   const params = read.params;
-  const values = { params, mode, name };
-  const problem = read.problem ?? disabledReason?.(values) ?? null;
+  const values = { coins: picked, params, mode, name };
+  const goneProblem = gone.length ? `Take off ${listText(gone)} to save: we no longer trade ${gone.length === 1 ? 'it' : 'them'}.` : null;
+  const problem = read.problem ?? goneProblem ?? disabledReason?.(values) ?? null;
   const setting = (p: TemplateParam) => (
     <NumberSetting
       key={p.key}
@@ -97,6 +99,7 @@ export function RuleForm({
   const num = (n: number) => String(n).padStart(2, '0');
   const initialUsd = usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '';
   const reset = () => {
+    setPicked(initial.coins);
     setBase(initial.params);
     setTexts(paramTexts(template, initial.params));
     setMode(initial.mode);
@@ -106,11 +109,13 @@ export function RuleForm({
 
   const fields = (
     <>
-      <Section n={num(n)} title="Coin">
+      <Section n={num(n)} title="Coins" meta={<Text style={text.label}>{picked.length === 1 ? '1 coin' : `${picked.length} coins`}</Text>}>
         <Card padded>
-          <Choice<TradeCoin> options={coinOptions} value={coin} onChange={(c) => set('coin', c)} />
-          <Text style={[text.fine, shared.gap8]}>Any coin we trade. It buys with your free cash.</Text>
-          {coin && !coins.includes(coin) ? <Text style={[text.body, shared.gap8, shared.ink]}>{`${coin} can't be bought here any more: pick another coin to save.`}</Text> : null}
+          <Choices<TradeCoin> label="Pick one or more" options={[...coins, ...gone]} values={picked} onChange={setPicked} />
+          <Text style={[text.fine, shared.gap8]}>
+            Each coin is watched on its own with the settings below, as if it had its own rule: its own buys and its own limits. It buys with your free cash.
+          </Text>
+          {goneProblem ? <Text style={[text.body, shared.gap8, shared.ink]}>{goneProblem}</Text> : null}
         </Card>
       </Section>
 
@@ -175,11 +180,11 @@ export function RuleForm({
 
       <Section n={num(n + 4)} title="Name">
         <Card padded>
-          <TextField label="Name (optional)" value={name} onChange={setName} placeholder={coin && !read.problem ? defaultRuleName(template.template, params) : 'A name for this rule'} maxLength={60} />
+          <TextField label="Name (optional)" value={name} onChange={setName} placeholder={!read.problem ? defaultRuleName(template.template, params, picked) : 'A name for this rule'} maxLength={60} />
           {!problem ? (
             <View style={[styles.readout, shared.gap16]}>
               <Text style={text.small}>What it does</Text>
-              <Text style={[text.body, shared.ink, shared.gap4]}>{ruleSummary(template.template, params)}</Text>
+              <Text style={[text.body, shared.ink, shared.gap4]}>{ruleSummary(template.template, params, picked)}</Text>
             </View>
           ) : null}
         </Card>
@@ -194,5 +199,10 @@ const styles = StyleSheet.create({
   readout: { padding: 12, borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset },
 });
 
-/** A rule's values for the form. */
-export const valuesOf = (rule: Rule): RuleValues => ({ params: rule.params, mode: rule.mode, name: rule.name });
+/** A rule's values for the form. A name we made shows as the field's placeholder, so it follows the coins and settings. */
+export const valuesOf = (rule: Rule): RuleValues => ({
+  coins: rule.coins,
+  params: rule.params,
+  mode: rule.mode,
+  name: rule.name === defaultRuleName(rule.template, rule.params, rule.coins) ? '' : rule.name,
+});

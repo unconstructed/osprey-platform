@@ -186,9 +186,9 @@ export function permissionNeed(coins: readonly TradeCoin[], permission: Pick<Per
 }
 
 /** "BTC, ETH and SOL". */
-export function listText(items: readonly string[]): string {
+export function listText(items: readonly string[], last: 'and' | 'or' = 'and'): string {
   if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return `${items.slice(0, -1).join(', ')} ${last} ${items[items.length - 1]}`;
 }
 
 /** "29 Nov 2026". */
@@ -267,51 +267,58 @@ export function paramSteps(param: TemplateParam): number[] {
 /** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal. */
 export const paramRange = (param: TemplateParam): NumberRange => ({ min: param.min, max: param.max, decimals: param.whole ? 0 : 1 });
 
-export type RuleParams = Record<string, number | string>;
+/** A rule's settings; its coins sit beside them (`Rule['coins']`). */
+export type RuleParams = Rule['params'];
 
-/** Starting values for the builder: each setting's default, and the first coin. */
-export function initialParams(template: RuleTemplate, coin: TradeCoin | undefined): RuleParams {
-  const out: RuleParams = coin ? { coin } : {};
+/** Starting values for the builder: each setting's default. */
+export function initialParams(template: RuleTemplate): RuleParams {
+  const out: RuleParams = {};
   for (const p of template.params) if (p.default !== null) out[p.key] = p.default;
   return out;
 }
 
-const num = (v: number | string | undefined): number => (typeof v === 'number' ? v : Number(v));
-
 /** The name the API gives a rule left unnamed. */
-export function defaultRuleName(template: Rule['template'], params: RuleParams): string {
-  const coin = String(params.coin ?? 'coin');
-  return template === 'buy_the_dip' ? `Buy the ${coin} dip` : `Buy ${coin} after a ${num(params.dropPct)}% drop`;
+export function defaultRuleName(template: Rule['template'], params: RuleParams, coins: readonly TradeCoin[]): string {
+  const few = coins.length <= 3;
+  if (template === 'buy_the_dip') return few ? `Buy the ${listText(coins)} dip` : `Buy the dip in ${coins.length} coins`;
+  return `Buy ${few ? listText(coins) : `any of ${coins.length} coins`} after a ${params.dropPct}% drop`;
 }
 
-/** What a rule does, in one line (the same words as the ledger). */
-export function ruleSummary(template: Rule['template'], p: RuleParams): string {
-  const exit = `Stop-loss ${num(p.stopLossPct)}%${p.takeProfitPct !== undefined ? `, take-profit ${num(p.takeProfitPct)}%` : ''}.`;
+/** What a rule does, in one line (the same words as the ledger). Each of several coins has its own cap or count. */
+export function ruleSummary(template: Rule['template'], p: RuleParams, coins: readonly TradeCoin[]): string {
+  const exit = `Stop-loss ${p.stopLossPct}%${p.takeProfitPct !== undefined ? `, take-profit ${p.takeProfitPct}%` : ''}.`;
+  const several = coins.length > 1;
+  const each = several ? ' for each coin' : '';
+  const which = listText(coins, 'or');
   if (template === 'buy_the_dip') {
-    const days = num(p.lookbackDays);
     return (
-      `Buys ${num(p.buyPctOfCash)}% of free cash when ${String(p.coin)} is ${num(p.dropPct)}% below its ${days}-day high, ` +
-      `again every further ${num(p.furtherDropPct)}%, up to ${num(p.maxPctOfCash)}%. ${exit}`
+      `Buys ${p.buyPctOfCash}% of free cash when ${which} is ${p.dropPct}% below its ${p.lookbackDays}-day high, ` +
+      `again every further ${p.furtherDropPct}%, up to ${p.maxPctOfCash}%${each}. ${exit}`
     );
   }
-  const runs = num(p.maxRunsPer30d);
+  const runs = p.maxRunsPer30d;
   return (
-    `Buys ${formatUsd(num(p.usd), Number.isInteger(num(p.usd)) ? 0 : 2)} of ${String(p.coin)} when it falls ${num(p.dropPct)}% ` +
-    `within ${formatOption(num(p.windowHours), 'hours')}, at most ${runs} ${runs === 1 ? 'time' : 'times'} in 30 days. ${exit}`
+    `Buys ${formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2)} of ${which} when ${several ? 'one' : 'it'} falls ${p.dropPct}% ` +
+    `within ${formatOption(p.windowHours, 'hours')}, at most ${runs} ${runs === 1 ? 'time' : 'times'} in 30 days${each}. ${exit}`
   );
 }
 
-/** A rule's typed settings (every one but the coin and the amount) as the text in their fields; one left off is empty. */
+/** A rule's typed settings (every one but the amount) as the text in their fields; one left off is empty. */
 export function paramTexts(template: RuleTemplate, params: RuleParams): Record<string, string> {
   const typed = template.params.filter((p) => p.unit !== 'usd');
   return Object.fromEntries(typed.map((p) => [p.key, typeof params[p.key] === 'number' ? String(params[p.key]) : '']));
 }
 
 /**
- * What the rule builder's fields say: the params to send (`base` holds the coin and the amount; an optional setting
- * left empty is left out) and why it can't be sent yet, or null.
+ * What the rule builder's fields say: the params to send (`base` holds the amount; an optional setting left empty is
+ * left out) and why it can't be sent yet, or null.
  */
-export function readRule(template: RuleTemplate, base: RuleParams, texts: Record<string, string>): { params: RuleParams; problem: string | null } {
+export function readRule(
+  template: RuleTemplate,
+  coins: readonly TradeCoin[],
+  base: RuleParams,
+  texts: Record<string, string>,
+): { params: RuleParams; problem: string | null } {
   const params = { ...base };
   let typed: string | null = null;
   for (const p of template.params) {
@@ -323,25 +330,27 @@ export function readRule(template: RuleTemplate, base: RuleParams, texts: Record
     if (n !== null) params[p.key] = n;
     else typed ??= `${p.label}: ${(numberProblem(t, paramRange(p), p.unit) ?? '').toLowerCase()}`;
   }
-  return { params, problem: params.coin ? (typed ?? ruleProblem(template, params)) : 'Pick a coin.' };
+  return { params, problem: coins.length ? (typed ?? ruleProblem(template, coins, params)) : PICK_COIN };
 }
 
-/** Why the rule can't be sent yet (a setting missing), or null. The stop-loss gets its own reason. */
-export function ruleProblem(template: RuleTemplate, params: RuleParams): string | null {
-  if (!params.coin) return 'Pick a coin.';
+const PICK_COIN = 'Pick at least one coin.';
+
+/** Why the rule can't be sent yet (no coin, a setting missing), or null. The stop-loss gets its own reason. */
+export function ruleProblem(template: RuleTemplate, coins: readonly TradeCoin[], params: RuleParams): string | null {
+  if (!coins.length) return PICK_COIN;
   for (const p of template.params) {
     if (p.optional || params[p.key] !== undefined) continue;
     return p.key === 'stopLossPct' ? 'Set a stop-loss: every rule needs one.' : `Set ${p.label.toLowerCase()}.`;
   }
-  if (template.template === 'buy_the_dip' && num(params.maxPctOfCash) < num(params.buyPctOfCash)) {
+  if (template.template === 'buy_the_dip' && params.maxPctOfCash < params.buyPctOfCash) {
     return '"Use at most" must be at least the size of one buy.';
   }
   return null;
 }
 
 /** The params a PATCH needs: changed values, and null for an optional one turned off. */
-export function changedParams(current: RuleParams, next: RuleParams): Record<string, number | string | null> {
-  const out: Record<string, number | string | null> = {};
+export function changedParams(current: RuleParams, next: RuleParams): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
   for (const [k, v] of Object.entries(next)) if (current[k] !== v) out[k] = v;
   for (const k of Object.keys(current)) if (!(k in next)) out[k] = null;
   return out;
