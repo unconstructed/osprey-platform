@@ -57,7 +57,7 @@ export function useApprovalActions(pending: readonly Approval[] | undefined, acc
       keep({ approval: a, outcome: await call() });
     } catch (e) {
       const err = api.toApiError(e);
-      if (closesCard(err.status)) keep({ approval: a, outcome: { kind: 'failed', message: err.message } });
+      if (closesCard(err.status, err.code)) keep({ approval: a, outcome: { kind: 'failed', message: err.message } });
       else setFor(setNotes, a.id, err.message);
     } finally {
       setFor(setBusy, a.id, undefined);
