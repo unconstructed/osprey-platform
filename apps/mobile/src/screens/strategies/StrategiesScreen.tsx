@@ -153,7 +153,7 @@ export function StrategiesScreen() {
           <Row
             first
             label="Build your own mix"
-            detail="BTC, ETH and cash in the shares you pick, kept there as prices move. Its risk level comes from your mix."
+            detail="Any coins and cash in the shares you pick, kept there as prices move. Its risk level comes from your mix."
             onPress={() => nav.push({ name: 'strategy', slug: 'own-mix' })}
           />
         </Card>

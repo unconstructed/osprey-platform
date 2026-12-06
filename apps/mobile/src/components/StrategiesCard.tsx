@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatUsd } from '../lib/format';
 import { runState, runText, type Runnable } from '../lib/runState';
 import { strategyName } from '../screens/home/summary';
+import { subscriptionCoins } from '../screens/strategies/logic';
 import { color, text } from '../theme';
 import { Icon } from './Icon';
 import { Card, Led, ModeBadge, Tap } from './ui';
@@ -12,9 +13,10 @@ import { Card, Led, ModeBadge, Tap } from './ui';
 
 type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
 
-/** A subscription as something that trades on its own: its status, mode and its strategy's coins. */
+/** A subscription as something that trades on its own: its status, mode and the coins it buys. */
 export function runnableOf(s: Subscription, strategies: readonly Strategy[] | undefined): Runnable {
-  return { status: s.status, mode: s.mode, coins: strategies?.find((x) => x.slug === s.strategy)?.coins };
+  const strategy = strategies?.find((x) => x.slug === s.strategy);
+  return { status: s.status, mode: s.mode, coins: strategy && subscriptionCoins(strategy, s.settings) };
 }
 
 export function strategiesMeta(subscriptions: readonly Subscription[], paused: boolean, strategies?: readonly Strategy[], permission?: PermissionView): string {

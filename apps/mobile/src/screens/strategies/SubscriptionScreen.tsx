@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
+import { changedSettings, DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
@@ -61,7 +61,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const [stopping, setStopping] = useState(false);
   const value = sub.sleeve.valueUsd;
   const paused = sub.status === 'paused';
-  const state = runState({ status: sub.status, mode: sub.mode, coins: s.coins }, me.pause.paused, permission.data);
+  const state = runState({ status: sub.status, mode: sub.mode, coins: subscriptionCoins(s, sub.settings) }, me.pause.paused, permission.data);
   const status = subscriptionStatus(sub, me.pause.paused, [s], permission.data);
   const feeBudget = feeBudgetText(sub);
 
@@ -206,7 +206,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   // Also an amount that isn't valid yet: the bar stays to say why Save is off.
   const typing = problem !== null || lossLimit === null || feeBudget === null;
   const touched = dirty || typing || (usd === null && amount.trim() !== String(sub.allocationUsd));
-  const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
+  const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
   const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
 
   const save = async () => {
@@ -278,7 +278,9 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
           <ModeChoice value={form.mode} onChange={form.setMode} />
           {form.need ? (
             <View style={shared.gap8}>
-              <Text style={[text.body, shared.ink]}>{`${permissionText(form.need)} Its trades will be blocked until it does.`}</Text>
+              <Text style={[text.body, shared.ink]}>
+                {`${permissionText(form.need)} ${form.need.kind === 'coins' && form.need.coins.length < subscriptionCoins(s, settings).length ? `Its ${listText(form.need.coins)} trades will be` : 'Its trades will be'} blocked until it does.`}
+              </Text>
               <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
             </View>
           ) : null}

@@ -189,7 +189,7 @@ CUSTOMERS = [
     ("steady-mix", {"cryptoSharePct": 37, "btcSplitPct": 55, "bandPct": 5}),
     ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "stopLossPct": 2, "lookbackHours": 6}),
     ("momentum-bold", {"topK": 2, "lookbackHours": 24, "rotateHours": 6}),
-    ("own-mix", {"cryptoSharePct": 70, "btcSplitPct": 40, "bandPct": 5}),  # no model account: customers only
+    ("own-mix", {"btcPct": 30, "ethPct": 20, "solPct": 20, "bandPct": 5}),  # no model account: customers only
 ]
 
 

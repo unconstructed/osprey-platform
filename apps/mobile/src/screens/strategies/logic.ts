@@ -11,6 +11,7 @@ import type {
   Subscription,
   TradeCoin,
 } from '@osprey/shared';
+import { TRADE_COINS } from '@osprey/shared';
 
 import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
 
@@ -115,12 +116,16 @@ export function mixPreview(
   level?: Pick<RiskLevel, 'minCashPct' | 'maxCoinPct'>,
 ): MixPreview {
   const cap = strategy.own || !level ? 1 : level.maxCoinPct / 100;
-  const room = strategy.own || !level ? 1 : 1 - level.minCashPct / 100;
+  // Your own mix is drawn as typed, also past 100% (the form says why it can't start), never scaled to fit.
+  const room = strategy.own ? Infinity : !level ? 1 : 1 - level.minCashPct / 100;
   const fit = (parts: MixPart[]): MixPart[] => {
     const capped = parts.map((p) => ({ ...p, share: Math.min(Math.max(p.share, 0), cap) }));
     const total = capped.reduce((sum, p) => sum + p.share, 0);
     return (total > room ? capped.map((p) => ({ ...p, share: (p.share * room) / total })) : capped).filter((p) => p.share > 0.0005);
   };
+  if (strategy.own) {
+    return { caption: 'Its mix', parts: fit((Object.entries(ownMixTargets(values)) as [TradeCoin, number][]).map(([c, t]) => ({ key: c, label: c, share: t }))) };
+  }
   if (values.cryptoSharePct !== undefined) {
     const crypto = values.cryptoSharePct / 100;
     const btc = (crypto * (values.btcSplitPct ?? 0)) / 100;
@@ -149,11 +154,22 @@ export function lossLimitSteps(level: Pick<RiskLevel, 'drawdownBudgetPct'>): num
   return out;
 }
 
-/** Your own mix's shares (0 to 1) from its settings: the API's own_mix.targets_for. */
-export function ownMixTargets(settings: Record<string, number>): { BTC: number; ETH: number } {
-  const crypto = settings.cryptoSharePct ?? 0;
-  const btc = crypto * (settings.btcSplitPct ?? 0);
-  return { BTC: btc / 10_000, ETH: (crypto * 100 - btc) / 10_000 };
+/** Your own mix's setting for a coin's share: "btcPct" (the API's own_mix.key). */
+export const ownMixKey = (coin: TradeCoin): string => `${coin.toLowerCase()}Pct`;
+
+/** Your own mix's shares (0 to 1) from its settings, each coin above 0, in our coin order: the API's own_mix.targets_for. */
+export function ownMixTargets(settings: Record<string, number>): Partial<Record<TradeCoin, number>> {
+  const out: Partial<Record<TradeCoin, number>> = {};
+  for (const c of TRADE_COINS) {
+    const pct = settings[ownMixKey(c)] ?? 0;
+    if (pct > 0) out[c] = pct / 100;
+  }
+  return out;
+}
+
+/** The coins a subscription buys: your own mix's coins, or the strategy's. */
+export function subscriptionCoins(strategy: Pick<Strategy, 'own' | 'coins'>, settings: Record<string, number>): TradeCoin[] {
+  return strategy.own ? (Object.keys(ownMixTargets(settings)) as TradeCoin[]) : [...strategy.coins];
 }
 
 /** The least risky level whose coins and limits fit these shares (cash is the rest), or null: the API's lowest_fitting. */
@@ -173,13 +189,16 @@ export type LevelFit = { level: RiskLevelId; lossOptions: number[] } | { level: 
  */
 export function levelFit(s: Pick<Strategy, 'own' | 'level' | 'lossLimitOptions'>, settings: Record<string, number>, levels: readonly RiskLevel[] | undefined): LevelFit {
   if (!s.own) return { level: s.level, lossOptions: s.lossLimitOptions };
-  if (!levels) return { level: null, problem: 'Checking the risk levels…' };
   const targets = ownMixTargets(settings);
+  const total = TRADE_COINS.reduce((sum, c) => sum + (settings[ownMixKey(c)] ?? 0), 0);
+  if (total === 0) return { level: null, problem: 'Pick at least one coin for your mix.' };
+  if (total > 100) return { level: null, problem: `Your coins add up to ${total}%. Keep them at 100% or less: the rest is cash.` };
+  if (!levels) return { level: null, problem: 'Checking the risk levels…' };
   const id = lowestFitting(targets, levels);
   const level = levels.find((l) => l.id === id);
   return level
     ? { level: level.id, lossOptions: lossLimitSteps(level) }
-    : { level: null, problem: `No risk level allows ${mixText(targets)}. Try a smaller crypto share, or a more even split of BTC and ETH.` };
+    : { level: null, problem: `No risk level allows ${mixText(targets)}. Try less in any one coin.` };
 }
 
 /** A strategy's settings at their defaults. */

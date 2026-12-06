@@ -288,7 +288,7 @@ function ScheduleRows({ recurring }: { recurring: ApiQuery<RecurringBuy[]> }) {
   return (
     <Card style={styles.clip}>
       <Row first label="Recurring buys" detail={recurringDetail} onPress={() => nav.push({ name: 'recurring' })} />
-      <Row label="Your own mix" detail="Keep BTC, ETH and cash at shares you pick, as a strategy" onPress={() => nav.push({ name: 'strategy', slug: 'own-mix' })} />
+      <Row label="Your own mix" detail="Keep any coins and cash at shares you pick, as a strategy" onPress={() => nav.push({ name: 'strategy', slug: 'own-mix' })} />
     </Card>
   );
 }

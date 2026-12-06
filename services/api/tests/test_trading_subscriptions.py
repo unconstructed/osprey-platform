@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from conftest import Env, save_fixture
 from fastapi.testclient import TestClient
-from osprey_strategies import Bar, by_slug
+from osprey_strategies import Bar, by_slug, own_mix
 from sqlalchemy import select
 from test_trading_risk import ADMIN, ENGINE, kinds, post_signals, signal
 
@@ -16,6 +16,7 @@ from osprey_api import scheduler
 from osprey_api.config import get_settings, set_settings
 from osprey_api.models import Fill, InboxMessage, Subscription, iso
 from osprey_api.prices import Candle
+from osprey_api.risklevels import TRADE_COINS, strategy_level
 from osprey_api.trading import subscriptions
 
 
@@ -144,11 +145,14 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
         out: dict = r.json()["error"]  # type: ignore[type-arg]
         return out
 
-    e = post(settings={"cryptoSharePct": 100, "btcSplitPct": 100})
-    assert e["code"] == "bad_settings" and e["message"].startswith("No risk level allows 100% BTC.")
+    e = post(settings={"btcPct": 100, "ethPct": 0})
+    assert e["code"] == "bad_settings" and e["message"] == "No risk level allows 100% BTC. Try less in any one coin."
+    assert post(settings={"btcPct": 60, "ethPct": 50})["message"] == ("Your coins add up to 110%. Keep them at 100% "
+                                                                       "or less: the rest is cash.")
+    assert post(settings={"btcPct": 0, "ethPct": 0})["message"] == "Pick at least one coin for your mix."
     # a typed loss limit may be above the level's budget (Balanced: 45, our recommendation)
     # 64% BTC, 16% ETH, 20% cash: Balanced, no confirm (customers have no level since 2026-12-05)
-    sub = subscribe(user, strategy="own-mix", settings={"cryptoSharePct": 80, "btcSplitPct": 80}, lossLimitPct=47.5)
+    sub = subscribe(user, strategy="own-mix", settings={"btcPct": 64, "ethPct": 16}, lossLimitPct=47.5)
     assert sub["customSettings"] is True and sub["lossLimitPct"] == 47.5 and sub["sleeve"]["qty"] == {}
     assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}  # its own engine: no model account
     sub = user.get("/api/subscriptions").json()[0]
@@ -157,14 +161,86 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
     assert acts[2]["detail"].endswith("Your own mix, not one of ours.")
 
     path = f"/api/subscriptions/{sub['id']}"
-    assert user.patch(path, json={"settings": {"cryptoSharePct": 95}}).json()["error"]["code"] == "bad_settings"
-    got = user.patch(path, json={"settings": {"cryptoSharePct": 40}}).json()  # 32% BTC, 8% ETH: Steady
-    assert got["lossLimitPct"] == 47.5 and got["settings"]["cryptoSharePct"] == 40  # the typed limit is kept
+    assert user.patch(path, json={"settings": {"btcPct": 76}}).json()["error"]["code"] == "bad_settings"
+    got = user.patch(path, json={"settings": {"btcPct": 32, "ethPct": 8}}).json()  # 32% BTC, 8% ETH: Steady
+    assert got["lossLimitPct"] == 47.5 and got["settings"]["btcPct"] == 32  # the typed limit is kept
     assert user.get("/api/activity").json()[0]["detail"] == "Settings changed."
-    assert user.patch(path, json={"settings": {"cryptoSharePct": 80}}).status_code == 200
+    assert user.patch(path, json={"settings": {"btcPct": 64, "ethPct": 16}}).status_code == 200
     r = env.client.post("/api/internal/signals", headers=ENGINE,
                         json={"signals": [signal(env, "own-1", 0.5, strategy="own-mix")]})
     assert r.status_code == 404  # your own mix has no model account, so no signals of its own
+
+
+def test_your_own_mix_takes_any_coins_and_sells_one_taken_out(env: Env, user: TestClient) -> None:
+    prices: dict[str, float] = {"BTC": 50_000, "ETH": 2000, "SOL": 100, "XRP": 2}
+    add_bars(env, prices)
+    for coin, p in prices.items():
+        env.set_price(coin, p)
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="own-mix", settings={"btcPct": 30, "ethPct": 0, "solPct": 20})
+    assert strategy_level(own_mix.SPEC, sub["settings"]) == "balanced"  # SOL: the first level that has it
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    qty = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]
+    assert set(qty) == {"BTC", "SOL"} and 199 < qty["SOL"] * 100 < 200
+    path = f"/api/subscriptions/{sub['id']}"
+    got = user.patch(path, json={"settings": {"solPct": 0, "xrpPct": 10}}).json()
+    assert strategy_level(own_mix.SPEC, got["settings"]) == "explorer"  # XRP: only Explorer has it
+    env.advance(minutes=1)
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    qty = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]
+    assert set(qty) == {"BTC", "XRP"}  # SOL, out of the mix, was sold
+    assert user.get("/api/activity").json()[0]["why"].startswith("Your settings changed, so it moved to 30% BTC, "
+                                                                 "10% XRP, 60% cash")
+
+
+def test_a_mix_all_in_coins_swaps_a_coin_with_the_cash_of_the_one_sold(env: Env, user: TestClient) -> None:
+    prices: dict[str, float] = {"BTC": 50_000, "SOL": 100, "XRP": 2}
+    add_bars(env, prices)
+    for coin, p in prices.items():
+        env.set_price(coin, p)
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="own-mix", settings={"btcPct": 50, "ethPct": 0, "solPct": 50})
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["cash"] < 1  # all in coins
+    user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"solPct": 0, "xrpPct": 50}})
+    env.advance(minutes=1)
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    sleeve = user.get("/api/subscriptions").json()[0]["sleeve"]
+    assert set(sleeve["qty"]) == {"BTC", "XRP"} and sleeve["qty"]["XRP"] * 2 > 490  # bought with SOL's cash
+
+
+def test_a_mix_saved_before_any_coins_gets_a_share_per_coin(env: Env, user: TestClient) -> None:
+    assert own_mix.COINS == TRADE_COINS  # the mix offers every coin we trade
+    subs = [subscribe(user, strategy="own-mix") for _ in range(2)]
+    with env.session() as s:  # as saved before 2026-12-06: a crypto share split between BTC and ETH
+        for sub, (crypto, split) in zip(subs, [(40, 60), (10, 25)], strict=True):
+            row = s.get(Subscription, sub["id"])
+            assert row is not None
+            row.settings = {"cryptoSharePct": crypto, "btcSplitPct": split, "bandPct": 20}
+        s.commit()
+        subscriptions.refresh_defaults(s)  # at startup
+    got = {x["id"]: x["settings"] for x in user.get("/api/subscriptions").json()}
+    first, second = (got[x["id"]] for x in subs)
+    assert (first["btcPct"], first["ethPct"], first["bandPct"], first["solPct"]) == (24, 16, 20, 0)
+    assert (second["btcPct"], second["ethPct"]) == (2, 8)  # BTC rounded to a whole percent; crypto stays 10%
+    assert "cryptoSharePct" not in first
+
+
+def test_an_old_mix_whose_btc_part_is_rounded_does_not_trade_for_it(env: Env, user: TestClient) -> None:
+    subs = [subscribe(user, strategy="own-mix") for _ in range(2)]
+    old = [({"cryptoSharePct": 35, "btcSplitPct": 50}, {"BTC": 0.175, "ETH": 0.175}),  # BTC 17.5 -> 18
+           ({"cryptoSharePct": 1, "btcSplitPct": 50}, {"BTC": 0.005, "ETH": 0.005})]  # BTC 0.5 -> 0: BTC is sold
+    with env.session() as s:
+        for sub, (settings, targets) in zip(subs, old, strict=True):
+            row = s.get(Subscription, sub["id"])
+            assert row is not None
+            row.settings = settings | {"bandPct": 20}
+            row.state = {"targets": targets, "prices": {"BTC": 50_000.0, "ETH": 2000.0}}
+        s.commit()
+        subscriptions.refresh_defaults(s)
+        rows = [s.get(Subscription, x["id"]) for x in subs]
+        assert [r.state["targets"] for r in rows if r is not None] == [{"BTC": 0.18, "ETH": 0.17},
+                                                                      {"BTC": 0.005, "ETH": 0.005}]
 
 
 def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:

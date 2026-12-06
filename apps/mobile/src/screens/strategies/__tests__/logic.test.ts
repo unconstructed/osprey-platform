@@ -22,7 +22,9 @@ import {
   mixText,
   modelRecord,
   numberProblem,
+  ownMixKey,
   ownMixTargets,
+  subscriptionCoins,
   paramRange,
   paramSteps,
   paramTexts,
@@ -62,15 +64,21 @@ describe('levels', () => {
 describe('your own mix', () => {
   const levels = riskLevels as RiskLevel[];
   const own = { own: true, level: 'steady' as const, lossLimitOptions: [5, 10, 15, 20, 25, 30, 35] };
-  it('takes its level and loss limits from the mix', () => {
-    expect(ownMixTargets({ cryptoSharePct: 70, btcSplitPct: 30 })).toEqual({ BTC: 0.21, ETH: 0.49 });
-    expect(levelFit(own, { cryptoSharePct: 80, btcSplitPct: 80 }, levels)).toEqual({ level: 'balanced', lossOptions: [5, 10, 15, 20, 25, 30, 35, 40, 45] });
-    expect(levelFit(own, { cryptoSharePct: 100, btcSplitPct: 100 }, levels)).toEqual({
+  it('takes any coins, and its level and loss limits from the mix', () => {
+    expect(ownMixKey('AERO')).toBe('aeroPct');
+    expect(ownMixTargets({ btcPct: 20, ethPct: 0, solPct: 15, bandPct: 10 })).toEqual({ BTC: 0.2, SOL: 0.15 });
+    expect(subscriptionCoins({ own: true, coins: ['BTC', 'ETH', 'SOL'] }, { btcPct: 20, solPct: 15 })).toEqual(['BTC', 'SOL']);
+    expect(subscriptionCoins({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 40 })).toEqual(['BTC', 'ETH']);
+    expect(levelFit(own, { btcPct: 64, ethPct: 16 }, levels)).toEqual({ level: 'balanced', lossOptions: [5, 10, 15, 20, 25, 30, 35, 40, 45] });
+    expect(levelFit(own, { btcPct: 20, aeroPct: 10 }, levels)).toMatchObject({ level: 'bold' });
+    expect(levelFit(own, { btcPct: 100 }, levels)).toEqual({ level: null, problem: 'No risk level allows 100% BTC. Try less in any one coin.' });
+    expect(levelFit(own, { btcPct: 60, ethPct: 50 }, levels)).toEqual({
       level: null,
-      problem: 'No risk level allows 100% BTC. Try a smaller crypto share, or a more even split of BTC and ETH.',
+      problem: 'Your coins add up to 110%. Keep them at 100% or less: the rest is cash.',
     });
-    expect(levelFit(own, {}, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
-    expect(levelFit({ ...own, own: false }, { cryptoSharePct: 100, btcSplitPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
+    expect(levelFit(own, { btcPct: 0 }, undefined)).toEqual({ level: null, problem: 'Pick at least one coin for your mix.' });
+    expect(levelFit(own, { btcPct: 25 }, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
+    expect(levelFit({ ...own, own: false }, { btcPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
   });
   it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
@@ -112,8 +120,12 @@ describe('strategy settings', () => {
     expect(mix.parts.map((p) => [p.key, Math.round(p.share * 100)])).toEqual([['BTC', 24], ['ETH', 16]]);
     // 100% BTC at Steady: capped at 60% in one coin
     expect(mixPreview({ own: false, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 80, btcSplitPct: 100 }, steady).parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.6 }]);
-    // your own mix has no level's limits
-    expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { cryptoSharePct: 100, btcSplitPct: 100 }, steady).parts[0]?.share).toBe(1);
+    // your own mix: its coins in our order, and no level's limits
+    const own = mixPreview({ own: true, coins: ['BTC', 'ETH', 'SOL'] }, { solPct: 30, btcPct: 50, ethPct: 0 }, steady);
+    expect(own.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.5 }, { key: 'SOL', label: 'SOL', share: 0.3 }]);
+    // past 100% it is drawn as typed, not scaled: the form says why it can't start
+    expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { btcPct: 60, ethPct: 50 }).parts.map((p) => p.share)).toEqual([0.6, 0.5]);
+    expect(mixPreview({ own: true, coins: ['BTC'] }, { btcPct: 100 }, steady).parts[0]?.share).toBe(1);
     const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
     expect(dip.caption).toBe('All cash while it waits. After a 3% fall');
     expect(dip.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.7 }]);

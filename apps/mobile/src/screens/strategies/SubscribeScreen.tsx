@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
 import { MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
@@ -75,7 +75,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
   const free = account.data?.free.cash;
-  const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
+  const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
   const custom = isCustom(s, settings);
 
   const blocked =
@@ -150,7 +150,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
                   {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
                 </Text>
                 <Text style={[text.fine, shared.gap8]}>
-                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.'}
                 </Text>
               </>
             ) : (

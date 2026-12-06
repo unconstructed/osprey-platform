@@ -55,7 +55,10 @@ def spec_of(slug: str) -> StrategySpec:
 
 def _settings(spec: StrategySpec, settings: dict[str, Any] | None) -> dict[str, int]:
     try:
-        return validate_settings(spec, settings)
+        out = validate_settings(spec, settings)
+        if spec.own:
+            own_mix.targets_for(out)  # your own mix: at least one coin, and at most 100% in all
+        return out
     except ValueError as e:
         raise bad_request("bad_settings", str(e)) from None
 
@@ -66,7 +69,7 @@ def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
     level = risklevels.strategy_level(spec, settings)
     if level is None:
         raise bad_request("bad_settings", f"No risk level allows {mix_text(own_mix.targets_for(settings))}. Try "
-                                          "a smaller crypto share, or a more even split of BTC and ETH.")
+                                          "less in any one coin.")
     return level
 
 
@@ -180,7 +183,8 @@ def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
 def refresh_defaults(session: Session) -> None:
     """At startup. A subscription that follows the model account runs on today's defaults, so its stored settings
     say so: a default can change between versions (the dip buyer's stop-loss went from 3% to off on 2026-12-05) and
-    the alpha has no migrations. Without this the app would show a setting nothing acts on."""
+    the alpha has no migrations. Without this the app would show a setting nothing acts on. Your own mix saved
+    before any coins (2026-12-06) gets a share per coin (own_mix.upgrade)."""
     for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(False),
                                                           Subscription.status != "stopped")):
         entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
@@ -188,6 +192,13 @@ def refresh_defaults(session: Session) -> None:
             defaults = validate_settings(entry.spec, None)
             if sub.settings != defaults:
                 sub.settings = defaults
+    for sub in session.scalars(select(Subscription).where(Subscription.strategy == own_mix.SPEC.slug)):
+        if "cryptoSharePct" in sub.settings:
+            sub.settings = validate_settings(own_mix.SPEC, own_mix.upgrade(sub.settings))
+            held = {c for c, t in (sub.state or {}).get("targets", {}).items() if t > 0}
+            new = own_mix.targets_for(sub.settings)
+            if held and set(new) == held:  # only BTC's part rounded: the same mix, so no trade for the change
+                sub.state = {**sub.state, "targets": new}
     session.commit()
 
 
@@ -261,7 +272,8 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
             if quote is None or (coin in quiet and prices.price(coin, now) is None):  # owed till prices are back
                 catchup.note(session, sub, coin, target, reason, "prices_offline", now, coin in quiet)
                 continue
-            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
+            # Sized again when it runs: a buy that waits for the sells' cash still goes in the plan.
+            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price, cash_now=False)
             if sized is None:  # nothing to trade: nothing owed
                 catchup.note(session, sub, coin, target, reason, None, now, coin in quiet)
             else:
