@@ -292,16 +292,20 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   - `price_drop`: buy `usd` of a coin when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times
     per coin.
   - `buy_at_price` (one coin): buy `usd` of it once, when its price is `price` (USD, up to six decimals) or lower;
-    a stop-loss and an optional take-profit on the lot, like the others. Changing its coin or price arms it again.
+    a stop-loss and an optional take-profit on the lot, like the others. Changing its coin or price arms it again
+    and cancels an ask still waiting at the old one.
     The builder offers 5%, 10% and 20% below the live price, or any price typed; one at or above the live price
     buys at the next check.
   - `take_profit` (sells only): sell `sellPct`% of what the free pool holds of a coin when the price is `risePct`
     above what was paid, and again at each further `risePct` rise above the price it last sold at. "What was paid"
-    is the account's average cost of the coin it still holds, oldest bought sold first, fees in (as in the tax
-    export, section 10), across pots.
+    is the free pool's own average cost of the coin it still holds, oldest bought sold first, fees in (as in the tax
+    export, section 10); a stopped strategy's coins count at what the strategy paid, from when they moved there.
+    A strategy's own coins never count.
   - `trailing_stop` (sells only): sell all the free pool holds of a coin when the price falls `trailPct` from its
-    highest since it was bought (since the rule was made, if earlier; the API keeps about 7 days of 5-minute
-    candles, and the rule keeps the high it has seen). Approved later, it sells all there is then.
+    highest since the free pool began holding it (since the rule was made, if later; the API keeps about 7 days of
+    5-minute candles, and the rule keeps the high it has seen). Once the free pool has held none (a sale left under
+    $1), a new buy starts a new high, also while the rule was paused or the coin off it. Approved later, it sells all
+    there is then.
   - Rules that only sell sell what the free pool holds of a coin, whoever bought it there (by hand or a rule), and
     open no lots; in Auto-trade they need the permission but none of their coins in it. Held under $1, they wait.
   - A coin taken off a rule keeps its open lots' stop-loss (and take-profit) until they are sold.
