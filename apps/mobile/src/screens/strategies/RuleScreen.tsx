@@ -91,12 +91,12 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
       key={rule.id}
       template={template}
       coins={coins}
-      n={3}
+      n={template.buys ? 3 : 2}
       initial={valuesOf(rule)}
       disabledReason={(v) => (Object.keys(patchOf(v)).length ? null : 'Nothing changed yet.')}
       onSubmit={(v) => void save(v)}
     >
-      {({ fields, values, problem, submit, reset }) => {
+      {({ fields, values, problem, submit, reset, next }) => {
         // Undo and Save come up in the thumb zone once something differs from the saved rule.
         const pinned = saved ? (
           <SavedBar label="Changes saved" />
@@ -122,6 +122,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
               </Card>
             </Section>
 
+            {template.buys ? (
             <Section n="02" title="Open lots" hint={<Hint id="openLots" />}>
               {rule.lots.length === 0 ? (
                 <Card padded>
@@ -140,19 +141,21 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
                 </Card>
               )}
             </Section>
-
+            ) : null}
 
             {fields}
 
-            <Section n="08" title="Its trades">
+            <Section n={String(next).padStart(2, '0')} title="Its trades">
               <Loaded q={activity} label="Loading its trades" skeleton={<RowsSkeleton label="Loading its trades" rows={2} />}>
                 {(list) => <FillRows entries={fillsOf(list, { ruleId: rule.id }).slice(0, 20)} empty="No trades yet by this rule." />}
               </Loaded>
             </Section>
 
-            <Section n="09" title="Pause or delete">
+            <Section n={String(next + 1).padStart(2, '0')} title="Pause or delete">
               <Card padded>
-                <Text style={text.body}>{on ? 'Pausing stops its buys and its stop-loss sells until you resume.' : 'Resume to let it trade again.'}</Text>
+                <Text style={text.body}>
+                  {!on ? 'Resume to let it trade again.' : template.buys ? 'Pausing stops its buys and its stop-loss sells until you resume.' : 'Pausing stops its sells until you resume.'}
+                </Text>
                 <Button label={on ? 'Pause' : 'Resume'} icon={on ? 'pause' : 'play'} variant="secondary" onPress={() => void toggle()} loading={busy && !deleting} style={shared.gap16} />
                 <Button label="Delete this rule" variant="danger" onPress={() => setDeleting(true)} style={shared.gap16} />
               </Card>

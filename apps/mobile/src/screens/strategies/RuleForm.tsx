@@ -5,14 +5,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
-import { AmountField, Button, Card, Choices, Led, Section, TextField } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Choices, Led, Section, TextField } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { defaultRuleName, listText, paramRange, paramSteps, paramTexts, permissionNeed, readRule, ruleSummary, type RuleParams, type TemplateParam } from './logic';
-import { ModeChoice, NumberSetting, permissionText, shared, type Mode } from './parts';
+import { ModeChoice, NumberSetting, permissionText, PriceSetting, shared, type Mode } from './parts';
 
 export type RuleValues = { coins: TradeCoin[]; params: RuleParams; mode: Mode; name: string };
 
@@ -29,11 +29,22 @@ export type RuleFormParts = {
   submit: () => void;
   /** Back to the values it started with. */
   reset: () => void;
+  /** The number for the screen's next section after the form's own. */
+  next: number;
 };
 
+/** What the Coins section says about how a rule of this kind uses its coins. */
+function coinsNote(template: RuleTemplate): string {
+  if (!template.buys) {
+    return 'Each coin is watched on its own with the settings below. It sells only what your free pool holds of it (coins you bought by hand or with a rule, not a strategy’s), and needs no coin in the auto-trading permission.';
+  }
+  if (template.oneCoin) return 'It watches this coin’s price and buys once, with your free cash, when it gets there.';
+  return 'Each coin is watched on its own with the settings below, as if it had its own rule: its own buys and its own limits. It buys with your free cash.';
+}
+
 /**
- * The rule builder: its coins, each setting as quick picks and a field for your own value (or an amount), the stop-loss
- * (required, and it says why), mode and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
+ * The rule builder: its coins (one, for a rule that buys at a price), each setting as quick picks and a field for your
+ * own value (or an amount, or a price), the stop-loss (required on a rule that buys, and it says why), mode and name. Used to make a rule and to change one. It hands `children` its sections and what the screen's pinned
  * button needs, so the screen can keep that button in the thumb zone.
  */
 export function RuleForm({
@@ -77,7 +88,8 @@ export function RuleForm({
       else next[key] = value;
       return next;
     });
-  const need = mode === 'auto' && picked.length && permission.data ? permissionNeed(picked, permission.data) : null;
+  // A rule that only sells needs the permission but none of its coins in it.
+  const need = mode === 'auto' && picked.length && permission.data ? permissionNeed(template.buys ? picked : [], permission.data) : null;
   const read = readRule(template, picked, base, texts);
   const params = read.params;
   const values = { coins: picked, params, mode, name };
@@ -97,6 +109,10 @@ export function RuleForm({
     />
   );
   const num = (n: number) => String(n).padStart(2, '0');
+  // Sections in order, numbered from n; a rule that only sells has no stop-loss.
+  const stopLoss = template.params.find((p) => p.key === 'stopLossPct');
+  const at = { coins: n, settings: n + 1, stopLoss: n + 2, mode: stopLoss ? n + 3 : n + 2 };
+  const nameAt = at.mode + 1;
   const initialUsd = usdParam && typeof initial.params[usdParam.key] === 'number' ? String(initial.params[usdParam.key]) : '';
   const reset = () => {
     setPicked(initial.coins);
@@ -109,17 +125,19 @@ export function RuleForm({
 
   const fields = (
     <>
-      <Section n={num(n)} title="Coins" meta={<Text style={text.label}>{picked.length === 1 ? '1 coin' : `${picked.length} coins`}</Text>}>
+      <Section n={num(at.coins)} title={template.oneCoin ? 'Coin' : 'Coins'} meta={template.oneCoin ? undefined : <Text style={text.label}>{picked.length === 1 ? '1 coin' : `${picked.length} coins`}</Text>}>
         <Card padded>
-          <Choices<TradeCoin> label="Pick one or more" options={[...coins, ...gone]} values={picked} onChange={setPicked} />
-          <Text style={[text.fine, shared.gap8]}>
-            Each coin is watched on its own with the settings below, as if it had its own rule: its own buys and its own limits. It buys with your free cash.
-          </Text>
+          {template.oneCoin ? (
+            <Choice<TradeCoin> label="Pick one" options={[...coins, ...gone]} value={picked[0]} onChange={(c) => setPicked([c])} />
+          ) : (
+            <Choices<TradeCoin> label="Pick one or more" options={[...coins, ...gone]} values={picked} onChange={setPicked} />
+          )}
+          <Text style={[text.fine, shared.gap8]}>{coinsNote(template)}</Text>
           {goneProblem ? <Text style={[text.body, shared.gap8, shared.ink]}>{goneProblem}</Text> : null}
         </Card>
       </Section>
 
-      <Section n={num(n + 1)} title="Settings">
+      <Section n={num(at.settings)} title="Settings">
         <Card padded>
           <View style={shared.stack}>
             {template.params
@@ -145,6 +163,18 @@ export function RuleForm({
                     </View>
                   );
                 }
+                if (p.unit === 'price') {
+                  return (
+                    <PriceSetting
+                      key={p.key}
+                      label={p.label}
+                      coin={picked[0]}
+                      range={paramRange(p)}
+                      value={texts[p.key] ?? ''}
+                      onChange={(t) => setTexts((old) => ({ ...old, [p.key]: t }))}
+                    />
+                  );
+                }
                 return setting(p);
               })}
           </View>
@@ -152,18 +182,16 @@ export function RuleForm({
         </Card>
       </Section>
 
-      {template.params
-        .filter((p) => p.key === 'stopLossPct')
-        .map((p) => (
-          <Section key={p.key} n={num(n + 2)} title="Stop-loss" hint={<Hint id="stopLoss" />} meta={<Text style={text.label}>Required</Text>}>
-            <Card padded>
-              {setting(p)}
-              <Text style={[text.body, shared.gap8]}>{STOP_LOSS_WHY}</Text>
-            </Card>
-          </Section>
-        ))}
+      {stopLoss ? (
+        <Section n={num(at.stopLoss)} title="Stop-loss" hint={<Hint id="stopLoss" />} meta={<Text style={text.label}>Required</Text>}>
+          <Card padded>
+            {setting(stopLoss)}
+            <Text style={[text.body, shared.gap8]}>{STOP_LOSS_WHY}</Text>
+          </Card>
+        </Section>
+      ) : null}
 
-      <Section n={num(n + 3)} title="How it trades" hint={<Hint id="howItTrades" />}>
+      <Section n={num(at.mode)} title="How it trades" hint={<Hint id="howItTrades" />}>
         <Card padded>
           <ModeChoice value={mode} onChange={setMode} />
           {need ? (
@@ -178,7 +206,7 @@ export function RuleForm({
         </Card>
       </Section>
 
-      <Section n={num(n + 4)} title="Name">
+      <Section n={num(nameAt)} title="Name">
         <Card padded>
           <TextField label="Name (optional)" value={name} onChange={setName} placeholder={!read.problem ? defaultRuleName(template.template, params, picked) : 'A name for this rule'} maxLength={60} />
           {!problem ? (
@@ -192,7 +220,7 @@ export function RuleForm({
     </>
   );
 
-  return children({ fields, values, problem, submit: () => onSubmit(values), reset });
+  return children({ fields, values, problem, submit: () => onSubmit(values), reset, next: nameAt + 1 });
 }
 
 const styles = StyleSheet.create({

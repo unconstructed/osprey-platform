@@ -48,7 +48,11 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
             <Section n="01" title={template.name}>
               <Card padded>
                 <Text style={text.body}>{template.summary}</Text>
-                <Text style={[text.fine, shared.gap8]}>Rules buy with your free cash and sell only what they bought. Pretend money.</Text>
+                <Text style={[text.fine, shared.gap8]}>
+                  {template.buys
+                    ? 'Rules buy with your free cash and sell only what they bought. Pretend money.'
+                    : 'It sells coins your free pool holds, whoever bought them there: you or a rule. Pretend money.'}
+                </Text>
               </Card>
             </Section>
             {fields}

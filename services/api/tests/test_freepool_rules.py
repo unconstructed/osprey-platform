@@ -8,12 +8,15 @@ from typing import Any
 import pytest
 from conftest import Env, save_fixture
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_trading_risk import kinds
 
 from osprey_api import scheduler
 from osprey_api.freepool import rules
-from osprey_api.models import Rule
+from osprey_api.models import Account, Approval, Permission, Rule
 from osprey_api.prices import Candle
+from osprey_api.trading.intent import TradeIntent
+from osprey_api.trading.router import submit
 
 DIP = {"coin": "BTC", "dropPct": 5, "lookbackDays": 1, "buyPctOfCash": 10, "furtherDropPct": 5, "maxPctOfCash": 25,
        "stopLossPct": 30}
@@ -78,10 +81,12 @@ def test_validation_has_plain_messages(env: Env, user: TestClient) -> None:
     assert no_coins.json()["error"]["message"] == "This rule doesn't have a setting called coin."
     assert err("price_drop", DROP | {"windowHours": None}) == "Please pick the time window."
     assert err("price_drop", DROP | {"lookbackDays": 3}) == "This rule doesn't have a setting called lookbackDays."
-    assert err("sell_the_rip", DROP) == "Pick a rule: Buy the dip or Price drop."
+    assert err("sell_the_rip", DROP) == ("Pick a rule: Buy the dip, Price drop, Buy at a price, Take profit or "
+                                         "Trailing stop.")
     templates = user.get("/api/rules/templates").json()
-    assert [t["template"] for t in templates] == ["buy_the_dip", "price_drop"] and all(t["placeholder"]
-                                                                                      for t in templates)
+    assert [(t["template"], t["buys"], t["oneCoin"]) for t in templates] == [
+        ("buy_the_dip", True, False), ("price_drop", True, False), ("buy_at_price", True, True),
+        ("take_profit", False, False), ("trailing_stop", False, False)] and all(t["placeholder"] for t in templates)
 
     rule = make_rule(user, "price_drop", DROP | {"takeProfitPct": 8}, mode="approve")
     assert rule["name"] == "Buy ETH after a 5% drop" and rule["status"] == "active" and rule["lots"] == []
@@ -304,13 +309,198 @@ def test_a_later_coins_failure_keeps_what_an_earlier_coins_trade_wrote(env: Env,
     bar(env, "BTC", 50_000, timedelta(hours=1))
     make_rule(user, "price_drop", DROP | {"coins": ["BTC", "ETH"], "usd": 1000, "stopLossPct": 10})
     run(env, 47_000)  # a BTC lot
-    real = rules._buy_action
+    real = rules._trigger
 
     def eth_fails(session: Any, rule: Any, acc: Any, now: Any, coin: str) -> Any:
         if coin == "ETH":
             raise RuntimeError("ETH's check failed")
         return real(session, rule, acc, now, coin)
 
-    monkeypatch.setattr(rules, "_buy_action", eth_fails)
+    monkeypatch.setattr(rules, "_trigger", eth_fails)
     run(env, 42_000)  # BTC's stop-loss sells, then ETH's check fails: the lot stays closed, so it is never sold twice
     assert rule_now(user)["lots"] == [] and [x["side"] for x in fills(user)] == ["buy", "sell"]
+
+
+# --- Buy at a price, Take profit, Trailing stop (2026-12-06) ---
+
+def hand(user: TestClient, side: str, usd: float, coin: str = "BTC", sell_all: bool = False) -> None:
+    r = user.post("/api/trades", json={"coin": coin, "side": side, "usd": usd, "all": sell_all})
+    assert r.status_code == 200, r.text
+
+
+def free_btc(user: TestClient) -> float:
+    out: float = user.get("/api/account").json()["free"]["qty"].get("BTC", 0)
+    return out
+
+
+def test_buy_at_price_buys_once_and_a_new_price_arms_it_again(env: Env, user: TestClient) -> None:
+    assert rules.price_text(60_000) == "$60,000" and rules.price_text(60_000.5) == "$60,000.5"
+    assert rules.price_text(0.12345) == "$0.12345" and rules.price_text(0.00001) == "$0.00001"
+    user.post("/api/permission/grant")
+    at = {"usd": 100, "price": 45_000, "stopLossPct": 10}
+    r = user.post("/api/rules", json=body("buy_at_price", at | {"coins": ["BTC", "ETH"]}))
+    assert r.json()["error"]["message"] == "Pick one coin: this rule buys that coin at the price you pick."
+    r = user.post("/api/rules", json=body("buy_at_price", {"coin": "BTC", "usd": 100, "stopLossPct": 10}))
+    assert r.json()["error"]["message"] == "Please pick the price to buy at."
+    rule = make_rule(user, "buy_at_price", at | {"coin": "BTC"})
+    assert rule["name"] == "Buy BTC at $45,000"
+    run(env, 46_000)
+    run(env, 45_000)  # at the price: buys
+    run(env, 44_000)  # once
+    assert [(f["side"], f["usd"]) for f in fills(user)] == [("buy", 100)] and len(rule_now(user)["lots"]) == 1
+    assert fills(user)[0]["why"] == ('Your rule "Buy BTC at $45,000": BTC is at $45,000.00, at or below the $45,000 '
+                                     "you picked.")
+    user.patch(f"/api/rules/{rule['id']}", json={"params": {"stopLossPct": 12}})  # not a new price: still done
+    run(env, 43_000)
+    assert len(fills(user)) == 1
+    patched = user.patch(f"/api/rules/{rule['id']}", json={"params": {"price": 42_500.5}}).json()
+    assert patched["name"] == "Buy BTC at $42,500.5"  # our name follows the price
+    run(env, 42_000)  # a new price arms it again
+    assert [f["side"] for f in fills(user)] == ["buy", "buy"] and len(rule_now(user)["lots"]) == 2
+
+
+def test_take_profit_sells_part_when_up_from_what_you_paid_and_again_each_rise(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    env.set_price("BTC", 50_000)
+    hand(user, "buy", 1000)  # 0.01994 BTC: about $50,150 a coin with the fee
+    rule = make_rule(user, "take_profit", {"coin": "BTC", "risePct": 20, "sellPct": 25})
+    assert rule["name"] == "Take profit on BTC at +20%" and "stopLossPct" not in rule["params"]
+    run(env, 60_100)  # 19.8% above what was paid: not yet
+    assert len(fills(user)) == 1
+    run(env, 60_200)
+    sold = fills(user)[-1]
+    assert sold["side"] == "sell" and 300 <= sold["usd"] <= 301  # a quarter of 0.01994 BTC
+    assert sold["why"] == ('Your rule "Take profit on BTC at +20%": take profit. BTC is 20.0% above the $50,150.45 '
+                           "you paid.")
+    run(env, 70_000)  # the next sale is 20% above the last one ($72,240)
+    assert len(fills(user)) == 2
+    run(env, 72_300)
+    assert fills(user)[-1]["why"].endswith("and above the $60,200.00 it last sold at.") and len(fills(user)) == 3
+    hand(user, "sell", 1, sell_all=True)  # holds none: it starts over
+    run(env, 72_300)
+    hand(user, "buy", 1000)  # paid $72,517 a coin this time
+    run(env, 80_000)
+    assert len(fills(user)) == 5  # nothing: 10.3% above what was paid
+    run(env, 87_100)  # 20.1% above: the old sale at $72,300 no longer counts
+    assert fills(user)[-1]["side"] == "sell" and len(fills(user)) == 6
+
+
+def test_trailing_stop_sells_all_after_a_fall_from_its_high(env: Env, user: TestClient) -> None:
+    env.set_price("BTC", 50_000)
+    hand(user, "buy", 1000)
+    rule = make_rule(user, "trailing_stop", {"coins": ["BTC", "ETH"], "trailPct": 10}, mode="approve")
+    assert rule["name"] == "Trailing stop on BTC and ETH at 10%"
+    run(env, 50_000)
+    run(env, 60_000)
+    bar(env, "BTC", 62_000, timedelta(minutes=1))  # a high between two checks counts too
+    run(env, 56_000)  # 9.7% below $62,000
+    assert user.get("/api/approvals?status=pending").json() == []
+    run(env, 55_700)  # 10.2% below: asks, and sells everything once approved
+    pending = user.get("/api/approvals?status=pending").json()
+    assert len(pending) == 1 and pending[0]["side"] == "sell" and pending[0]["coin"] == "BTC"
+    run(env, 55_000)  # waits for the answer: no second ask
+    assert len(user.get("/api/approvals?status=pending").json()) == 1
+    r = user.post(f"/api/approvals/{pending[0]['id']}/approve")
+    assert r.status_code == 200, r.text
+    assert free_btc(user) == 0 and fills(user)[-1]["why"] == (  # the price fell again before the OK
+        'Your rule "Trailing stop on BTC and ETH at 10%": trailing stop. BTC is 10.2% below $62,000.00, its highest '
+        "since you bought it. Re-sized from $1,110.65 to $1,096.70: what it sells is worth at today's price.")
+    run(env, 40_000)  # holds none: nothing, and its high is forgotten
+    with env.session() as s:
+        row = s.get(Rule, rule["id"])
+        assert row is not None and row.state["trails"] == {}
+
+
+def test_sell_rules_need_no_coin_in_the_permission(env: Env, user: TestClient) -> None:
+    env.set_price("SOL", 100)
+    hand(user, "buy", 500, coin="SOL")
+    make_rule(user, "trailing_stop", {"coin": "SOL", "trailPct": 5})
+    run(env, 100, coin="SOL")
+    run(env, 90, coin="SOL")  # Auto-trade, no permission yet: blocked
+    assert [f["side"] for f in fills(user)] == ["buy"]
+    user.post("/api/permission/grant")
+    with env.session() as s:  # a permission that covers only BTC: a sell back to cash still goes through
+        p = s.scalars(select(Permission)).one()
+        p.allowed_coins = ["BTC"]
+        s.commit()
+    run(env, 90, coin="SOL", minutes=60 * 24)  # the next day: tried again
+    assert [f["side"] for f in fills(user)] == ["buy", "sell"]
+
+
+def test_trailing_stop_starts_over_with_a_new_holding_after_a_pause_or_a_coin_change(env: Env,
+                                                                                     user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    env.set_price("BTC", 50_000)
+    hand(user, "buy", 1000)
+    rule = make_rule(user, "trailing_stop", {"coins": ["BTC", "ETH"], "trailPct": 10})
+    run(env, 60_000)  # its high: $60,000
+    user.patch(f"/api/rules/{rule['id']}", json={"status": "paused"})
+    hand(user, "sell", 1, sell_all=True)  # sold by hand, then bought again lower, while it was paused
+    run(env, 40_000)
+    hand(user, "buy", 1000)
+    user.patch(f"/api/rules/{rule['id']}", json={"status": "active"})
+    run(env, 40_000)  # a new holding: its high starts at $40,000, not the old $60,000
+    assert fills(user)[-1]["side"] == "buy"
+    user.patch(f"/api/rules/{rule['id']}", json={"coins": ["ETH"]})  # the same with BTC taken off and put back
+    hand(user, "sell", 1, sell_all=True)
+    run(env, 30_000)
+    hand(user, "buy", 1000)
+    user.patch(f"/api/rules/{rule['id']}", json={"coins": ["BTC", "ETH"]})
+    run(env, 30_000)
+    assert fills(user)[-1]["side"] == "buy"
+    run(env, 26_900)  # 10.3% below the new high: sells
+    assert fills(user)[-1]["side"] == "sell" and free_btc(user) == 0
+
+
+def test_take_profit_counts_what_the_free_pool_paid_and_a_stopped_strategys_coins(env: Env,
+                                                                                    user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    env.set_price("BTC", 30_000)
+    r = user.post("/api/subscriptions", json={"strategy": "steady-mix", "allocationUsd": 1000, "mode": "approve"})
+    assert r.status_code == 200, r.text
+    sub = r.json()["id"]
+    with env.session() as s:  # the strategy buys BTC cheaper than the free pool will
+        acc = s.scalars(select(Account)).one()
+        res = submit(s, TradeIntent(account_id=acc.id, pool=sub, coin="BTC", side="buy", usd_cents=90_000,
+                                    source="manual", why="test"), env.clock.now())
+        assert res.status == "filled", res
+    env.set_price("BTC", 50_000)
+    hand(user, "buy", 1000)  # the free pool's BTC: about $50,150 a coin
+    make_rule(user, "take_profit", {"coin": "BTC", "risePct": 20, "sellPct": 25})
+    run(env, 49_000)  # below what the free pool paid: nothing (the strategy's cheaper coins don't count)
+    assert len(fills(user)) == 2
+    assert user.delete(f"/api/subscriptions/{sub}").status_code == 200  # its coins move to the free pool
+    run(env, 49_000)  # now they count, at what the strategy paid (its buy was capped at $600.72): $1,600.72 in all
+    assert fills(user)[-1]["side"] == "sell"
+    assert "22.2% above the $40,114.27 you paid." in fills(user)[-1]["why"]
+
+
+def test_take_profit_asks_once_a_day_even_when_what_was_paid_moves(env: Env, user: TestClient) -> None:
+    env.set_price("BTC", 50_000)
+    hand(user, "buy", 1000)
+    make_rule(user, "take_profit", {"coin": "BTC", "risePct": 20, "sellPct": 25}, mode="approve")
+    run(env, 80_000)
+    pending = user.get("/api/approvals?status=pending").json()
+    assert len(pending) == 1
+    user.post(f"/api/approvals/{pending[0]['id']}/skip")
+    hand(user, "buy", 1000)  # what was paid moves: still not asked again today
+    run(env, 80_000)
+    assert user.get("/api/approvals?status=pending").json() == []
+    run(env, 80_000, minutes=60 * 24)  # the next day: asked again
+    assert len(user.get("/api/approvals?status=pending").json()) == 1
+
+
+def test_buy_at_price_a_new_price_cancels_the_ask_at_the_old_one(env: Env, user: TestClient) -> None:
+    rule = make_rule(user, "buy_at_price", {"coin": "BTC", "usd": 100, "price": 45_000, "stopLossPct": 10},
+                     mode="approve")
+    run(env, 44_000)
+    assert len(user.get("/api/approvals?status=pending").json()) == 1
+    user.patch(f"/api/rules/{rule['id']}", json={"params": {"price": 40_000}})
+    assert user.get("/api/approvals?status=pending").json() == []
+    with env.session() as s:
+        a = s.scalars(select(Approval)).one()
+        assert (a.status, a.status_reason) == ("skipped", "Cancelled when you changed this rule's coin or price.")
+    run(env, 41_000)
+    assert user.get("/api/approvals?status=pending").json() == []
+    run(env, 40_000)  # at the new price: asks
+    assert len(user.get("/api/approvals?status=pending").json()) == 1

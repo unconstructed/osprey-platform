@@ -7,7 +7,7 @@ import { Card, Choice, Choices, PRETEND_TRADE, Row } from '../../components/ui';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
 import { color, font, radius, shadow, text } from '../../theme';
-import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
 
@@ -191,6 +191,62 @@ export function NumberSetting({
         style={styles.gap8}
       />
       {help ? <Text style={[text.fine, styles.gap4]}>{help}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * A price to buy one coin at: picks a set % below its live price, or your own price typed. Says how far below the live
+ * price it is, and that one at or above it buys at the next check.
+ */
+export function PriceSetting({
+  label,
+  coin,
+  range,
+  value,
+  onChange,
+}: {
+  label: string;
+  coin: TradeCoin | undefined;
+  range: NumberRange;
+  /** The field's text. */
+  value: string;
+  onChange: (text: string) => void;
+}) {
+  const id = useId();
+  const { quotes } = usePrices();
+  const now = coin ? quotes[coin]?.price : undefined;
+  const n = parseNumber(value, range);
+  const picked = now && n !== null ? PRICE_PICKS.find((pct) => pricePick(now, pct) === n) : undefined;
+  const where =
+    !now || n === null
+      ? ''
+      : n < now
+        ? ` That’s ${formatPct(((now - n) / now) * 100, 1)} below.`
+        : ' That’s at or above it, so it buys at the next check (about a minute).';
+  return (
+    <View>
+      {now ? (
+        <Choice<number> label={label} options={PRICE_PICKS} value={picked} onChange={(pct) => onChange(String(pricePick(now, pct)))} format={(pct) => `${pct}% below`} />
+      ) : (
+        <Text style={text.label}>{label}</Text>
+      )}
+      <Field
+        label={`${label}, your own price in dollars`}
+        hideLabel
+        size="text"
+        nativeID={`price${id}`}
+        prefix="$"
+        value={value}
+        onChangeText={onChange}
+        error={value.trim() === '' ? null : numberProblem(value, range, 'price')}
+        hint={now ? `${coin} is ${formatPrice(now)} now.${where}` : coin ? `No live price for ${coin} right now.` : 'Pick a coin first.'}
+        keyboardType="decimal-pad"
+        inputMode="decimal"
+        placeholder="Your own price"
+        maxLength={16}
+        style={styles.gap8}
+      />
     </View>
   );
 }

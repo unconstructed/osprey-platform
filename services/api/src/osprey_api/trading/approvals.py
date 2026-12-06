@@ -116,9 +116,10 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
                 res = router.not_traded(session, user_key, intent, now, v.status, v.code or v.status,
                                         v.reason or risk.CHECK_FAILED)
             else:
+                why = ("what it sells is worth at today's price" if a.pool_key == "free"
+                       else "to match the strategy's target at today's price")
                 notes = [] if intent.usd_cents == a.usd_cents else [
-                    f"Re-sized from {router.money(a.usd_cents)} to {router.money(intent.usd_cents)} to match the "
-                    "strategy's target at today's price."]
+                    f"Re-sized from {router.money(a.usd_cents)} to {router.money(intent.usd_cents)}: {why}."]
                 notes += [v.note] if v.note else []
                 intent = replace(intent, usd_cents=v.usd_cents or intent.usd_cents,
                                  why=" ".join([intent.why, *notes]))
@@ -155,12 +156,15 @@ def _resized(session: Session, a: Approval, price: Decimal) -> int:
 
 
 def _free_sell_qty(session: Session, a: Approval) -> int | None:
-    """The coins (qty_e12) a free-pool sell sells: a rule's lot (what the free pool still holds of it). None for any
-    other sell (it keeps its amount)."""
+    """The coins (qty_e12) a free-pool sell sells: a rule's lot (what the free pool still holds of it), or all the
+    free pool holds for a rule's sell of everything (a trailing stop: "all"). None for any other sell (it keeps its
+    amount)."""
     held = accounts.holdings(session, accounts.free_pool(session, a.account_id).id).get(a.coin, 0)
     if a.source == "rule" and a.rule_id:
         rule = session.get(Rule, a.rule_id)
         lot_id = (rule.state or {}).get("selling", {}).get(a.id) if rule else None
+        if lot_id == "all":
+            return held
         lot = session.get(RuleLot, lot_id) if lot_id else None
         return None if lot is None else min(lot.qty_e12, held)
     return None
