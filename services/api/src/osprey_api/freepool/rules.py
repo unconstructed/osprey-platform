@@ -53,8 +53,10 @@ class Param:
     optional: bool = False
 
 
-STOP_LOSS = Param("a stop-loss (how far below the buy price to sell)", "Stop-loss", 1, 50, "%", 10)
-TAKE_PROFIT = Param("a take-profit (how far above the buy price to sell)", "Take-profit (optional)", 1, 100, "%",
+# Every exit is at least 2% from the buy price: below that, the fees on the buy and the sell (about 0.6%) take most
+# of the move (owner, 2026-12-06). The coming trailing stop follows the same rule.
+STOP_LOSS = Param("a stop-loss (how far below the buy price to sell)", "Stop-loss", 2, 50, "%", 10)
+TAKE_PROFIT = Param("a take-profit (how far above the buy price to sell)", "Take-profit (optional)", 2, 100, "%",
                     None, optional=True)
 TEMPLATES: dict[str, dict[str, Any]] = {
     "buy_the_dip": {"name": "Buy the dip", "summary": "Buys when a coin falls from its recent high, and again at "
@@ -253,6 +255,26 @@ def update(session: Session, user: User, rule: Rule, now: datetime, *, template:
         _ledger(session, rule, now, "Rule paused" if status == "paused" else "Rule changed")
         session.commit()
     return rule
+
+
+def raise_to_minimums(session: Session, now: datetime) -> None:
+    """At startup. A rule's stop-loss or take-profit under the lowest (2%, owner 2026-12-06) moves up to it, and
+    Activity and the inbox say so."""
+    for rule in session.scalars(select(Rule).where(Rule.status != "deleted")):
+        params, raised = dict(rule.params), []
+        for key, p in (("stopLossPct", STOP_LOSS), ("takeProfitPct", TAKE_PROFIT)):
+            v = params.get(key)
+            if isinstance(v, int | float) and not isinstance(v, bool) and v < p.lo:
+                params[key] = int(p.lo)
+                raised.append(f"{p.label.removesuffix(' (optional)')} {_fmt(p.lo, p.unit)} (was {_fmt(v, p.unit)})")
+        if raised:
+            rule.params = params
+            _ledger(session, rule, now, "Rule changed")
+            ledger.add_inbox(session, user_key=rule.user_key, kind="settings_raised", now=now,
+                             title=f"We raised a setting of your rule {rule.name}",
+                             body=f"{'; '.join(raised)}. That's the new lowest: below it, the fees on the buy and the "
+                                  "sell take most of the move. You can change it in the rule's settings.")
+    session.commit()
 
 
 def delete(session: Session, user: User, rule: Rule, now: datetime) -> None:

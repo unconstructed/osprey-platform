@@ -139,6 +139,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    - *Wallet permission (Auto only):* an active, unexpired permission; for buys, the coin in its `allowedCoins`
      (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps, if it
      has any. Without one, the trade is blocked and the inbox says how to turn it on.
+   - *Fee budget, last:* a sleeve's buy fits its fee budget (section 7: once used up, at most one buy a week). Last,
+     so it holds a buy back only when nothing else stops it; a buy the customer approves passes, as the budget
+     decided whether to ask.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules and recurring buys). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
@@ -165,12 +168,34 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 1-100 (3), stopLossPct 0-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
-| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
-| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 1-720 (24) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
+| `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
+| `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 
   Every subscription also has `lossLimitPct` (typed, 1 to 95, one decimal; `lossLimitOptions` are quick picks in
   steps of 5 up to the level's drawdown budget, and the budget is the default and our recommendation): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
+- **Fees** (owner, 2026-12-06: keep frequent trading from losing the money to fees, without stalling strategies).
+  Every exit a strategy or rule sets (take-profit, stop-loss, and the coming trailing stop) is at least 2% from the
+  buy price: below that, the fees on the buy and the sell (about 0.6%) take most of the move. Momentum switches at
+  most every 6 hours, and keeps a coin it holds until the coin falls two places below the cut (out of the top 5 when
+  it holds 3). Rebalancers (Steady mix, Your own mix) are unchanged: they trade only the drift. A setting where 0
+  turns it off (the dip buyer's stop-loss) has `off: true`. At startup the API raises a subscription's or rule's
+  own value below a new lowest to it, like a change the customer made (what it was owed is forgotten), with an
+  Activity entry and an inbox message. Each subscription shows its fees in the last 30 days (`fees30dUsd`) beside
+  its gain. Step B, the **fee budget**, slows a strategy and never stops it: `feeBudgetPct` (typed, 0.1 to 10, one
+  decimal; quick picks 0.5, 1, 2, 5; default and our recommendation 1) of the sleeve's value in any 30 days. Once its
+  fees reach it, the strategy buys at most once a week (buys made or asked for at the same moment count once, and an
+  ask still waiting for an OK counts as a buy) until they are back under it; sells always pass. A buy it holds back
+  is "Not traded" in Activity (`fee_budget`, saying until when, in UTC), with one inbox message per week, and is owed
+  (catch-up, below): made in one trade, to the latest target at that day's price, by the retry job once the budget
+  allows, with the strategy's next buy if that comes first (the same moment), or at once when the customer raises
+  the budget. Stored
+  in its own table, `fee_budgets` (no row: the default), as the alpha has no migrations. The subscription shows the
+  budget (`feeBudgetUsd`) and, while the week's buy is made, `nextBuyAt`.
+  Osprey charges no fee per trade (owner, 2026-12-06): when prices are set, a flat or small yearly fee, so Osprey
+  never earns more when customers trade more. Asked of the lab (owner, 2026-12-06): what fees cost each strategy
+  over a long test, losing trades included; setting limits and buffers such that at its fastest setting fees take at
+  most a third of what it earns before fees; and each strategy's recommended fee budget.
 - **The engine** (`services/engine`) runs one Nautilus `LiveNode` per strategy: Coinbase market data (public, no
   keys), the Sandbox execution client as the **model account** (10,000 USD, fee 0.3%), and a Nautilus `Strategy`
   that, on each 5-minute bar, calls the same `decide()` with the default settings, trades the model account to the
@@ -213,9 +238,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   the strategy has dropped: one waiting trade per strategy and coin, the newest ("Replaced: ..." in Activity). Causes: Pause everything or a loss-limit pause (also a strategy's
   approval that Pause everything cancelled), the subscription's own pause (it still records new targets, without
   trading or Activity), a missing, expired or too-narrow auto-trading permission (coin or cap), live prices offline
-  or stale, slippage, a failed check, the platform's kill switch, the strategy halted. It is made at today's prices, through the same sizing as every strategy trade
+  or stale, slippage, a failed check, the platform's kill switch, the strategy halted, the fee budget. It is made at today's prices, through the same sizing as every strategy trade
   (`subscriptions.emit`), in the subscription's mode, once the cause clears: on Resume, a permission grant (or grant
-  again), the subscription's resume, and a mode change. Passing causes (prices, slippage, a failed check, the kill
+  again), the subscription's resume, a mode change, and a bigger fee budget. A buy the fee budget holds back is
+  retried by the same job once the budget allows (within a week; never given up). Passing causes (prices, slippage, a failed check, the kill
   switch, a halted strategy; owner decision, 2026-11-30) are also retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
   strategy's next change). Never retried: a skipped or expired approval, a stopped subscription, any other block
   (level limits, the customer's own limits). In Approve mode a catch-up asks only for
@@ -224,7 +250,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   after you resumed trading.", "Made after you turned on the auto-trading permission.", "Made after you turned this
   strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
   today's price (it had moved too far before).", "Retried: our check failed the first time.", "Retried: trading is back on.", "Retried: the
-  strategy is back on.", then its own reason.
+  strategy is back on.", "Made after waiting for the fee budget.", "Made after you raised the fee budget.", then its
+  own reason.
 - Any strategy can be subscribed to at any level, with no extra confirm: the customer has no level of their own (owner, 2026-12-05).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
   any coins we trade and cash, in the shares they pick (owner, 2026-12-05: "all of the custom strategies should allow
@@ -249,7 +276,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
   check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
-- **Rule templates** (simple mode; a stop-loss is required on both). Every setting is typed, like a strategy's:
+- **Rule templates** (simple mode; a stop-loss is required on both, and every exit is at least 2% from the buy
+  price: `stopLossPct` 2 to 50, `takeProfitPct` 2 to 100; section 7, Fees). Every setting is typed, like a strategy's:
   the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
   value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers). A rule has one or more
   `coins` (owner, 2026-12-05: "any coin(s) they want"); each coin is watched on its own with the same settings, as
@@ -349,12 +377,14 @@ type Strategy = { slug: string; name: string; level: RiskLevelId; summary: strin
   risks: string[]; coins: TradeCoin[]; placeholder: boolean; own: boolean; halted: boolean; settings: StrategySetting[];
   lossLimitOptions: number[]; modelAccount: ModelAccount | null };
 type StrategySetting = { key: string; label: string; help: string; unit: '%' | 'hours' | 'coins' | '';
-  options: number[]; default: number; min: number; max: number };  // options: quick picks; default: recommended
+  options: number[]; default: number; min: number; max: number; off?: boolean };  // options: quick picks;
+  // default: recommended; off: 0 also accepted, it turns the setting off
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
-  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; sleeve: Sleeve };
+  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
+  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null; sleeve: Sleeve };
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
@@ -391,8 +421,8 @@ the last item you have):
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
-| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status? }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |

@@ -33,7 +33,8 @@
         ],
         "default": 20,
         "min": 5,
-        "max": 30
+        "max": 30,
+        "off": false
       },
       {
         "key": "btcSplitPct",
@@ -47,7 +48,8 @@
         ],
         "default": 50,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "bandPct",
@@ -62,7 +64,8 @@
         ],
         "default": 30,
         "min": 5,
-        "max": 100
+        "max": 100,
+        "off": false
       }
     ],
     "halted": false,
@@ -109,7 +112,8 @@
         ],
         "default": 40,
         "min": 5,
-        "max": 80
+        "max": 80,
+        "off": false
       },
       {
         "key": "btcSplitPct",
@@ -124,7 +128,8 @@
         ],
         "default": 60,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "bandPct",
@@ -139,7 +144,8 @@
         ],
         "default": 30,
         "min": 5,
-        "max": 100
+        "max": 100,
+        "off": false
       }
     ],
     "halted": false,
@@ -207,7 +213,8 @@
         ],
         "default": 3,
         "min": 1,
-        "max": 50
+        "max": 50,
+        "off": false
       },
       {
         "key": "buySharePct",
@@ -221,12 +228,13 @@
         ],
         "default": 50,
         "min": 5,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "takeProfitPct",
         "label": "Take profit at",
-        "help": "Sell BTC once it is up this much from the buy price.",
+        "help": "Sell BTC once it is up this much from the buy price. At least 2%, so the fees on the buy and the sell (about 0.6%) don't take most of the gain.",
         "unit": "%",
         "options": [
           2,
@@ -235,13 +243,14 @@
           8
         ],
         "default": 3,
-        "min": 1,
-        "max": 100
+        "min": 2,
+        "max": 100,
+        "off": false
       },
       {
         "key": "stopLossPct",
         "label": "Stop-loss at",
-        "help": "Off unless you set it. Sells BTC if it falls this much below the buy price; 0 keeps it off, and it then holds through a fall and only the loss limit pauses it.",
+        "help": "Off unless you set it. Sells BTC if it falls this much below the buy price (at least 2%); 0 keeps it off, and it then holds through a fall and only the loss limit pauses it.",
         "unit": "%",
         "options": [
           0,
@@ -250,8 +259,9 @@
           8
         ],
         "default": 0,
-        "min": 0,
-        "max": 50
+        "min": 2,
+        "max": 50,
+        "off": true
       },
       {
         "key": "lookbackHours",
@@ -265,7 +275,8 @@
         ],
         "default": 24,
         "min": 1,
-        "max": 72
+        "max": 72,
+        "off": false
       }
     ],
     "halted": false,
@@ -290,7 +301,8 @@
     "howItWorks": [
       "Ranks the coins by how much their price changed over the last hours.",
       "Holds the strongest few in equal parts. A coin that fell is not bought; its part stays in cash.",
-      "Ranks again on a schedule and switches to the new strongest coins."
+      "Ranks again on a schedule and switches to the new strongest coins.",
+      "A coin it holds stays until it drops two places below the cut (out of the top 5 when it holds 3), so a small change in rank doesn't cost a sell and a buy back."
     ],
     "risks": [
       "Coins that rose fast can turn and fall fast.",
@@ -322,7 +334,8 @@
         ],
         "default": 3,
         "min": 1,
-        "max": 8
+        "max": 8,
+        "off": false
       },
       {
         "key": "lookbackHours",
@@ -336,12 +349,13 @@
         ],
         "default": 72,
         "min": 1,
-        "max": 168
+        "max": 168,
+        "off": false
       },
       {
         "key": "rotateHours",
         "label": "Switch every",
-        "help": "How often to rank the coins again and switch.",
+        "help": "How often to rank the coins again and switch. At least every 6 hours: each switch pays fees on what it sells and buys.",
         "unit": "hours",
         "options": [
           6,
@@ -349,8 +363,9 @@
           168
         ],
         "default": 24,
-        "min": 1,
-        "max": 720
+        "min": 6,
+        "max": 720,
+        "off": false
       }
     ],
     "halted": false,
@@ -378,7 +393,8 @@
     "howItWorks": [
       "Ranks the coins by how much their price changed over the last hours.",
       "Holds the strongest few in equal parts. A coin that fell is not bought; its part stays in cash.",
-      "Ranks again on a schedule and switches to the new strongest coins."
+      "Ranks again on a schedule and switches to the new strongest coins.",
+      "A coin it holds stays until it drops two places below the cut (out of the top 5 when it holds 3), so a small change in rank doesn't cost a sell and a buy back."
     ],
     "risks": [
       "It can hold the smallest, wildest coins we offer, and they can fall very fast.",
@@ -414,7 +430,8 @@
         ],
         "default": 4,
         "min": 1,
-        "max": 12
+        "max": 12,
+        "off": false
       },
       {
         "key": "lookbackHours",
@@ -428,12 +445,13 @@
         ],
         "default": 72,
         "min": 1,
-        "max": 168
+        "max": 168,
+        "off": false
       },
       {
         "key": "rotateHours",
         "label": "Switch every",
-        "help": "How often to rank the coins again and switch.",
+        "help": "How often to rank the coins again and switch. At least every 6 hours: each switch pays fees on what it sells and buys.",
         "unit": "hours",
         "options": [
           6,
@@ -441,8 +459,9 @@
           168
         ],
         "default": 24,
-        "min": 1,
-        "max": 720
+        "min": 6,
+        "max": 720,
+        "off": false
       }
     ],
     "halted": false,
@@ -515,7 +534,8 @@
         ],
         "default": 25,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "ethPct",
@@ -534,7 +554,8 @@
         ],
         "default": 15,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "solPct",
@@ -553,7 +574,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "xrpPct",
@@ -572,7 +594,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "dogePct",
@@ -591,7 +614,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "adaPct",
@@ -610,7 +634,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "linkPct",
@@ -629,7 +654,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "avaxPct",
@@ -648,7 +674,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "ltcPct",
@@ -667,7 +694,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "aavePct",
@@ -686,7 +714,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "uniPct",
@@ -705,7 +734,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "aeroPct",
@@ -724,7 +754,8 @@
         ],
         "default": 0,
         "min": 0,
-        "max": 100
+        "max": 100,
+        "off": false
       },
       {
         "key": "bandPct",
@@ -739,7 +770,8 @@
         ],
         "default": 30,
         "min": 5,
-        "max": 100
+        "max": 100,
+        "off": false
       }
     ],
     "halted": false,

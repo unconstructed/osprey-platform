@@ -168,7 +168,7 @@ export function NumberSetting({
   // One short line: "Recommended 3% · type 1 to 50".
   const hint = [
     recommended !== undefined ? `Recommended ${name(recommended)}` : null,
-    `type ${range.min} to ${range.max}${offLabel !== undefined ? ', or empty for off' : ''}`,
+    `type ${range.min} to ${range.max}${range.off ? ', or 0 for off' : ''}${offLabel !== undefined ? ', or empty for off' : ''}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -216,7 +216,7 @@ export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
           range={s}
           value={texts[s.key] ?? ''}
           onChange={(v) => onChange(s.key, v)}
-          zeroLabel={s.min === 0 && s.key === 'stopLossPct' ? 'Off' : undefined}
+          zeroLabel={s.off ? 'Off' : undefined}
         />
       ))}
     </View>

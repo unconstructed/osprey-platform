@@ -21,7 +21,7 @@ def test_lineup():
         for s in e.spec.settings:
             # every default is one of the picks, but a coin your own mix leaves out (0: the chip turns it on)
             assert s.default in s.options or (e.spec.own and s.default == 0)
-            assert all(s.min <= o <= s.max for o in s.options)
+            assert all(s.min <= o <= s.max or (s.off and o == 0) for o in s.options)
     # one strategy for each of the five risk levels
     assert sorted(e.spec.level for e in ALL if not e.spec.own) == sorted(LEVELS)
 

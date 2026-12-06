@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -38,7 +39,7 @@ def test_starting_position_holds_the_three_strongest():
 
 
 def test_rotation_waits_for_the_schedule():
-    full = history(SOL=(108.0, 108.0, 108.0), BTC=(103.0, 103.0, 103.0), ETH=(101.0, 101.0, 101.0),
+    full = history(SOL=(108.0, 108.0, 108.0), BTC=(103.0, 103.0, 103.0), ETH=(101.0, 101.0, 99.0),
                    AVAX=(99.0, 99.0, 120.0))
     state: dict = {}
     h, now = upto(full, DAY1)
@@ -55,6 +56,27 @@ def test_rotation_waits_for_the_schedule():
     assert d is not None
     assert d.reason == "Switched to the 3 strongest coins over 72 hours: AVAX +20.0%, SOL +8.0%, BTC +3.0%"
     assert d.targets["AVAX"] == 0.3333 and d.targets["ETH"] == 0.0
+
+
+def test_a_held_coin_stays_until_it_drops_out_of_the_top_five():
+    full = history(SOL=(108.0, 108.0, 108.0), BTC=(103.0, 103.0, 103.0), ETH=(101.0, 101.0, 101.0),
+                   AVAX=(99.0, 102.0, 102.0), LINK=(99.0, 99.0, 105.0), UNI=(99.0, 99.0, 104.0))
+    state: dict = {}
+    h, now = upto(full, DAY1)
+    assert decide(h, {}, state, now) is not None  # SOL, BTC, ETH
+    h, now = upto(full, DAY2)  # AVAX passes ETH, which is 4th now: no switch, no fees
+    assert decide(h, {}, state, now) is None
+    h, now = upto(full, DAY3)  # ETH is 6th: sold for LINK; BTC, 4th, stays
+    d = decide(h, {}, state, now)
+    assert d is not None
+    assert {c: s for c, s in d.targets.items() if s} == {"SOL": 0.3333, "LINK": 0.3333, "BTC": 0.3333}
+    assert d.reason == ("Switched to SOL +8.0%, LINK +5.0%, BTC +3.0% over 72 hours (a coin it holds stays until "
+                        "it drops out of the top 5)")
+
+
+def test_switching_more_often_than_every_6_hours_is_refused():
+    with pytest.raises(ValueError, match="Switch every must be a whole number from 6 hours to 720 hours."):
+        decide({}, {"rotateHours": 1}, {}, datetime.now(UTC))
 
 
 def test_falling_coins_stay_in_cash():

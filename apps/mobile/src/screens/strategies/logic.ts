@@ -32,7 +32,16 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
 export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
 
-export type NumberRange = { min: number; max: number; decimals?: number };
+/** A strategy's fee budget, in percent of its money in any 30 days (the API's feebudget.RANGE), to one decimal. */
+export const FEE_BUDGET_RANGE: NumberRange = { min: 0.1, max: 10, decimals: 1 };
+/** Quick picks for the fee budget; the default, 1%, is our recommendation. */
+export const FEE_BUDGET_PICKS: readonly number[] = [0.5, 1, 2, 5];
+export const DEFAULT_FEE_BUDGET = 1;
+export const FEE_BUDGET_HELP =
+  'The most its trades should pay in fees in any 30 days, as a share of its money. Once it’s used up, the strategy buys at most once a week until its fees are back under it. Sells always go through, and a buy it waits for is made later in one trade.';
+
+/** `off`: 0 is also accepted and turns the setting off. */
+export type NumberRange = { min: number; max: number; decimals?: number; off?: boolean };
 
 /** A typed number inside its range, or null: empty, not a number, too many decimals, or out of range. */
 export function parseNumber(input: string, range: NumberRange): number | null {
@@ -40,7 +49,9 @@ export function parseNumber(input: string, range: NumberRange): number | null {
   if (!/^\d+(\.\d*)?$/.test(t)) return null;
   const decimals = (t.split('.')[1] ?? '').length;
   const n = Number(t);
-  if (decimals > (range.decimals ?? 0) || n < range.min || n > range.max) return null;
+  if (decimals > (range.decimals ?? 0)) return null;
+  if (range.off && n === 0) return 0;
+  if (n < range.min || n > range.max) return null;
   return n;
 }
 
@@ -48,7 +59,23 @@ export function parseNumber(input: string, range: NumberRange): number | null {
 export function numberProblem(input: string, range: NumberRange, unit = ''): string | null {
   if (parseNumber(input, range) !== null) return null;
   const kind = range.decimals ? 'a number' : 'a whole number';
-  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}.`;
+  return `Type ${kind} from ${formatOption(range.min, unit)} to ${formatOption(range.max, unit)}${range.off ? ', or 0 for off' : ''}.`;
+}
+
+/** "Fees, last 30 days: $8.40 (0.8% of its money)": what a strategy's trades paid, beside its gain (owner, 2026-12-06). */
+export function feesText(fees: number, value: number | null): string {
+  if (fees <= 0) return 'Fees, last 30 days: none';
+  const share = value !== null && value > 0 ? (fees / value) * 100 : null;
+  const of = share === null ? '' : share < 0.1 ? ' (under 0.1% of its money)' : ` (${formatPct(share, 1)} of its money)`;
+  return `Fees, last 30 days: ${formatUsd(fees)}${of}`;
+}
+
+/** The fee budget in words; `slowed` while it is used up (the strategy buys at most once a week). */
+export function feeBudgetText(sub: Pick<Subscription, 'fees30dUsd' | 'feeBudgetPct' | 'feeBudgetUsd' | 'nextBuyAt'>): { text: string; slowed: boolean } {
+  const budget = `${formatUsd(sub.feeBudgetUsd)}, ${formatPct(sub.feeBudgetPct, 1)} of its money`;
+  if (sub.fees30dUsd <= 0 || sub.fees30dUsd < sub.feeBudgetUsd) return { text: `Fee budget: ${budget}, in any 30 days`, slowed: false };
+  const next = sub.nextBuyAt ? ` Its next buy can be from ${formatDay(sub.nextBuyAt)}.` : '';
+  return { text: `Fee budget used up (${budget}): it buys at most once a week until its fees are back under it. Sells always go through.${next}`, slowed: true };
 }
 
 /** Settings as the text in their fields. */

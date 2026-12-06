@@ -75,7 +75,7 @@ def test_catalog_with_model_account(env: Env) -> None:
     assert cards[1]["lossLimitOptions"] == [5, 10, 15, 20, 25, 30, 35]  # suggestions; the last is recommended
     assert cards[1]["settings"][0] | {"help": ""} == {
         "key": "cryptoSharePct", "label": "Crypto share", "help": "", "unit": "%", "options": [20, 30, 40, 50, 60],
-        "default": 40, "min": 5, "max": 80}
+        "default": 40, "min": 5, "max": 80, "off": False}
     assert "the lab" not in json.dumps(cards).lower()  # owner, 2026-12-05: the app doesn't say "not tested by the lab"
     assert env.client.post("/api/internal/model-accounts/steady-mix", json={}).status_code == 401
     model_account(env, "steady-mix", {"BTC": 0.24, "ETH": 0.16})

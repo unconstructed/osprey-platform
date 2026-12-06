@@ -15,14 +15,14 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { changedSettings, DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
 const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
 
-/** Manage a subscription: value, holdings, recent fills, change settings, mode, allocation and loss limit, pause, stop. */
+/** Manage a subscription: value, fees, holdings, recent fills, change settings, mode, allocation, loss limit and fee budget, pause, stop. */
 export function SubscriptionScreen({ id }: { id: string }) {
   const nav = useNav();
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -63,6 +63,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const paused = sub.status === 'paused';
   const state = runState({ status: sub.status, mode: sub.mode, coins: subscriptionCoins(s, sub.settings) }, me.pause.paused, permission.data);
   const status = subscriptionStatus(sub, me.pause.paused, [s], permission.data);
+  const feeBudget = feeBudgetText(sub);
 
   const setStatus = (status: Subscription['status']) =>
     run(() => api.updateSubscription(sub.id, { status }), { invalidates: AFTER_CHANGE, success: status === 'paused' ? 'Paused' : 'Running again' });
@@ -107,6 +108,8 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
               `${formatUsd(sub.allocationUsd)} put in`
             )}
           </Text>
+          <Text style={[text.small, shared.gap4]}>{feesText(sub.fees30dUsd, value)}</Text>
+          <Text style={[text.small, shared.gap4, feeBudget.slowed && shared.ink]}>{feeBudget.text}</Text>
           {sub.pausedReason ? <Text style={[text.body, shared.gap8, shared.ink]}>{sub.pausedReason}</Text> : null}
           <Text style={[text.fine, shared.gap12]}>
             {`Since ${formatDay(sub.createdAt)} · ${s.own ? `${mixText(ownMixTargets(sub.settings))}, checked by the strategy engine every 5 minutes` : sub.customSettings ? 'your own settings, decided by the strategy engine every 5 minutes' : 'default settings, follows the model account'}`}
@@ -168,8 +171,8 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 type ChangeForm = ReturnType<typeof useChangeForm>;
 
 /**
- * Change settings, mode, allocation and loss limit (each one of our picks or a typed value); sends only what
- * changed.
+ * Change settings, mode, allocation, loss limit and fee budget (each one of our picks or a typed value); sends only
+ * what changed.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
   const [saved, flash] = useSavedFlash();
@@ -182,10 +185,12 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const [mode, setMode] = useState<Mode>(sub.mode);
   const [amount, setAmount] = useState(String(sub.allocationUsd));
   const [lossText, setLossText] = useState(String(sub.lossLimitPct));
+  const [feeText, setFeeText] = useState(String(sub.feeBudgetPct));
 
   const fit = levelFit(s, settings, levels.data);
   const lossOptions = fit.level ? fit.lossOptions : s.lossLimitOptions;
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
+  const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
   const free = account.data?.free.cash;
   const max = free !== undefined ? Math.round((sub.allocationUsd + free) * 100) / 100 : undefined;
   const { usd } = checkAmount(amount, { min: MIN_ALLOCATION, max });
@@ -195,13 +200,14 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     ...(mode !== sub.mode ? { mode } : {}),
     ...(usd !== null && usd !== sub.allocationUsd ? { allocationUsd: usd } : {}),
     ...(lossLimit !== null && lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
+    ...(feeBudget !== null && feeBudget !== sub.feeBudgetPct ? { feeBudgetPct: feeBudget } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
   // Also an amount that isn't valid yet: the bar stays to say why Save is off.
-  const typing = problem !== null || lossLimit === null;
+  const typing = problem !== null || lossLimit === null || feeBudget === null;
   const touched = dirty || typing || (usd === null && amount.trim() !== String(sub.allocationUsd));
   const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
-  const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
+  const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
 
   const save = async () => {
     const done = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE });
@@ -213,6 +219,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     setMode(sub.mode);
     setAmount(String(sub.allocationUsd));
     setLossText(String(sub.lossLimitPct));
+    setFeeText(String(sub.feeBudgetPct));
   };
   const submit = () => void save();
 
@@ -229,6 +236,8 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     lossText,
     lossOptions,
     setLossText,
+    feeText,
+    setFeeText,
     fit,
     free,
     max,
@@ -291,6 +300,11 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
         <View style={shared.gap24}>
           <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
           <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.</Text>
+        </View>
+
+        <View style={shared.gap24}>
+          <NumberSetting label="Fee budget" unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={form.feeText} onChange={form.setFeeText} />
+          <Text style={[text.fine, shared.gap4]}>{FEE_BUDGET_HELP}</Text>
         </View>
         <Text style={[text.fine, shared.gap24]}>{form.touched ? 'Save or undo below.' : 'Change anything here and Save comes up below.'}</Text>
       </Card>
