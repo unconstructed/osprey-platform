@@ -147,7 +147,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
                   {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
                 </Text>
                 <Text style={[text.fine, shared.gap8]}>
-                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, or more in one coin, is a higher risk level.'}
+                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.'}
                 </Text>
               </>
             ) : (
