@@ -962,7 +962,7 @@ export function Choices<T extends string>({
   return (
     <View>
       {label ? <Text style={[text.label, styles.fieldLabel]}>{label}</Text> : null}
-      <View style={styles.choices} accessibilityRole="list" accessibilityLabel={label}>
+      <View style={styles.choices} role="group" aria-label={label}>
         {options.map((option) => {
           const on = values.includes(option);
           return (

@@ -170,7 +170,7 @@ export function RuleForm({
             <View style={shared.gap16}>
               <View style={shared.head}>
                 <Led on tint={color.mustard} />
-                <Text style={[text.body, shared.ink, shared.grow]}>{`${permissionText(need)} Its trades are blocked until it does.`}</Text>
+                <Text style={[text.body, shared.ink, shared.grow]}>{`${permissionText(need)} ${need.kind === 'coins' && need.coins.length < picked.length ? `Its ${listText(need.coins)} trades are` : 'Its trades are'} blocked until it does.`}</Text>
               </View>
               <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
             </View>

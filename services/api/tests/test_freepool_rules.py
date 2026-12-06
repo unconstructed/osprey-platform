@@ -5,11 +5,13 @@ rules for several coins (each coin on its own; rules from before coin lists stil
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from conftest import Env, save_fixture
 from fastapi.testclient import TestClient
 from test_trading_risk import kinds
 
 from osprey_api import scheduler
+from osprey_api.freepool import rules
 from osprey_api.models import Rule
 from osprey_api.prices import Candle
 
@@ -294,3 +296,21 @@ def test_a_rule_from_before_coin_lists_carries_on(env: Env, user: TestClient) ->
     run(env, 44_900)  # BTC's dip carried on: its second step, not a new dip
     f = fills(user)
     assert [x["usd"] for x in f] == [1000, 1000] and f[1]["why"].endswith("(buy 2 of this dip).")
+
+
+def test_a_later_coins_failure_keeps_what_an_earlier_coins_trade_wrote(env: Env, user: TestClient,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=1))
+    make_rule(user, "price_drop", DROP | {"coins": ["BTC", "ETH"], "usd": 1000, "stopLossPct": 10})
+    run(env, 47_000)  # a BTC lot
+    real = rules._buy_action
+
+    def eth_fails(session: Any, rule: Any, acc: Any, now: Any, coin: str) -> Any:
+        if coin == "ETH":
+            raise RuntimeError("ETH's check failed")
+        return real(session, rule, acc, now, coin)
+
+    monkeypatch.setattr(rules, "_buy_action", eth_fails)
+    run(env, 42_000)  # BTC's stop-loss sells, then ETH's check fails: the lot stays closed, so it is never sold twice
+    assert rule_now(user)["lots"] == [] and [x["side"] for x in fills(user)] == ["buy", "sell"]

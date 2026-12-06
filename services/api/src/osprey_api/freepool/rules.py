@@ -328,6 +328,7 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
                     _buy_action(session, rule, acc, now, coin) if coin in watched else None)
                 if action is not None:
                     _trade(session, rule, acc, now, action)
+                    session.commit()  # a later coin's failure must not undo what this trade wrote (its lot closed)
         session.commit()
 
 

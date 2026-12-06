@@ -14,7 +14,8 @@ describe('whether something automatic can trade now', () => {
 
   it('says Auto-trade is blocked without the permission, or when it misses a coin', () => {
     expect(runText({ status: 'active', mode: 'auto', coins: ['BTC'] }, false, off)).toBe('Blocked: Auto-trade needs the auto-trading permission');
-    expect(runText({ status: 'active', mode: 'auto', coins: ['BTC', 'SOL'] }, false, on)).toBe("Blocked: the auto-trading permission doesn't cover SOL");
+    expect(runText({ status: 'active', mode: 'auto', coins: ['BTC', 'SOL'] }, false, on)).toBe("Partly blocked: the auto-trading permission doesn't cover SOL");
+    expect(runText({ status: 'active', mode: 'auto', coins: ['SOL', 'XRP'] }, false, on)).toBe("Blocked: the auto-trading permission doesn't cover SOL, XRP");
     expect(runText({ status: 'active', mode: 'auto', coins: ['BTC'] }, false, on)).toBe('Running');
     expect(runText({ status: 'active', mode: 'approve', coins: ['SOL'] }, false, off)).toBe('Running');
   });

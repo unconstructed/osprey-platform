@@ -69,7 +69,8 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
       ...(v.coins.join() !== rule.coins.join() ? { coins: v.coins } : {}),
       ...(Object.keys(params).length ? { params } : {}),
       ...(v.mode !== rule.mode ? { mode: v.mode } : {}),
-      ...(v.name.trim() && v.name.trim() !== rule.name ? { name: v.name.trim() } : {}),
+      // Empty is our name (valuesOf), which follows the coins and settings: clearing your own name hands it back to us.
+      ...(v.name.trim() !== valuesOf(rule).name && v.name.trim() !== rule.name ? { name: v.name.trim() } : {}),
     };
   };
   const save = async (v: RuleValues) => {
