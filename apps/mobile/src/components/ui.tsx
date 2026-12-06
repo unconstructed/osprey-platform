@@ -145,10 +145,11 @@ export function Led({
   );
 }
 
-/** A section: numbered label, dotted leader, status, then its content. `flush` drops the space above. */
+/** A section: numbered label, its hint (an ⓘ), dotted leader, status, then its content. `flush` drops the space above. */
 export function Section({
   n,
   title,
+  hint,
   meta,
   children,
   onLayout,
@@ -157,6 +158,8 @@ export function Section({
 }: {
   n: string;
   title: string;
+  /** A `<Hint>` beside the title. */
+  hint?: ReactNode;
   meta?: ReactNode;
   children: ReactNode;
   onLayout?: (e: LayoutChangeEvent) => void;
@@ -168,6 +171,7 @@ export function Section({
     <View style={[{ marginTop: flush ? 0 : sectionGap }, style]} onLayout={onLayout}>
       <View style={styles.sectionHead} accessibilityRole="header">
         <Label n={n} title={title} />
+        {hint}
         <View style={styles.leader}>
           <Svg width="100%" height={1}>
             <Line x1="0" y1="0.5" x2="100%" y2="0.5" stroke={color.ink2} strokeWidth={1} strokeDasharray="1 3" />

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useRun } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, Meta, OptionalAmountField, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
@@ -55,7 +56,7 @@ export function LimitsScreen() {
         )
       }
     >
-      <Section n="01" title="Limits" meta={<Meta>Every trade</Meta>}>
+      <Section n="01" title="Limits" hint={<Hint id="limits" />} meta={<Meta>Every trade</Meta>}>
         <Card padded>
           <Text style={text.body}>
             You can trade any amount: there is no limit unless you set one. Once set, Osprey checks every trade against it, by hand or

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
@@ -142,7 +143,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      <Section n="03" title="How it trades">
+      <Section n="03" title="How it trades" hint={<Hint id="howItTrades" />}>
         <Card padded>
           <Choice options={MODES} value={d.mode} onChange={(mode) => set({ mode })} format={(m) => MODE_LABEL[m]} />
           <Text style={[text.fine, styles.gap8]}>

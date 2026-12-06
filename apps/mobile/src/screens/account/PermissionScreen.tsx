@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, PlaceholderBadge, Row, Section } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
@@ -110,7 +111,7 @@ function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>;
       }
     >
       <Loaded q={q}>{() => null}</Loaded>
-      <Section n="01" title="Permission" meta={<Meta led={<Led on={status.on} tint={color.ink} />}>{status.label}</Meta>}>
+      <Section n="01" title="Permission" hint={<Hint id="permission" />} meta={<Meta led={<Led on={status.on} tint={color.ink} />}>{status.label}</Meta>}>
         <Card>
           <View style={styles.pad}>
             <View style={styles.head}>

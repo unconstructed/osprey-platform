@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, Row, Section } from '../../components/ui';
@@ -119,7 +120,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
               </Card>
             </Section>
 
-            <Section n="02" title="Open lots">
+            <Section n="02" title="Open lots" hint={<Hint id="openLots" />}>
               {rule.lots.length === 0 ? (
                 <Card padded>
                   <Text style={text.body}>No open lots. Each buy opens one; it is sold at the stop-loss{takeProfit !== null ? ' or the take-profit' : ''}.</Text>

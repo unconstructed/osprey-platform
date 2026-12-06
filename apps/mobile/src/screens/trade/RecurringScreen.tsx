@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
@@ -49,7 +50,7 @@ export function RecurringScreen() {
 
   return (
     <ScreenFrame title="Recurring buys" pinned={pinned}>
-      <Section n="01" title="Your recurring buys">
+      <Section n="01" title="Your recurring buys" hint={<Hint id="recurring" />}>
         {me.pause.paused ? (
           <Notice
             tone="warn"

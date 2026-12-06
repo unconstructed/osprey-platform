@@ -9,6 +9,7 @@ import { AppBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
+import { Hint } from '../../components/Hint';
 import { HoldingsCard, holdingsMeta, withShares } from '../../components/HoldingsCard';
 import { OrreryBackground, type Box, type Planet } from '../../components/OrreryBackground';
 import { PermissionWarning } from '../../components/PermissionWarning';
@@ -166,7 +167,7 @@ export function HomeScreen() {
     <Section
       key="approvals"
       n={n2(num.approvals)}
-      title="Approvals"
+      title="Approvals" hint={<Hint id="approvals" />}
       meta={
         approvals.data ? (
           <Meta led={<Led on={waiting > 0 && !paused} tint={color.ink} blink still={still} />}>{paused && waiting > 0 ? 'On hold' : `${waiting} waiting`}</Meta>
@@ -207,7 +208,7 @@ export function HomeScreen() {
     <Section
       key="strategies"
       n={n2(num.strategies ?? 0)}
-      title="Strategies"
+      title="Strategies" hint={<Hint id="myStrategies" />}
       meta={subs.data ? <Meta>{strategiesMeta(subs.data, paused, strategies.data, permission.data)}</Meta> : undefined}
     >
       <Loaded q={subs} label="Loading strategies" skeleton={<RowsSkeleton label="Loading strategies" rows={1} rowHeight={80} />} quiet={quiet}>
@@ -246,7 +247,7 @@ export function HomeScreen() {
     <Section
       key="own"
       n={n2(num.own ?? 0)}
-      title="Rules and recurring buys"
+      title="Rules and recurring buys" hint={<Hint id="myRules" />}
       meta={rules.data && recurring.data ? <Meta>{automationsMeta(rules.data, recurring.data)}</Meta> : undefined}
     >
       {rules.data && recurring.data ? (
@@ -316,7 +317,7 @@ export function HomeScreen() {
             {!fresh && celebrate ? <SetUpDone onDone={endCelebration} /> : null}
             {fresh ? [getStarted, approvalsSection] : [approvalsSection, strategiesSection, ownSection]}
 
-            <Section n={n2(num.holdings)} title="Holdings" meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
+            <Section n={n2(num.holdings)} title="Holdings" hint={<Hint id="holdings" />} meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
               <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
                 {(a) => (
                   <HoldingsCard
@@ -333,7 +334,7 @@ export function HomeScreen() {
 
             <Section
               n={n2(num.guardrails)}
-              title="Guardrails"
+              title="Guardrails" hint={<Hint id="guardrails" />}
               meta={<Meta led={<Led on={!paused} tint={paused ? color.loss : color.accent} />}>{paused ? 'Paused' : 'Armed'}</Meta>}
               onLayout={(e) => setGuardrailsY(e.nativeEvent.layout.y + SECTION_HEAD)}
             >

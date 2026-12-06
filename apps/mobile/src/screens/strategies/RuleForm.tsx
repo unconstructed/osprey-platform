@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { AmountField, Button, Card, Choice, Led, Section, TextField } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
@@ -149,7 +150,7 @@ export function RuleForm({
       {template.params
         .filter((p) => p.key === 'stopLossPct')
         .map((p) => (
-          <Section key={p.key} n={num(n + 2)} title="Stop-loss" meta={<Text style={text.label}>Required</Text>}>
+          <Section key={p.key} n={num(n + 2)} title="Stop-loss" hint={<Hint id="stopLoss" />} meta={<Text style={text.label}>Required</Text>}>
             <Card padded>
               {setting(p)}
               <Text style={[text.body, shared.gap8]}>{STOP_LOSS_WHY}</Text>
@@ -157,7 +158,7 @@ export function RuleForm({
           </Section>
         ))}
 
-      <Section n={num(n + 3)} title="How it trades">
+      <Section n={num(n + 3)} title="How it trades" hint={<Hint id="howItTrades" />}>
         <Card padded>
           <ModeChoice value={mode} onChange={setMode} />
           {need ? (

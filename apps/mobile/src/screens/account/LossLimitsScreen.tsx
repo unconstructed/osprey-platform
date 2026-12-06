@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { invalidateAll, useApi, useRun } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
@@ -71,7 +72,7 @@ export function LossLimitsScreen() {
         )
       }
     >
-      <Section n="01" title="Loss limits" meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
+      <Section n="01" title="Loss limits" hint={<Hint id="lossLimits" />} meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
           <Text style={text.body}>
             {`Type how far your account may fall before Osprey stops all automatic trading, or tap one of our picks. Empty means no limit. We suggest ${suggested.daily}% a day and ${suggested.weekly}% a week: ${why}.`}

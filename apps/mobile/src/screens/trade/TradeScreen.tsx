@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidate, useAccount, useApi, type ApiQuery } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
+import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Sheet } from '../../components/Sheet';
@@ -59,13 +60,13 @@ export function TradeScreen() {
 
   return (
     <ScreenFrame title="Trade" refresh={refresh}>
-      <Section n="01" title="Pretend money" meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+      <Section n="01" title="Pretend money" hint={<Hint id="pretendMoney" />} meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(acc) => <MoneyCard account={acc} quotes={quotes} onOpenCoin={(coin) => nav.push({ name: 'coin', coin })} />}
         </Loaded>
       </Section>
 
-      <Section n="02" title="Coins" meta={<PriceMeta />}>
+      <Section n="02" title="Coins" hint={<Hint id="coins" />} meta={<PriceMeta />}>
         <SearchField label="Find a coin" nativeID={`coins${searchId}`} value={query} onChangeText={setQuery} placeholder="Name or symbol, like BTC" />
         <View style={styles.gap8}>
           {shown.length === 0 ? (
@@ -110,11 +111,11 @@ export function TradeScreen() {
         <Text style={[text.fine, styles.gap8]}>{`Live prices from Coinbase. Each trade pays a ${FEE_PCT} fee (a placeholder for swap costs). ${PRETEND_TRADE}.`}</Text>
       </Section>
 
-      <Section n="03" title="On a schedule">
+      <Section n="03" title="On a schedule" hint={<Hint id="recurring" />}>
         <ScheduleRows recurring={recurring} />
       </Section>
 
-      <Section n="04" title="Cash" meta={<Meta>Pretend bank</Meta>}>
+      <Section n="04" title="Cash" hint={<Hint id="cash" />} meta={<Meta>Pretend bank</Meta>}>
         <CashRows bank={bank} />
       </Section>
 

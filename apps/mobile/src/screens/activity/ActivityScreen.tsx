@@ -5,6 +5,7 @@ import Svg, { Line } from 'react-native-svg';
 
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
+import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, Empty, ErrorBox, Loaded, Meta, ScrollRow, Section, Skeleton, Tap } from '../../components/ui';
@@ -64,7 +65,7 @@ export function ActivityScreen() {
 
   return (
     <ScreenFrame title="Activity" refresh={refresh}>
-      <Section n="01" title="Ledger" meta={items ? <Meta>{count}</Meta> : undefined}>
+      <Section n="01" title="Ledger" hint={<Hint id="activity" />} meta={items ? <Meta>{count}</Meta> : undefined}>
         <ScrollRow>
           <Choice options={FILTERS} value={filter} onChange={setFilter} format={(f) => FILTER_LABEL[f]} />
         </ScrollRow>
