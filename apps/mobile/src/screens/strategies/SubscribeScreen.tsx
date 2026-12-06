@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { defaultSettings, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
 import { MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
@@ -57,6 +57,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const [usd, setUsd] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('approve');
   const [lossTyped, setLossText] = useState<string | null>(null); // null: our recommendation, the level's budget
+  const [feeText, setFeeText] = useState(String(DEFAULT_FEE_BUDGET));
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
   // The simple form: how much, then start, on our recommendations. "Change settings" shows the rest. Your own mix,
@@ -72,6 +73,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const budget = lossOptions[lossOptions.length - 1];
   const lossText = lossTyped ?? (budget !== undefined ? String(budget) : '');
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
+  const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
   const free = account.data?.free.cash;
   const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
   const custom = isCustom(s, settings);
@@ -81,6 +83,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
     : problem ? problem
     : fit.level === null ? fit.problem
     : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}`
+    : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}`
     : free === undefined ? (account.error ? `Can't check your free cash: ${account.error.message}` : 'Checking your free cash…')
     : free < MIN_ALLOCATION ? `You need at least ${formatUsd(MIN_ALLOCATION)} of free cash. You have ${formatUsd(free)}.`
     : usd === null ? `Enter how much to put in: at least ${formatUsd(MIN_ALLOCATION)}.`
@@ -88,7 +91,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
     : null;
 
   async function go(grant: boolean) {
-    if (usd === null || lossLimit === null || !permission.data) return;
+    if (usd === null || lossLimit === null || feeBudget === null || !permission.data) return;
     setWorking(true);
     try {
       if (grant) {
@@ -102,7 +105,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
         if (!granted) return;
       }
       const sub = await run(
-        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit }),
+        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit, feeBudgetPct: feeBudget }),
         { invalidates: AFTER_SUBSCRIBE },
       );
       if (!sub) return;
@@ -209,13 +212,20 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
               </Text>
             </Card>
           </Section>
+
+          <Section n={n()} title="Fee budget">
+            <Card padded>
+              <NumberSetting label="Fees in any 30 days, at most" unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={feeText} onChange={setFeeText} />
+              <Text style={[text.body, shared.gap8]}>{FEE_BUDGET_HELP}</Text>
+            </Card>
+          </Section>
         </>
       ) : null}
 
       <Section n={n()} title="Start">
         <Card padded>
           <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
+            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
           <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
           {!more ? (
@@ -298,7 +308,7 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
               <Text style={[text.heading, shared.gap4]}>{`${s.name} started with ${formatUsd(sub.allocationUsd)}`}</Text>
             </View>
           </View>
-          <Text style={[text.body, shared.gap16]}>{`${MODE_NAMES[sub.mode]} · loss limit ${sub.lossLimitPct}%`}</Text>
+          <Text style={[text.body, shared.gap16]}>{`${MODE_NAMES[sub.mode]} · loss limit ${sub.lossLimitPct}% · fee budget ${sub.feeBudgetPct}%`}</Text>
           {why ? <Text style={[text.body, shared.gap8]}>{why}</Text> : null}
           {paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>

@@ -270,8 +270,8 @@ GROUPS = [
     G('risk', 'money', 'Risk engine', 'in the API: four layers; any error blocks the trade',
       (22.75, 12.95, 8.5, 3.6), 4, [
           I('rk_platform', '1 Platform', 'kill switch; a fresh price (90 s); slippage for signals', BUILT),
-          I('rk_level', '2 Strategy and level', "halted strategy; the level's coins, max per coin, cash floor",
-            BUILT),
+          I('rk_level', '2 Strategy and level', "halted strategy; its fee budget; the level's coins, max per coin, "
+            "cash floor", BUILT),
           I('rk_customer', '3 Customer', 'Pause everything, loss-limit pause, their own limits', BUILT),
           I('rk_wallet', '4 Wallet permission', "pretend today; Privy's policy later", PARTLY),
       ]),
@@ -310,7 +310,8 @@ GROUPS = [
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.6), 2, [
         I('db_users', 'users', 'Privy or device user: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
-        I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation", BUILT, store=True),
+        I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
+          BUILT, store=True),
         I('db_rules', 'rules', 'with their lots; and recurring_buys', BUILT, store=True),
         I('db_perms', 'permissions', 'the pretend permission: coins, caps, expiry', BUILT, store=True),
         I('db_bank', 'bank', 'bank_links and transfers, all pretend', BUILT, store=True),

@@ -10,7 +10,7 @@ import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { defaultSettings, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
 import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 
@@ -120,6 +120,10 @@ export function StrategyScreen({ slug }: { slug: string }) {
                         ? 'Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you start; we recommend your mix’s level’s budget for falls.'
                         : `Pauses the strategy when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you subscribe; we recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
                     </Text>
+                  </View>
+                  <View style={shared.gap24}>
+                    <Text style={text.name}>Fee budget</Text>
+                    <Text style={[text.fine, shared.gap4]}>{`${FEE_BUDGET_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}; we recommend ${formatPct(DEFAULT_FEE_BUDGET)}.`}</Text>
                   </View>
                 </Card>
               </Section>

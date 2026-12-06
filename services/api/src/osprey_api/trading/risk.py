@@ -1,4 +1,5 @@
-"""Risk checks (spec section 6.2), in order: platform, strategy and risk level, user, wallet permission (Auto only).
+"""Risk checks (spec section 6.2), in order: platform, strategy (its fee budget) and risk level, user, wallet permission
+(Auto only).
 
 check() fails closed: an error inside any check blocks the trade with a generic message (the error is logged).
 """
@@ -16,6 +17,7 @@ from .. import accounts, risklevels
 from ..models import Account, Permission, RecurringBuy, Rule, Subscription, User, kill_switch_on, strategy_halted
 from ..money import FEE_RATE, MIN_ORDER_CENTS, qty_dec
 from ..prices import get_prices
+from . import feebudget
 from .execute import traded_today_cents
 from .intent import TradeIntent
 
@@ -34,12 +36,13 @@ class Verdict:
     code: str | None = None
     usd_cents: int | None = None  # a buy cut down to fit the level's limits (None = unchanged)
     note: str | None = None  # why it was cut, one plain-English sentence for the trade's why line
+    inbox_key: str | None = None  # a block that repeats tells the customer once per key (the fee budget's week)
 
 
 class Stop(Exception):
-    def __init__(self, status: Literal["blocked", "dropped"], code: str, reason: str) -> None:
+    def __init__(self, status: Literal["blocked", "dropped"], code: str, reason: str, key: str | None = None) -> None:
         super().__init__(reason)
-        self.status, self.code, self.reason = status, code, reason
+        self.status, self.code, self.reason, self.key = status, code, reason, key
 
 
 def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
@@ -48,7 +51,7 @@ def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
     try:
         cents, note = _check(session, intent, now, price, skip_permission)
     except Stop as s:
-        return Verdict(s.status, s.reason, s.code)
+        return Verdict(s.status, s.reason, s.code, inbox_key=s.key)
     except Exception:  # fail closed
         log.exception("risk check failed")
         return Verdict("blocked", CHECK_FAILED, "check_failed")
@@ -82,6 +85,8 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "subscription_stopped", "This strategy has been stopped.")
         if strategy_halted(session, sub.strategy):
             raise Stop("blocked", "strategy_halted", "This strategy is on hold for everyone while we check it.")
+    if sub is not None and intent.side == "buy" and not skip_permission:  # sells pass; so does the customer's OK
+        _fee_budget(session, intent, sub, now, price)
     level = _level_for(sub)
     if level is not None and intent.side == "buy":  # sells always pass this layer
         cents, note = _fit_level(session, intent, cents, price, level)
@@ -122,6 +127,24 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "permission_day_cap", "This trade would go past your auto-trading permission's "
                                                         f"cap of {_m(p.max_per_day_cents)} a day.")
     return cents, note
+
+
+def _fee_budget(session: Session, intent: TradeIntent, sub: Subscription, now: datetime, price: Decimal) -> None:
+    """Once its fees in the last 30 days reach its fee budget, a strategy buys at most once a week (trading/
+    feebudget.py). An approval the customer gives passes: the budget already decided whether to ask."""
+    pool = accounts.get_pool(session, intent.account_id, intent.pool)
+    if pool is None:
+        return  # _fit_level says so
+    value = accounts.pool_value_cents(session, pool, get_prices().latest_prices() | {intent.coin: price})
+    b = feebudget.status(session, sub, pool.id, value, now)
+    wait = b.next_buy_at(now)
+    if wait is None or not b.blocks(now):
+        return
+    raise Stop("blocked", "fee_budget",
+               f"{by_slug(sub.strategy).spec.name} has used up its fee budget: {_m(b.fees_cents)} in fees in the last "
+               f"30 days, and its budget is {_m(b.budget_cents)} ({b.pct:g}% of its money). Until its fees are back "
+               f"under budget it buys at most once a week, so this buy waits until {feebudget.day(wait)}.",
+               key=f"fee_budget:{sub.id}:{wait.isoformat()}")
 
 
 def _level_for(sub: Subscription | None) -> str | None:

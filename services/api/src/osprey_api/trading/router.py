@@ -72,7 +72,8 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
         log.exception("risk check failed")
         return not_traded(session, acc.user_key, intent, now, "blocked", "check_failed", CHECK_FAILED)
     if v.status != "ok":
-        return not_traded(session, acc.user_key, intent, now, v.status, v.code or v.status, v.reason or CHECK_FAILED)
+        return not_traded(session, acc.user_key, intent, now, v.status, v.code or v.status, v.reason or CHECK_FAILED,
+                          inbox_key=v.inbox_key)
     if v.usd_cents is not None:
         intent = replace(intent, usd_cents=v.usd_cents, why=f"{intent.why} {v.note}" if v.note else intent.why)
     if intent.mode == "approve":
@@ -113,9 +114,10 @@ def fill_checked(session: Session, intent: TradeIntent, now: datetime, price: De
 
 
 def not_traded(session: Session, user_key: str, intent: TradeIntent, now: datetime, status: Status, code: str,
-               reason: str) -> SubmitResult:
-    """Records a blocked or dropped trade (ledger; inbox for blocked automatic trades). A retry stopped again for the
-    same reason (intent.quiet_code) writes nothing new. A strategy's trade says when it catches up."""
+               reason: str, inbox_key: str | None = None) -> SubmitResult:
+    """Records a blocked or dropped trade (ledger; inbox for blocked automatic trades, once per `inbox_key` if given).
+    A retry stopped again for the same reason (intent.quiet_code) writes nothing new. A strategy's trade says when it
+    catches up."""
     if code == intent.quiet_code:
         return SubmitResult(status, reason=reason, code=code)
     if intent.pool != "free" and code in catchup.LATER:
@@ -125,7 +127,7 @@ def not_traded(session: Session, user_key: str, intent: TradeIntent, now: dateti
                      detail=reason, why=intent.why, amount_cents=intent.usd_cents)
     if status == "blocked" and intent.mode != "now":
         ledger.add_inbox(session, user_key=user_key, kind="blocked", now=now, title="A trade was not made",
-                         body=f"{label(intent)}: {reason}")
+                         body=f"{label(intent)}: {reason}", dedupe_key=inbox_key)
     return SubmitResult(status, reason=reason, code=code)
 
 
