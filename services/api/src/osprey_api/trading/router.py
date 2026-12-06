@@ -67,7 +67,7 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
         held = accounts.holdings(session, pool.id).get(intent.coin, 0) if pool else 0
         intent = replace(intent, usd_cents=int(value_cents_of(held, price)))  # less than a cent short: sells it all
     try:
-        v = risk.check(session, intent, now, price)
+        v = risk.check(session, intent, now, price, waiting_cash=intent.mode == "approve" and intent.pool != "free")
     except Exception:  # fail closed
         log.exception("risk check failed")
         return not_traded(session, acc.user_key, intent, now, "blocked", "check_failed", CHECK_FAILED)

@@ -19,6 +19,8 @@ DEFAULT_MINUTES = 30  # rules and recurring buys; signals use their own expiresA
 EXPIRED = "This suggestion expired, so nothing was traded."
 NOT_NEEDED = "Your strategy no longer needs this trade, so nothing was traded."
 REPLACED = "The strategy made a newer decision for this coin, so this older trade was cancelled."
+NO_CASH = ("There's no cash in the strategy's pot for this buy now (a sale it counted on wasn't made), so nothing "
+           "was traded.")
 DONE = {"approved": "You already approved this trade.", "skipped": "This trade was skipped.",
         "expired": EXPIRED, "failed": "This trade couldn't be made."}
 
@@ -103,13 +105,23 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
             _expire(session, a, now)
             session.commit()
             return SubmitResult("blocked", approval=a, code="expired", reason=EXPIRED)
+        pool = accounts.get_pool(session, a.account_id, a.pool_key)
+        if a.side == "buy" and a.pool_key != "free" and pool is not None and pool.cash_cents < a.usd_cents:
+            sells = accounts.waiting_sells(session, a.account_id, a.pool_key)
+            if sells:  # stays pending: its cash comes from them
+                coins = sorted({s.coin for s in sells})
+                what = coins[0] if len(coins) == 1 else f"{', '.join(coins[:-1])} and {coins[-1]}"
+                raise bad_request("sell_first", f"Approve the sale of {what} first: this buy uses the cash it frees.")
         price = get_prices().price(a.coin, now)
         if price is None:  # stays pending: the user can try again
             raise bad_request("prices_offline", "Live prices are offline right now. Please try again in a minute.")
         asked = intent_from_approval(a)
         intent = replace(asked, usd_cents=_resized(session, a, price))
         if intent.usd_cents < MIN_ORDER_CENTS:  # recorded at the amount asked, not the $0 it shrank to
-            res = router.not_traded(session, user_key, asked, now, "blocked", "not_needed", NOT_NEEDED)
+            broke = (a.side == "buy" and a.pool_key != "free" and pool is not None
+                     and pool.cash_cents < MIN_ORDER_CENTS)
+            res = router.not_traded(session, user_key, asked, now, "blocked", "no_cash" if broke else "not_needed",
+                                    NO_CASH if broke else NOT_NEEDED)
         else:
             v = risk.check(session, intent, now, price, skip_permission=True)
             if v.status != "ok":

@@ -144,7 +144,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
      decided whether to ask.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules and recurring buys). Approving re-runs every check except the
-   permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
+   permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it. A strategy's buy
+   asked for beside its own sells may count on the cash they will free (a swap in a mix all in coins), less the
+   fee. Approved before them, it stays pending ("Approve the sale of SOL first: this buy uses the cash it frees.");
+   with them skipped and no cash left, it fails and says so.
 4. Every outcome writes one ledger entry with the `why` line (blocked and dropped trades too, with the reason), and
    Auto fills, pending approvals, expiries and blocks also write an inbox message. A retry (catch-up, section 7, or
    a recurring buy's retry, section 8) stopped again for the same reason writes nothing new. A strategy's trade that
