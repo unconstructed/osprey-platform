@@ -184,8 +184,9 @@ export type SubscribeRequest = {
   mode: Mode;
   settings?: Record<string, number>;
   lossLimitPct?: number;
+  feeBudgetPct?: number;
 };
-export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'status'>>;
+export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'feeBudgetPct' | 'status'>>;
 
 export type RuleRequest = { template: Rule['template']; name?: string; coins: TradeCoin[]; params: Rule['params']; mode: Mode };
 /** Params are merged into the rule's; null turns an optional setting off. */

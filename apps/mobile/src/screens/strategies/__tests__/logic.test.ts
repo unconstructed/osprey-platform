@@ -8,6 +8,8 @@ import {
   defaultRuleName,
   defaultSettings,
   deleteRuleFacts,
+  FEE_BUDGET_RANGE,
+  feeBudgetText,
   feesText,
   fillsOf,
   initialParams,
@@ -320,5 +322,19 @@ describe("fees beside a strategy's gain", () => {
     expect(feesText(0.03, 1000)).toBe('Fees, last 30 days: $0.03 (under 0.1% of its money)');
     expect(feesText(1.2, null)).toBe('Fees, last 30 days: $1.20');
     expect(feesText(0, 1000)).toBe('Fees, last 30 days: none');
+  });
+
+  it('says the fee budget, and once used up that it buys at most once a week and from when', () => {
+    const sub = { fees30dUsd: 1.2, feeBudgetPct: 1, feeBudgetUsd: 10, nextBuyAt: null };
+    expect(feeBudgetText(sub)).toEqual({ text: 'Fee budget: $10.00, 1% of its money, in any 30 days', slowed: false });
+    expect(feeBudgetText({ ...sub, fees30dUsd: 10.5, nextBuyAt: '2026-12-13T12:00:00Z' })).toEqual({
+      text: 'Fee budget used up ($10.00, 1% of its money): it buys at most once a week until its fees are back under it. Sells always go through. Its next buy can be from 13 Dec 2026.',
+      slowed: true,
+    });
+    expect(feeBudgetText({ ...sub, fees30dUsd: 10, feeBudgetPct: 0.5 }).text).toBe('Fee budget used up ($10.00, 0.5% of its money): it buys at most once a week until its fees are back under it. Sells always go through.');
+    expect(parseNumber('0.5', FEE_BUDGET_RANGE)).toBe(0.5);
+    expect(parseNumber('0.05', FEE_BUDGET_RANGE)).toBeNull();
+    expect(parseNumber('11', FEE_BUDGET_RANGE)).toBeNull();
+    expect(numberProblem('', FEE_BUDGET_RANGE, '%')).toBe('Type a number from 0.1% to 10%.');
   });
 });

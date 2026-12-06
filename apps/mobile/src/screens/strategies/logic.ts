@@ -31,6 +31,14 @@ export const levelRank = (id: RiskLevelId): number => LEVEL_ORDER.indexOf(id);
 /** The loss limit a subscription may have, in percent (the API's LOSS_LIMIT_RANGE), to one decimal. */
 export const LOSS_LIMIT_RANGE: NumberRange = { min: 1, max: 95, decimals: 1 };
 
+/** A strategy's fee budget, in percent of its money in any 30 days (the API's feebudget.RANGE), to one decimal. */
+export const FEE_BUDGET_RANGE: NumberRange = { min: 0.1, max: 10, decimals: 1 };
+/** Quick picks for the fee budget; the default, 1%, is our recommendation. */
+export const FEE_BUDGET_PICKS: readonly number[] = [0.5, 1, 2, 5];
+export const DEFAULT_FEE_BUDGET = 1;
+export const FEE_BUDGET_HELP =
+  'The most its trades should pay in fees in any 30 days, as a share of its money. Once it’s used up, the strategy buys at most once a week until its fees are back under it. Sells always go through, and a buy it waits for is made later in one trade.';
+
 /** `off`: 0 is also accepted and turns the setting off. */
 export type NumberRange = { min: number; max: number; decimals?: number; off?: boolean };
 
@@ -59,6 +67,14 @@ export function feesText(fees: number, value: number | null): string {
   const share = value !== null && value > 0 ? (fees / value) * 100 : null;
   const of = share === null ? '' : share < 0.1 ? ' (under 0.1% of its money)' : ` (${formatPct(share, 1)} of its money)`;
   return `Fees, last 30 days: ${formatUsd(fees)}${of}`;
+}
+
+/** The fee budget in words; `slowed` while it is used up (the strategy buys at most once a week). */
+export function feeBudgetText(sub: Pick<Subscription, 'fees30dUsd' | 'feeBudgetPct' | 'feeBudgetUsd' | 'nextBuyAt'>): { text: string; slowed: boolean } {
+  const budget = `${formatUsd(sub.feeBudgetUsd)}, ${formatPct(sub.feeBudgetPct, 1)} of its money`;
+  if (sub.fees30dUsd <= 0 || sub.fees30dUsd < sub.feeBudgetUsd) return { text: `Fee budget: ${budget}, in any 30 days`, slowed: false };
+  const next = sub.nextBuyAt ? ` Its next buy can be from ${formatDay(sub.nextBuyAt)}.` : '';
+  return { text: `Fee budget used up (${budget}): it buys at most once a week until its fees are back under it. Sells always go through.${next}`, slowed: true };
 }
 
 /** Settings as the text in their fields. */

@@ -139,6 +139,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    - *Wallet permission (Auto only):* an active, unexpired permission; for buys, the coin in its `allowedCoins`
      (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps, if it
      has any. Without one, the trade is blocked and the inbox says how to turn it on.
+   - *Fee budget, last:* a sleeve's buy fits its fee budget (section 7: once used up, at most one buy a week). Last,
+     so it holds a buy back only when nothing else stops it; a buy the customer approves passes, as the budget
+     decided whether to ask.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules and recurring buys). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
@@ -179,8 +182,16 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   turns it off (the dip buyer's stop-loss) has `off: true`. At startup the API raises a subscription's or rule's
   own value below a new lowest to it, like a change the customer made (what it was owed is forgotten), with an
   Activity entry and an inbox message. Each subscription shows its fees in the last 30 days (`fees30dUsd`) beside
-  its gain. Next (step B): a fee budget per strategy, 1% of its money in any 30 days by default, typed like the loss
-  limit; past it, at most one buy a week until it is back under, sells always pass, and then one catch-up trade.
+  its gain. Step B, the **fee budget**, slows a strategy and never stops it: `feeBudgetPct` (typed, 0.1 to 10, one
+  decimal; quick picks 0.5, 1, 2, 5; default and our recommendation 1) of the sleeve's value in any 30 days. Once its
+  fees reach it, the strategy buys at most once a week (buys made or asked for at the same moment count once, and an
+  ask still waiting for an OK counts as a buy) until they are back under it; sells always pass. A buy it holds back
+  is "Not traded" in Activity (`fee_budget`, saying until when, in UTC), with one inbox message per week, and is owed
+  (catch-up, below): made in one trade, to the latest target at that day's price, by the retry job once the budget
+  allows, with the strategy's next buy if that comes first (the same moment), or at once when the customer raises
+  the budget. Stored
+  in its own table, `fee_budgets` (no row: the default), as the alpha has no migrations. The subscription shows the
+  budget (`feeBudgetUsd`) and, while the week's buy is made, `nextBuyAt`.
   Osprey charges no fee per trade (owner, 2026-12-06): when prices are set, a flat or small yearly fee, so Osprey
   never earns more when customers trade more. Asked of the lab (owner, 2026-12-06): what fees cost each strategy
   over a long test, losing trades included; setting limits and buffers such that at its fastest setting fees take at
@@ -227,9 +238,10 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   the strategy has dropped: one waiting trade per strategy and coin, the newest ("Replaced: ..." in Activity). Causes: Pause everything or a loss-limit pause (also a strategy's
   approval that Pause everything cancelled), the subscription's own pause (it still records new targets, without
   trading or Activity), a missing, expired or too-narrow auto-trading permission (coin or cap), live prices offline
-  or stale, slippage, a failed check, the platform's kill switch, the strategy halted. It is made at today's prices, through the same sizing as every strategy trade
+  or stale, slippage, a failed check, the platform's kill switch, the strategy halted, the fee budget. It is made at today's prices, through the same sizing as every strategy trade
   (`subscriptions.emit`), in the subscription's mode, once the cause clears: on Resume, a permission grant (or grant
-  again), the subscription's resume, and a mode change. Passing causes (prices, slippage, a failed check, the kill
+  again), the subscription's resume, a mode change, and a bigger fee budget. A buy the fee budget holds back is
+  retried by the same job once the budget allows (within a week; never given up). Passing causes (prices, slippage, a failed check, the kill
   switch, a halted strategy; owner decision, 2026-11-30) are also retried every 5 minutes until done, replaced, or 24 hours have passed (then one inbox note, and it waits for the
   strategy's next change). Never retried: a skipped or expired approval, a stopped subscription, any other block
   (level limits, the customer's own limits). In Approve mode a catch-up asks only for
@@ -238,7 +250,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   after you resumed trading.", "Made after you turned on the auto-trading permission.", "Made after you turned this
   strategy back on.", "Made after you switched to Auto-trade.", "Retried: live prices are back.", "Retried at
   today's price (it had moved too far before).", "Retried: our check failed the first time.", "Retried: trading is back on.", "Retried: the
-  strategy is back on.", then its own reason.
+  strategy is back on.", "Made after waiting for the fee budget.", "Made after you raised the fee budget.", then its
+  own reason.
 - Any strategy can be subscribed to at any level, with no extra confirm: the customer has no level of their own (owner, 2026-12-05).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
   BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
@@ -363,7 +376,8 @@ type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: n
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
-  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd; sleeve: Sleeve };
+  status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
+  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null; sleeve: Sleeve };
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
@@ -400,8 +414,8 @@ the last item you have):
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
-| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, status? }` | `Subscription` (back to `active`, or a new mode: it catches up, section 7) |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status? }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |

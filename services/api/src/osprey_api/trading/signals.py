@@ -66,7 +66,9 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
             q = q.where(Subscription.user_key == user_key)
         for sub in list(session.scalars(q)):
             try:
-                act(session, sub, row, now)
+                r = act(session, sub, row, now)
+                if r is not None and r.status in ("filled", "pending") and not r.duplicate:
+                    catchup.with_this_buy(session, sub.id, now)  # buys the fee budget held back go with it
             except Exception:  # one subscription failing must not stop the others
                 log.exception("signal %s for subscription %s failed", s.id, sub.id)
                 session.rollback()

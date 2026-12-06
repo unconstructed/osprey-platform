@@ -222,6 +222,15 @@ class Subscription(Base):
     peak_cents: Mapped[int | None] = mapped_column(Cents)  # sleeve's own peak, for its loss limit
 
 
+class FeeBudget(Base):
+    """A strategy's fee budget, when the customer picked one (trading/feebudget.py; no row: the default, 1%). Its own
+    table because the alpha has no migrations."""
+
+    __tablename__ = "fee_budgets"
+    subscription_id: Mapped[str] = mapped_column(ForeignKey("subscriptions.id"), primary_key=True)
+    pct: Mapped[float]  # of the strategy's money, in any 30 days
+
+
 class ModelAccount(Base):
     """The engine's sandbox model account for one strategy (latest status)."""
 
