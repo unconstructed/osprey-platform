@@ -121,7 +121,7 @@ function RuleCard({ rule, busy, onOpen, onToggle, onDelete }: { rule: Rule; busy
         feedback="highlight"
         insetRing
         accessibilityRole="button"
-        accessibilityLabel={`${rule.name}, ${on ? 'on' : 'paused'}. ${ruleSummary(rule.template, rule.params)} Open`}
+        accessibilityLabel={`${rule.name}, ${on ? 'on' : 'paused'}. ${ruleSummary(rule.template, rule.params, rule.coins)} Open`}
         style={{ padding: cardPad, paddingBottom: 12 }}
       >
         <View style={shared.between}>
@@ -134,7 +134,7 @@ function RuleCard({ rule, busy, onOpen, onToggle, onDelete }: { rule: Rule; busy
         </View>
         <Text style={[text.heading, shared.gap12]}>{rule.name}</Text>
         <Text style={[text.body, styles.summary]} numberOfLines={2}>
-          {ruleSummary(rule.template, rule.params)}
+          {ruleSummary(rule.template, rule.params, rule.coins)}
         </Text>
         <Text style={[text.small, shared.gap12]}>
           {`${lots ? `${lots} open ${lots === 1 ? 'lot' : 'lots'}` : 'No open lots'} · ${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}

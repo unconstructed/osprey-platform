@@ -66,9 +66,11 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
   const patchOf = (v: RuleValues) => {
     const params = changedParams(rule.params, v.params);
     return {
-      ...(Object.keys(params).length ? { params: params as Rule['params'] } : {}),
+      ...(v.coins.join() !== rule.coins.join() ? { coins: v.coins } : {}),
+      ...(Object.keys(params).length ? { params } : {}),
       ...(v.mode !== rule.mode ? { mode: v.mode } : {}),
-      ...(v.name.trim() && v.name.trim() !== rule.name ? { name: v.name.trim() } : {}),
+      // Empty is our name (valuesOf), which follows the coins and settings: clearing your own name hands it back to us.
+      ...(v.name.trim() !== valuesOf(rule).name && v.name.trim() !== rule.name ? { name: v.name.trim() } : {}),
     };
   };
   const save = async (v: RuleValues) => {
@@ -113,7 +115,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
                   <ModeBadge mode={rule.mode} />
                 </View>
                 <Text style={[text.heading, shared.gap8]}>{rule.name}</Text>
-                <Text style={[text.body, shared.gap4]}>{ruleSummary(rule.template, rule.params)}</Text>
+                <Text style={[text.body, shared.gap4]}>{ruleSummary(rule.template, rule.params, rule.coins)}</Text>
                 <Text style={[text.fine, shared.gap8]}>
                   {`Made ${formatDay(rule.createdAt)} · ${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
                 </Text>

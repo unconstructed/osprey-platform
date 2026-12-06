@@ -1,16 +1,22 @@
 """Simple rules (spec section 8): two templates, a stop-loss required on both. Checked every minute.
 
-- buy_the_dip: when `coin` falls dropPct from its high over lookbackDays, buy buyPctOfCash% of the free cash it
-  started with; buy again at each further furtherDropPct fall (dropPct, dropPct + furtherDropPct, ...); stop when
-  maxPctOfCash% of that cash is used. The dip resets when the price goes above the high it was measured from.
-- price_drop: buy `usd` of `coin` when it falls dropPct within windowHours (measured from after its last buy);
+A rule watches one or more coins (`coins`), each on its own with the same settings, as if each had its own rule:
+its own dip, buys, cap, count and lots.
+
+- buy_the_dip: when a coin falls dropPct from its high over lookbackDays, buy buyPctOfCash% of the free cash there
+  was when its dip began; buy again at each further furtherDropPct fall (dropPct, dropPct + furtherDropPct, ...);
+  stop when maxPctOfCash% of that cash is used. The dip resets when the price goes above the high it was measured
+  from.
+- price_drop: buy `usd` of a coin when it falls dropPct within windowHours (measured from after its last buy);
   at most maxRunsPer30d times in any 30 days.
 - Each buy fill opens a lot. A lot is sold when the price is stopLossPct below its buy price (or takeProfitPct
   above, if set), capped by what the free pool still holds.
 
-One trade per rule per check, and none while one of its trades waits for the user's OK. A trade that isn't made
-(blocked, skipped, expired) is tried again the next UTC day at the earliest (its decision key holds the date).
-All ranges are placeholders.
+One trade per coin per check, and none for a coin while one of its trades waits for the user's OK. A trade that
+isn't made (blocked, skipped, expired) is tried again the next UTC day at the earliest (its decision key holds the
+date). All ranges are placeholders.
+
+Rules made before coin lists (2026-12-06) stored one `coin` and one `dip`; they are read as a list of one.
 """
 
 import logging
@@ -30,7 +36,7 @@ from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, qty, to_cents, value_cents_
 from ..prices import get_prices
 from ..trading.intent import Side, TradeIntent
 from ..trading.router import fmt_price, submit
-from . import MODES, cancel_pending, dollars, has_pending
+from . import MODES, cancel_pending, dollars
 
 log = logging.getLogger(__name__)
 
@@ -86,18 +92,20 @@ def templates_json() -> list[dict[str, Any]]:
             for key, t in TEMPLATES.items()]
 
 
-def validate(user: User, template: str, params: dict[str, Any]) -> dict[str, Any]:
-    """The rule's params, checked; raises a 400 with a message for the customer."""
+def validate(user: User, template: str, params: dict[str, Any], coins: Any) -> dict[str, Any]:
+    """The rule's params (its coins under "coins", in the order we list coins), checked; raises a 400 with a
+    message for the customer."""
     if template not in TEMPLATES:
         raise bad_request("unknown_template", "Pick a rule: Buy the dip or Price drop.")
     spec: dict[str, Param] = TEMPLATES[template]["params"]
     for k in params:
-        if k != "coin" and k not in spec:
+        if k not in spec:
             raise bad_request("unknown_setting", f"This rule doesn't have a setting called {k}.")
-    coin = params.get("coin")
-    if coin not in risklevels.TRADE_COINS:
-        raise bad_request("unknown_coin", "Pick a coin for this rule.")
-    out: dict[str, Any] = {"coin": coin}
+    if not isinstance(coins, list) or not coins:
+        raise bad_request("unknown_coin", "Pick at least one coin for this rule.")
+    if any(c not in risklevels.TRADE_COINS for c in coins):
+        raise bad_request("unknown_coin", "Pick only coins we trade for this rule.")
+    out: dict[str, Any] = {"coins": [c for c in risklevels.TRADE_COINS if c in coins]}
     for k, p in spec.items():
         v = params.get(k)
         if v is None:
@@ -120,10 +128,37 @@ def validate(user: User, template: str, params: dict[str, Any]) -> dict[str, Any
     return out
 
 
+def listing(items: list[str], last: str) -> str:
+    """"BTC", "BTC or ETH", "BTC, ETH or SOL" (`last` is "or" or "and")."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {last} {items[-1]}"
+
+
 def default_name(template: str, params: dict[str, Any]) -> str:
+    coins = params["coins"]
     if template == "buy_the_dip":
-        return f"Buy the {params['coin']} dip"
-    return f"Buy {params['coin']} after a {params['dropPct']:g}% drop"
+        return f"Buy the {listing(coins, 'and')} dip" if len(coins) <= 3 else f"Buy the dip in {len(coins)} coins"
+    what = listing(coins, "and") if len(coins) <= 3 else f"any of {len(coins)} coins"
+    return f"Buy {what} after a {params['dropPct']:g}% drop"
+
+
+def normal(params: dict[str, Any]) -> dict[str, Any]:
+    """The params as stored now: a rule from before coin lists has one `coin`, read as `coins`, a list of one."""
+    if "coin" not in params:
+        return params
+    return {"coins": [params["coin"]]} | {k: v for k, v in params.items() if k != "coin"}
+
+
+def _dips(rule: Rule) -> dict[str, Any]:
+    """Each coin's dip under way. A rule from before coin lists kept its one dip under "dip"."""
+    state = rule.state or {}
+    if "dips" in state:
+        return dict(state["dips"])
+    old = state.get("dip")
+    return {normal(rule.params)["coins"][0]: old} if old else {}
+
+
+def _with_dips(state: dict[str, Any] | None, dips: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in (state or {}).items() if k != "dip"} | {"dips": dips}
 
 
 # --- CRUD ---
@@ -131,7 +166,9 @@ def default_name(template: str, params: dict[str, Any]) -> str:
 def to_json(session: Session, rule: Rule) -> dict[str, Any]:
     lots = session.scalars(select(RuleLot).where(RuleLot.rule_id == rule.id, RuleLot.closed_at.is_(None))
                            .order_by(RuleLot.at))
-    return {"id": rule.id, "template": rule.template, "name": rule.name, "params": rule.params, "mode": rule.mode,
+    p = normal(rule.params)
+    return {"id": rule.id, "template": rule.template, "name": rule.name, "coins": p["coins"],
+            "params": {k: v for k, v in p.items() if k != "coins"}, "mode": rule.mode,
             "status": rule.status, "createdAt": iso(rule.created_at),
             "lots": [{"coin": lot.coin, "qty": qty(lot.qty_e12), "buyPrice": float(lot.buy_price), "at": iso(lot.at)}
                      for lot in lots], "lastRunAt": iso(rule.last_run_at)}
@@ -156,16 +193,16 @@ def _check_mode(mode: str) -> None:
 
 
 def _name(name: str | None, template: str, params: dict[str, Any]) -> str:
-    name = (name or "").strip() or default_name(template, params)
+    name = (name or "").strip() or default_name(template, normal(params))
     if len(name) > 60:
         raise bad_request("bad_name", "Please keep the rule's name under 60 characters.")
     return name
 
 
-def create(session: Session, user: User, now: datetime, *, template: str, name: str | None, params: dict[str, Any],
-           mode: str) -> Rule:
+def create(session: Session, user: User, now: datetime, *, template: str, name: str | None, coins: Any,
+           params: dict[str, Any], mode: str) -> Rule:
     """Saves a new rule and ledgers it. Commits."""
-    clean = validate(user, template, params)
+    clean = validate(user, template, params, coins)
     _check_mode(mode)
     acc = accounts.current_account(session, user.key, now)
     rule = Rule(user_key=user.key, account_id=acc.id, template=template, name=_name(name, template, clean),
@@ -178,10 +215,12 @@ def create(session: Session, user: User, now: datetime, *, template: str, name: 
 
 
 def update(session: Session, user: User, rule: Rule, now: datetime, *, template: str | None = None,
-           name: str | None = None, params: dict[str, Any] | None = None, mode: str | None = None,
-           status: str | None = None) -> Rule:
-    """Changes the name, params (merged into the old ones), mode or status. New params restart the dip. Commits.
-    Holds the account lock, so the job's state (lots being sold) isn't overwritten."""
+           name: str | None = None, coins: Any = None, params: dict[str, Any] | None = None,
+           mode: str | None = None, status: str | None = None) -> Rule:
+    """Changes the name, coins, params (merged into the old ones; None turns an optional one off), mode or status.
+    New settings restart every dip; a change of coins alone keeps the dips of the coins that stay. A name we made
+    follows the coins and settings. Commits. Holds the account lock, so the job's state (lots being sold) isn't
+    overwritten."""
     if template is not None and template != rule.template:
         raise bad_request("template_fixed", "A rule's type can't be changed. Please make a new rule instead.")
     if status is not None and status not in ("active", "paused"):
@@ -193,12 +232,18 @@ def update(session: Session, user: User, rule: Rule, now: datetime, *, template:
         if mode is not None:
             _check_mode(mode)
             rule.mode = mode
-        if params is not None:
-            merged = {k: v for k, v in (rule.params | params).items() if v is not None}
-            clean = validate(user, rule.template, merged)
-            if clean != rule.params:
-                rule.params = clean
-                rule.state = {k: v for k, v in (rule.state or {}).items() if k != "dip"}
+        if params is not None or coins is not None:
+            old = normal(rule.params)
+            settings = {k: v for k, v in old.items() if k != "coins"}
+            merged = {k: v for k, v in (settings | (params or {})).items() if v is not None}
+            clean = validate(user, rule.template, merged, old["coins"] if coins is None else coins)
+            if clean != old:
+                same = {k: v for k, v in clean.items() if k != "coins"} == settings
+                dips = {c: d for c, d in _dips(rule).items() if c in clean["coins"]} if same else {}
+                rule.state = _with_dips(rule.state, dips)
+                if name is None and rule.name == default_name(rule.template, old):
+                    rule.name = default_name(rule.template, clean)
+            rule.params = clean
         if name is not None:
             rule.name = _name(name, rule.template, rule.params)
         if status is not None:
@@ -220,16 +265,19 @@ def delete(session: Session, user: User, rule: Rule, now: datetime) -> None:
 
 
 def _ledger(session: Session, rule: Rule, now: datetime, title: str) -> None:
-    p = rule.params
+    p = normal(rule.params)
+    coins, several = listing(p["coins"], "or"), len(p["coins"]) > 1
+    each = " for each coin" if several else ""
     sl = f"stop-loss {p['stopLossPct']:g}%"
     tp = f", take-profit {p['takeProfitPct']:g}%" if "takeProfitPct" in p else ""
     if rule.template == "buy_the_dip":
-        what = (f"Buys {p['buyPctOfCash']:g}% of free cash when {p['coin']} is {p['dropPct']:g}% below its "
+        what = (f"Buys {p['buyPctOfCash']:g}% of free cash when {coins} is {p['dropPct']:g}% below its "
                 f"{p['lookbackDays']}-day high, again every further {p['furtherDropPct']:g}%, up to "
-                f"{p['maxPctOfCash']:g}%")
+                f"{p['maxPctOfCash']:g}%{each}")
     else:
-        what = (f"Buys {dollars(to_cents(p['usd']))} of {p['coin']} when it falls {p['dropPct']:g}% within "
-                f"{p['windowHours']} hours, at most {p['maxRunsPer30d']} times in 30 days")
+        what = (f"Buys {dollars(to_cents(p['usd']))} of {coins} when {'one' if several else 'it'} falls "
+                f"{p['dropPct']:g}% within {p['windowHours']} hours, at most {p['maxRunsPer30d']} times in 30 "
+                f"days{each}")
     mode = "Auto-trade" if rule.mode == "auto" else "Approve each trade"
     ledger.add_entry(session, user_key=rule.user_key, account_id=rule.account_id, kind="rule_changed", now=now,
                      title=f"{title}: {rule.name}", detail=f"{what}; {sl}{tp}. {mode}.", ref_id=rule.id)
@@ -248,7 +296,7 @@ class Action:
 
 
 def run_rules(session: Session, now: datetime) -> None:
-    """Job (every minute): each active rule checks its lots, then its trigger, and makes at most one trade."""
+    """Job (every minute): each active rule checks each coin's lots, then its trigger: at most one trade a coin."""
     for rule in session.scalars(select(Rule).where(Rule.status == "active").order_by(Rule.created_at)).all():
         try:
             run_rule(session, rule, now)
@@ -267,34 +315,55 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
         if rule.status != "active":
             return
         _sync(session, rule, now)
-        if not user.paused and not has_pending(session, rule.user_key, "rule", rule.id):
-            action = _sell_action(session, rule, acc, now) or _buy_action(session, rule, acc, now)
-            if action is not None:
-                res = submit(session, TradeIntent(
-                    account_id=acc.id, pool="free", coin=action.coin, side=action.side, usd_cents=action.cents,
-                    source="rule", why=action.why, mode=rule.mode,  # type: ignore[arg-type]
-                    source_id=rule.id, source_name=rule.name, decision_key=action.key), now)
-                if action.lot is not None:  # a repeat too: a crash may have lost what the first run wrote here
-                    if res.status == "filled":
-                        action.lot.closed_at, rule.last_run_at = now, now
-                    elif res.status == "pending" and res.approval is not None:
-                        rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {
-                            res.approval.id: action.lot.id}}
-                _sync(session, rule, now)  # an Auto buy's lot shows at once
+        if not user.paused:
+            watched = normal(rule.params)["coins"]
+            # The rule's coins, then any it no longer watches but still holds a lot of (their stop-loss still sells).
+            held = session.scalars(select(RuleLot.coin).where(RuleLot.rule_id == rule.id,
+                                                              RuleLot.closed_at.is_(None))).all()
+            waiting = _waiting(session, rule)
+            for coin in dict.fromkeys([*watched, *held]):
+                if coin in waiting:
+                    continue
+                action = _sell_action(session, rule, now, coin) or (
+                    _buy_action(session, rule, acc, now, coin) if coin in watched else None)
+                if action is not None:
+                    _trade(session, rule, acc, now, action)
+                    session.commit()  # a later coin's failure must not undo what this trade wrote (its lot closed)
         session.commit()
+
+
+def _waiting(session: Session, rule: Rule) -> set[str]:
+    """The coins with one of this rule's trades waiting for the user's OK: nothing more for them until then."""
+    return set(session.scalars(select(Approval.coin).where(
+        Approval.user_key == rule.user_key, Approval.source == "rule", Approval.source_id == rule.id,
+        Approval.status == "pending")))
+
+
+def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Action) -> None:
+    res = submit(session, TradeIntent(
+        account_id=acc.id, pool="free", coin=action.coin, side=action.side, usd_cents=action.cents,
+        source="rule", why=action.why, mode=rule.mode,  # type: ignore[arg-type]
+        source_id=rule.id, source_name=rule.name, decision_key=action.key), now)
+    if action.lot is not None:  # a repeat too: a crash may have lost what the first run wrote here
+        if res.status == "filled":
+            action.lot.closed_at, rule.last_run_at = now, now
+        elif res.status == "pending" and res.approval is not None:
+            rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {res.approval.id: action.lot.id}}
+    _sync(session, rule, now)  # an Auto buy's lot shows at once, and its coin's dip counts it
 
 
 def _sync(session: Session, rule: Rule, now: datetime) -> None:
     """Opens a lot for each new buy fill of the rule (Auto or approved) and closes lots whose sell was approved."""
-    state = dict(rule.state or {})
+    dips = _dips(rule)
+    state = _with_dips(rule.state, dips)
     known = select(RuleLot.fill_id).where(RuleLot.rule_id == rule.id, RuleLot.fill_id.is_not(None))
     for f in session.scalars(select(Fill).where(Fill.rule_id == rule.id, Fill.side == "buy",
                                                 Fill.id.not_in(known)).order_by(Fill.at)).all():
         session.add(RuleLot(rule_id=rule.id, coin=f.coin, qty_e12=f.qty_e12, buy_price=f.price, at=f.at,
                             fill_id=f.id))
         rule.last_run_at = max(rule.last_run_at or f.at, f.at)
-        if dip := state.get("dip"):
-            state["dip"] = dip | {"usedCents": dip["usedCents"] + f.usd_cents, "steps": dip["steps"] + 1}
+        if dip := dips.get(f.coin):
+            dips[f.coin] = dip | {"usedCents": dip["usedCents"] + f.usd_cents, "steps": dip["steps"] + 1}
     selling = dict(state.get("selling", {}))
     for approval_id, lot_id in list(selling.items()):
         a = session.get(Approval, approval_id)
@@ -309,12 +378,12 @@ def _sync(session: Session, rule: Rule, now: datetime) -> None:
     session.flush()
 
 
-def _sell_action(session: Session, rule: Rule, acc: Account, now: datetime) -> Action | None:
-    """A stop-loss or take-profit sell of the oldest lot that needs one, capped by what the free pool holds."""
+def _sell_action(session: Session, rule: Rule, now: datetime, coin: str) -> Action | None:
+    """A stop-loss or take-profit sell of the coin's oldest lot that needs one, capped by what the free pool holds."""
     p = rule.params
-    held = accounts.holdings(session, accounts.free_pool(session, acc.id).id)
-    for lot in session.scalars(select(RuleLot).where(RuleLot.rule_id == rule.id, RuleLot.closed_at.is_(None))
-                               .order_by(RuleLot.at)).all():
+    held = accounts.holdings(session, accounts.free_pool(session, rule.account_id).id)
+    for lot in session.scalars(select(RuleLot).where(RuleLot.rule_id == rule.id, RuleLot.coin == coin,
+                                                     RuleLot.closed_at.is_(None)).order_by(RuleLot.at)).all():
         price = get_prices().price(lot.coin, now)
         if price is None:
             continue
@@ -342,19 +411,20 @@ def _high(coin: str, since: datetime, price: Decimal) -> Decimal:
     return max([Decimal(str(b.high)) for b in bars] + [price])
 
 
-def _buy_action(session: Session, rule: Rule, acc: Account, now: datetime) -> Action | None:
-    p, coin = rule.params, rule.params["coin"]
+def _buy_action(session: Session, rule: Rule, acc: Account, now: datetime, coin: str) -> Action | None:
+    p = rule.params
     price = get_prices().price(coin, now)
     if price is None:
         return None
     if rule.template == "buy_the_dip":
-        return _dip(session, rule, acc, now, price)
-    buys = select(Fill).where(Fill.rule_id == rule.id, Fill.side == "buy")
+        return _dip(session, rule, acc, now, coin, price)
+    buys = select(Fill).where(Fill.rule_id == rule.id, Fill.side == "buy", Fill.coin == coin)
     runs_30d = session.scalar(select(func.count()).select_from(buys.where(Fill.at > now - timedelta(days=30))
                                                                .subquery())) or 0
     if runs_30d >= p["maxRunsPer30d"]:
         return None
-    last_buy = session.scalar(select(func.max(Fill.at)).where(Fill.rule_id == rule.id, Fill.side == "buy"))
+    last_buy = session.scalar(select(func.max(Fill.at)).where(Fill.rule_id == rule.id, Fill.side == "buy",
+                                                              Fill.coin == coin))
     since = max(now - timedelta(hours=p["windowHours"]), last_buy) if last_buy else now - timedelta(
         hours=p["windowHours"])
     high = _high(coin, since, price)
@@ -363,13 +433,12 @@ def _buy_action(session: Session, rule: Rule, acc: Account, now: datetime) -> Ac
         return None
     runs = session.scalar(select(func.count()).select_from(buys.subquery())) or 0
     why = f'Your rule "{rule.name}": {coin} fell {drop:.1f}% within {p["windowHours"]} hours.'
-    return Action(coin, "buy", to_cents(p["usd"]), why, f"drop:{runs}:{now.date()}")
+    return Action(coin, "buy", to_cents(p["usd"]), why, f"drop:{coin}:{runs}:{now.date()}")
 
 
-def _dip(session: Session, rule: Rule, acc: Account, now: datetime, price: Decimal) -> Action | None:
-    p, coin = rule.params, rule.params["coin"]
-    state = dict(rule.state or {})
-    dip = state.get("dip")
+def _dip(session: Session, rule: Rule, acc: Account, now: datetime, coin: str, price: Decimal) -> Action | None:
+    p, dips = rule.params, _dips(rule)
+    dip = dips.get(coin)
     if dip is not None and price > Decimal(dip["high"]):  # a new high: the dip is over
         dip = None
     cash = accounts.free_pool(session, acc.id).cash_cents
@@ -377,8 +446,8 @@ def _dip(session: Session, rule: Rule, acc: Account, now: datetime, price: Decim
         high = _high(coin, now - timedelta(days=p["lookbackDays"]), price)
         if (high - price) / high * 100 >= Decimal(str(p["dropPct"])):
             dip = {"id": int(now.timestamp()), "high": str(high), "startCents": cash, "usedCents": 0, "steps": 0}
-    state["dip"] = dip
-    rule.state = state
+    dips[coin] = dip
+    rule.state = _with_dips(rule.state, {c: d for c, d in dips.items() if d is not None})
     if dip is None:
         return None
     ref = Decimal(dip["high"])
@@ -393,7 +462,7 @@ def _dip(session: Session, rule: Rule, acc: Account, now: datetime, price: Decim
     step = f" (buy {dip['steps'] + 1} of this dip)" if dip["steps"] else ""
     why = (f'Your rule "{rule.name}": {coin} is {drop:.1f}% below its {p["lookbackDays"]}-day high of '
            f"{fmt_price(ref)}{step}.")
-    return Action(coin, "buy", cents, why, f"dip:{dip['id']}:{dip['steps']}:{now.date()}")
+    return Action(coin, "buy", cents, why, f"dip:{coin}:{dip['id']}:{dip['steps']}:{now.date()}")
 
 
 scheduler.register("rules", 60, run_rules)

@@ -31,16 +31,19 @@ export function runState(item: Runnable, paused: boolean, permission: Permission
   return 'running';
 }
 
-/** "Running", "Paused", "Paused with everything", "Blocked: needs the auto-trading permission". */
+/**
+ * "Running", "Paused", "Paused with everything", "Blocked: needs the auto-trading permission". With an older permission
+ * that covers only some of its coins it is "Partly blocked": each coin is checked on its own, so the rest still trade.
+ */
 export function runText(item: Runnable, paused: boolean, permission: PermissionView | undefined, pausedText = 'Paused'): string {
   const state = runState(item, paused, permission);
   if (state === 'paused') return pausedText;
   if (state === 'pausedAll') return 'Paused with everything';
   if (state === 'running') return 'Running';
   const missing = permission?.status === 'active' ? uncovered(item, permission) : [];
-  return missing.length
-    ? `Blocked: the auto-trading permission doesn't cover ${missing.join(', ')}`
-    : 'Blocked: Auto-trade needs the auto-trading permission';
+  if (!missing.length) return 'Blocked: Auto-trade needs the auto-trading permission';
+  const partly = (item.coins ?? []).length > missing.length;
+  return `${partly ? 'Partly blocked' : 'Blocked'}: the auto-trading permission doesn't cover ${missing.join(', ')}`;
 }
 
 /** True when any of `items` is blocked for want of the permission: the screen offers to turn it on. */

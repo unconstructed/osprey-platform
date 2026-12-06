@@ -19,7 +19,7 @@ export const HINTS = {
   },
   myRules: {
     title: 'Rules and recurring buys',
-    body: 'Things you set up yourself. A rule watches a coin and trades when its price does what you said. A recurring buy buys the same amount on a schedule. Both use your free cash.',
+    body: 'Things you set up yourself. A rule watches the coins you pick and trades when a price does what you said. A recurring buy buys the same amount on a schedule. Both use your free cash.',
   },
   holdings: {
     title: 'Holdings',
@@ -41,7 +41,7 @@ export const HINTS = {
   },
   rules: {
     title: 'Rules',
-    body: 'Your own “if this, then that” trades. Buy the dip buys when a coin falls from its recent high. Every rule has a stop-loss, which sells what the rule bought if the price keeps falling.',
+    body: 'Your own “if this, then that” trades, on one coin or several. Buy the dip buys when a coin falls from its recent high. Every rule has a stop-loss, which sells what the rule bought if the price keeps falling.',
   },
   strategySettings: {
     title: 'Settings',

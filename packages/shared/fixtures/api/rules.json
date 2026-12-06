@@ -3,8 +3,10 @@
     "id": "00000000-0000-4000-8000-000000000001",
     "template": "buy_the_dip",
     "name": "Buy the BTC dip",
+    "coins": [
+      "BTC"
+    ],
     "params": {
-      "coin": "BTC",
       "dropPct": 5,
       "lookbackDays": 1,
       "buyPctOfCash": 10,

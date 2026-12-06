@@ -21,8 +21,8 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
   const template = templates.data?.find((t) => t.template === id);
   const coins = [...TRADE_COINS]; // any coin we trade (customers have no risk level since 2026-12-05)
 
-  const create = async ({ params, mode, name }: RuleValues) => {
-    const rule = await run(() => api.createRule({ template: id, params, mode, name: name.trim() || undefined }), {
+  const create = async ({ coins: picked, params, mode, name }: RuleValues) => {
+    const rule = await run(() => api.createRule({ template: id, coins: picked, params, mode, name: name.trim() || undefined }), {
       invalidates: AFTER_RULE_CHANGE,
       success: 'Rule saved',
     });
@@ -37,7 +37,7 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
         template={template}
         coins={coins}
         n={2}
-        initial={{ params: initialParams(template, coins[0]), mode: 'approve', name: '' }}
+        initial={{ coins: coins.slice(0, 1), params: initialParams(template), mode: 'approve', name: '' }}
         onSubmit={(v) => void create(v)}
       >
         {({ fields, problem, submit }) => (

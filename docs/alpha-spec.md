@@ -245,11 +245,16 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   recurring buy: ...").
 - **Rule templates** (simple mode; a stop-loss is required on both). Every setting is typed, like a strategy's:
   the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
-  value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers):
-  - `buy_the_dip`: when `coin` falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
-    cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash it started with is
-    used. The dip resets when the price makes a new high.
-  - `price_drop`: buy `usd` of `coin` when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times.
+  value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers). A rule has one or more
+  `coins` (owner, 2026-12-05: "any coin(s) they want"); each coin is watched on its own with the same settings, as
+  if it had its own rule: its own dip, buys, cap or count, lots, and waiting approval. One trade per coin per check.
+  - `buy_the_dip`: when a coin falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
+    cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash there was when its
+    dip began is used. The dip resets when the price makes a new high. With several coins the cap is per coin, so
+    several dips at once can use more than `maxPctOfCash`% in all (the builder says so).
+  - `price_drop`: buy `usd` of a coin when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times
+    per coin.
+  - A coin taken off a rule keeps its open lots' stop-loss (and take-profit) until they are sold.
   - Each buy opens a **lot** for the rule. A lot is sold when the price falls `stopLossPct` below its buy price
     (and, if set, rises `takeProfitPct` above it). Rules sell only their own lots, capped by what the free pool
     still holds.
@@ -384,7 +389,7 @@ the last item you have):
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
-| `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, params, mode }` | `Rule[]` · `Rule` |
+| `GET /rules` · `POST /rules` · `PATCH /rules/{id}` · `DELETE /rules/{id}` | `{ template, name?, coins, params, mode }` | `Rule[]` · `Rule` |
 | `GET /recurring` · `POST` · `PATCH /recurring/{id}` · `DELETE` | `{ coin, usd, every, weekday?, hourUtc?, mode }` | `RecurringBuy[]` · `RecurringBuy` |
 | `GET /permission` · `POST /permission/grant` · `POST /permission/revoke` | `{ maxPerTradeUsd?, maxPerDayUsd? }` (caps left out or `null`: no cap; it covers every coin) | `Permission` (a grant also lets strategies catch up, section 7) |
 | `GET /bank` · `POST /bank/link` · `DELETE /bank/link` | `{ name, last4 }` | `Bank` |
@@ -411,7 +416,7 @@ shows the Privy wallet (web).
   today), inbox badge.
 - **Strategies:** a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
-  subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, stop-loss required) and
+  subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile

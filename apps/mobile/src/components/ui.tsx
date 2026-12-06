@@ -945,6 +945,51 @@ export function Choice<T extends string | number | null>({
 }
 
 /**
+ * Pick any of a few values (coins, say): the same chips as Choice, each on or off on its own, a check on those that are
+ * on. `onChange` gets the values that are on, in the order of `options`.
+ */
+export function Choices<T extends string>({
+  label,
+  options,
+  values,
+  onChange,
+}: {
+  label?: string;
+  options: readonly T[];
+  values: readonly T[];
+  onChange: (values: T[]) => void;
+}) {
+  return (
+    <View>
+      {label ? <Text style={[text.label, styles.fieldLabel]}>{label}</Text> : null}
+      <View style={styles.choices} role="group" aria-label={label}>
+        {options.map((option) => {
+          const on = values.includes(option);
+          return (
+            <Tap
+              key={option}
+              onPress={() => {
+                haptics.select();
+                onChange(options.filter((o) => (o === option ? !on : values.includes(o))));
+              }}
+              hoverOverlay={on ? undefined : color.inkWash}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              aria-checked={on}
+              hitSlop={{ top: 2, bottom: 2 }}
+              style={[styles.choice, styles.choiceRow, on && styles.choiceOn]}
+            >
+              {on ? <Icon name="check" color={color.onDisplay} size={14} /> : null}
+              <Text style={[text.action, styles.choiceText, on && styles.choiceTextOn]}>{option}</Text>
+            </Tap>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/**
  * One row that scrolls sideways out to the screen's edges, so the next item peeks in
  * at the edge instead of wrapping onto a second line (filter chips on phones).
  */
@@ -1294,6 +1339,7 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 2, borderRadius: 24, backgroundColor: color.sunk, boxShadow: shadow.inset, alignSelf: 'flex-start' },
   choice: { height: 44, minWidth: 52, paddingHorizontal: 12, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   choiceOn: { backgroundColor: color.ink },
+  choiceRow: { flexDirection: 'row', gap: 4 },
   choiceText: { fontFamily: font.monoMedium, fontSize: 12, letterSpacing: 0.24, textTransform: 'none', color: color.ink2 },
   choiceTextOn: { color: color.onDisplay },
   toggleRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radius.sm },
