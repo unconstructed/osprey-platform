@@ -6,13 +6,14 @@ coin, replaced by the strategy's next decision for that coin. It is made at toda
 (the sizing every strategy trade uses), once the cause clears: on Resume, a permission grant, a subscription's resume
 or mode change. Passing causes (all but a pause or the permission) are also retried every 5 minutes, for at most 24
 hours (then one inbox note). A buy the fee budget slowed (trading/feebudget.py) is made by the same retry job once the
-budget allows, within a week, or at once when the customer raises the budget. Nothing the customer declined is owed: a
+budget allows, within a week, with the strategy's next buy if that comes first (the same moment counts once), or at
+once when the customer raises the budget. Nothing the customer declined is owed: a
 skipped or expired approval, a stopped subscription. A retry stopped again for the same reason writes nothing new.
 Recurring buys keep their own retries (freepool/recurring.py) in the same table.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 
 from osprey_strategies import by_slug
@@ -137,9 +138,10 @@ def _after(trigger: str, sub: Subscription) -> str:
 
 
 def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Callable[[Subscription, CatchUp], str],
-            passing_only: bool = False) -> None:
+            causes: Collection[str] | None = None) -> None:
     """Trades one sleeve to what it is owed (re-read under the account lock, so two triggers at once trade once, and
-    the retry job gives up only on what is still 24 hours old). In Approve mode a coin whose trade already waits for
+    the retry job gives up only on what is still 24 hours old). With `causes`, only those (a slowed buy once the fee
+    budget allows it). In Approve mode a coin whose trade already waits for
     an OK is not asked again yet: it stays owed. Commits."""
     sub = session.get(Subscription, sub_id, populate_existing=True)
     if sub is None:
@@ -151,8 +153,8 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
         if sub.status == "stopped":
             forget(session, sub_id)
             rows = []
-        if passing_only:  # the retry job: passing causes (none past 24 hours), and buys slowed once the budget allows
-            rows = [r for r in rows if r.cause in PASSING or (r.cause in SLOWED and not _slowed(session, sub, now))]
+        if causes is not None:  # the retry job (passing causes, none past 24 hours), or slowed buys only
+            rows = [r for r in rows if r.cause in causes and (r.cause not in SLOWED or not _slowed(session, sub, now))]
             for r in [r for r in rows if r.cause in PASSING and now - r.since >= timedelta(hours=RETRY_HOURS)]:
                 _give_up(session, r, now)
                 rows.remove(r)
@@ -188,10 +190,20 @@ def retry_due(session: Session, now: datetime) -> None:
                                                                 CatchUp.cause.in_([*PASSING, *SLOWED])))
     for sid in sorted({s for s in sids if s}):
         try:
-            _sleeve(session, sid, now, TAGS["retry"], lambda _sub, row: RETRIED[row.cause], passing_only=True)
+            _sleeve(session, sid, now, TAGS["retry"], lambda _sub, row: RETRIED[row.cause], [*PASSING, *SLOWED])
         except Exception:
             log.exception("catch-up retry of subscription %s failed", sid)
             session.rollback()
+
+
+def with_this_buy(session: Session, sub_id: str, now: datetime) -> None:
+    """After a strategy's own decision made (or asked for) a trade: the buys its fee budget held back go now too, as
+    the same moment counts once. Otherwise a new decision right after the week ends would take the week's buy before
+    the retry job, and they would wait another week. Nothing while the budget still holds them. Commits."""
+    if session.scalar(select(CatchUp.key).where(CatchUp.subscription_id == sub_id, CatchUp.cause.in_(SLOWED))):
+        _sleeve(session, sub_id, now, TAGS["retry"], lambda _sub, row: RETRIED[row.cause], list(SLOWED))
+    else:
+        session.commit()
 
 
 def _give_up(session: Session, row: CatchUp, now: datetime) -> None:

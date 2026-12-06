@@ -1,5 +1,5 @@
-"""Risk checks (spec section 6.2), in order: platform, strategy (its fee budget) and risk level, user, wallet permission
-(Auto only).
+"""Risk checks (spec section 6.2), in order: platform, strategy and risk level, user, wallet permission (Auto only), and
+last a sleeve's fee budget (so it holds a buy back only when nothing else stops it).
 
 check() fails closed: an error inside any check blocks the trade with a generic message (the error is logged).
 """
@@ -85,8 +85,6 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "subscription_stopped", "This strategy has been stopped.")
         if strategy_halted(session, sub.strategy):
             raise Stop("blocked", "strategy_halted", "This strategy is on hold for everyone while we check it.")
-    if sub is not None and intent.side == "buy" and not skip_permission:  # sells pass; so does the customer's OK
-        _fee_budget(session, intent, sub, now, price)
     level = _level_for(sub)
     if level is not None and intent.side == "buy":  # sells always pass this layer
         cents, note = _fit_level(session, intent, cents, price, level)
@@ -126,6 +124,10 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
                 and traded_today_cents(session, user.key, now, mode="auto") + cents > p.max_per_day_cents):
             raise Stop("blocked", "permission_day_cap", "This trade would go past your auto-trading permission's "
                                                         f"cap of {_m(p.max_per_day_cents)} a day.")
+
+    # Fee budget, last: it only defers a buy. Sells pass; so does a buy the customer approves.
+    if sub is not None and intent.side == "buy" and not skip_permission:
+        _fee_budget(session, intent, sub, now, price)
     return cents, note
 
 
@@ -143,7 +145,7 @@ def _fee_budget(session: Session, intent: TradeIntent, sub: Subscription, now: d
     raise Stop("blocked", "fee_budget",
                f"{by_slug(sub.strategy).spec.name} has used up its fee budget: {_m(b.fees_cents)} in fees in the last "
                f"30 days, and its budget is {_m(b.budget_cents)} ({b.pct:g}% of its money). Until its fees are back "
-               f"under budget it buys at most once a week, so this buy waits until {feebudget.day(wait)}.",
+               f"under budget it buys at most once a week, so this buy waits until {feebudget.when(wait)}.",
                key=f"fee_budget:{sub.id}:{wait.isoformat()}")
 
 

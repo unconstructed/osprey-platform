@@ -267,11 +267,11 @@ GROUPS = [
     ]),
     G('money', None, 'MONEY PATH', 'one decision becomes one right-sized trade per customer',
       (22.5, 12.2, 13.0, 8.6)),
-    G('risk', 'money', 'Risk engine', 'in the API: four layers; any error blocks the trade',
+    G('risk', 'money', 'Risk engine', "in the API: four layers, then a sleeve's fee budget; any error blocks it",
       (22.75, 12.95, 8.5, 3.6), 4, [
           I('rk_platform', '1 Platform', 'kill switch; a fresh price (90 s); slippage for signals', BUILT),
-          I('rk_level', '2 Strategy and level', "halted strategy; its fee budget; the level's coins, max per coin, "
-            "cash floor", BUILT),
+          I('rk_level', '2 Strategy and level', "halted strategy; the level's coins, max per coin, cash floor",
+            BUILT),
           I('rk_customer', '3 Customer', 'Pause everything, loss-limit pause, their own limits', BUILT),
           I('rk_wallet', '4 Wallet permission', "pretend today; Privy's policy later", PARTLY),
       ]),

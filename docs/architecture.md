@@ -114,7 +114,7 @@ sequenceDiagram
   API->>DB: who subscribes on default settings, and in which mode?
   loop each subscription
     API->>API: size the sleeve to the target share (nothing under 1 USD)
-    API->>API: risk checks: platform, strategy (its fee budget) and level, customer, permission (Auto only). Any error blocks
+    API->>API: risk checks: platform, strategy and level, customer, permission (Auto only), then the fee budget. Any error blocks
     alt Auto-trade
       API->>DB: fill at the latest Coinbase price, with a ledger entry and an inbox message
     else Approve each trade

@@ -128,9 +128,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 2. **Risk checks, in order; any error inside a check blocks the trade (fail closed):**
    - *Platform:* the kill switch is off; the price is fresh (90 s); for signal trades, the price is within the
      user's slippage limit (default 2%) of `price_at_decision`, else dropped ("The price moved too far").
-   - *Strategy and risk level:* the strategy isn't halted; a sleeve's buy fits its fee budget (section 7: once used
-     up, at most one buy a week; a buy the customer approves passes, as the budget decided whether to ask); inside a
-     sleeve, the coin is allowed by the strategy's
+   - *Strategy and risk level:* the strategy isn't halted; inside a sleeve, the coin is allowed by the strategy's
      level (your own mix's from its mix); the free pool (hand trades, rules, recurring buys) may use any coin in
      `COINS` and skips this layer (owner, 2026-12-05); after a buy in a sleeve, the coin's share of the pool
      is at most `maxCoinPct` and cash at least `minCashPct` (buys are cut down to fit, or blocked under 1 USD; sells
@@ -141,6 +139,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
    - *Wallet permission (Auto only):* an active, unexpired permission; for buys, the coin in its `allowedCoins`
      (sells back to cash always pass, so stop-losses can exit); `usd` within its per-trade and per-day caps, if it
      has any. Without one, the trade is blocked and the inbox says how to turn it on.
+   - *Fee budget, last:* a sleeve's buy fits its fee budget (section 7: once used up, at most one buy a week). Last,
+     so it holds a buy back only when nothing else stops it; a buy the customer approves passes, as the budget
+     decided whether to ask.
 3. **Mode:** `now` and `auto` fill at once. `approve` creates a pending **approval** (expires at the signal's
    `expiresAt`, or 30 minutes for rules and recurring buys). Approving re-runs every check except the
    permission, then fills; late approvals fail ("This suggestion expired"). Skipping records it.
@@ -183,10 +184,12 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   Activity entry and an inbox message. Each subscription shows its fees in the last 30 days (`fees30dUsd`) beside
   its gain. Step B, the **fee budget**, slows a strategy and never stops it: `feeBudgetPct` (typed, 0.1 to 10, one
   decimal; quick picks 0.5, 1, 2, 5; default and our recommendation 1) of the sleeve's value in any 30 days. Once its
-  fees reach it, the strategy buys at most once a week (buys at the same moment, one decision, count once) until they
-  are back under it; sells always pass. A buy it holds back is "Not traded" in Activity (`fee_budget`, saying until
-  when), with one inbox message per week, and is owed (catch-up, below): the retry job makes it in one trade, to the
-  latest target at that day's price, once the budget allows, or at once when the customer raises the budget. Stored
+  fees reach it, the strategy buys at most once a week (buys made or asked for at the same moment count once, and an
+  ask still waiting for an OK counts as a buy) until they are back under it; sells always pass. A buy it holds back
+  is "Not traded" in Activity (`fee_budget`, saying until when, in UTC), with one inbox message per week, and is owed
+  (catch-up, below): made in one trade, to the latest target at that day's price, by the retry job once the budget
+  allows, with the strategy's next buy if that comes first (the same moment), or at once when the customer raises
+  the budget. Stored
   in its own table, `fee_budgets` (no row: the default), as the alpha has no migrations. The subscription shows the
   budget (`feeBudgetUsd`) and, while the week's buy is made, `nextBuyAt`.
   Osprey charges no fee per trade (owner, 2026-12-06): when prices are set, a flat or small yearly fee, so Osprey

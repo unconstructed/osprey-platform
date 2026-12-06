@@ -1,9 +1,11 @@
 """Fee budget (fee guards, step B; owner, 2026-12-06): it slows a strategy, never stops it.
 
 Once a strategy's fees in the last 30 days reach its budget (1% of its money, unless the customer picks another), it
-buys at most once a week until they are back under it; buys made at the same moment (one decision) count as one.
-Sells always go through. A buy that waits is owed (trading/catchup.py): the retry job makes it, in one trade to the
-strategy's latest target at that day's price, as soon as the budget allows; raising the budget makes it at once.
+buys at most once a week until they are back under it; buys made or asked for at the same moment count as one, and
+an ask still waiting for the customer's OK counts as a buy. Sells always go through, and the budget is checked last,
+so it holds a buy back only when nothing else stops it. A buy that waits is owed (trading/catchup.py): the retry job
+makes it, in one trade to the strategy's latest target at that day's price, as soon as the budget allows, or with the
+strategy's next buy if that comes first; raising the budget makes it at once.
 """
 
 from dataclasses import dataclass
@@ -13,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..errors import bad_request
-from ..models import FeeBudget, Fill, Subscription
+from ..models import Approval, FeeBudget, Fill, Subscription
 
 DEFAULT_PCT = 1.0
 RANGE = (0.1, 10.0)  # percent, one decimal
@@ -26,7 +28,7 @@ class Budget:
     pct: float
     budget_cents: int
     fees_cents: int  # paid in the last 30 days
-    last_buy_at: datetime | None
+    last_buy_at: datetime | None  # its last buy, or ask for one still waiting for an OK
 
     @property
     def used_up(self) -> bool:
@@ -39,7 +41,7 @@ class Budget:
         return self.last_buy_at + WAIT
 
     def blocks(self, now: datetime) -> bool:
-        """A buy now waits: used up and it bought within the week, but not at this same moment."""
+        """A buy now waits: used up and it bought (or asked) within the week, but not at this same moment."""
         return self.next_buy_at(now) is not None and self.last_buy_at != now
 
 
@@ -78,10 +80,13 @@ def status(session: Session, sub: Subscription, pool_id: str | None, value_cents
     base = value_cents if value_cents is not None else sub.allocation_cents
     if pool_id is None:
         return Budget(pct, int(base * pct / 100), 0, None)
-    last = session.scalar(select(func.max(Fill.at)).where(Fill.pool_id == pool_id, Fill.side == "buy"))
+    bought = session.scalar(select(func.max(Fill.at)).where(Fill.pool_id == pool_id, Fill.side == "buy"))
+    asked = session.scalar(select(func.max(Approval.created_at)).where(
+        Approval.pool_key == sub.id, Approval.side == "buy", Approval.status == "pending"))
+    last = max((t for t in (bought, asked) if t is not None), default=None)
     return Budget(pct, int(base * pct / 100), fees_cents(session, pool_id, now), last)
 
 
-def day(t: datetime) -> str:
-    """"13 Dec" (UTC)."""
-    return f"{t.day} {t:%b}"
+def when(t: datetime) -> str:
+    """"13 Dec, 02:00 UTC": the server's texts say UTC, as the app shows the customer's own time."""
+    return f"{t.day} {t:%b}, {t:%H:%M} UTC"
