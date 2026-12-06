@@ -187,6 +187,10 @@ def refresh_defaults(session: Session) -> None:
     for sub in session.scalars(select(Subscription).where(Subscription.strategy == own_mix.SPEC.slug)):
         if "cryptoSharePct" in sub.settings:
             sub.settings = validate_settings(own_mix.SPEC, own_mix.upgrade(sub.settings))
+            held = {c for c, t in (sub.state or {}).get("targets", {}).items() if t > 0}
+            new = own_mix.targets_for(sub.settings)
+            if held and set(new) == held:  # only BTC's part rounded: the same mix, so no trade for the change
+                sub.state = {**sub.state, "targets": new}
     session.commit()
 
 
@@ -221,7 +225,8 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
             if quote is None or (coin in quiet and prices.price(coin, now) is None):  # owed till prices are back
                 catchup.note(session, sub, coin, target, reason, "prices_offline", now, coin in quiet)
                 continue
-            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
+            # Sized again when it runs: a buy that waits for the sells' cash still goes in the plan.
+            sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price, cash_now=False)
             if sized is None:  # nothing to trade: nothing owed
                 catchup.note(session, sub, coin, target, reason, None, now, coin in quiet)
             else:

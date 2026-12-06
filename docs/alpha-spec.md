@@ -233,10 +233,12 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   coin's share (typed, any whole number, with quick picks like every strategy's settings). The app picks the coins as
   chips, then a share for each. It trades back to the mix at the start, when the mix changes (a coin taken out is
   sold), and when a coin leaves its band. Mixes saved before any coins (a crypto share split between BTC and ETH) are
-  turned into shares once when the API starts (BTC's part rounded to a whole percent). It has no model account, no track record and no signals (it is not a
+  turned into shares once when the API starts (BTC's part rounded to a whole percent; the same coins keep their
+  saved state, so the rounding alone trades nothing). A plan's buys are sized after its sells, so a mix all in
+  coins can swap one coin for another. It has no model account, no track record and no signals (it is not a
   placeholder of ours); its own engine decides each one like custom settings (`customSettings` is always true).
-  Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
-  16% ETH, 60% cash); a mix that fits no level is refused. Its loss limit is typed like any subscription's (1 to 95; the quick
+  Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 25% BTC,
+  15% ETH, 60% cash); a mix that fits no level is refused. Its loss limit is typed like any subscription's (1 to 95; the quick
   picks go up to its level's budget), and a change of level keeps the limit the customer typed. Its trades get its level's limits like any strategy's.
   The old "at most N rebalances a month" and "reset every N days" options are gone.
 

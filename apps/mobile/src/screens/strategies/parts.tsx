@@ -1,5 +1,5 @@
 import { COIN_NAMES, type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type Strategy, type TradeCoin } from '@osprey/shared';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Field } from '../../components/Field';
@@ -225,14 +225,16 @@ export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
 
 /**
  * Your own mix: the coins in it, a share for each (no recommendation: it's your mix), then the other settings. A coin
- * taken out is set to 0; one put back starts empty, to pick its share.
+ * taken out is set to 0; one put in starts at 10%. A coin whose share is typed down to 0 keeps its field while this
+ * form is open, so a 0 on the way to another number doesn't take it out.
  */
 function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
   const shares = new Map(strategy.coins.map((c) => [ownMixKey(c), c]));
   const share = (c: TradeCoin) => strategy.settings.find((s) => s.key === ownMixKey(c));
+  const [kept, setKept] = useState<ReadonlySet<TradeCoin>>(() => new Set());
   const picked = strategy.coins.filter((c) => {
     const s = share(c);
-    return s && parseNumber(texts[s.key] ?? '', s) !== 0;
+    return s && (kept.has(c) || parseNumber(texts[s.key] ?? '', s) !== 0);
   });
   return (
     <View style={shared.stack}>
@@ -242,7 +244,11 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
           options={strategy.coins}
           values={picked}
           onChange={(next) => {
-            for (const c of strategy.coins) if (next.includes(c) !== picked.includes(c)) onChange(ownMixKey(c), next.includes(c) ? '' : '0');
+            const c = strategy.coins.find((x) => next.includes(x) !== picked.includes(x));
+            if (!c) return;
+            const on = next.includes(c);
+            setKept((old) => new Set([...old].filter((x) => x !== c)));
+            onChange(ownMixKey(c), on ? '10' : '0');
           }}
         />
         <Text style={[text.fine, styles.gap4]}>Pick the coins, then a share of the money for each. The rest is cash.</Text>
@@ -250,7 +256,18 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
       {picked.map((c) => {
         const s = share(c);
         return s ? (
-          <NumberSetting key={s.key} label={s.label} unit={s.unit} options={s.options} range={s} value={texts[s.key] ?? ''} onChange={(v) => onChange(s.key, v)} />
+          <NumberSetting
+            key={s.key}
+            label={s.label}
+            unit={s.unit}
+            options={s.options}
+            range={s}
+            value={texts[s.key] ?? ''}
+            onChange={(v) => {
+              setKept((old) => (old.has(c) ? old : new Set([...old, c])));
+              onChange(s.key, v);
+            }}
+          />
         ) : null;
       })}
       {strategy.settings

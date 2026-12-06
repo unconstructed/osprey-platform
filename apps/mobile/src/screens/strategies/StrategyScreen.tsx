@@ -10,7 +10,7 @@ import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { defaultSettings, isCustom, LEVEL_NAMES, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { defaultSettings, isCustom, LEVEL_NAMES, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
 import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 
@@ -27,6 +27,8 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const texts = typed ?? (strategy ? settingTexts(defaultSettings(strategy)) : {});
   const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
+  // Your own mix: no coin, more than 100% in all, or a mix no level allows can't be set up.
+  const fit = strategy?.own ? levelFit(strategy, read.values, levels.data) : null;
 
   // The screen's one action, in the thumb zone.
   const subscribe = strategy ? (
@@ -34,7 +36,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
       label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
       onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values })}
-      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : read.problem}
+      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : null))}
     />
   ) : undefined;
 

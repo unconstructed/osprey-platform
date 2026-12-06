@@ -115,6 +115,8 @@ describe('strategy settings', () => {
     // your own mix: its coins in our order, and no level's limits
     const own = mixPreview({ own: true, coins: ['BTC', 'ETH', 'SOL'] }, { solPct: 30, btcPct: 50, ethPct: 0 }, steady);
     expect(own.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.5 }, { key: 'SOL', label: 'SOL', share: 0.3 }]);
+    // past 100% it is drawn as typed, not scaled: the form says why it can't start
+    expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { btcPct: 60, ethPct: 50 }).parts.map((p) => p.share)).toEqual([0.6, 0.5]);
     expect(mixPreview({ own: true, coins: ['BTC'] }, { btcPct: 100 }, steady).parts[0]?.share).toBe(1);
     const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
     expect(dip.caption).toBe('All cash while it waits. After a 3% fall');

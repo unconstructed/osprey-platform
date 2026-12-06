@@ -112,8 +112,9 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
 
 
 def size_to_target(session: Session, account_id: str, pool_key: str, coin: str, target: float,
-                   price: Decimal) -> tuple[Side, int] | None:
-    """(side, cents) that bring `coin` to `target` of the pool's value; a target of 0 sells all. None under $1."""
+                   price: Decimal, cash_now: bool = True) -> tuple[Side, int] | None:
+    """(side, cents) that bring `coin` to `target` of the pool's value; a target of 0 sells all. None under $1. A buy
+    is capped at the pool's cash, unless `cash_now` is False: a plan made before its sells have freed their cash."""
     pool = accounts.get_pool(session, account_id, pool_key)
     if pool is None:
         return None
@@ -127,7 +128,7 @@ def size_to_target(session: Session, account_id: str, pool_key: str, coin: str, 
     if target <= 0:
         side, cents = "sell", int(held.quantize(Decimal(1), ROUND_HALF_UP))
     elif diff > 0:
-        side, cents = "buy", min(int(diff), pool.cash_cents)
+        side, cents = "buy", min(int(diff), pool.cash_cents) if cash_now else int(diff)
     else:
         side, cents = "sell", int(-diff)
     return (side, cents) if cents >= MIN_ORDER_CENTS else None

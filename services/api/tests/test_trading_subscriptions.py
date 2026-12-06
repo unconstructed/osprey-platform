@@ -172,7 +172,7 @@ def test_your_own_mix_takes_its_level_from_the_mix(env: Env, user: TestClient) -
 
 
 def test_your_own_mix_takes_any_coins_and_sells_one_taken_out(env: Env, user: TestClient) -> None:
-    prices = {"BTC": 50_000, "ETH": 2000, "SOL": 100, "XRP": 2}
+    prices: dict[str, float] = {"BTC": 50_000, "ETH": 2000, "SOL": 100, "XRP": 2}
     add_bars(env, prices)
     for coin, p in prices.items():
         env.set_price(coin, p)
@@ -193,6 +193,22 @@ def test_your_own_mix_takes_any_coins_and_sells_one_taken_out(env: Env, user: Te
                                                                  "10% XRP, 60% cash")
 
 
+def test_a_mix_all_in_coins_swaps_a_coin_with_the_cash_of_the_one_sold(env: Env, user: TestClient) -> None:
+    prices: dict[str, float] = {"BTC": 50_000, "SOL": 100, "XRP": 2}
+    add_bars(env, prices)
+    for coin, p in prices.items():
+        env.set_price(coin, p)
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="own-mix", settings={"btcPct": 50, "ethPct": 0, "solPct": 50})
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    assert user.get("/api/subscriptions").json()[0]["sleeve"]["cash"] < 1  # all in coins
+    user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"solPct": 0, "xrpPct": 50}})
+    env.advance(minutes=1)
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    sleeve = user.get("/api/subscriptions").json()[0]["sleeve"]
+    assert set(sleeve["qty"]) == {"BTC", "XRP"} and sleeve["qty"]["XRP"] * 2 > 490  # bought with SOL's cash
+
+
 def test_a_mix_saved_before_any_coins_gets_a_share_per_coin(env: Env, user: TestClient) -> None:
     assert own_mix.COINS == TRADE_COINS  # the mix offers every coin we trade
     subs = [subscribe(user, strategy="own-mix") for _ in range(2)]
@@ -208,6 +224,23 @@ def test_a_mix_saved_before_any_coins_gets_a_share_per_coin(env: Env, user: Test
     assert (first["btcPct"], first["ethPct"], first["bandPct"], first["solPct"]) == (24, 16, 20, 0)
     assert (second["btcPct"], second["ethPct"]) == (2, 8)  # BTC rounded to a whole percent; crypto stays 10%
     assert "cryptoSharePct" not in first
+
+
+def test_an_old_mix_whose_btc_part_is_rounded_does_not_trade_for_it(env: Env, user: TestClient) -> None:
+    subs = [subscribe(user, strategy="own-mix") for _ in range(2)]
+    old = [({"cryptoSharePct": 35, "btcSplitPct": 50}, {"BTC": 0.175, "ETH": 0.175}),  # BTC 17.5 -> 18
+           ({"cryptoSharePct": 1, "btcSplitPct": 50}, {"BTC": 0.005, "ETH": 0.005})]  # BTC 0.5 -> 0: BTC is sold
+    with env.session() as s:
+        for sub, (settings, targets) in zip(subs, old, strict=True):
+            row = s.get(Subscription, sub["id"])
+            assert row is not None
+            row.settings = settings | {"bandPct": 20}
+            row.state = {"targets": targets, "prices": {"BTC": 50_000.0, "ETH": 2000.0}}
+        s.commit()
+        subscriptions.refresh_defaults(s)
+        rows = [s.get(Subscription, x["id"]) for x in subs]
+        assert [r.state["targets"] for r in rows if r is not None] == [{"BTC": 0.18, "ETH": 0.17},
+                                                                      {"BTC": 0.005, "ETH": 0.005}]
 
 
 def test_signals_size_each_sleeve_once_and_approvals_are_capped(env: Env, user: TestClient) -> None:

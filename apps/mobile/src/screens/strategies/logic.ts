@@ -89,7 +89,8 @@ export function mixPreview(
   level?: Pick<RiskLevel, 'minCashPct' | 'maxCoinPct'>,
 ): MixPreview {
   const cap = strategy.own || !level ? 1 : level.maxCoinPct / 100;
-  const room = strategy.own || !level ? 1 : 1 - level.minCashPct / 100;
+  // Your own mix is drawn as typed, also past 100% (the form says why it can't start), never scaled to fit.
+  const room = strategy.own ? Infinity : !level ? 1 : 1 - level.minCashPct / 100;
   const fit = (parts: MixPart[]): MixPart[] => {
     const capped = parts.map((p) => ({ ...p, share: Math.min(Math.max(p.share, 0), cap) }));
     const total = capped.reduce((sum, p) => sum + p.share, 0);

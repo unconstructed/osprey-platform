@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
@@ -269,7 +269,9 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
           <ModeChoice value={form.mode} onChange={form.setMode} />
           {form.need ? (
             <View style={shared.gap8}>
-              <Text style={[text.body, shared.ink]}>{`${permissionText(form.need)} Its trades will be blocked until it does.`}</Text>
+              <Text style={[text.body, shared.ink]}>
+                {`${permissionText(form.need)} ${form.need.kind === 'coins' && form.need.coins.length < subscriptionCoins(s, settings).length ? `Its ${listText(form.need.coins)} trades will be` : 'Its trades will be'} blocked until it does.`}
+              </Text>
               <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
             </View>
           ) : null}
