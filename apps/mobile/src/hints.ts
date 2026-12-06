@@ -37,7 +37,7 @@ export const HINTS = {
   },
   ownMix: {
     title: 'Your own mix',
-    body: 'You pick how much goes into each coin and how much stays cash. As prices move the mix drifts, and it trades to put it back (that’s called rebalancing). Its level comes from how much is in crypto.',
+    body: 'You pick the coins, how much goes into each, and how much stays cash. As prices move the mix drifts, and it trades to put it back (rebalancing). More crypto, or more in one coin, is a higher level.',
   },
   rules: {
     title: 'Rules',

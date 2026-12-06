@@ -44,7 +44,7 @@ export function GetStartedCard({ valueUsd, dailyLossLimitPct }: { valueUsd: numb
         <Button label="Pick a strategy" variant="primary" onPress={() => push({ name: 'strategies' })} style={styles.gap16} />
       </View>
       <View style={styles.links}>
-        <Row first label="Set up your own mix" detail="BTC, ETH and cash, in shares you pick" onPress={() => push({ name: 'strategy', slug: 'own-mix' })} />
+        <Row first label="Set up your own mix" detail="Any coins and cash, in shares you pick" onPress={() => push({ name: 'strategy', slug: 'own-mix' })} />
         <Row label="Add a rule" detail="Buy the dip or a price drop, with a stop-loss" onPress={() => push({ name: 'rules' })} />
       </View>
     </Card>

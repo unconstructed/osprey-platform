@@ -59,7 +59,7 @@ token or body). The engine never stops because of the API.
   live and in a backtest. Five minutes without a trade get a flat bar at the last close (Coinbase sends no candle
   then). `now` passed to `decide()` is the closed bar's end.
 - **Coins Coinbase doesn't list** are left out (logged at start: warm-up 404, or no Nautilus instrument). Today all
-  of BTC, ETH, SOL, LINK, AAVE, UNI, AERO and AVAX are listed.
+  12 coins we trade are listed (Your own mix can hold any of them).
 - **Restart = fresh start for the model account only.** The model account, its `decide()` state and the peak for
   the drawdown live in memory; a restart begins again at 10,000 pretend USD with a "Starting position" decision on
   the warm-up history. Customers lose nothing: their settings and state come from the API with every work list.

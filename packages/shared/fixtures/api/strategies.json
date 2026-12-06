@@ -469,56 +469,260 @@
     "slug": "own-mix",
     "name": "Your own mix",
     "level": "steady",
-    "summary": "BTC, ETH and cash in the shares you choose, kept there as prices move. Your mix, not one of ours.",
+    "summary": "Any coins we trade and cash, in the shares you choose, kept there as prices move. Your mix, not one of ours.",
     "howItWorks": [
-      "Splits the money into BTC, ETH and cash in the shares you choose.",
+      "Splits the money into the coins you pick and cash, in the shares you choose.",
       "Watches the mix every 5 minutes as prices move.",
       "When a coin drifts too far from its share, it trades back to your mix.",
-      "Its risk level comes from your mix: more crypto, or more in one coin, is a higher level."
+      "Its risk level comes from your mix: more crypto, more in one coin, or smaller coins is a higher level."
     ],
     "risks": [
-      "BTC and ETH can fall a lot, and the crypto part falls with them.",
+      "Coins can fall a lot, and the crypto part falls with them. Smaller coins swing the most.",
       "Rebalancing sells some of a coin that is rising and buys some of one that is falling.",
       "It's your mix, not one of ours, so it has no track record."
     ],
     "coins": [
       "BTC",
-      "ETH"
+      "ETH",
+      "SOL",
+      "XRP",
+      "DOGE",
+      "ADA",
+      "LINK",
+      "AVAX",
+      "LTC",
+      "AAVE",
+      "UNI",
+      "AERO"
     ],
     "placeholder": false,
     "own": true,
     "settings": [
       {
-        "key": "cryptoSharePct",
-        "label": "Crypto share",
-        "help": "How much is in BTC and ETH. The rest stays in cash.",
+        "key": "btcPct",
+        "label": "BTC share",
+        "help": "How much of the money is in BTC. 0 leaves it out.",
         "unit": "%",
         "options": [
+          5,
           10,
+          15,
           20,
+          25,
+          30,
           40,
-          60,
-          80,
-          100
+          50
         ],
-        "default": 40,
-        "min": 1,
+        "default": 25,
+        "min": 0,
         "max": 100
       },
       {
-        "key": "btcSplitPct",
-        "label": "BTC part of the crypto",
-        "help": "How much of the crypto share is BTC. The rest is ETH.",
+        "key": "ethPct",
+        "label": "ETH share",
+        "help": "How much of the money is in ETH. 0 leaves it out.",
         "unit": "%",
         "options": [
-          0,
+          5,
+          10,
+          15,
+          20,
           25,
-          50,
-          60,
-          75,
-          100
+          30,
+          40,
+          50
         ],
-        "default": 60,
+        "default": 15,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "solPct",
+        "label": "SOL share",
+        "help": "How much of the money is in SOL. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "xrpPct",
+        "label": "XRP share",
+        "help": "How much of the money is in XRP. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "dogePct",
+        "label": "DOGE share",
+        "help": "How much of the money is in DOGE. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "adaPct",
+        "label": "ADA share",
+        "help": "How much of the money is in ADA. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "linkPct",
+        "label": "LINK share",
+        "help": "How much of the money is in LINK. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "avaxPct",
+        "label": "AVAX share",
+        "help": "How much of the money is in AVAX. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "ltcPct",
+        "label": "LTC share",
+        "help": "How much of the money is in LTC. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "aavePct",
+        "label": "AAVE share",
+        "help": "How much of the money is in AAVE. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "uniPct",
+        "label": "UNI share",
+        "help": "How much of the money is in UNI. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "aeroPct",
+        "label": "AERO share",
+        "help": "How much of the money is in AERO. 0 leaves it out.",
+        "unit": "%",
+        "options": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          40,
+          50
+        ],
+        "default": 0,
         "min": 0,
         "max": 100
       },

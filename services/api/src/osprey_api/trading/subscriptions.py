@@ -54,7 +54,10 @@ def spec_of(slug: str) -> StrategySpec:
 
 def _settings(spec: StrategySpec, settings: dict[str, Any] | None) -> dict[str, int]:
     try:
-        return validate_settings(spec, settings)
+        out = validate_settings(spec, settings)
+        if spec.own:
+            own_mix.targets_for(out)  # your own mix: at least one coin, and at most 100% in all
+        return out
     except ValueError as e:
         raise bad_request("bad_settings", str(e)) from None
 
@@ -65,7 +68,7 @@ def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
     level = risklevels.strategy_level(spec, settings)
     if level is None:
         raise bad_request("bad_settings", f"No risk level allows {mix_text(own_mix.targets_for(settings))}. Try "
-                                          "a smaller crypto share, or a more even split of BTC and ETH.")
+                                          "less in any one coin.")
     return level
 
 
@@ -172,7 +175,8 @@ def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
 def refresh_defaults(session: Session) -> None:
     """At startup. A subscription that follows the model account runs on today's defaults, so its stored settings
     say so: a default can change between versions (the dip buyer's stop-loss went from 3% to off on 2026-12-05) and
-    the alpha has no migrations. Without this the app would show a setting nothing acts on."""
+    the alpha has no migrations. Without this the app would show a setting nothing acts on. Your own mix saved
+    before any coins (2026-12-06) gets a share per coin (own_mix.upgrade)."""
     for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(False),
                                                           Subscription.status != "stopped")):
         entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
@@ -180,6 +184,9 @@ def refresh_defaults(session: Session) -> None:
             defaults = validate_settings(entry.spec, None)
             if sub.settings != defaults:
                 sub.settings = defaults
+    for sub in session.scalars(select(Subscription).where(Subscription.strategy == own_mix.SPEC.slug)):
+        if "cryptoSharePct" in sub.settings:
+            sub.settings = validate_settings(own_mix.SPEC, own_mix.upgrade(sub.settings))
     session.commit()
 
 

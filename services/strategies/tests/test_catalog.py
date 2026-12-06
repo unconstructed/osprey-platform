@@ -19,7 +19,9 @@ def test_lineup():
         assert e.spec.own or (e.spec.placeholder and e.spec.level in LEVELS)
         assert "the lab" not in (e.spec.summary + " ".join(e.spec.risks)).lower()  # owner: not said in the app
         for s in e.spec.settings:
-            assert s.default in s.options and all(s.min <= o <= s.max for o in s.options)
+            # every default is one of the picks, but a coin your own mix leaves out (0: the chip turns it on)
+            assert s.default in s.options or (e.spec.own and s.default == 0)
+            assert all(s.min <= o <= s.max for o in s.options)
     # one strategy for each of the five risk levels
     assert sorted(e.spec.level for e in ALL if not e.spec.own) == sorted(LEVELS)
 

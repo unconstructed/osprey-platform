@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { defaultSettings, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText } from './logic';
+import { defaultSettings, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
 import { MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
@@ -73,7 +73,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const lossText = lossTyped ?? (budget !== undefined ? String(budget) : '');
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const free = account.data?.free.cash;
-  const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
+  const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
   const custom = isCustom(s, settings);
 
   const blocked =

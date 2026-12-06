@@ -227,9 +227,13 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   strategy is back on.", then its own reason.
 - Any strategy can be subscribed to at any level, with no extra confirm: the customer has no level of their own (owner, 2026-12-05).
 - **Your own mix** (`own-mix`; owner decision, 2026-12-04: "hold this mix" became a strategy the customer sets up):
-  BTC, ETH and cash in the shares they pick: crypto share 1-100% and BTC's part of it 0-100%, and a drift
-  band of 5-100% of a coin's share (typed, any whole number, with quick picks like every strategy's settings). It trades back to the mix at the start, when the mix
-  changes, and when a coin leaves its band. It has no model account, no track record and no signals (it is not a
+  any coins we trade and cash, in the shares they pick (owner, 2026-12-05: "all of the custom strategies should allow
+  this"): a whole-percent share per coin (`btcPct`, `ethPct`, ... 0-100; 0 leaves the coin out; at least one coin,
+  at most 100% in all, the rest is cash; the builder starts on 25% BTC and 15% ETH), and a drift band of 5-100% of a
+  coin's share (typed, any whole number, with quick picks like every strategy's settings). The app picks the coins as
+  chips, then a share for each. It trades back to the mix at the start, when the mix changes (a coin taken out is
+  sold), and when a coin leaves its band. Mixes saved before any coins (a crypto share split between BTC and ETH) are
+  turned into shares once when the API starts (BTC's part rounded to a whole percent). It has no model account, no track record and no signals (it is not a
   placeholder of ours); its own engine decides each one like custom settings (`customSettings` is always true).
   Its risk level is the least risky level whose coins and limits the mix fits (Steady for the default 24% BTC,
   16% ETH, 60% cash); a mix that fits no level is refused. Its loss limit is typed like any subscription's (1 to 95; the quick
@@ -251,7 +255,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   - `buy_the_dip`: when a coin falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
     cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash there was when its
     dip began is used. The dip resets when the price makes a new high. With several coins the cap is per coin, so
-    several dips at once can use more than `maxPctOfCash`% in all (the builder says so).
+    several dips at once can use more than `maxPctOfCash`% in all (the builder says so; owner, 2026-12-06: "keep it
+    per coin").
   - `price_drop`: buy `usd` of a coin when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times
     per coin.
   - A coin taken off a rule keeps its open lots' stop-loss (and take-profit) until they are sold.
@@ -416,7 +421,7 @@ shows the Privy wallet (web).
   today), inbox badge.
 - **Strategies:** a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
-  subscription (settings, mode, allocation, pause, stop); your own mix (pick the mix, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
+  subscription (settings, mode, allocation, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile

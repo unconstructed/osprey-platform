@@ -3,11 +3,11 @@ import { useId } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Field } from '../../components/Field';
-import { Card, Choice, PRETEND_TRADE, Row } from '../../components/ui';
+import { Card, Choice, Choices, PRETEND_TRADE, Row } from '../../components/ui';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
 import { color, font, radius, shadow, text } from '../../theme';
-import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, parseNumber, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
 
@@ -195,8 +195,14 @@ export function NumberSetting({
   );
 }
 
-/** Every setting of a strategy as a NumberSetting: our picks, the one we recommend, and a field for your own value. */
-export function SettingFields({ strategy, texts, onChange }: { strategy: Pick<Strategy, 'settings'>; texts: Record<string, string>; onChange: (key: string, text: string) => void }) {
+type SettingsProps = { strategy: Pick<Strategy, 'settings' | 'own' | 'coins'>; texts: Record<string, string>; onChange: (key: string, text: string) => void };
+
+/**
+ * Every setting of a strategy as a NumberSetting: our picks, the one we recommend, and a field for your own value.
+ * Your own mix picks its coins first.
+ */
+export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
+  if (strategy.own) return <OwnMixFields strategy={strategy} texts={texts} onChange={onChange} />;
   return (
     <View style={shared.stack}>
       {strategy.settings.map((s) => (
@@ -213,6 +219,55 @@ export function SettingFields({ strategy, texts, onChange }: { strategy: Pick<St
           zeroLabel={s.min === 0 && s.key === 'stopLossPct' ? 'Off' : undefined}
         />
       ))}
+    </View>
+  );
+}
+
+/**
+ * Your own mix: the coins in it, a share for each (no recommendation: it's your mix), then the other settings. A coin
+ * taken out is set to 0; one put back starts empty, to pick its share.
+ */
+function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
+  const shares = new Map(strategy.coins.map((c) => [ownMixKey(c), c]));
+  const share = (c: TradeCoin) => strategy.settings.find((s) => s.key === ownMixKey(c));
+  const picked = strategy.coins.filter((c) => {
+    const s = share(c);
+    return s && parseNumber(texts[s.key] ?? '', s) !== 0;
+  });
+  return (
+    <View style={shared.stack}>
+      <View>
+        <Choices
+          label="Coins"
+          options={strategy.coins}
+          values={picked}
+          onChange={(next) => {
+            for (const c of strategy.coins) if (next.includes(c) !== picked.includes(c)) onChange(ownMixKey(c), next.includes(c) ? '' : '0');
+          }}
+        />
+        <Text style={[text.fine, styles.gap4]}>Pick the coins, then a share of the money for each. The rest is cash.</Text>
+      </View>
+      {picked.map((c) => {
+        const s = share(c);
+        return s ? (
+          <NumberSetting key={s.key} label={s.label} unit={s.unit} options={s.options} range={s} value={texts[s.key] ?? ''} onChange={(v) => onChange(s.key, v)} />
+        ) : null;
+      })}
+      {strategy.settings
+        .filter((s) => !shares.has(s.key))
+        .map((s) => (
+          <NumberSetting
+            key={s.key}
+            label={s.label}
+            help={s.help}
+            unit={s.unit}
+            options={s.options}
+            recommended={s.default}
+            range={s}
+            value={texts[s.key] ?? ''}
+            onChange={(v) => onChange(s.key, v)}
+          />
+        ))}
     </View>
   );
 }

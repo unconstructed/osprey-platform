@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts } from './logic';
+import { changedSettings, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
@@ -61,7 +61,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const [stopping, setStopping] = useState(false);
   const value = sub.sleeve.valueUsd;
   const paused = sub.status === 'paused';
-  const state = runState({ status: sub.status, mode: sub.mode, coins: s.coins }, me.pause.paused, permission.data);
+  const state = runState({ status: sub.status, mode: sub.mode, coins: subscriptionCoins(s, sub.settings) }, me.pause.paused, permission.data);
   const status = subscriptionStatus(sub, me.pause.paused, [s], permission.data);
 
   const setStatus = (status: Subscription['status']) =>
@@ -200,7 +200,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   // Also an amount that isn't valid yet: the bar stays to say why Save is off.
   const typing = problem !== null || lossLimit === null;
   const touched = dirty || typing || (usd === null && amount.trim() !== String(sub.allocationUsd));
-  const need = mode === 'auto' && permission.data ? permissionNeed(s.coins, permission.data) : null;
+  const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
   const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
 
   const save = async () => {
