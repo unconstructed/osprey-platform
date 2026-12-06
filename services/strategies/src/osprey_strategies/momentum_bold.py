@@ -14,7 +14,12 @@ HOW = (
     "Ranks the coins by how much their price changed over the last hours.",
     "Holds the strongest few in equal parts. A coin that fell is not bought; its part stays in cash.",
     "Ranks again on a schedule and switches to the new strongest coins.",
+    "A coin it holds stays until it drops two places below the cut (out of the top 5 when it holds 3), so a small "
+    "change in rank doesn't cost a sell and a buy back.",
 )
+
+# A held coin stays until it falls this many places below the cut: fewer switches, fewer fees (owner, 2026-12-06).
+BUFFER = 2
 
 
 def _settings(coins: int, top_k: int) -> tuple[Setting, ...]:
@@ -23,8 +28,10 @@ def _settings(coins: int, top_k: int) -> tuple[Setting, ...]:
                 (2, 3, 4), top_k, 1, coins),
         Setting("lookbackHours", "Measure over", "How many hours of price change to rank the coins by.", "hours",
                 (24, 72, 168), 72, 1, 168),
-        Setting("rotateHours", "Switch every", "How often to rank the coins again and switch.", "hours",
-                (6, 24, 168), 24, 1, 720),
+        Setting("rotateHours", "Switch every",
+                "How often to rank the coins again and switch. At least every 6 hours: each switch pays fees on "
+                "what it sells and buys.", "hours",
+                (6, 24, 168), 24, 6, 720),
     )
 
 
@@ -87,9 +94,12 @@ def decider(spec: StrategySpec) -> DecideFn:
         if not returns:
             return None  # not enough history yet; state untouched
         ranked = sorted(returns, key=lambda c: (-returns[c], spec.coins.index(c)))
-        picks = [c for c in ranked[:k] if returns[c] > 0]
+        previous = state.get("targets") or {}
+        # A coin it holds stays while it still rose and ranks within BUFFER places of the cut; a new one needs top k.
+        keep = [c for c in ranked[:k + BUFFER] if previous.get(c, 0) > 0 and returns[c] > 0][:k]
+        new = [c for c in ranked[:k] if c not in keep and returns[c] > 0]
+        picks = sorted(keep + new[:k - len(keep)], key=ranked.index)
         targets = apply_guardrails({c: (1 / k if c in picks else 0.0) for c in spec.coins}, spec.level)
-        previous = state.get("targets")
         state.update(last_rotation=ts, settings=s, targets=targets)
         if not first and previous == targets:
             return None
@@ -97,8 +107,10 @@ def decider(spec: StrategySpec) -> DecideFn:
         moves = ", ".join(f"{c} {returns[c]:+.1f}%" for c in picks)
         if not picks:
             body = f"no coin rose over the last {hours} hours, so it holds cash"
-        elif len(picks) == k:
+        elif len(picks) == k and set(picks) <= set(ranked[:k]):
             body = f"the {k} strongest coins over {hours} hours: {moves}"
+        elif len(picks) == k:
+            body = f"{moves} over {hours} hours (a coin it holds stays until it drops out of the top {k + BUFFER})"
         else:
             which = "only coin" if len(picks) == 1 else f"{len(picks)} coins"
             body = f"the {which} that rose over {hours} hours: {moves}; the rest is in cash"

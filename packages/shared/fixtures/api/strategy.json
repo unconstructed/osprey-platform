@@ -34,7 +34,8 @@
       ],
       "default": 40,
       "min": 5,
-      "max": 80
+      "max": 80,
+      "off": false
     },
     {
       "key": "btcSplitPct",
@@ -49,7 +50,8 @@
       ],
       "default": 60,
       "min": 0,
-      "max": 100
+      "max": 100,
+      "off": false
     },
     {
       "key": "bandPct",
@@ -64,7 +66,8 @@
       ],
       "default": 30,
       "min": 5,
-      "max": 100
+      "max": 100,
+      "off": false
     }
   ],
   "halted": false,

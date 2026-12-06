@@ -8,6 +8,7 @@ import {
   defaultRuleName,
   defaultSettings,
   deleteRuleFacts,
+  feesText,
   fillsOf,
   initialParams,
   isCustom,
@@ -91,6 +92,11 @@ describe('strategy settings', () => {
     expect(parseNumber('7.25', { min: 1, max: 95, decimals: 1 })).toBeNull();
     expect(numberProblem('81', { min: 5, max: 80 }, '%')).toBe('Type a whole number from 5% to 80%.');
     expect(numberProblem('37', { min: 5, max: 80 }, '%')).toBeNull();
+    // the dip buyer's stop-loss: 0 turns it off, any other value is at least 2% (owner, 2026-12-06)
+    expect(parseNumber('0', { min: 2, max: 50, off: true })).toBe(0);
+    expect(parseNumber('1', { min: 2, max: 50, off: true })).toBeNull();
+    expect(parseNumber('0', { min: 2, max: 50 })).toBeNull();
+    expect(numberProblem('1', { min: 2, max: 50, off: true }, '%')).toBe('Type a whole number from 2% to 50%, or 0 for off.');
     expect(readSettings(strategy, settingTexts({ cryptoSharePct: 37, bandPct: 30 }))).toEqual({ values: { cryptoSharePct: 37, bandPct: 30 }, problem: null });
     // a field that can't be read: the preview falls back, and the form says which one
     expect(readSettings(strategy, { cryptoSharePct: '500', bandPct: '30' }, { cryptoSharePct: 60 })).toEqual({
@@ -164,7 +170,7 @@ describe('the model account', () => {
 describe('rule settings', () => {
   it('offer quick picks inside the range, with our starting value in', () => {
     expect(paramSteps(param(dip, 'lookbackDays'))).toEqual([1, 2, 3, 5, 7]);
-    expect(paramSteps(param(dip, 'stopLossPct'))).toEqual([1, 2, 3, 5, 10, 15, 20, 30, 50]);
+    expect(paramSteps(param(dip, 'stopLossPct'))).toEqual([2, 3, 5, 10, 15, 20, 30, 50]); // every exit at least 2% (owner, 2026-12-06)
     expect(paramSteps(param(drop, 'maxRunsPer30d'))).toEqual([1, 2, 4, 8, 15, 30]);
     expect(paramSteps({ ...param(dip, 'dropPct'), default: 7 })).toContain(7);
   });
@@ -188,9 +194,9 @@ describe('rule settings', () => {
     expect(readRule(dip, btc, base, { ...texts, dropPct: '60' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
     expect(readRule(dip, btc, base, { ...texts, lookbackDays: '2.5' }).problem).toBe('Look back: type a whole number from 1 day to 7 days.');
     expect(readRule(dip, btc, base, { ...texts, dropPct: '' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
-    expect(readRule(dip, btc, base, { ...texts, takeProfitPct: 'abc' }).problem).toBe('Take-profit (optional): type a number from 1% to 100%.');
+    expect(readRule(dip, btc, base, { ...texts, takeProfitPct: 'abc' }).problem).toBe('Take-profit (optional): type a number from 2% to 100%.');
     expect(readRule(dip, btc, base, { ...texts, stopLossPct: '' }).problem).toBe('Set a stop-loss: every rule needs one.');
-    expect(readRule(dip, btc, base, { ...texts, stopLossPct: '0' }).problem).toBe('Stop-loss: type a number from 1% to 50%.');
+    expect(readRule(dip, btc, base, { ...texts, stopLossPct: '0' }).problem).toBe('Stop-loss: type a number from 2% to 50%.');
     expect(readRule(dip, btc, base, { ...texts, buyPctOfCash: '40' }).problem).toMatch(/at least the size of one buy/);
     expect(readRule(dip, [], start, texts).problem).toBe('Pick at least one coin.');
     // the amount stays in `base`: a missing one is asked for
@@ -304,5 +310,15 @@ describe('levelListText', () => {
   it('says what the list shows', () => {
     expect(levelListText('steady')).toBe('Steady strategies only.');
     expect(levelListText('all')).toBe('Every strategy, all five levels. Each card shows its level: a higher level can rise and fall more.');
+  });
+});
+
+describe("fees beside a strategy's gain", () => {
+  it('say what its trades paid in the last 30 days, and what share of its money that is', () => {
+    expect(feesText(1.2, 1000)).toBe('Fees, last 30 days: $1.20 (0.1% of its money)');
+    expect(feesText(8.4, 1000)).toBe('Fees, last 30 days: $8.40 (0.8% of its money)');
+    expect(feesText(0.03, 1000)).toBe('Fees, last 30 days: $0.03 (under 0.1% of its money)');
+    expect(feesText(1.2, null)).toBe('Fees, last 30 days: $1.20');
+    expect(feesText(0, 1000)).toBe('Fees, last 30 days: none');
   });
 });

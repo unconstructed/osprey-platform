@@ -12,10 +12,11 @@ from typing import Any
 
 from osprey_strategies import ALL, StrategySpec, by_slug, own_mix, validate_settings
 from osprey_strategies.base import mix_text
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, risklevels, scheduler
+from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Fill, ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
 from ..money import qty, usd, value_cents
@@ -88,16 +89,24 @@ def _loss_limit(level: str, pct: float | None) -> float:
     return round(float(pct), 1)
 
 
+def fees_cents(session: Session, pool_id: str, now: datetime) -> int:
+    """Fees the pool paid in the last 30 days, shown beside the strategy's gain (owner, 2026-12-06)."""
+    since = now - timedelta(days=30)
+    return int(session.scalar(select(func.coalesce(func.sum(Fill.fee_cents), 0))
+                              .where(Fill.pool_id == pool_id, Fill.at >= since)) or 0)
+
+
 def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
     """The API's Subscription, with its sleeve."""
     pool = accounts.get_pool(session, sub.account_id, sub.id)
     q = accounts.holdings(session, pool.id) if pool else {}
     cash = pool.cash_cents if pool else 0
     value = value_cents(cash, q, get_prices().latest_prices())
+    fees = fees_cents(session, pool.id, get_clock().now()) if pool else 0
     return {"id": sub.id, "strategy": sub.strategy, "mode": sub.mode, "allocationUsd": usd(sub.allocation_cents),
             "settings": sub.settings, "customSettings": sub.custom_settings, "lossLimitPct": sub.loss_limit_pct,
             "status": "paused" if sub.status == "paused" else "active", "pausedReason": sub.paused_reason,
-            "createdAt": iso(sub.created_at),
+            "createdAt": iso(sub.created_at), "fees30dUsd": usd(fees),
             "sleeve": {"cash": usd(cash), "qty": {c: qty(n) for c, n in q.items()}, "subscriptionId": sub.id,
                        "strategy": sub.strategy, "allocationUsd": usd(sub.allocation_cents), "valueUsd": usd(value)}}
 
@@ -180,6 +189,45 @@ def refresh_defaults(session: Session) -> None:
             defaults = validate_settings(entry.spec, None)
             if sub.settings != defaults:
                 sub.settings = defaults
+    session.commit()
+
+
+def _value_text(v: float, unit: str) -> str:
+    """3 -> '3%', 1 -> '1 hour', 6 -> '6 hours'."""
+    if unit == "%":
+        return f"{v:g}%"
+    return f"{v:g} {unit[:-1] if v == 1 and unit.endswith('s') else unit}".strip()
+
+
+def raise_to_minimums(session: Session, now: datetime) -> None:
+    """At startup. A setting's lowest value can go up between versions (owner, 2026-12-06: take-profits and
+    stop-losses at least 2% from the buy price, Momentum switching at most every 6 hours, so fees don't take most of
+    the gains). A subscription's own value below the new lowest moves up to it, like a change the customer made:
+    what it was owed is forgotten, and Activity and the inbox say so."""
+    for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(True),
+                                                          Subscription.status != "stopped")):
+        entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
+        if entry is None:
+            continue
+        spec, settings, raised = entry.spec, dict(sub.settings), []
+        for s in spec.settings:
+            v = settings.get(s.key)
+            if isinstance(v, int | float) and not isinstance(v, bool) and v < s.min and not (s.off and v == 0):
+                settings[s.key] = s.min
+                raised.append(f"{s.label} {_value_text(s.min, s.unit)} (was {_value_text(v, s.unit)})")
+        if not raised:
+            continue
+        sub.settings, sub.custom_settings = settings, _custom(spec, validate_settings(spec, settings))
+        catchup.forget(session, sub.id)
+        what = "; ".join(raised)
+        ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
+                         now=now, title=f"Changed {spec.name}",
+                         detail=_sentence(f"{what}: the new lowest, so fees don't take most of the gains"),
+                         ref_id=sub.id)
+        ledger.add_inbox(session, user_key=sub.user_key, kind="settings_raised", now=now,
+                         title=f"We raised a setting of {spec.name}",
+                         body=f"{what}. That's the new lowest: below it, fees can take most of the gains. You can "
+                              "change it in the strategy's settings.")
     session.commit()
 
 

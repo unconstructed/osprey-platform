@@ -35,12 +35,14 @@ SPEC = StrategySpec(
         Setting("buySharePct", "Amount to buy",
                 "How much of the money to put into BTC on a dip (at most 70% at the Balanced level).", "%",
                 (25, 50, 75), 50, 5, 100),
-        Setting("takeProfitPct", "Take profit at", "Sell BTC once it is up this much from the buy price.", "%",
-                (2, 3, 5, 8), 3, 1, 100),
+        Setting("takeProfitPct", "Take profit at",
+                "Sell BTC once it is up this much from the buy price. At least 2%, so the fees on the buy and the "
+                "sell (about 0.6%) don't take most of the gain.", "%",
+                (2, 3, 5, 8), 3, 2, 100),
         Setting("stopLossPct", "Stop-loss at",
-                "Off unless you set it. Sells BTC if it falls this much below the buy price; 0 keeps it off, and it "
-                "then holds through a fall and only the loss limit pauses it.", "%",
-                (0, 3, 5, 8), 0, 0, 50),
+                "Off unless you set it. Sells BTC if it falls this much below the buy price (at least 2%); 0 keeps "
+                "it off, and it then holds through a fall and only the loss limit pauses it.", "%",
+                (0, 3, 5, 8), 0, 2, 50, off=True),
         Setting("lookbackHours", "Recent high over", "How many hours back to look for BTC's recent high.", "hours",
                 (6, 24, 72), 24, 1, 72),
     ),
