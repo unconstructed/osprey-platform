@@ -262,7 +262,8 @@ GROUPS = [
             'mismatch', PLANNED),
       ]),
     G('rules', 'engine', 'Automations', 'inside the API: its scheduler decides', (13.75, 18.5, 7.5, 2.05), 2, [
-        I('rl_rules', 'Customer rules', 'buy the dip, price drop; a stop-loss on each lot; every minute', BUILT),
+        I('rl_rules', 'Customer rules', 'buy the dip, price drop, at a price (stop-loss on each lot); take profit, trailing '
+          'stop; every minute', BUILT),
         I('rl_recurring', 'Recurring buys', 'a coin every hour, day, week or month', BUILT),
     ]),
     G('money', None, 'MONEY PATH', 'one decision becomes one right-sized trade per customer',

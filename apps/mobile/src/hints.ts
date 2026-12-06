@@ -41,7 +41,7 @@ export const HINTS = {
   },
   rules: {
     title: 'Rules',
-    body: 'Your own “if this, then that” trades, on one coin or several. Buy the dip buys when a coin falls from its recent high. Every rule has a stop-loss, which sells what the rule bought if the price keeps falling.',
+    body: 'Your own “if this, then that” trades. Buy rules buy when a coin falls or hits your price, with a stop-loss. Take profit sells part when a coin is up from what you paid; a trailing stop sells all when it falls from its high.',
   },
   strategySettings: {
     title: 'Settings',

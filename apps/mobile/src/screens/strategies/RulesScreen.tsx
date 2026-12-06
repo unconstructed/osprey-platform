@@ -12,13 +12,13 @@ import { usePullToRefresh } from '../../hooks/refresh';
 import { formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { deleteRuleFacts, ruleSummary } from './logic';
+import { deleteRuleFacts, ruleBuys, ruleSummary } from './logic';
 import { shared } from './parts';
 import { RuleCardsSkeleton, TemplatesSkeleton } from './skeletons';
 
 export const AFTER_RULE_CHANGE: ApiKey[] = ['rules', 'activity', 'approvals'];
 
-/** Your rules (mode, status, lots, last run) with pause, resume and delete; and the two templates for a new one. */
+/** Your rules (mode, status, lots, last run) with pause, resume and delete; and the templates for a new one. */
 export function RulesScreen() {
   const nav = useNav();
   const rules = useApi('rules', api.getRules);
@@ -56,7 +56,7 @@ export function RulesScreen() {
             list.length === 0 ? (
               <Card padded>
                 <Text style={text.name}>No rules yet</Text>
-                <Text style={[text.body, shared.gap4]}>A rule buys with your free cash when a coin falls, and sells at its stop-loss. Pick a kind below.</Text>
+                <Text style={[text.body, shared.gap4]}>A rule trades a coin for you when its price moves: it buys when a coin falls or reaches your price, or sells when it rises or falls from its high. Pick a kind below.</Text>
               </Card>
             ) : (
               <View style={shared.stack}>
@@ -85,7 +85,7 @@ export function RulesScreen() {
                 <Card key={t.template} padded>
                   <Text style={text.heading}>{t.name}</Text>
                   <Text style={[text.body, shared.gap4]}>{t.summary}</Text>
-                  <Text style={[text.fine, shared.gap8]}>{`${t.note} A stop-loss is required.`}</Text>
+                  <Text style={[text.fine, shared.gap8]}>{`${t.note}${t.buys ? ' A stop-loss is required.' : ''}`}</Text>
                   <Button label={`Build “${t.name}”`} variant="secondary" onPress={() => nav.push({ name: 'ruleNew', template: t.template })} style={shared.gap16} />
                 </Card>
               ))}
@@ -137,7 +137,7 @@ function RuleCard({ rule, busy, onOpen, onToggle, onDelete }: { rule: Rule; busy
           {ruleSummary(rule.template, rule.params, rule.coins)}
         </Text>
         <Text style={[text.small, shared.gap12]}>
-          {`${lots ? `${lots} open ${lots === 1 ? 'lot' : 'lots'}` : 'No open lots'} · ${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
+          {`${ruleBuys(rule.template) ? `${lots ? `${lots} open ${lots === 1 ? 'lot' : 'lots'}` : 'No open lots'} · ` : 'Sells only · '}${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
         </Text>
       </Tap>
       <View style={[shared.buttons, { paddingHorizontal: cardPad, paddingBottom: cardPad, paddingTop: 4 }]}>

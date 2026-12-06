@@ -4,6 +4,8 @@
     "name": "Buy the dip",
     "summary": "Buys when a coin falls from its recent high, and again at each further fall, up to a cap.",
     "placeholder": true,
+    "buys": true,
+    "oneCoin": false,
     "note": "The values shown are our starting points; change any of them.",
     "params": [
       {
@@ -83,6 +85,8 @@
     "name": "Price drop",
     "summary": "Buys a set amount when a coin falls fast, a limited number of times a month.",
     "placeholder": true,
+    "buys": true,
+    "oneCoin": false,
     "note": "The values shown are our starting points; change any of them.",
     "params": [
       {
@@ -144,6 +148,109 @@
         "default": null,
         "whole": false,
         "optional": true
+      }
+    ]
+  },
+  {
+    "template": "buy_at_price",
+    "name": "Buy at a price",
+    "summary": "Buys a set amount of a coin once, when its price drops to the price you pick.",
+    "placeholder": true,
+    "buys": true,
+    "oneCoin": true,
+    "note": "The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "usd",
+        "label": "Amount",
+        "min": 1,
+        "max": 10000000,
+        "unit": "usd",
+        "default": 100,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "price",
+        "label": "Buy at or below",
+        "min": 1e-06,
+        "max": 10000000,
+        "unit": "price",
+        "default": null,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 2,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "whole": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "template": "take_profit",
+    "name": "Take profit",
+    "summary": "Sells part of a coin you hold when it's up a set % from what you paid, and again each time it rises that much more.",
+    "placeholder": true,
+    "buys": false,
+    "oneCoin": false,
+    "note": "The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "risePct",
+        "label": "Up from what you paid",
+        "min": 2,
+        "max": 500,
+        "unit": "%",
+        "default": 20,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "sellPct",
+        "label": "Sell each time",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 25,
+        "whole": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "template": "trailing_stop",
+    "name": "Trailing stop",
+    "summary": "Sells all of a coin you hold when it falls a set % from its highest price since you bought it.",
+    "placeholder": true,
+    "buys": false,
+    "oneCoin": false,
+    "note": "The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "trailPct",
+        "label": "Fall from its highest",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
       }
     ]
   }

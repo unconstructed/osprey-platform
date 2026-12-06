@@ -36,6 +36,12 @@ export function formatPrice(value: number): string {
   return formatUsd(value, Math.abs(value) >= 1 ? 2 : 4);
 }
 
+/** A price someone picked, exactly as picked: "$62,000", "$0.1834", "$58,900.5" (the API's price_text). */
+export function priceText(value: number): string {
+  const [whole, frac] = String(value).split('.');
+  return `$${groupThousands(whole)}${frac ? `.${frac}` : ''}`;
+}
+
 /** A coin amount: "0.001684", "1.2500", "1,204.50". */
 export function formatQty(value: number): string {
   const a = Math.abs(value);
@@ -115,6 +121,7 @@ export function formatOption(value: string | number | null, unit = ''): string {
   if (typeof value === 'string') return value;
   if (unit === '%') return `${value}%`;
   if (unit === 'usd') return formatUsd(value, Number.isInteger(value) ? 0 : 2);
+  if (unit === 'price') return priceText(value);
   if (!unit) return String(value);
   // "1 hour", "12 hours"; "1 coin", "3 coins".
   const word = value === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit;

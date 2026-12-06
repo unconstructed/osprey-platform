@@ -10,6 +10,7 @@ import { useNav } from '../../nav/nav';
 import type { Route } from '../../nav/routes';
 import { color, text } from '../../theme';
 import { describeSchedule, localOffsetMinutes } from '../trade/schedule';
+import { ruleBuys } from '../strategies/logic';
 
 // Your own tools on the free pool: rules and recurring buys, each with its mode. Tap to change one. (Your own mix is a
 // strategy, with its own share of the money.)
@@ -17,7 +18,8 @@ import { describeSchedule, localOffsetMinutes } from '../trade/schedule';
 type Line = { key: string; label: string; detail: string; mode: 'auto' | 'approve'; route: Route };
 type PermissionView = Pick<Permission, 'status' | 'allowedCoins'> | undefined;
 
-const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: r.coins });
+// A rule that only sells needs the permission but none of its coins in it.
+const ruleItem = (r: Rule): Runnable => ({ status: r.status, mode: r.mode, coins: ruleBuys(r.template) ? r.coins : [] });
 const buyItem = (b: RecurringBuy): Runnable => ({ status: b.status, mode: b.mode, coins: [b.coin] });
 
 /** Rules and recurring buys as things that trade on their own. */
@@ -88,7 +90,7 @@ export function AutomationsCard({
       ) : null}
       {blocked ? <PermissionWarning style={styles.warning} /> : null}
       <View style={styles.links}>
-        <Row first label="Rules" detail="Buy the dip or a price drop, with a stop-loss" onPress={() => push({ name: 'rules' })} />
+        <Row first label="Rules" detail="Buy on a dip or at your price; take profit or a trailing stop" onPress={() => push({ name: 'rules' })} />
         <Row label="Recurring buys" detail="Buy a set amount on a schedule" onPress={() => push({ name: 'recurring' })} />
       </View>
     </Card>

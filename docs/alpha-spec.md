@@ -175,7 +175,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   Every subscription also has `lossLimitPct` (typed, 1 to 95, one decimal; `lossLimitOptions` are quick picks in
   steps of 5 up to the level's drawdown budget, and the budget is the default and our recommendation): when the sleeve falls that far below its own peak, the subscription pauses (it doesn't sell).
 - **Fees** (owner, 2026-12-06: keep frequent trading from losing the money to fees, without stalling strategies).
-  Every exit a strategy or rule sets (take-profit, stop-loss, and the coming trailing stop) is at least 2% from the
+  Every exit a strategy or rule sets (take-profit, stop-loss, trailing stop) is at least 2% from the
   buy price: below that, the fees on the buy and the sell (about 0.6%) take most of the move. Momentum switches at
   most every 6 hours, and keeps a coin it holds until the coin falls two places below the cut (out of the top 5 when
   it holds 3). Rebalancers (Steady mix, Your own mix) are unchanged: they trade only the drift. A setting where 0
@@ -276,10 +276,12 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   skipped, not made up (a pause means stop). A run stopped by a passing cause (live prices offline or stale, a failed
   check, the kill switch) is retried every 5 minutes until it is made or the next run is due ("Retried: live prices are back. Your
   recurring buy: ...").
-- **Rule templates** (simple mode; a stop-loss is required on both, and every exit is at least 2% from the buy
-  price: `stopLossPct` 2 to 50, `takeProfitPct` 2 to 100; section 7, Fees). Every setting is typed, like a strategy's:
-  the app shows a few quick picks, our starting value (`default`) as the recommendation, and a field for any
-  value in `min`..`max` (one decimal for percents; `whole` settings take whole numbers). A rule has one or more
+- **Rule templates** (simple mode; a stop-loss is required on every rule that buys, and every exit is at least 2%
+  from the buy price: `stopLossPct` 2 to 50, `takeProfitPct` 2 to 100, `risePct` 2 to 500, `trailPct` 2 to 50;
+  section 7, Fees). `GET /rules/templates` says of each whether it `buys` and whether it takes one coin
+  (`oneCoin`). Every setting is typed, like a strategy's: the app shows a few quick picks, our starting value
+  (`default`) as the recommendation, and a field for any value in `min`..`max` (one decimal for percents; `whole`
+  settings take whole numbers). A rule has one or more
   `coins` (owner, 2026-12-05: "any coin(s) they want"); each coin is watched on its own with the same settings, as
   if it had its own rule: its own dip, buys, cap or count, lots, and waiting approval. One trade per coin per check.
   - `buy_the_dip`: when a coin falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
@@ -289,6 +291,19 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
     per coin").
   - `price_drop`: buy `usd` of a coin when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times
     per coin.
+  - `buy_at_price` (one coin): buy `usd` of it once, when its price is `price` (USD, up to six decimals) or lower;
+    a stop-loss and an optional take-profit on the lot, like the others. Changing its coin or price arms it again.
+    The builder offers 5%, 10% and 20% below the live price, or any price typed; one at or above the live price
+    buys at the next check.
+  - `take_profit` (sells only): sell `sellPct`% of what the free pool holds of a coin when the price is `risePct`
+    above what was paid, and again at each further `risePct` rise above the price it last sold at. "What was paid"
+    is the account's average cost of the coin it still holds, oldest bought sold first, fees in (as in the tax
+    export, section 10), across pots.
+  - `trailing_stop` (sells only): sell all the free pool holds of a coin when the price falls `trailPct` from its
+    highest since it was bought (since the rule was made, if earlier; the API keeps about 7 days of 5-minute
+    candles, and the rule keeps the high it has seen). Approved later, it sells all there is then.
+  - Rules that only sell sell what the free pool holds of a coin, whoever bought it there (by hand or a rule), and
+    open no lots; in Auto-trade they need the permission but none of their coins in it. Held under $1, they wait.
   - A coin taken off a rule keeps its open lots' stop-loss (and take-profit) until they are sold.
   - Each buy opens a **lot** for the rule. A lot is sold when the price falls `stopLossPct` below its buy price
     (and, if set, rises `takeProfitPct` above it). Rules sell only their own lots, capped by what the free pool
@@ -388,7 +403,8 @@ type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; al
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
-type Rule = { id: string; template: 'buy_the_dip' | 'price_drop'; name: string; params: Record<string, number | string>;
+type Rule = { id: string; template: 'buy_the_dip' | 'price_drop' | 'buy_at_price' | 'take_profit' | 'trailing_stop';
+  name: string; params: Record<string, number | string>;
   mode: 'auto' | 'approve'; status: 'active' | 'paused'; createdAt: Iso;
   lots: { coin: TradeCoin; qty: number; buyPrice: number; at: Iso }[]; lastRunAt: Iso | null };
 type RecurringBuy = { id: string; coin: TradeCoin; usd: Usd; every: 'hour' | 'day' | 'week' | 'month';

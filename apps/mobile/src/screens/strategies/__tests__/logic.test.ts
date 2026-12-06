@@ -32,6 +32,8 @@ import {
   permissionNeed,
   readRule,
   readSettings,
+  pricePick,
+  ruleBuys,
   ruleProblem,
   ruleSummary,
   settingTexts,
@@ -46,6 +48,8 @@ import {
 const templates = ruleTemplates as RuleTemplate[];
 const dip = templates.find((t) => t.template === 'buy_the_dip')!;
 const drop = templates.find((t) => t.template === 'price_drop')!;
+const atPrice = templates.find((t) => t.template === 'buy_at_price')!;
+const takeProfit = templates.find((t) => t.template === 'take_profit')!;
 const param = (t: RuleTemplate, key: string) => t.params.find((p) => p.key === key)!;
 
 describe('levels', () => {
@@ -247,6 +251,46 @@ describe('rule settings', () => {
     expect(defaultRuleName('buy_the_dip', {}, ['BTC', 'ETH', 'SOL', 'XRP'])).toBe('Buy the dip in 4 coins');
     expect(defaultRuleName('price_drop', { dropPct: 5 }, ['BTC', 'ETH', 'SOL'])).toBe('Buy BTC, ETH and SOL after a 5% drop');
     expect(defaultRuleName('price_drop', { dropPct: 5 }, ['BTC', 'ETH', 'SOL', 'XRP'])).toBe('Buy any of 4 coins after a 5% drop');
+    expect(defaultRuleName('buy_at_price', { price: 58900.5 }, ['BTC'])).toBe('Buy BTC at $58,900.5');
+    expect(defaultRuleName('buy_at_price', { price: 0.1651 }, ['XRP'])).toBe('Buy XRP at $0.1651');
+    expect(defaultRuleName('take_profit', { risePct: 20 }, ['BTC', 'ETH'])).toBe('Take profit on BTC and ETH at +20%');
+    expect(defaultRuleName('trailing_stop', { trailPct: 7.5 }, ['BTC', 'ETH', 'SOL', 'XRP'])).toBe('Trailing stop on 4 coins at 7.5%');
+  });
+  it('buy at a price: one coin, a price typed or picked below the live one', () => {
+    expect([atPrice.buys, atPrice.oneCoin, takeProfit.buys, takeProfit.oneCoin]).toEqual([true, true, false, false]);
+    expect([ruleBuys('buy_at_price'), ruleBuys('take_profit'), ruleBuys('trailing_stop')]).toEqual([true, false, false]);
+    const price = param(atPrice, 'price');
+    expect(paramRange(price).decimals).toBe(6);
+    expect(paramSteps(price)).toEqual([]);
+    expect(pricePick(62000, 5)).toBe(58900);
+    expect(pricePick(0.18342, 10)).toBe(0.1651);
+    const texts = paramTexts(atPrice, initialParams(atPrice));
+    expect(texts.price).toBe('');
+    expect(readRule(atPrice, ['BTC'], { usd: 100 }, texts).problem).toBe('Type the price to buy at.');
+    expect(readRule(atPrice, ['BTC'], { usd: 100 }, { ...texts, price: '0.1234567' }).problem).toBe(
+      'Buy at or below: type a number from $0.000001 to $10,000,000.',
+    );
+    expect(readRule(atPrice, ['BTC'], { usd: 100 }, { ...texts, price: '58900.5' })).toEqual({
+      params: { usd: 100, price: 58900.5, stopLossPct: 10 },
+      problem: null,
+    });
+    expect(ruleProblem(atPrice, ['BTC', 'ETH'], { usd: 100, price: 5, stopLossPct: 10 })).toBe('Pick one coin.');
+    expect(ruleSummary('buy_at_price', { usd: 100, price: 58900, stopLossPct: 10 }, ['BTC'])).toBe(
+      'Buys $100 of BTC once, when its price is $58,900 or lower. Stop-loss 10%.',
+    );
+  });
+  it('take profit and trailing stop: sell what you hold, no stop-loss', () => {
+    expect(readRule(takeProfit, ['BTC'], {}, paramTexts(takeProfit, initialParams(takeProfit)))).toEqual({
+      params: { risePct: 20, sellPct: 25 },
+      problem: null,
+    });
+    expect(paramRange(param(takeProfit, 'risePct')).min).toBe(2); // every exit at least 2% (owner, 2026-12-06)
+    expect(ruleSummary('take_profit', { risePct: 20, sellPct: 25 }, ['BTC'])).toBe(
+      'Sells 25% of the BTC you hold when it is 20% above what you paid, and again at each further 20% rise.',
+    );
+    expect(ruleSummary('trailing_stop', { trailPct: 10 }, ['BTC', 'ETH'])).toBe(
+      'Sells all the BTC or ETH you hold when one falls 10% from its highest price since you bought it for each coin.',
+    );
   });
   it('send changes, and null for a setting turned off', () => {
     expect(changedParams({ dropPct: 5, stopLossPct: 10, takeProfitPct: 5 }, { dropPct: 7, stopLossPct: 10 })).toEqual({ dropPct: 7, takeProfitPct: null });
@@ -306,10 +350,13 @@ describe('what a destructive confirm says', () => {
     expect(stopFacts({ cash: 1000, qty: {} })).toMatch(/^It stops trading for good\. Its \$1,000\.00 cash goes back/);
   });
   it('deleting a rule keeps its lots, which its stop-loss stops watching', () => {
-    expect(deleteRuleFacts({ lots: [] })).toMatch(/holds no open lots/);
+    const dipRule = { template: 'buy_the_dip' as const };
+    expect(deleteRuleFacts({ ...dipRule, lots: [] })).toMatch(/holds no open lots/);
     const lot = { coin: 'BTC' as const, qty: 0.001, buyPrice: 90000, at: '2026-12-01T00:00:00Z' };
-    expect(deleteRuleFacts({ lots: [lot] })).toMatch(/Its open lot \(0\.001 BTC\) stay.*watches it\.$/);
-    expect(deleteRuleFacts({ lots: [lot, lot] })).toMatch(/Its 2 open lots \(0\.002 BTC\) stay.*watches them\.$/);
+    expect(deleteRuleFacts({ ...dipRule, lots: [lot] })).toMatch(/Its open lot \(0\.001 BTC\) stay.*watches it\.$/);
+    expect(deleteRuleFacts({ ...dipRule, lots: [lot, lot] })).toMatch(/Its 2 open lots \(0\.002 BTC\) stay.*watches them\.$/);
+    // a rule that only sells holds no lots: nothing is sold
+    expect(deleteRuleFacts({ template: 'trailing_stop', lots: [] })).toMatch(/It sells nothing: your coins stay as they are\.$/);
   });
 });
 

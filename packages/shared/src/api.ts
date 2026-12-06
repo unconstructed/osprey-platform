@@ -192,7 +192,7 @@ export type SubmitResult = {
 
 export type Rule = {
   id: string;
-  template: 'buy_the_dip' | 'price_drop';
+  template: 'buy_the_dip' | 'price_drop' | 'buy_at_price' | 'take_profit' | 'trailing_stop';
   name: string;
   /** One or more, in the order of TRADE_COINS. Each is watched on its own with the same settings. */
   coins: TradeCoin[];
@@ -204,14 +204,19 @@ export type Rule = {
   lots: { coin: TradeCoin; qty: number; buyPrice: number; at: Iso }[];
   lastRunAt: Iso | null;
 };
-/** GET /rules/templates: the rule builder's two templates. Every range is a placeholder. */
+/** GET /rules/templates: the rule builder's templates. Every range is a placeholder. `buys`: the rule buys (it opens lots
+ * with a stop-loss and needs its coins in the auto-trading permission); a rule that only sells needs no coin there.
+ * `oneCoin`: the rule takes exactly one coin. */
 export type RuleTemplate = {
   template: Rule['template'];
   name: string;
   summary: string;
   placeholder: true;
+  buys: boolean;
+  oneCoin: boolean;
   note: string;
-  params: { key: string; label: string; min: number; max: number; unit: '%' | 'days' | 'hours' | 'usd' | '';
+  /** unit 'price': a coin's price in USD (any decimals). */
+  params: { key: string; label: string; min: number; max: number; unit: '%' | 'days' | 'hours' | 'usd' | 'price' | '';
     default: number | null; whole: boolean; optional: boolean }[];
 };
 /** weekday: 0 = Monday ... 6 = Sunday (week only); hourUtc for day, week and month (month: on the 1st). */

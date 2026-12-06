@@ -194,7 +194,7 @@ sequenceDiagram
   API->>DB: rule or recurring buy
   loop the scheduler, rules every minute, recurring buys every 30 seconds
     API->>DB: what is active, and its pool
-    API->>API: rules: is the condition met, on the API's own 5-minute candles? Recurring buys: is one due?
+    API->>API: rules: is the condition met, on the API's own 5-minute candles (and, to take profit, what the coin cost, from the fills)? Recurring buys: is one due?
     API->>API: the trade router: risk checks, then Auto fills or Approve asks
   end
   Note over API: Planned for real money: the same decisions reading each customer's coins from Base, perhaps as a separate rules service.

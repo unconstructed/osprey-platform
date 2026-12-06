@@ -13,7 +13,7 @@ import type {
 } from '@osprey/shared';
 import { TRADE_COINS } from '@osprey/shared';
 
-import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd } from '../../lib/format';
+import { formatOption, formatPct, formatQty, formatSignedPct, formatSignedUsd, formatUsd, priceText } from '../../lib/format';
 
 // The Strategies tab's plain logic: levels, typed settings, the permission a subscription needs, rule texts.
 
@@ -301,6 +301,7 @@ const STEPS: Record<TemplateParam['unit'], number[]> = {
   hours: [1, 4, 12, 24, 48, 72, 168],
   '': [1, 2, 4, 8, 15, 30],
   usd: [],
+  price: [], // a coin's own price: the builder offers picks below the live price instead
 };
 
 /** A rule setting's quick picks: a few steps inside its range, with its default always in. Any other value is typed. */
@@ -310,8 +311,22 @@ export function paramSteps(param: TemplateParam): number[] {
   return steps.sort((a, b) => a - b);
 }
 
-/** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal. */
-export const paramRange = (param: TemplateParam): NumberRange => ({ min: param.min, max: param.max, decimals: param.whole ? 0 : 1 });
+/** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal (a price: six). */
+export const paramRange = (param: TemplateParam): NumberRange => ({
+  min: param.min,
+  max: param.max,
+  decimals: param.whole ? 0 : param.unit === 'price' ? 6 : 1,
+});
+
+/** Quick picks for a price to buy at, in % below the live price. */
+export const PRICE_PICKS: readonly number[] = [5, 10, 20];
+
+/** The price `pct`% below `now`, to four significant figures (six decimals at most): "58900" for 5% below $62,000. */
+export const pricePick = (now: number, pct: number): number => Number(Number((now * (1 - pct / 100)).toPrecision(4)).toFixed(6));
+
+/** Whether a rule buys: it opens lots, each with a stop-loss, and needs its coins in the permission. Take profit and
+ * Trailing stop only sell what the free pool holds (RuleTemplate['buys']). */
+export const ruleBuys = (template: Rule['template']): boolean => template !== 'take_profit' && template !== 'trailing_stop';
 
 /** A rule's settings; its coins sit beside them (`Rule['coins']`). */
 export type RuleParams = Rule['params'];
@@ -326,7 +341,11 @@ export function initialParams(template: RuleTemplate): RuleParams {
 /** The name the API gives a rule left unnamed. */
 export function defaultRuleName(template: Rule['template'], params: RuleParams, coins: readonly TradeCoin[]): string {
   const few = coins.length <= 3;
+  const which = few ? listText(coins) : `${coins.length} coins`;
   if (template === 'buy_the_dip') return few ? `Buy the ${listText(coins)} dip` : `Buy the dip in ${coins.length} coins`;
+  if (template === 'buy_at_price') return `Buy ${coins[0]} at ${priceText(params.price)}`;
+  if (template === 'take_profit') return `Take profit on ${which} at +${params.risePct}%`;
+  if (template === 'trailing_stop') return `Trailing stop on ${which} at ${params.trailPct}%`;
   return `Buy ${few ? listText(coins) : `any of ${coins.length} coins`} after a ${params.dropPct}% drop`;
 }
 
@@ -336,6 +355,19 @@ export function ruleSummary(template: Rule['template'], p: RuleParams, coins: re
   const several = coins.length > 1;
   const each = several ? ' for each coin' : '';
   const which = listText(coins, 'or');
+  const one = several ? 'one' : 'it';
+  if (template === 'buy_at_price') {
+    return `Buys ${formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2)} of ${which} once, when its price is ${priceText(p.price)} or lower. ${exit}`;
+  }
+  if (template === 'take_profit') {
+    return (
+      `Sells ${p.sellPct}% of the ${which} you hold when ${one} is ${p.risePct}% above what you paid, ` +
+      `and again at each further ${p.risePct}% rise${each}.`
+    );
+  }
+  if (template === 'trailing_stop') {
+    return `Sells all the ${which} you hold when ${one} falls ${p.trailPct}% from its highest price since you bought it${each}.`;
+  }
   if (template === 'buy_the_dip') {
     return (
       `Buys ${p.buyPctOfCash}% of free cash when ${which} is ${p.dropPct}% below its ${p.lookbackDays}-day high, ` +
@@ -371,7 +403,7 @@ export function readRule(
     if (p.unit === 'usd') continue;
     delete params[p.key];
     const t = (texts[p.key] ?? '').trim();
-    if (t === '' && (p.optional || p.key === 'stopLossPct')) continue; // off, or the stop-loss's own reason below
+    if (t === '' && (p.optional || p.key === 'stopLossPct' || p.unit === 'price')) continue; // off, or its own reason below
     const n = parseNumber(t, paramRange(p));
     if (n !== null) params[p.key] = n;
     else typed ??= `${p.label}: ${(numberProblem(t, paramRange(p), p.unit) ?? '').toLowerCase()}`;
@@ -384,8 +416,10 @@ const PICK_COIN = 'Pick at least one coin.';
 /** Why the rule can't be sent yet (no coin, a setting missing), or null. The stop-loss gets its own reason. */
 export function ruleProblem(template: RuleTemplate, coins: readonly TradeCoin[], params: RuleParams): string | null {
   if (!coins.length) return PICK_COIN;
+  if (template.oneCoin && coins.length > 1) return 'Pick one coin.';
   for (const p of template.params) {
     if (p.optional || params[p.key] !== undefined) continue;
+    if (p.unit === 'price') return 'Type the price to buy at.';
     return p.key === 'stopLossPct' ? 'Set a stop-loss: every rule needs one.' : `Set ${p.label.toLowerCase()}.`;
   }
   if (template.template === 'buy_the_dip' && params.maxPctOfCash < params.buyPctOfCash) {
@@ -403,7 +437,8 @@ export function changedParams(current: RuleParams, next: RuleParams): Record<str
 }
 
 /** What deleting a rule changes, plainly, for its confirm sheet: its open lots stay, unwatched. */
-export function deleteRuleFacts(rule: Pick<Rule, 'lots'>): string {
+export function deleteRuleFacts(rule: Pick<Rule, 'lots' | 'template'>): string {
+  if (!ruleBuys(rule.template)) return 'It stops for good and its approvals are cancelled. It sells nothing: your coins stay as they are.';
   const n = rule.lots.length;
   if (n === 0) return 'It stops for good and its approvals are cancelled. It holds no open lots, so nothing else changes.';
   const held: Partial<Record<TradeCoin, number>> = {};
