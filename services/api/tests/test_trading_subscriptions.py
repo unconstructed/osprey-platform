@@ -209,6 +209,42 @@ def test_a_mix_all_in_coins_swaps_a_coin_with_the_cash_of_the_one_sold(env: Env,
     assert set(sleeve["qty"]) == {"BTC", "XRP"} and sleeve["qty"]["XRP"] * 2 > 490  # bought with SOL's cash
 
 
+def test_approve_each_trade_asks_for_a_swap_buy_paid_by_the_sale_beside_it(env: Env, user: TestClient) -> None:
+    prices: dict[str, float] = {"BTC": 50_000, "SOL": 100, "XRP": 2}
+    add_bars(env, prices)
+    for coin, p in prices.items():
+        env.set_price(coin, p)
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="own-mix", settings={"btcPct": 50, "ethPct": 0, "solPct": 50})
+    assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+    path = f"/api/subscriptions/{sub['id']}"
+    user.patch(path, json={"mode": "approve"})
+    for swap in range(2):  # the first time approved, the second time the sale is skipped
+        to, back = ("xrpPct", "solPct") if swap == 0 else ("solPct", "xrpPct")
+        user.patch(path, json={"settings": {back: 0, to: 50}})
+        env.advance(minutes=1)
+        assert engine_decides(env, "own-mix") == {"applied": 1, "dropped": 0}
+        pending = user.get("/api/approvals?status=pending").json()
+        [buy] = [a for a in pending if a["side"] == "buy"]
+        sells = [a for a in pending if a["side"] == "sell"]
+        assert buy["coin"] == to[:3].upper() and buy["usd"] > 490  # asked beside the sale that pays for it
+        r = user.post(f"/api/approvals/{buy['id']}/approve")  # too early: it waits for the sale
+        assert r.status_code == 400 and r.json()["error"]["message"] == (
+            f"Approve the sale of {' and '.join(sorted(a['coin'] for a in sells))} first: this buy uses the cash it "
+            "frees.")
+        if swap == 1:
+            break
+        for a in sells:
+            assert user.post(f"/api/approvals/{a['id']}/approve").status_code == 200
+        assert user.post(f"/api/approvals/{buy['id']}/approve").status_code == 200
+        sleeve = user.get("/api/subscriptions").json()[0]["sleeve"]
+        assert set(sleeve["qty"]) == {"BTC", "XRP"} and sleeve["qty"]["XRP"] * 2 > 490
+    for a in sells:
+        user.post(f"/api/approvals/{a['id']}/skip")
+    r = user.post(f"/api/approvals/{buy['id']}/approve")  # no sale, no cash: says so
+    assert r.status_code == 400 and r.json()["error"]["message"].startswith("There's no cash in the strategy's pot")
+
+
 def test_a_mix_saved_before_any_coins_gets_a_share_per_coin(env: Env, user: TestClient) -> None:
     assert own_mix.COINS == TRADE_COINS  # the mix offers every coin we trade
     subs = [subscribe(user, strategy="own-mix") for _ in range(2)]

@@ -29,7 +29,7 @@ from .models import (
     ValueSnapshot,
     iso,
 )
-from .money import START_CENTS, holdings_of, qty, usd, value_cents
+from .money import START_CENTS, fee_cents, holdings_of, qty, usd, value_cents
 from .prices import get_prices
 
 _locks: dict[str, threading.RLock] = {}
@@ -104,6 +104,18 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
 
 
 # --- pools ---
+
+def waiting_sells(session: Session, account_id: str, key: str) -> list[Approval]:
+    """A pool's sells still waiting for the user's OK (Approve each trade), oldest first."""
+    return list(session.scalars(select(Approval).where(
+        Approval.account_id == account_id, Approval.pool_key == key, Approval.side == "sell",
+        Approval.status == "pending").order_by(Approval.created_at)))
+
+
+def waiting_cash_cents(session: Session, account_id: str, key: str) -> int:
+    """The cash a pool's waiting sells would bring in, after the fee: a buy asked beside them may count on it."""
+    return sum(a.usd_cents - fee_cents(a.usd_cents) for a in waiting_sells(session, account_id, key))
+
 
 def get_pool(session: Session, account_id: str, key: str = "free") -> Pool | None:
     """An open pool: "free" or a subscription id. Re-read from the database (call inside account_lock)."""

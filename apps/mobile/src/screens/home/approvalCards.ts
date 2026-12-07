@@ -46,12 +46,16 @@ export function approvalTitle(a: Pick<Approval, 'side' | 'usd' | 'coin'>): strin
   return `${a.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(a.usd)} of ${a.coin}`;
 }
 
+/** 400s after which the approval still waits: live prices offline, or a buy whose cash comes from a sale not yet approved. */
+const STILL_WAITING = ['prices_offline', 'sell_first'];
+
 /**
  * Whether a failed approve or skip closes the card. A 4xx means the server decided (the approval is now failed,
- * expired or gone); no answer or a server error leaves it waiting, so the person can try again.
+ * expired or gone), unless it says the approval still waits; no answer or a server error leaves it waiting, so the
+ * person can try again.
  */
-export function closesCard(status: number): boolean {
-  return status >= 400 && status < 500;
+export function closesCard(status: number, code = ''): boolean {
+  return status >= 400 && status < 500 && !STILL_WAITING.includes(code);
 }
 
 /** The card whose Approve is the screen's one orange action: the first still waiting (null when none is). */

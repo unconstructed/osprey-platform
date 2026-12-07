@@ -46,10 +46,12 @@ class Stop(Exception):
 
 
 def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
-          skip_permission: bool = False) -> Verdict:
-    """Runs every layer at `price`. skip_permission=True when the user approves the trade themselves."""
+          skip_permission: bool = False, waiting_cash: bool = False) -> Verdict:
+    """Runs every layer at `price`. skip_permission=True when the user approves the trade themselves. waiting_cash=True
+    when a strategy's trade is asked for (Approve each trade): a buy may count on the cash of the pot's sells still
+    waiting for an OK; it is checked again on the cash there is when approved."""
     try:
-        cents, note = _check(session, intent, now, price, skip_permission)
+        cents, note = _check(session, intent, now, price, skip_permission, waiting_cash)
     except Stop as s:
         return Verdict(s.status, s.reason, s.code, inbox_key=s.key)
     except Exception:  # fail closed
@@ -60,7 +62,7 @@ def check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
 
 
 def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
-           skip_permission: bool) -> tuple[int, str | None]:
+           skip_permission: bool, waiting_cash: bool) -> tuple[int, str | None]:
     acc = session.get(Account, intent.account_id)
     user = session.get(User, acc.user_key, populate_existing=True) if acc else None  # fresh: jobs run long
     if acc is None or user is None:
@@ -87,7 +89,7 @@ def _check(session: Session, intent: TradeIntent, now: datetime, price: Decimal,
             raise Stop("blocked", "strategy_halted", "This strategy is on hold for everyone while we check it.")
     level = _level_for(sub)
     if level is not None and intent.side == "buy":  # sells always pass this layer
-        cents, note = _fit_level(session, intent, cents, price, level)
+        cents, note = _fit_level(session, intent, cents, price, level, waiting_cash)
 
     # User: pause, the subscription, rule or recurring buy's own pause, personal limits if set (hand trades too).
     if user.paused and intent.source != "manual":
@@ -159,7 +161,7 @@ def _level_for(sub: Subscription | None) -> str | None:
 
 
 def _fit_level(session: Session, intent: TradeIntent, cents: int, price: Decimal,
-               level_id: str) -> tuple[int, str | None]:
+               level_id: str, waiting_cash: bool = False) -> tuple[int, str | None]:
     """The coin must be in the level; after the buy the coin is at most maxCoinPct of the pool and cash at least
     minCashPct. A buy is cut down to fit (with a note saying by how much and why), or blocked under 1 USD."""
     lv = risklevels.get_level(level_id)
@@ -176,7 +178,10 @@ def _fit_level(session: Session, intent: TradeIntent, cents: int, price: Decimal
     m, c, f = Decimal(lv["maxCoinPct"]) / 100, Decimal(lv["minCashPct"]) / 100, FEE_RATE
     # coin after = held + (1 - f) u <= m (value - f u);  cash after = cash - u >= c (value - f u)
     coin_room = (m * value - held) / (1 - f + f * m)
-    cash_room = (pool.cash_cents - c * value) / (1 - f * c)
+    cash = pool.cash_cents
+    if waiting_cash:
+        cash += accounts.waiting_cash_cents(session, intent.account_id, intent.pool)
+    cash_room = (cash - c * value) / (1 - f * c)
     room = min(coin_room, cash_room)
     fit = min(cents, int(room)) if room > 0 else 0
     if fit < MIN_ORDER_CENTS:

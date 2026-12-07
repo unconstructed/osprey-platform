@@ -59,5 +59,9 @@ describe('approval cards', () => {
     expect(closesCard(404)).toBe(true);
     expect(closesCard(0)).toBe(false);
     expect(closesCard(503)).toBe(false);
+    // still waiting: approve the sale that pays for this buy first, or prices are back soon
+    expect(closesCard(400, 'sell_first')).toBe(false);
+    expect(closesCard(400, 'prices_offline')).toBe(false);
+    expect(closesCard(400, 'expired')).toBe(true);
   });
 });
