@@ -19,7 +19,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, levelListText, mixPreview } from './logic';
+import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
 import { LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { StrategyCardsSkeleton } from './skeletons';
 
@@ -115,8 +115,7 @@ export function StrategiesScreen() {
         <ScrollRow style={styles.chips}>
           <Choice<Filter> options={['all', ...LEVEL_ORDER]} value={filter} onChange={setFilter} format={(f) => (f === 'all' ? 'All levels' : LEVEL_NAMES[f])} />
         </ScrollRow>
-        <Text style={text.fine}>{levelListText(filter)}</Text>
-        <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={[shared.gap8, styles.filter]} />
+        <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={styles.filter} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
@@ -228,12 +227,11 @@ function SubscriptionRow({
 }
 
 /**
- * An honest card, kept to what helps you choose: its level, what it does, the model account's record on a readout
- * strip, its main risk, and a bar of what it holds on our recommended settings.
+ * A short card, kept to what helps you choose: its level, what it does, the model account's record on a readout
+ * strip, and a bar of what it holds on our recommended settings. Its risks are on its own page.
  */
 function StrategyCard({ strategy: s, level, onOpen }: { strategy: Strategy; level?: RiskLevel; onOpen: () => void }) {
   const { cardPad } = useLayout();
-  const risk = s.risks[0];
   return (
     <Card style={styles.clip}>
       <Tap
@@ -261,14 +259,6 @@ function StrategyCard({ strategy: s, level, onOpen }: { strategy: Strategy; leve
           {s.summary}
         </Text>
         <RecordStrip ma={s.modelAccount} style={shared.gap16} />
-        {risk ? (
-          <View style={shared.gap16}>
-            <Text style={text.small}>{`Risk 1 of ${s.risks.length}`}</Text>
-            <Text style={[text.body, styles.risk]} numberOfLines={2}>
-              {risk}
-            </Text>
-          </View>
-        ) : null}
         <MixBar preview={mixPreview(s, defaultSettings(s), level)} style={shared.gap16} />
       </Tap>
     </Card>
@@ -281,7 +271,6 @@ const styles = StyleSheet.create({
   filter: { marginBottom: 16 },
   clip: { overflow: 'hidden' },
   summary: { marginTop: 4, fontSize: 14, lineHeight: 20 },
-  risk: { marginTop: 4, fontSize: 14, lineHeight: 20 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   subRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   subLed: { width: 8, alignItems: 'center' },

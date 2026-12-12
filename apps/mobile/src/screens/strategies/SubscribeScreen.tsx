@@ -7,7 +7,8 @@ import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, ConfirmSheet, Led, Loaded, Row, Section, StaleNote, useToast } from '../../components/ui';
+import { AmountField, Button, Card, ConfirmSheet, Details, Led, Loaded, Row, Section, StaleNote } from '../../components/ui';
+import { useToast } from '../../components/Toast';
 import { announce } from '../../lib/announce';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
@@ -149,17 +150,24 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
                 <Text style={[text.body, shared.gap16, shared.ink]}>
                   {`${mixText(ownMixTargets(settings))}${level ? ` · ${LEVEL_NAMES[level]} level` : ''}`}
                 </Text>
-                <Text style={[text.fine, shared.gap8]}>
-                  {fit.level === null ? fit.problem : 'The strategy engine checks it every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.'}
-                </Text>
+                {fit.level === null ? (
+                  <Text style={[text.fine, shared.gap8]}>{fit.problem}</Text>
+                ) : (
+                  <Details label="How its level is set" style={shared.gap8}>
+                    <Text style={text.fine}>The strategy engine checks it every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.</Text>
+                  </Details>
+                )}
               </>
             ) : (
               <>
-                <Text style={[text.body, shared.gap16]}>
-                  {custom
-                    ? 'Your own settings: the strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
-                    : 'Our recommended settings: you follow the model account’s trades.'}
-                </Text>
+                <Text style={[text.body, shared.gap16]}>{custom ? 'Your own settings.' : 'Our recommended settings.'}</Text>
+                <Details label="More">
+                  <Text style={text.fine}>
+                    {custom
+                      ? 'The strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
+                      : 'You follow the model account’s trades.'}
+                  </Text>
+                </Details>
                 {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
               </>
             )}
@@ -207,16 +215,23 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
           <Section n={n()} title="Loss limit" hint={<Hint id="strategyLossLimit" />}>
             <Card padded>
               <NumberSetting label="Pause it after a fall of" unit="%" options={lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={lossText} onChange={setLossText} />
-              <Text style={[text.body, shared.gap8]}>
-                {`When its value falls this far below its own peak, it pauses. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. ${budget !== undefined && level ? `${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls${lossLimit !== null && lossLimit > budget ? ', and yours is above it' : ''}.` : ''}`}
-              </Text>
+              {budget !== undefined && level && lossLimit !== null && lossLimit > budget ? (
+                <Text style={[text.body, shared.gap8, shared.ink]}>{`Above the ${LEVEL_NAMES[level]} level’s budget for falls, ${budget}%.`}</Text>
+              ) : null}
+              <Details label="What this means" style={shared.gap8}>
+                <Text style={text.fine}>
+                  {`When its value falls this far below its own peak, it pauses. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.${budget !== undefined && level ? ` ${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls.` : ''}`}
+                </Text>
+              </Details>
             </Card>
           </Section>
 
           <Section n={n()} title="Fee budget">
             <Card padded>
               <NumberSetting label="Fees in any 30 days, at most" unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={feeText} onChange={setFeeText} />
-              <Text style={[text.body, shared.gap8]}>{FEE_BUDGET_HELP}</Text>
+              <Details label="What this means" style={shared.gap8}>
+                <Text style={text.fine}>{FEE_BUDGET_HELP}</Text>
+              </Details>
             </Card>
           </Section>
         </>
@@ -227,7 +242,13 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
           <Text style={text.body}>
             {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with pretend money.`}
           </Text>
-          <Text style={[me.pause.paused ? text.body : text.fine, shared.gap8, me.pause.paused && shared.ink]}>{startingText(s, custom, me.pause.paused)}</Text>
+          {me.pause.paused ? (
+            <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
+          ) : (
+            <Details label="What happens next" style={shared.gap8}>
+              <Text style={text.fine}>{startingText(s, custom, false)}</Text>
+            </Details>
+          )}
           {!more ? (
             <View style={shared.gap16}>
               <Text style={text.body}>{simpleText(lossLimit)}</Text>

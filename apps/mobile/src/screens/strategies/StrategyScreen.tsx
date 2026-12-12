@@ -6,7 +6,7 @@ import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Led, Loaded, Row, Section } from '../../components/ui';
+import { Button, Card, Details, Led, Loaded, Row, Section } from '../../components/ui';
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
@@ -65,13 +65,23 @@ export function StrategyScreen({ slug }: { slug: string }) {
 
               <Section n="02" title="How it works">
                 <Card padded>
-                  <Lines items={s.howItWorks} numbered />
+                  <Details label={`See the ${s.howItWorks.length} steps`}>
+                    <View style={shared.gap8}>
+                      <Lines items={s.howItWorks} numbered />
+                    </View>
+                  </Details>
                 </Card>
               </Section>
 
               <Section n="03" title="Risks">
                 <Card padded>
-                  <Lines items={s.risks} />
+                  {/* The main risk always shows; the rest fold away. */}
+                  <Lines items={s.risks.slice(0, 1)} />
+                  {s.risks.length > 1 ? (
+                    <Details label={`${s.risks.length - 1} more ${s.risks.length === 2 ? 'risk' : 'risks'}`} style={shared.gap8}>
+                      <Lines items={s.risks.slice(1)} />
+                    </Details>
+                  ) : null}
                 </Card>
               </Section>
 
@@ -99,11 +109,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
 
               <Section n="06" title="Settings" hint={<Hint id="strategySettings" />}>
                 <Card padded>
-                  <Text style={text.body}>
-                    {s.own || open
-                      ? 'Tap one of our picks or type your own value. The bar shows what it would hold. Subscribe below starts it with what you set here.'
-                      : 'Our recommended settings, the same as the model account. Most people keep them.'}
-                  </Text>
+                  <Text style={text.body}>{s.own || open ? 'Tap a pick or type your own. The bar shows what it would hold.' : 'Our recommended settings. Most people keep them.'}</Text>
                   <MixBar preview={mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level))} style={shared.gap16} />
                   {s.own || open ? (
                     <View style={shared.gap24}>
@@ -119,13 +125,21 @@ export function StrategyScreen({ slug }: { slug: string }) {
                     <Text style={text.name}>Loss limit</Text>
                     <Text style={[text.fine, shared.gap4]}>
                       {s.own
-                        ? 'Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you start; we recommend your mix’s level’s budget for falls.'
-                        : `Pauses the strategy when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you subscribe; we recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}, the ${LEVEL_NAMES[s.level]} level's budget for falls.`}
+                        ? 'Pauses it after a big fall. We recommend your mix’s level’s budget.'
+                        : `Pauses it after a big fall. We recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}.`}
                     </Text>
+                    <Details label="More">
+                      <Text style={text.fine}>
+                        {`It pauses when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you ${s.own ? 'start' : 'subscribe'}${s.own ? '.' : `; ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)} is the ${LEVEL_NAMES[s.level]} level's budget for falls.`}`}
+                      </Text>
+                    </Details>
                   </View>
                   <View style={shared.gap24}>
                     <Text style={text.name}>Fee budget</Text>
-                    <Text style={[text.fine, shared.gap4]}>{`${FEE_BUDGET_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}; we recommend ${formatPct(DEFAULT_FEE_BUDGET)}.`}</Text>
+                    <Text style={[text.fine, shared.gap4]}>{`A cap on fees. We recommend ${formatPct(DEFAULT_FEE_BUDGET)}.`}</Text>
+                    <Details label="More">
+                      <Text style={text.fine}>{`${FEE_BUDGET_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}.`}</Text>
+                    </Details>
                   </View>
                 </Card>
               </Section>

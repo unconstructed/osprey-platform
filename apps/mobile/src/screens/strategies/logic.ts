@@ -481,9 +481,4 @@ export function simpleText(lossLimit: number | null): string {
   return `It starts on our recommended settings. It asks you before every trade${loss}. You can change these first, or any time later.`;
 }
 
-/** The line under the Strategies list's level filter: what it shows. */
-export function levelListText(filter: RiskLevelId | 'all'): string {
-  if (filter === 'all') return 'Every strategy, all five levels. Each card shows its level: a higher level can rise and fall more.';
-  return `${LEVEL_NAMES[filter]} strategies only.`;
-}
 
