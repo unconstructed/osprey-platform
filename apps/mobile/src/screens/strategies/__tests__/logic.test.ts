@@ -38,7 +38,6 @@ import {
   ruleSummary,
   settingTexts,
   simpleText,
-  levelListText,
   startingEntries,
   startingText,
   stopFacts,
@@ -367,12 +366,6 @@ describe('simpleText', () => {
   });
 });
 
-describe('levelListText', () => {
-  it('says what the list shows', () => {
-    expect(levelListText('steady')).toBe('Steady strategies only.');
-    expect(levelListText('all')).toBe('Every strategy, all five levels. Each card shows its level: a higher level can rise and fall more.');
-  });
-});
 
 describe("fees beside a strategy's gain", () => {
   it('say what its trades paid in the last 30 days, and what share of its money that is', () => {

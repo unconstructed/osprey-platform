@@ -8,7 +8,7 @@ import { Hint } from '../../components/Hint';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
-import { AmountField, Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, Section, StaleNote } from '../../components/ui';
+import { AmountField, Button, Card, ConfirmSheet, Details, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, Section, StaleNote } from '../../components/ui';
 import { checkAmount, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -131,11 +131,14 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 
       <Section n="05" title="Pause or stop" hint={<Hint id="pauseOrStop" />}>
         <Card padded>
-          <Text style={text.body}>
-            {paused
-              ? 'Resume to let it trade again: it catches up to the strategy’s latest targets at today’s prices.'
-              : 'Pausing keeps its money where it is and stops its trades until you resume. Then it catches up to the strategy’s latest targets.'}
-          </Text>
+          <Text style={text.body}>{paused ? 'Resume to let it trade again.' : 'Pause stops its trades; its money stays put.'}</Text>
+          <Details label="What happens">
+            <Text style={text.fine}>
+              {paused
+                ? 'It catches up to the strategy’s latest targets at today’s prices.'
+                : 'Its coins and cash stay where they are until you resume. Then it catches up to the strategy’s latest targets.'}
+            </Text>
+          </Details>
           {me.pause.paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>
               Everything is paused right now, so it doesn&apos;t trade either way until you resume trading in Account.
@@ -299,12 +302,16 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
 
         <View style={shared.gap24}>
           <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
-          <Text style={[text.fine, shared.gap4]}>Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.</Text>
+          <Details label="What this means" style={shared.gap4}>
+            <Text style={text.fine}>Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.</Text>
+          </Details>
         </View>
 
         <View style={shared.gap24}>
           <NumberSetting label="Fee budget" unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={form.feeText} onChange={form.setFeeText} />
-          <Text style={[text.fine, shared.gap4]}>{FEE_BUDGET_HELP}</Text>
+          <Details label="What this means" style={shared.gap4}>
+            <Text style={text.fine}>{FEE_BUDGET_HELP}</Text>
+          </Details>
         </View>
         <Text style={[text.fine, shared.gap24]}>{form.touched ? 'Save or undo below.' : 'Change anything here and Save comes up below.'}</Text>
       </Card>
