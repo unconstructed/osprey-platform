@@ -313,7 +313,6 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
             <Text style={text.fine}>{FEE_BUDGET_HELP}</Text>
           </Details>
         </View>
-        <Text style={[text.fine, shared.gap24]}>{form.touched ? 'Save or undo below.' : 'Change anything here and Save comes up below.'}</Text>
       </Card>
     </Section>
   );
