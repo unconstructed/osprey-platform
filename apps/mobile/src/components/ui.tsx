@@ -17,6 +17,7 @@ import {
   type StyleProp,
   type TextInputProps,
   type TextStyle,
+  type ScrollViewInstance,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
@@ -32,8 +33,6 @@ import { Field } from './Field';
 import { Icon, type IconName } from './Icon';
 import { Sheet, SheetActions } from './Sheet';
 import { Notice } from './StateView';
-
-export { ToastProvider, useToast } from './Toast';
 
 export const SECTION_HEAD = 24;
 
@@ -991,22 +990,70 @@ export function Choices<T extends string>({
 
 /**
  * One row that scrolls sideways out to the screen's edges, so the next item peeks in
- * at the edge instead of wrapping onto a second line (filter chips on phones).
+ * at the edge instead of wrapping onto a second line (filter chips). On the web too:
+ * a finger or trackpad slides it, and a mouse wheel turns into sideways scrolling.
  */
 export function ScrollRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { gutter } = useLayout();
-  // A browser with a mouse can't slide it, and nothing shows there is more: there the items wrap instead.
-  if (Platform.OS === 'web') return <View style={style}>{children}</View>;
+  const ref = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (!WEB) return;
+    const node = (ref.current as { getScrollableNode?: () => HTMLElement } | null)?.getScrollableNode?.();
+    if (!node) return;
+    const onWheel = (e: WheelEvent) => {
+      // Only a plain up-down wheel, and only while the row has somewhere to go; otherwise the page scrolls.
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = node.scrollWidth - node.clientWidth;
+      if (max <= 0 || (e.deltaY < 0 && node.scrollLeft <= 0) || (e.deltaY > 0 && node.scrollLeft >= max)) return;
+      node.scrollLeft += e.deltaY;
+      e.preventDefault();
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, []);
   return (
     <ScrollView
+      ref={ref}
       horizontal
       showsHorizontalScrollIndicator={false}
       decelerationRate="fast"
       style={[{ marginHorizontal: -gutter }, style]}
-      contentContainerStyle={{ paddingHorizontal: gutter }}
+      contentContainerStyle={[{ paddingHorizontal: gutter }, styles.scrollRow]}
     >
       {children}
     </ScrollView>
+  );
+}
+
+/**
+ * Words most people skip, folded away under a caret: a short `label` ("How it works") that
+ * opens and closes them. Starts closed unless `open`.
+ */
+export function Details({ label, open: startOpen = false, children, style }: { label: string; open?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const [open, setOpen] = useState(startOpen);
+  const reduced = useReducedMotion();
+  const [turn] = useState(() => new Animated.Value(startOpen ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(turn, { toValue: open ? 1 : 0, duration: reduced ? 0 : duration.toggle, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER }).start();
+  }, [open, reduced, turn]);
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
+  return (
+    <View style={style}>
+      <Tap
+        onPress={() => setOpen((o) => !o)}
+        feedback="highlight"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${label}, ${open ? 'hide' : 'show'} details`}
+        style={styles.details}
+      >
+        <Text style={[text.label, styles.detailsLabel]}>{label}</Text>
+        <Animated.View style={{ transform: [{ rotate }] }}>
+          <Icon name="chevronDown" color={color.ink2} size={18} />
+        </Animated.View>
+      </Tap>
+      {open ? <Appear>{children}</Appear> : null}
+    </View>
   );
 }
 
@@ -1346,6 +1393,10 @@ const styles = StyleSheet.create({
   switchTrack: { width: 48, height: 28, borderRadius: 14, padding: 3, backgroundColor: color.sunk, borderWidth: 1, borderColor: color.borderStrong },
   switchTrackOn: { backgroundColor: color.ink, borderColor: color.ink },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: color.surface, boxShadow: '0 1px 2px rgba(26,26,24,0.25)' },
+  scrollRow: { flexGrow: 0 },
+  // A 44 pt target; pulled in so the caret's label lines up with the text above it.
+  details: { minHeight: 44, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  detailsLabel: { color: color.ink },
   row: { minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   rowValue: { textAlign: 'right' },
