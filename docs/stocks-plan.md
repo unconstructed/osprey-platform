@@ -30,8 +30,37 @@ real money.
 | 13 | A **staging copy** of the stack runs on the same dev box. |
 | 14 | No crypto slice inside Osprey stock mixes at first (crypto sits in the wallet, stocks at the broker). |
 | 15 | **Hard gate:** a securities lawyer reviews the plan (above all the quiz, God mode, auto-trading and any shown backtest results) before any real money. |
+| 16 | **Stocks sit beside crypto, not in a new tab** (2026-12-13): a Crypto / Stocks switch on Home, Strategies and Trade (section 2). |
+| 17 | **Demo stocks come first**, with **one pretend cash balance** shared by crypto and stocks (2026-12-13). |
+| 18 | The risk quiz applies to **stocks only** at first; crypto stays as it is (2026-12-13). |
+| 19 | **One lab** for crypto and stocks (2026-12-12); the lab's stock rules are in its `docs/stocks/phase-0.md`. |
 
-## 2. Brokers
+## 2. Where stocks go in the app
+
+Agreed 2026-12-13. Clickable mockup: the "Osprey stocks mockup" design canvas (owner's claude.ai artifacts). The app
+keeps its five tabs; stocks are added inside them, not as a sixth tab.
+
+| Tab | What changes |
+|---|---|
+| **Home** | One total across crypto, stocks and cash, split three ways. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones. |
+| **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. |
+| **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. |
+| **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
+| **Activity** | Stock trades listed with crypto ones, marked by market. |
+| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then a 24-hour wait), limits, and the tax export with stock trades. |
+
+**First time in Stocks:** a short quiz (about 6 questions) → "We suggest Steady" → the suggested mix with Test it
+first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper
+account → start, with Approve each trade on.
+
+**Demo, then Live:** Demo stocks use pretend money at live stock prices, exactly like crypto Demo, so anyone can try
+stocks without connecting anything. Live stocks use the connected Alpaca paper account; Live shows each market's money
+where it really is (the wallet for crypto, the broker for stocks).
+
+**Numbers in the app:** any history figure for an Osprey mix comes from the lab. Until the lab has it, the app shows
+none, never a made-up one.
+
+## 3. Brokers
 
 ### The broker plug
 
@@ -87,7 +116,7 @@ Nautilus never talks to a broker. Every trade passes the API's one safety gate, 
 - **Cash accounts only:** no margin, no shorting, no options (decision 8).
 - **Stock search** (thousands of symbols against 13 coins), stock pages and holdings in the app.
 
-## 3. Customer risk level
+## 4. Customer risk level
 
 ### The quiz
 
@@ -111,7 +140,7 @@ Explorer**.
 even in God mode: the kill switch, fee-guard warnings and the broker's own limits. Never at first: margin, options,
 shorting.
 
-## 4. Osprey stock mixes
+## 5. Osprey stock mixes
 
 One ready-made mix per risk level, built in three layers:
 
@@ -150,7 +179,7 @@ automatic updates are opt-in (decision 12).
 **Rebalancing:** monthly, or when a holding drifts more than a set % from its weight; about 30 minutes after the
 market opens, when spreads have narrowed.
 
-## 5. Your own stock mix (a user-made ETF)
+## 6. Your own stock mix (a user-made ETF)
 
 - Pick stocks and funds and their weights (up to about 30 holdings, placeholder).
 - Runs in Nautilus, as Your own mix does for crypto today.
@@ -160,7 +189,7 @@ market opens, when spreads have narrowed.
 - Fractional shares where the broker has them; otherwise whole shares, and the app says so.
 - Each sale at a gain can be taxed; the app shows it.
 
-## 6. Your own stock rules
+## 7. Your own stock rules
 
 **Step 1:** the five existing rules (Buy the dip, Price drop, Buy at a price, Take profit, Trailing stop) for
 stocks, with "every buy needs a stop-loss" kept.
@@ -171,7 +200,7 @@ above / is below / crosses] [value], then [buy X USD / sell Y% / move to cash]".
 Every rule gets **Test it first** against the S&P 500. Stock rules run in Nautilus (decision 6), so the test and the
 live rule are the same code.
 
-## 7. Strategies and the lab
+## 8. Strategies and the lab
 
 Every strategy, every Osprey mix and both gain protection switches go through the lab (decision 10). The lab ships
 them as a versioned Python package; this repo never copies strategy code in (CLAUDE.md).
@@ -229,7 +258,7 @@ Survivors run on Alpaca paper accounts for 3–6 months beside SPY. Real results
 As the satellite of an Osprey mix, or as a strategy card, with training wheels on and the owner's OK. Any backtest
 shown to customers must follow the rules for showing hypothetical results (part of the lawyer's review).
 
-## 8. Ongoing research
+## 9. Ongoing research
 
 ### The promotion ladder
 
@@ -257,7 +286,7 @@ test is logged; the more ideas tried, the higher the bar a winner must clear.
 What is being tested, how candidates are doing on paper against the S&P 500, and short research notes. Customers can
 try candidate strategies in Demo, with pretend money only.
 
-## 9. Shipping without breaking the app
+## 10. Shipping without breaking the app
 
 1. **Versioned strategies, never edited in place.** v2 runs beside v1; customers move when they approve.
 2. **Shadow mode first:** a new version decides on live data but sends no orders, for a few weeks.
@@ -272,7 +301,7 @@ try candidate strategies in Demo, with pretend money only.
 7. **Database changes only add:** new columns and tables; nothing renamed or dropped in the same release.
 8. **Staging:** a second copy of the stack on the same dev box (no extra AWS cost); new versions run there first.
 
-## 10. Build order
+## 11. Build order
 
 One PR per step, each with lint, typecheck and tests passing, and the owner's OK before it starts. Token figures are
 rough.
@@ -281,7 +310,7 @@ rough.
 
 | # | Step | Rough tokens |
 |---|---|---|
-| 1 | Coins become assets; stock prices from Alpaca; market hours; staging copy | 300–500k |
+| 1 | **Stocks in Demo:** coins become assets; stock prices from Alpaca; market hours; search, a stock's page, buy and sell with pretend money, holdings; staging copy | 400–700k |
 | 2 | Broker plug, Alpaca adapter (paper accounts), the connect screen | 500–800k |
 | 3 | Risk quiz, the five levels and the three access tiers | 200–300k |
 | 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
@@ -290,16 +319,17 @@ rough.
 | 7 | Osprey Lab screen | 200–300k |
 | 8 | SnapTrade adapter (owner's OK for its cost) | 300–500k |
 
-About **2.8–4.5M tokens** in all.
+About **2.9–4.7M tokens** in all.
 
 **Lab track (`unconstructed/osprey`, alongside):** Phase 0 brief (100–200k), data and a stock backtest setup
 (0.5–1M), the Phase 2 ideas, gain protection first (1–1.5M), then the scheduled research jobs. About **2–3M tokens**,
 plus the data subscription.
 
-**First up:** the lab's Phase 0 brief, in a session with the lab repo attached, so the app's mixes have tested numbers
-to use.
+**Where things stand (2026-12-13):** the lab's Phase 0 brief is approved and merged; the lab is widening its
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App step 1, Stocks in Demo, is next, on the
+owner's OK.
 
-## 11. Things that need the owner's OK (money or risk)
+## 12. Things that need the owner's OK (money or risk)
 
 - SnapTrade (charged per connected customer).
 - A survivorship-free stock dataset.
