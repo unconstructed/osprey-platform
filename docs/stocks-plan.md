@@ -1,0 +1,308 @@
+# Stocks plan
+
+How Osprey adds stock trading without becoming a broker. **This is a plan: nothing here is built yet.** Each build
+step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+real money.
+
+- **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
+  is marked *proposal*.
+- **Numbers marked placeholder** are guesses until the lab has tested them.
+- **To check before building:** facts about outside services (Alpaca's paper-account sign-in and free price limits,
+  SnapTrade's broker list, trading support and pricing, whether Nautilus has an Alpaca connector) were current to our
+  knowledge in mid-2026 and change often.
+
+## 1. Decisions
+
+| # | Decision |
+|---|---|
+| 1 | Osprey is not a broker. Customers trade at a real broker; Osprey sends the orders. |
+| 2 | **Alpaca first**, embedded in the app. **SnapTrade later** for every other broker. **No direct adapters** for single brokers. |
+| 3 | The goal is **index-like returns without the big drops**. Beating the index outright is only a stretch goal. Protecting gains from large drops is a priority. |
+| 4 | Same approach as crypto: **quant trading with training wheels** (Approve each trade, limits, fee guards, kill switch, a plain-English why). |
+| 5 | Customers can build **their own stock mixes** (a "user-made ETF") and **their own stock rules**. |
+| 6 | **Stock rules run in Nautilus**, so a rule's history test uses the same code as the live rule. Crypto rules stay in the API for now. |
+| 7 | **A risk quiz** gives each customer a risk level (this brings back the customer risk level removed on 2026-12-05, as a quiz that sets guardrails, not a slider). Osprey suggests the safest setup; a customer who wants full access gets **God mode**. |
+| 8 | God mode leaves out **margin, options and shorting** at first. |
+| 9 | **Osprey stock mixes**: one ready-made mix for each of the five risk levels. |
+| 10 | **Every strategy goes through the lab** (`unconstructed/osprey`) before customers can use it. The app only receives finished, approved, versioned strategies. |
+| 11 | **Ongoing research** is part of the product: an Osprey Lab screen, and a promotion ladder every idea climbs. |
+| 12 | When Osprey improves a mix, the customer **approves each new version**; automatic updates are opt-in. |
+| 13 | A **staging copy** of the stack runs on the same dev box. |
+| 14 | No crypto slice inside Osprey stock mixes at first (crypto sits in the wallet, stocks at the broker). |
+| 15 | **Hard gate:** a securities lawyer reviews the plan (above all the quiz, God mode, auto-trading and any shown backtest results) before any real money. |
+
+## 2. Brokers
+
+### The broker plug
+
+The trade router talks to one **broker plug**; each broker is one adapter behind it. The plug's actions:
+
+- **connect:** the customer signs in on the broker's own page; we get a token.
+- **account:** cash and buying power.
+- **positions:** what the account holds.
+- **place / cancel order:** each with our own order id, so a retry never trades twice.
+- **order updates:** filled, partly filled, rejected (pushed to us or fetched).
+- **capabilities:** fractional shares, dollar-amount orders, extended hours, order types.
+
+Strategies, rules and Approve each trade never know which broker is behind the plug.
+
+### The two adapters
+
+| Adapter | Covers | Notes |
+|---|---|---|
+| **Alpaca** (first) | Customers with an Alpaca account, paper or real | Free paper accounts; sign-in for outside apps; fractional shares. Later, Alpaca's partner setup (the broker inside our app, with sign-up and bank transfers in Osprey) uses largely the same order code. |
+| **SnapTrade** (later) | About 20 brokers through one API | Charged per connected customer: **owner's OK first**. Trading support differs by broker; the plug's capabilities tell the app what each one can do. |
+
+### Managing connections
+
+- **Tokens** are kept encrypted on the server, never in the app. A job refreshes them; if one expires, the customer is
+  asked to sign in again and Osprey pauses that account until they do.
+- **The broker's records win.** A job compares our records with the broker's every few minutes and flags any
+  difference (it also catches the customer trading by hand).
+- **A separate account for Osprey.** We ask customers to open an account just for Osprey, so their own trades never
+  mix with Osprey's.
+- **One price feed for everyone** (Alpaca's market data), whichever broker a customer uses, so every strategy sees
+  the same prices.
+- **A kill switch per broker**, and each broker's rate limits respected.
+
+### How a stock trade flows
+
+```
+Nautilus decides (mix, rule or strategy)
+  → App API: risk checks, Approve each trade, fee guards, kill switch, ledger
+  → broker plug → Alpaca or SnapTrade → the customer's broker
+  → order updates back to the API → Activity in the app
+```
+
+Nautilus never talks to a broker. Every trade passes the API's one safety gate, as crypto trades do today.
+
+### What stocks add to the platform
+
+- **Coins become assets**, each with a kind (coin or stock) and market hours. Today everything assumes 24/7 trading.
+- **Stock prices and bars** from Alpaca's market data, in the API's price loop and in the engines (a small price feed
+  for Nautilus, like the Coinbase one; *to check:* whether Nautilus has its own Alpaca connector).
+- **Real orders, not instant fills:** an order can fill in part or be rejected, and must be matched back.
+- **Market hours:** rules and strategies wait or queue while the market is closed and cope with the gap at the open.
+  Day-trading limits and settlement rules apply.
+- **Cash accounts only:** no margin, no shorting, no options (decision 8).
+- **Stock search** (thousands of symbols against 13 coins), stock pages and holdings in the app.
+
+## 3. Customer risk level
+
+### The quiz
+
+A short quiz (time horizon, how the customer would react to a large drop, experience, how much of their savings this
+is) suggests one of five levels. The customer can choose a different level; Osprey only suggests. The quiz can be
+retaken once a year or at any time; a change of level moves money gradually over a few weeks, never in one jump.
+(The unused `users.risk_level` column can hold it.)
+
+The five levels reuse the crypto strategies' names, so customers see one scale: **Cash-first, Steady, Balanced, Bold,
+Explorer**.
+
+### Guardrails by level
+
+| Access | Who gets it | What is allowed |
+|---|---|---|
+| **Training wheels** | Default; the quiz's safest result (Cash-first, Steady) | Index funds and ETFs, Approve each trade, a cap on each holding, a pause if the account falls a set %, at most one trade a day per holding |
+| **Standard** | The quiz shows experience (Balanced and up) | Single stocks, Auto-trade, every rule type |
+| **God mode** | Anyone who asks, whatever the quiz says | Any stock or ETF the broker offers, leveraged and inverse ETFs, intraday rules, no caps |
+
+**Unlocking God mode:** a plain-English warning, the customer types "I understand", then a 24-hour wait. Always on,
+even in God mode: the kill switch, fee-guard warnings and the broker's own limits. Never at first: margin, options,
+shorting.
+
+## 4. Osprey stock mixes
+
+One ready-made mix per risk level, built in three layers:
+
+1. **Core:** cheap index funds (US stocks, international stocks, bonds) and T-bills (government cash). Most of the
+   money.
+2. **Gain protection:** the part that keeps the big drops away (decision 3). Two switches for the lab to test:
+   - **Trend switch:** when the S&P 500 closes below its 200-day average, part of the stocks moves to T-bills; it moves
+     back when the trend recovers. Checked at each day's close, acted on the next morning.
+   - **Drop guard:** when the mix falls a set % from its own highest value (locking in part of the gains made), part
+     of it moves to T-bills until the trend recovers. Like a trailing stop for the whole mix.
+   Both can sell into a dip that quickly recovers (whipsaw), so the lab must show they cost less in good years than
+   they save in bad ones.
+3. **Satellite:** the lab's approved strategies (for example momentum or quality). Small, and larger at higher
+   levels.
+
+**Placeholder mixes** (to be set by the lab):
+
+| Level | Stocks / bonds / T-bills | Gain protection moves | Satellite |
+|---|---|---|---|
+| Cash-first | 30 / 50 / 20 | all of the stocks | 0% |
+| Steady | 50 / 40 / 10 | most of the stocks | 0% |
+| Balanced | 70 / 25 / 5 | half of the stocks | 10% |
+| Bold | 85 / 10 / 5 | a quarter of the stocks | 20% |
+| Explorer | 95 / 0 / 5 | none | 30% |
+| God mode | the customer's own | the customer's own | the customer's own |
+
+**Each mix card shows:** its worst drop in history next to the S&P 500's (for example "2008: −18% vs. −51%"), its
+benchmark, its costs, and one plain line on how it works.
+
+**Use as is, or Make it mine:** "Make it mine" copies an Osprey mix into a Your own stock mix. Osprey's mix never
+changes because of a customer's edits, and a customer's copy never changes because of Osprey's.
+
+**New versions:** when the lab improves a mix ("Steady v2"), customers see what changed and why, and approve the move;
+automatic updates are opt-in (decision 12).
+
+**Rebalancing:** monthly, or when a holding drifts more than a set % from its weight; about 30 minutes after the
+market opens, when spreads have narrowed.
+
+## 5. Your own stock mix (a user-made ETF)
+
+- Pick stocks and funds and their weights (up to about 30 holdings, placeholder).
+- Runs in Nautilus, as Your own mix does for crypto today.
+- Same rebalancing choices as Osprey mixes, and the same gain protection switches as options.
+- **Test it first:** before it goes live, the customer sees how it would have done over the last 10 years against the
+  S&P 500, with its worst drop.
+- Fractional shares where the broker has them; otherwise whole shares, and the app says so.
+- Each sale at a gain can be taxed; the app shows it.
+
+## 6. Your own stock rules
+
+**Step 1:** the five existing rules (Buy the dip, Price drop, Buy at a price, Take profit, Trailing stop) for
+stocks, with "every buy needs a stop-loss" kept.
+
+**Step 2, the rule builder:** "When [stock] [price / 50-day average / 200-day average / RSI / % below its high] [is
+above / is below / crosses] [value], then [buy X USD / sell Y% / move to cash]".
+
+Every rule gets **Test it first** against the S&P 500. Stock rules run in Nautilus (decision 6), so the test and the
+live rule are the same code.
+
+## 7. Strategies and the lab
+
+Every strategy, every Osprey mix and both gain protection switches go through the lab (decision 10). The lab ships
+them as a versioned Python package; this repo never copies strategy code in (CLAUDE.md).
+
+### Phase 0: define "win" before testing
+
+- **Benchmarks:** SPY (S&P 500), QQQ (Nasdaq-100), DIA (Dow), with dividends reinvested; for the Osprey mixes, also a
+  plain stocks-and-bonds mix of the same level.
+- **Measures:** yearly return, Sharpe (return for the risk taken), the largest drop from a high, the time to recover
+  from it, and how much of the result is just the market.
+- **The bar:** a smaller worst drop than the benchmark at a similar yearly return, through the dot-com crash, 2008,
+  2020 and 2022, not only the good years.
+- **Write each idea down before testing it.**
+
+### Phase 1: clean data
+
+- **Survivorship-free:** stocks that were later delisted are included; free sources mostly hold only today's
+  survivors, which flatters every strategy.
+- **Index membership as it was on each date.**
+- **Splits, dividends,** and company figures as they were known at the time.
+- The FMP and Alpha Vantage connectors are fine for a first look. Serious testing needs a paid survivorship-free
+  dataset (roughly a few hundred USD a year): **owner's OK first**.
+
+### Phase 2: ideas, simplest and best-supported first
+
+| # | Idea | Aim | Notes |
+|---|---|---|---|
+| 1 | Index plus trend switch (S&P above its 200-day average, else T-bills) | Similar return, far smaller drops | The core of gain protection; a few trades a year |
+| 2 | Drop guard (sell part when the mix falls a set % from its high) | Lock in gains | Test against whipsaw |
+| 3 | Dual momentum (US stocks, international or bonds, whichever rose most over 12 months) | Step aside in bear markets | Monthly |
+| 4 | Sector rotation (top 3 of 11 sector ETFs by 6–12 month momentum) | Ride strong sectors | ETFs only, monthly |
+| 5 | Stock momentum (strongest S&P 500 stocks over 12 months, monthly) | Beat the index | Decades of evidence; sharp crashes when markets turn |
+| 6 | Quality and value (profitable, low debt, cheap) | Beat slowly | Needs point-in-time company figures |
+| 7 | Low volatility | Better return for the risk | Lags in strong bull markets |
+| 8 | Short-term bounce (buy short dips in the index) | Small, frequent gains | Costs and taxes eat it |
+| 9 | Event signals (after-earnings drift, insider buying, congressional trades) | Extra edge | Mixed evidence, delayed disclosure |
+
+**Not in the first round:** leverage, leveraged ETFs, shorting, options, machine learning on prices alone.
+
+### Phase 3: test without fooling ourselves
+
+- **Seal the recent years** (for example 2019–2026) until the very end.
+- **Walk-forward:** tune on one stretch of years, test on the next, repeat.
+- **Real costs:** the spread and slippage (commissions are mostly zero; the spread is not).
+- **Taxes:** short-term gains cost more than buy-and-hold in a taxable account.
+- **No lucky settings:** discount for the number of ideas tried (the "deflated Sharpe"), and nearby settings must
+  work too.
+
+### Phase 4: paper
+
+Survivors run on Alpaca paper accounts for 3–6 months beside SPY. Real results must match the backtest.
+
+### Phase 5: ship
+
+As the satellite of an Osprey mix, or as a strategy card, with training wheels on and the owner's OK. Any backtest
+shown to customers must follow the rules for showing hypothetical results (part of the lawyer's review).
+
+## 8. Ongoing research
+
+### The promotion ladder
+
+```
+Idea → Backtest → Sealed years → Paper (shadow) 3–6 months → Owner's OK → Live as a new version → Watched → Retired
+```
+
+Most ideas fail; that is the point.
+
+### What runs on a schedule (plain Python in the lab, no AI tokens)
+
+- **Nightly:** each live strategy against what its backtest predicted; flag one behaving outside its tested range.
+  It flags only; it never changes anything by itself.
+- **Weekly:** re-run every strategy on the newest data and update its numbers.
+- **All the time:** candidates trade on paper beside the live versions.
+
+### Where ideas come from
+
+The owner, research papers, the rules customers build (counted anonymously, for example "many people build RSI dip
+rules"), and later, within a monthly token budget the owner sets, Claude proposing and coding a test each month. Every
+test is logged; the more ideas tried, the higher the bar a winner must clear.
+
+### The Osprey Lab screen
+
+What is being tested, how candidates are doing on paper against the S&P 500, and short research notes. Customers can
+try candidate strategies in Demo, with pretend money only.
+
+## 9. Shipping without breaking the app
+
+1. **Versioned strategies, never edited in place.** v2 runs beside v1; customers move when they approve.
+2. **Shadow mode first:** a new version decides on live data but sends no orders, for a few weeks.
+3. **Small rollout first:** the owner's account, then a few customers, then everyone. Feature switches hide new
+   screens until they are turned on.
+4. **One-tap rollback** to the previous version; the kill switch stays.
+5. **A standard test every strategy package must pass before it loads:** valid targets, missing data handled, no
+   trades while the market is closed, and a frozen history snapshot giving the same trades unless the version
+   changed.
+6. **Logic on the server:** new mixes and strategies arrive as cards from the API, without an app store update. Small
+   app fixes can ship through Expo's over-the-air updates, in stages (*to check:* its free plan).
+7. **Database changes only add:** new columns and tables; nothing renamed or dropped in the same release.
+8. **Staging:** a second copy of the stack on the same dev box (no extra AWS cost); new versions run there first.
+
+## 10. Build order
+
+One PR per step, each with lint, typecheck and tests passing, and the owner's OK before it starts. Token figures are
+rough.
+
+**App track (this repo):**
+
+| # | Step | Rough tokens |
+|---|---|---|
+| 1 | Coins become assets; stock prices from Alpaca; market hours; staging copy | 300–500k |
+| 2 | Broker plug, Alpaca adapter (paper accounts), the connect screen | 500–800k |
+| 3 | Risk quiz, the five levels and the three access tiers | 200–300k |
+| 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
+| 5 | The five rules for stocks, in Nautilus | 400–600k |
+| 6 | Rule builder | 500–800k |
+| 7 | Osprey Lab screen | 200–300k |
+| 8 | SnapTrade adapter (owner's OK for its cost) | 300–500k |
+
+About **2.8–4.5M tokens** in all.
+
+**Lab track (`unconstructed/osprey`, alongside):** Phase 0 brief (100–200k), data and a stock backtest setup
+(0.5–1M), the Phase 2 ideas, gain protection first (1–1.5M), then the scheduled research jobs. About **2–3M tokens**,
+plus the data subscription.
+
+**First up:** the lab's Phase 0 brief, in a session with the lab repo attached, so the app's mixes have tested numbers
+to use.
+
+## 11. Things that need the owner's OK (money or risk)
+
+- SnapTrade (charged per connected customer).
+- A survivorship-free stock dataset.
+- Alpaca's paid market data, if the free feed is not enough.
+- Any extra compute for research jobs beyond the dev box.
+- Real money of any kind: only after the lawyer's review (decision 15).
