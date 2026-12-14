@@ -100,7 +100,7 @@ sequenceDiagram
 
 Demo stocks use **Osprey's own paper account**, shared by every Demo user until customers connect their own. Its
 cash is separate from crypto Demo cash; nothing moves between them. The key is read from the environment
-(`ALPACA_KEY_ID`, `ALPACA_SECRET_KEY`, in the dev box's root-only `.env`) and never reaches the app. Without it, the
+(`ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY`, in the dev box's root-only `.env`) and never reaches the app. Without it, the
 `/api/stocks` endpoints answer "stocks aren't switched on" and the app hides the totals' stock part.
 
 #### Log in and see the wallet (built on the web; the phone needs the development build)

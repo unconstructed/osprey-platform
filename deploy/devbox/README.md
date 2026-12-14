@@ -85,11 +85,12 @@ log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
    (right-click pastes):
 
    ```
-   ALPACA_KEY_ID=PK...
-   ALPACA_SECRET_KEY=...
+   ALPACA_API_KEY_ID=PK...
+   ALPACA_API_SECRET_KEY=...
    ```
 
-   Save with Ctrl-O, Enter, then leave with Ctrl-X.
+   Save with Ctrl-O, Enter, then leave with Ctrl-X. No third line is needed: the code always uses Alpaca's paper
+   trading address.
 4. Restart the API: `cd /opt/osprey/src && sudo docker compose up -d api`. Open the app: Trade, Stocks.
 
 Check it worked: `sudo docker compose logs --tail 30 api` shows no "alpaca ... 401" lines, and Account, Stock broker

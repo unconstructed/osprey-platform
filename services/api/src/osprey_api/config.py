@@ -32,8 +32,8 @@ def from_env() -> Settings:
         allowed_origins=origins,
         web_dist=env("WEB_DIST", ""),
         pretend_ach_seconds=int(env("PRETEND_ACH_SECONDS") or 20),
-        alpaca_key_id=env("ALPACA_KEY_ID", ""),
-        alpaca_secret_key=env("ALPACA_SECRET_KEY", ""),
+        alpaca_key_id=env("ALPACA_API_KEY_ID", ""),
+        alpaca_secret_key=env("ALPACA_API_SECRET_KEY", ""),
     )
 
 
