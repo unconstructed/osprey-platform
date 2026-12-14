@@ -18,8 +18,8 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from . import auth, db, scheduler, stocks
-from .alpaca import AlpacaBroker, AlpacaMarket, key_headers
+from . import auth, connections, db, scheduler, stocks
+from .alpaca import AlpacaBroker, AlpacaMarket, AlpacaOAuth, key_headers
 from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
 from .config import Settings, from_env, set_settings
@@ -33,7 +33,7 @@ JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "tra
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
                    "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
-                   "stocks"]
+                   "stocks", "brokers"]
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
 
 for _m in JOB_MODULES:
@@ -61,7 +61,8 @@ class WebApp(StaticFiles):
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
                fetch_jwks: Callable[[], dict[str, Any]] | None = None,
-               stock_market: Market | None = None, stock_broker: Broker | None = None) -> FastAPI:
+               stock_market: Market | None = None, stock_broker: Broker | None = None,
+               oauth: connections.OAuth | None = None) -> FastAPI:
     settings = settings or from_env()
     clock = clock or SystemClock()
     set_settings(settings)
@@ -76,6 +77,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
         headers = key_headers(settings.alpaca_key_id, settings.alpaca_secret_key)
         stock_market, stock_broker = AlpacaMarket(headers), AlpacaBroker(headers)
     stocks.set_stocks(stocks.StockService(stock_market, stock_broker))
+    if oauth is None and settings.alpaca_client_id and settings.alpaca_client_secret:  # else connecting is off
+        oauth = AlpacaOAuth(settings.alpaca_client_id, settings.alpaca_client_secret, settings.alpaca_redirect_uri)
+    connections.set_oauth(oauth)
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()
 

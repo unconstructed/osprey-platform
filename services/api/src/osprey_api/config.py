@@ -18,6 +18,12 @@ class Settings:
     # Osprey's Alpaca paper key (stocks in Demo and the stock price feed). Secret: only in the git-ignored .env.
     alpaca_key_id: str = ""
     alpaca_secret_key: str = field(default="", repr=False)  # never printed
+    # Connecting a customer's own paper account (Alpaca's sign-in). The client ID and the address Alpaca sends the
+    # customer back to are public; the client secret and the key that encrypts stored tokens are secret.
+    alpaca_client_id: str = ""
+    alpaca_client_secret: str = field(default="", repr=False)
+    alpaca_redirect_uri: str = "http://localhost:8000/api/brokers/alpaca/callback"
+    broker_token_key: str = field(default="", repr=False)
 
 
 def from_env() -> Settings:
@@ -34,6 +40,10 @@ def from_env() -> Settings:
         pretend_ach_seconds=int(env("PRETEND_ACH_SECONDS") or 20),
         alpaca_key_id=env("ALPACA_API_KEY_ID", ""),
         alpaca_secret_key=env("ALPACA_API_SECRET_KEY", ""),
+        alpaca_client_id=env("ALPACA_CLIENT_ID", ""),
+        alpaca_client_secret=env("ALPACA_CLIENT_SECRET", ""),
+        alpaca_redirect_uri=env("ALPACA_REDIRECT_URI") or Settings.alpaca_redirect_uri,
+        broker_token_key=env("BROKER_TOKEN_KEY", ""),
     )
 
 

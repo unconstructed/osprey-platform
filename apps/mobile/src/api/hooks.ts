@@ -31,7 +31,8 @@ export type ApiKey =
   | 'stockOrders'
   | 'stockSearch'
   | 'stockQuotes'
-  | 'stockHistory';
+  | 'stockHistory'
+  | 'broker';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
 export const POLL = { prices: 15_000, approvals: 20_000, inbox: 20_000, account: 30_000, me: 30_000 } as const;

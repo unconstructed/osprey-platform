@@ -106,3 +106,21 @@ class FakeAlpaca:
         for oid, o in list(self.orders.items()):
             if o.status == "accepted":
                 self.fill(oid)
+
+
+class FakeOAuth:
+    """Alpaca's sign-in: each code gives a token, and each token its own paper account."""
+
+    def __init__(self) -> None:
+        self.accounts: dict[str, FakeAlpaca] = {}
+
+    def authorize_url(self, state: str) -> str:
+        return f"https://app.alpaca.markets/oauth/authorize?env=paper&state={state}"
+
+    def exchange(self, code: str) -> str:
+        if code == "bad":
+            raise BrokerError(401, "Alpaca said no: invalid code.")
+        return f"token-{code}"
+
+    def broker(self, token: str) -> FakeAlpaca:
+        return self.accounts.setdefault(token, FakeAlpaca(cash="5000"))

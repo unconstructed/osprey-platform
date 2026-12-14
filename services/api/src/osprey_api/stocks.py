@@ -156,17 +156,27 @@ def set_stocks(s: StockService) -> None:
     _service = s
 
 
+def cache_key(owner: str, user_key: str) -> str:
+    """Whose holdings a kept copy is: Osprey's shared account, or one customer's own."""
+    return owner if owner == "osprey" else f"own:{user_key}"
+
+
 def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
-    """Whose paper account a customer's stock orders go to, and its broker. Demo: Osprey's own."""
+    """Whose paper account a customer's stock orders go to, and its broker: their own if connected, else Osprey's."""
+    from .connections import own_broker
+
     svc = get_stocks()
     if svc.osprey is None:
         raise ApiError(503, "stocks_off", OFF)
-    return "osprey", svc.osprey
+    own = own_broker(session, user_key)
+    return ("own", own) if own is not None else ("osprey", svc.osprey)
 
 
 def broker_of(session: Session, order: StockOrder) -> Broker | None:
-    """The broker an order was sent to, or None if it can no longer be reached (stocks turned off)."""
-    return get_stocks().osprey if order.owner == "osprey" else None
+    """The broker an order was sent to, or None if it can no longer be reached (stocks off, or disconnected)."""
+    from .connections import own_broker
+
+    return get_stocks().osprey if order.owner == "osprey" else own_broker(session, order.user_key)
 
 
 # --- reading ---
@@ -184,7 +194,7 @@ def quote_json(symbol: str, name: str, q: StockQuote | None) -> dict[str, Any]:
 def account_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
     svc = get_stocks()
     owner, broker = broker_for(session, user.key)
-    h = svc.holdings(owner, broker, now)
+    h = svc.holdings(cache_key(owner, user.key), broker, now)
     assets = svc.assets(now)
     positions = sorted(h.positions, key=lambda p: -p.market_value)
     return {
@@ -227,7 +237,7 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
         raise bad_request("kill_switch", "Trading is on hold for everyone while we check something. "
                                          "Nothing was traded.")
     try:
-        h = svc.holdings(owner, broker, now, fresh=True)
+        h = svc.holdings(cache_key(owner, user.key), broker, now, fresh=True)
     except BrokerError as e:
         raise ApiError(503, "broker_unavailable", e.message) from None
     qty = None
@@ -274,7 +284,7 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
         session.commit()
         raise bad_request("broker_said_no", e.message) from None
     finally:
-        svc.forget_holdings(owner)
+        svc.forget_holdings(cache_key(owner, user.key))
     word = "buy" if side == "buy" else "sell"
     what = f"{word} {'all your' if sell_all else _m(usd_cents) + ' of'} {asset.symbol}"
     when = "It fills at the market price." if is_open else (
@@ -322,7 +332,7 @@ def _update(session: Session, order: StockOrder, status: str, filled_qty: Decima
     order.status, order.filled_qty, order.filled_price, order.updated_at = status, filled_qty, price, now
     if status not in FINAL:
         return
-    get_stocks().forget_holdings(order.owner)
+    get_stocks().forget_holdings(cache_key(order.owner, order.user_key))
     if filled_qty > 0 and price is not None:
         _filled(session, order, filled_qty, price, now, part=status != "filled")
     else:
@@ -334,7 +344,7 @@ def _filled(session: Session, order: StockOrder, qty: Decimal, price: Decimal, n
     verb = "Bought" if order.side == "buy" else "Sold"
     title = f"{verb} {_m(cents)} of {order.symbol}"
     shares = f"{qty.quantize(Decimal('0.000001'), ROUND_DOWN).normalize():f}"
-    detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper)."
+    detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper, {OWNER_NAME[order.owner].lower()})."
     if part:
         detail += " Only part of the order filled before the market closed; the rest was cancelled."
     ledger.add_entry(session, user_key=order.user_key, kind=f"stock_{order.side}", now=now, title=title,

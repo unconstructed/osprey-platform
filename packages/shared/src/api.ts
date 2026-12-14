@@ -84,7 +84,8 @@ export type ActivityKind =
   | 'rule_changed'
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
   | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset'
-  | 'stock_order' | 'stock_buy' | 'stock_sell';
+  | 'stock_order' | 'stock_buy' | 'stock_sell'
+  | 'broker_connected' | 'broker_disconnected';
 export type ActivityEntry = {
   id: string;
   at: Iso;
@@ -318,3 +319,6 @@ export type StockOrder = {
 /** POST /stocks/orders: a market order in dollars (fractions of a share allowed). `all: true` sells every share. */
 export type StockOrderRequest = { symbol: string; side: Side; usd: Usd; all?: boolean };
 export type StockHistory = { symbol: string; range: PriceRange; points: PricePoint[] };
+/** Your own Alpaca paper account, connected with Alpaca's sign-in. `available` is false while the server isn't set
+ * up for it. The token stays on the server. */
+export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null };

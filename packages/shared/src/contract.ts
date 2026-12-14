@@ -6,7 +6,7 @@
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  StockAccount, StockOrder, StockQuote, MarketHours, Subscription, TradeResponse,
+  BrokerStatus, StockAccount, StockOrder, StockQuote, MarketHours, Subscription, TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -31,6 +31,7 @@ import subscription from '../fixtures/api/subscription.json';
 import subscriptions from '../fixtures/api/subscriptions.json';
 import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
+import broker from '../fixtures/api/broker.json';
 import stockAccount from '../fixtures/api/stock-account.json';
 import stockMarket from '../fixtures/api/stock-market.json';
 import stockOrders from '../fixtures/api/stock-orders.json';
@@ -104,3 +105,5 @@ stockOrders satisfies Wide<StockOrder[]>;
 true satisfies NoExtra<typeof stockOrders, StockOrder[]>;
 stockSearch satisfies Wide<StockQuote[]>;
 true satisfies NoExtra<typeof stockSearch, StockQuote[]>;
+broker satisfies Wide<BrokerStatus>;
+true satisfies NoExtra<typeof broker, BrokerStatus>;

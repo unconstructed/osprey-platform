@@ -5,6 +5,7 @@ import type {
   Approval,
   ApprovalResult,
   Bank,
+  BrokerStatus,
   Health,
   HistoryPoint,
   InboxMessage,
@@ -239,6 +240,11 @@ export const getStockAccount = () => request<StockAccount>('GET', '/stocks/accou
 /** A market order in dollars. Placed while the market is closed, it waits for the open. */
 export const placeStockOrder = (order: StockOrderRequest) => request<StockOrder>('POST', '/stocks/orders', order);
 export const getStockOrders = () => request<StockOrder[]>('GET', '/stocks/orders');
+/** Your own Alpaca paper account: connected or not. */
+export const getBrokerStatus = () => request<BrokerStatus>('GET', '/brokers/alpaca');
+/** Where to send you: Alpaca's own sign-in page (paper accounts). Alpaca brings you back to the server. */
+export const startAlpacaConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/connect');
+export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/alpaca');
 
 export const getActivity = (page: Paging = {}) => request<ActivityEntry[]>('GET', `/activity${q(page)}`);
 
