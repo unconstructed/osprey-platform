@@ -26,7 +26,7 @@ const FILTER_NOUN: Record<Filter, string> = {
 
 /** Which filter (besides All) an entry belongs to. Trades include blocked and dropped ones, with the reason. */
 export function filterOf(kind: ActivityKind): Exclude<Filter, 'all'> {
-  if (kind === 'trade' || kind === 'blocked' || kind === 'dropped') return 'trades';
+  if (kind === 'trade' || kind === 'blocked' || kind === 'dropped' || kind.startsWith('stock_')) return 'trades';
   if (kind === 'cash_in' || kind === 'cash_out') return 'cash';
   if (kind.startsWith('approval_')) return 'approvals';
   return 'controls';
@@ -78,6 +78,12 @@ export function kindTag(e: Pick<ActivityEntry, 'kind' | 'fill'>): string {
       return 'Level';
     case 'account_reset':
       return 'Reset';
+    case 'stock_order':
+      return 'Stock order';
+    case 'stock_buy':
+      return 'Stock buy';
+    case 'stock_sell':
+      return 'Stock sell';
     default:
       return 'Approval';
   }

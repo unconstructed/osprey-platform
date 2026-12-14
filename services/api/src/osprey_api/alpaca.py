@@ -1,0 +1,141 @@
+"""The Alpaca adapter behind the broker plug (broker.py): the paper trading API and Alpaca's free market data (IEX).
+
+Paper only: the trading address is fixed to paper-api.alpaca.markets, so no order can reach a real-money account
+(CLAUDE.md, rule 3). Keys come from the environment (config.py) and travel only in request headers; they are never
+logged or put in an error message. Tests use a fake (tests/fakes.py) or an httpx mock transport; no network.
+"""
+
+import logging
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+import httpx
+
+from .broker import Asset, BrokerAccount, BrokerError, Capabilities, MarketClock, Order, Position, Side, StockQuote
+
+log = logging.getLogger(__name__)
+
+PAPER_URL = "https://paper-api.alpaca.markets"
+DATA_URL = "https://data.alpaca.markets"
+FEED = "iex"  # the free feed
+TIMEOUT = 10
+
+
+def key_headers(key_id: str, secret: str) -> dict[str, str]:
+    """Osprey's own key (the shared Demo account and the price feed)."""
+    return {"APCA-API-KEY-ID": key_id, "APCA-API-SECRET-KEY": secret}
+
+
+def token_headers(token: str) -> dict[str, str]:
+    """A customer's own paper account, connected with Alpaca's sign-in (OAuth)."""
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _call(client: httpx.Client, method: str, path: str, **kw: Any) -> Any:
+    try:
+        r = client.request(method, path, **kw)
+    except httpx.HTTPError as e:
+        log.warning("alpaca %s %s: %s", method, path, type(e).__name__)
+        raise BrokerError(0, "Alpaca can't be reached right now. Try again in a minute.") from None
+    if r.status_code == 404:
+        return None
+    if r.status_code >= 400:
+        try:
+            said = str(r.json().get("message") or "")
+        except ValueError:
+            said = ""
+        log.warning("alpaca %s %s: %s %s", method, path, r.status_code, said[:200])
+        if r.status_code in (401, 403) and not said:
+            raise BrokerError(r.status_code, "Alpaca didn't accept Osprey's sign-in for this account.")
+        raise BrokerError(r.status_code, f"Alpaca said no: {said}." if said else "Alpaca said no to that.")
+    return r.json()
+
+
+def _d(v: Any) -> Decimal | None:
+    return None if v in (None, "") else Decimal(str(v))
+
+
+def _t(v: str) -> datetime:
+    return datetime.fromisoformat(v.replace("Z", "+00:00"))
+
+
+class AlpacaBroker:
+    """One Alpaca paper account."""
+
+    name = "Alpaca paper"
+    capabilities = Capabilities()
+
+    def __init__(self, headers: dict[str, str], client: httpx.Client | None = None) -> None:
+        self.client = client or httpx.Client(base_url=PAPER_URL, timeout=TIMEOUT, headers=headers)
+
+    def account(self) -> BrokerAccount:
+        a = _call(self.client, "GET", "/v2/account") or {}
+        return BrokerAccount(cash=_d(a.get("cash")) or Decimal(0), equity=_d(a.get("equity")) or Decimal(0))
+
+    def positions(self) -> list[Position]:
+        return [Position(symbol=p["symbol"], qty=_d(p["qty"]) or Decimal(0),
+                         market_value=_d(p.get("market_value")) or Decimal(0),
+                         avg_price=_d(p.get("avg_entry_price")) or Decimal(0),
+                         price=_d(p.get("current_price")) or Decimal(0),
+                         unrealized_pl=_d(p.get("unrealized_pl")) or Decimal(0))
+                for p in _call(self.client, "GET", "/v2/positions") or []]
+
+    def place_order(self, order_id: str, symbol: str, side: Side, notional: Decimal | None = None,
+                    qty: Decimal | None = None) -> Order:
+        if (notional is None) == (qty is None):
+            raise ValueError("give notional or qty")
+        body: dict[str, str] = {"symbol": symbol, "side": side, "type": "market", "time_in_force": "day",
+                                "client_order_id": order_id}
+        if notional is not None:
+            body["notional"] = f"{notional:.2f}"
+        else:
+            body["qty"] = str(qty)
+        return _order(_call(self.client, "POST", "/v2/orders", json=body))
+
+    def order(self, order_id: str) -> Order | None:
+        o = _call(self.client, "GET", "/v2/orders:by_client_order_id", params={"client_order_id": order_id})
+        return _order(o) if o else None
+
+
+def _order(o: dict[str, Any]) -> Order:
+    return Order(order_id=o["client_order_id"], symbol=o["symbol"], side=o["side"], status=o["status"],
+                 notional=_d(o.get("notional")), qty=_d(o.get("qty")), filled_qty=_d(o.get("filled_qty")) or Decimal(0),
+                 filled_avg_price=_d(o.get("filled_avg_price")))
+
+
+class AlpacaMarket:
+    """Prices (IEX, free), market hours and the list of stocks, all with Osprey's own key."""
+
+    def __init__(self, headers: dict[str, str], trading: httpx.Client | None = None,
+                 data: httpx.Client | None = None) -> None:
+        self.trading = trading or httpx.Client(base_url=PAPER_URL, timeout=TIMEOUT, headers=headers)
+        self.data = data or httpx.Client(base_url=DATA_URL, timeout=TIMEOUT, headers=headers)
+
+    def clock(self) -> MarketClock:
+        c = _call(self.trading, "GET", "/v2/clock") or {}
+        return MarketClock(is_open=bool(c["is_open"]), next_open=_t(c["next_open"]), next_close=_t(c["next_close"]))
+
+    def assets(self) -> list[Asset]:
+        rows = _call(self.trading, "GET", "/v2/assets", params={"status": "active", "asset_class": "us_equity"}) or []
+        return [Asset(a["symbol"], a.get("name") or a["symbol"]) for a in rows
+                if a.get("tradable") and a.get("fractionable")]
+
+    def quotes(self, symbols: list[str]) -> dict[str, StockQuote]:
+        if not symbols:
+            return {}
+        snaps = _call(self.data, "GET", "/v2/stocks/snapshots", params={"symbols": ",".join(symbols), "feed": FEED})
+        out: dict[str, StockQuote] = {}
+        for sym, s in (snaps or {}).items():
+            trade = (s or {}).get("latestTrade") or {}
+            if trade.get("p") is None:
+                continue
+            prev = ((s or {}).get("prevDailyBar") or {}).get("c")
+            out[sym] = StockQuote(price=Decimal(str(trade["p"])), prev_close=_d(prev), at=_t(trade["t"]))
+        return out
+
+    def bars(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[tuple[int, float]]:
+        got = _call(self.data, "GET", f"/v2/stocks/{symbol}/bars", params={
+            "timeframe": timeframe, "start": start.isoformat(), "end": end.isoformat(), "feed": FEED,
+            "limit": 10000, "adjustment": "split"}) or {}
+        return [(int(_t(b["t"]).timestamp()), float(b["c"])) for b in got.get("bars") or []]

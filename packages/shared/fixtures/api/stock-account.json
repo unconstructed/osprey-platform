@@ -1,0 +1,23 @@
+{
+  "broker": "Alpaca paper",
+  "owner": "osprey",
+  "ownerName": "Osprey's Demo account",
+  "cash": 99950.0,
+  "equity": 100000.0,
+  "positions": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc. Common Stock",
+      "qty": 0.25,
+      "valueUsd": 50.0,
+      "avgPrice": 200.0,
+      "price": 200.0,
+      "gainUsd": 0.0
+    }
+  ],
+  "market": {
+    "isOpen": true,
+    "nextOpen": "2026-12-02T14:30:00Z",
+    "nextClose": "2026-12-01T21:00:00Z"
+  }
+}

@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import accounts
+from .. import accounts, stocks
 from ..models import Fill
 from ..money import FillError, compute_fill
 from .intent import TradeIntent
@@ -33,9 +33,11 @@ def execute_fill(session: Session, intent: TradeIntent, price: Decimal, now: dat
 
 
 def traded_today_cents(session: Session, user_key: str, now: datetime, mode: str | None = None) -> int:
-    """Gross USD traded today (UTC) by the user, all sources; `mode="auto"` for Auto-trade fills only."""
+    """Gross USD traded today (UTC) by the user, all sources, stock orders too; `mode="auto"` for Auto-trade fills
+    only (stock orders are all by hand)."""
     q = select(func.coalesce(func.sum(Fill.usd_cents), 0)).where(
         Fill.user_key == user_key, Fill.at >= datetime.combine(now.date(), time(0), now.tzinfo))
     if mode is not None:
         q = q.where(Fill.mode == mode)
-    return int(session.scalar(q) or 0)
+        return int(session.scalar(q) or 0)
+    return int(session.scalar(q) or 0) + stocks.traded_today_cents(session, user_key, now)

@@ -18,6 +18,12 @@ import type {
   RiskLevel,
   Rule,
   RuleTemplate,
+  MarketHours,
+  StockAccount,
+  StockHistory,
+  StockOrder,
+  StockOrderRequest,
+  StockQuote,
   Strategy,
   Subscription,
   TradeCoin,
@@ -221,6 +227,18 @@ export const getPriceHistory = (coin: TradeCoin, range: PriceRange) => request<P
 
 /** A hand trade in the free pool. `all: true` on a sell sells everything held. */
 export const trade = (order: TradeRequest) => request<TradeResponse>('POST', '/trades', order);
+
+// Stocks: Demo stocks on an Alpaca paper account (its own cash, separate from crypto Demo's).
+export const getMarketHours = () => request<MarketHours>('GET', '/stocks/market');
+/** Up to 20 stocks and funds by symbol or name, with prices; an empty search gives popular ones, funds first. */
+export const searchStocks = (query: string) => request<StockQuote[]>('GET', `/stocks/search${q({ q: query })}`);
+export const getStockQuotes = (symbols: string[]) => request<StockQuote[]>('GET', `/stocks/quotes${q({ symbols: symbols.join(',') })}`);
+export const getStockHistory = (symbol: string, range: PriceRange) => request<StockHistory>('GET', `/stocks/${seg(symbol)}/history${q({ range })}`);
+/** The paper account's cash, holdings and the market's hours, as the broker reports them. */
+export const getStockAccount = () => request<StockAccount>('GET', '/stocks/account');
+/** A market order in dollars. Placed while the market is closed, it waits for the open. */
+export const placeStockOrder = (order: StockOrderRequest) => request<StockOrder>('POST', '/stocks/orders', order);
+export const getStockOrders = () => request<StockOrder[]>('GET', '/stocks/orders');
 
 export const getActivity = (page: Paging = {}) => request<ActivityEntry[]>('GET', `/activity${q(page)}`);
 

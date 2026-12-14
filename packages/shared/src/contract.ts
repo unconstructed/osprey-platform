@@ -6,7 +6,7 @@
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  Subscription, TradeResponse,
+  StockAccount, StockOrder, StockQuote, MarketHours, Subscription, TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -31,6 +31,10 @@ import subscription from '../fixtures/api/subscription.json';
 import subscriptions from '../fixtures/api/subscriptions.json';
 import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
+import stockAccount from '../fixtures/api/stock-account.json';
+import stockMarket from '../fixtures/api/stock-market.json';
+import stockOrders from '../fixtures/api/stock-orders.json';
+import stockSearch from '../fixtures/api/stock-search.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
 type Wide<T> = T extends string ? string
@@ -92,3 +96,11 @@ subscriptions satisfies Wide<Subscription[]>;
 true satisfies NoExtra<typeof subscriptions, Subscription[]>;
 trade satisfies Wide<TradeResponse>;
 true satisfies NoExtra<typeof trade, TradeResponse>;
+stockAccount satisfies Wide<StockAccount>;
+true satisfies NoExtra<typeof stockAccount, StockAccount>;
+stockMarket satisfies Wide<MarketHours>;
+true satisfies NoExtra<typeof stockMarket, MarketHours>;
+stockOrders satisfies Wide<StockOrder[]>;
+true satisfies NoExtra<typeof stockOrders, StockOrder[]>;
+stockSearch satisfies Wide<StockQuote[]>;
+true satisfies NoExtra<typeof stockSearch, StockQuote[]>;

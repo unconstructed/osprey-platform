@@ -83,7 +83,8 @@ export type ActivityKind =
   | 'subscription_started' | 'subscription_changed' | 'subscription_stopped'
   | 'rule_changed'
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
-  | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset';
+  | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset'
+  | 'stock_order' | 'stock_buy' | 'stock_sell';
 export type ActivityEntry = {
   id: string;
   at: Iso;
@@ -277,3 +278,43 @@ export type PricePoint = { t: number; price: number };
 /** GET /prices/{coin}/history: closing prices over the range, oldest first; the last point is the live price. */
 export type PriceHistory = { coin: TradeCoin; range: PriceRange; points: PricePoint[] };
 export type Health = { ok: boolean; pricesUpdatedAt: Iso | null };
+
+// Stocks (docs/stocks-plan.md). Demo stocks run on an Alpaca paper account, which is the record: its cash and
+// holdings are separate from crypto Demo's (no conversion between them). /stocks/* answers 503 stocks_off while the
+// server has no Alpaca key.
+
+/** Whether a holding is a coin (crypto) or a stock or fund (at a broker). */
+export type AssetType = 'coin' | 'stock';
+export type Asset = { type: AssetType; symbol: string; name: string };
+
+/** The US stock market's hours (Alpaca's clock). An order placed while closed waits for the open. */
+export type MarketHours = { isOpen: boolean; nextOpen: Iso; nextClose: Iso };
+/** price, prevClose and at are null when the feed has no trade for it yet. */
+export type StockQuote = { symbol: string; name: string; price: number | null; prevClose: number | null; at: Iso | null };
+export type StockPosition = { symbol: string; name: string; qty: number; valueUsd: Usd; avgPrice: number; price: number; gainUsd: Usd };
+/** The paper account stock orders go to: Osprey's shared Demo account ("osprey") or your own connected one ("own"). */
+export type StockAccount = {
+  broker: string;
+  owner: 'osprey' | 'own';
+  ownerName: string;
+  cash: Usd;
+  equity: Usd;
+  positions: StockPosition[];
+  market: MarketHours;
+};
+/** status is the broker's (new, accepted, partially_filled, filled, canceled, expired, rejected), or sending,
+ * unknown (the answer was lost: it is matched back) or failed (it never reached the broker). */
+export type StockOrder = {
+  id: string;
+  at: Iso;
+  symbol: string;
+  side: Side;
+  usd: Usd;
+  status: string;
+  waitedForOpen: boolean;
+  filledQty: number | null;
+  filledPrice: number | null;
+};
+/** POST /stocks/orders: a market order in dollars (fractions of a share allowed). `all: true` sells every share. */
+export type StockOrderRequest = { symbol: string; side: Side; usd: Usd; all?: boolean };
+export type StockHistory = { symbol: string; range: PriceRange; points: PricePoint[] };

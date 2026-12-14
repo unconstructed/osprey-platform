@@ -1,0 +1,85 @@
+import { StyleSheet, Text } from 'react-native';
+
+import * as api from '../../api/client';
+import { invalidate, useApi, useStockAccount } from '../../api/hooks';
+import { ScreenFrame } from '../../components/ScreenFrame';
+import { Card, ErrorBox, Led, Loaded, Meta, Row, Section } from '../../components/ui';
+import { usePullToRefresh } from '../../hooks/refresh';
+import { formatSignedUsd, formatUsd, formatWhen } from '../../lib/format';
+import { useSession } from '../../state/session';
+import { color, text } from '../../theme';
+import { RowsSkeleton } from '../home/skeletons';
+import { PriceChart } from './CoinChart';
+import { useStockOrder } from './StockOrderPanel';
+import { StocksOff } from './StocksPanel';
+import { heldValue, marketText, stocksAreOff } from './stocks';
+
+const QUOTE_POLL_MS = 15_000;
+
+/** One stock or fund: its price and chart, what you hold, and Buy / Sell in dollars (the action in the thumb zone). */
+export function StockScreen({ symbol, name }: { symbol: string; name: string }) {
+  const { me } = useSession();
+  const account = useStockAccount();
+  const quote = useApi(`stockQuotes:${symbol}`, () => api.getStockQuotes([symbol]), { pollMs: QUOTE_POLL_MS });
+  const q = quote.data?.[0];
+  const price = q?.price ?? undefined;
+  const market = account.data?.market;
+  const order = useStockOrder({ symbol, name: q?.name ?? name, price, account: account.data, market, maxPerTradeUsd: me.limits.maxPerTradeUsd });
+  const refresh = usePullToRefresh(() => {
+    void account.refresh();
+    void invalidate('stockQuotes', 'stockHistory');
+  }, account.refreshing || quote.refreshing);
+
+  if (stocksAreOff(account.error)) {
+    return (
+      <ScreenFrame title={name}>
+        <StocksOff />
+      </ScreenFrame>
+    );
+  }
+  return (
+    <ScreenFrame title={q?.name ?? name} pinned={order.action} refresh={refresh}>
+      <Section
+        n="01"
+        title={`${symbol} price`}
+        meta={market ? <Meta led={<Led on={market.isOpen} tint={market.isOpen ? color.accent : color.ink2} still />}>{market.isOpen ? 'Market open' : 'Market closed'}</Meta> : undefined}
+      >
+        <PriceChart name={q?.name ?? name} cacheKey={`stockHistory:${symbol}`} load={(r) => api.getStockHistory(symbol, r)} live={price} />
+        <Text style={[text.fine, styles.gap4]}>
+          {q?.at ? `Prices from Alpaca (IEX); the last trade as of ${formatWhen(q.at)}.` : 'Waiting for the price.'}
+          {market ? ` Market: ${marketText(market)}.` : ''}
+        </Text>
+      </Section>
+
+      <Section n="02" title="You hold">
+        <Loaded q={account} skeleton={<RowsSkeleton label="Loading what you hold" rows={2} />}>
+          {(a) => {
+            const held = heldValue(a, symbol);
+            const p = a.positions.find((x) => x.symbol === symbol);
+            return (
+              <Card style={styles.clip}>
+                <Row first label="Shares" detail={`${held.qty} ${symbol}${p ? ` · ${formatSignedUsd(p.gainUsd)} so far` : ''}`} value={formatUsd(held.usd)} />
+                <Row label="Stock cash" detail={`${a.broker}, ${a.ownerName}`} value={formatUsd(a.cash)} />
+              </Card>
+            );
+          }}
+        </Loaded>
+      </Section>
+
+      <Section n="03" title="Buy or sell" meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+        {account.error && !account.data ? (
+          <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
+        ) : (
+          <Card padded>{order.form}</Card>
+        )}
+        <Text style={[text.fine, styles.gap8]}>Pretend money at real prices, in an Alpaca paper account. Its cash is separate from your crypto cash.</Text>
+      </Section>
+    </ScreenFrame>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap4: { marginTop: 4 },
+  gap8: { marginTop: 8 },
+  clip: { overflow: 'hidden' },
+});

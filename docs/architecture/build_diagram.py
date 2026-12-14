@@ -53,7 +53,7 @@ LAYERS = [
         ('Trading side: from a decision to a trade', [
             ('Nautilus engine', "5 stand-in strategies, and each customer's own settings", BUILT, 'box'),
             ('Rules', 'customer rules and recurring buys; in the API', BUILT, 'box'),
-            ('Trade router', 'pretend fills at live prices; in the API', BUILT, 'box'),
+            ('Trade router', 'pretend fills; stock orders to Alpaca paper; in the API', BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
             ('Chain watcher', 'confirms swaps, checks balances', PLANNED, 'box'),
         ]),
@@ -70,6 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', 'login and wallets (web); later the auto-trading limits', PARTLY, 'box'),
     ('Coinbase Exchange', 'free live prices and candles', BUILT, 'box'),
+    ('Alpaca', "paper stock trading; free stock prices (IEX)", BUILT, 'box'),
     ('RPC provider', 'the free public Base Sepolia RPC: test balances', BUILT, 'box'),
     ('0x Swap API', 'finds the best swap route', PLANNED, 'box'),
     ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
@@ -140,11 +141,11 @@ GROUPS = [
     G('device', None, "CUSTOMER'S PHONE OR BROWSER", 'the Osprey app: one Expo codebase for iOS, Android and web '
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
     G('screens', 'device', 'Screens', 'the five tabs, all on the API', (1.25, 3.55, 11.0, 1.75), 5, [
-        I('scr_home', 'Home', 'value, chart, holdings, approvals waiting, strategies and automations', BUILT),
+        I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals, automations', BUILT),
         I('scr_strategies', 'Strategies', 'strategy cards by level, subscribe, your own mix, rules', BUILT),
-        I('scr_trade', 'Trade', 'buy and sell at live prices, recurring buys, the pretend bank', BUILT),
+        I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell at live prices, recurring buys, the bank', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
-        I('scr_account', 'Account', 'limits, pause, permission, tax export; the wallet (web only)', BUILT),
+        I('scr_account', 'Account', 'limits, pause, permission, stock broker, tax export; the wallet (web)', BUILT),
     ]),
     G('appstate', 'device', 'App state', 'what the app keeps while it runs', (1.25, 5.5, 11.0, 1.75), 4, [
         I('st_api', 'API client', 'every request carries the device ID; on the web, also the Privy token', BUILT),
@@ -217,7 +218,7 @@ GROUPS = [
     G('api', 'customer', 'App API', "services/api: Python (FastAPI); the app's only way in",
       (1.25, 12.95, 7.0, 3.75), 3, [
           I('api_auth', 'Login check', 'the Privy token, checked on every request; or a device ID for Demo', BUILT),
-          I('api_portfolio', 'Portfolio and trades', 'account, buy and sell, Activity, tax export', BUILT),
+          I('api_portfolio', 'Portfolio and trades', 'account, coins, stocks (broker plug), Activity', BUILT),
           I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
           I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
           I('api_approvals', 'Approvals', 'approve or skip; every check runs again first', BUILT),
@@ -323,6 +324,7 @@ GROUPS = [
         I('db_snapshots', 'value_snapshots', 'account value every 5 minutes and after each trade', BUILT,
           store=True),
         I('db_platform', 'platform_settings', 'kill switch, halted strategies', BUILT, store=True),
+        I('db_stock_orders', 'stock_orders', "stock orders sent to Alpaca; Alpaca's record wins", BUILT, store=True),
     ]),
     G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.6), 2, [
         I('db_signals', 'signals', "the engines' signals and their decisions for each customer; unique ID", BUILT, store=True),
@@ -353,14 +355,19 @@ GROUPS = [
         I('sec_privy', 'Privy app secret', 'for our server calls to Privy', PLANNED, store=True),
         I('sec_other', 'Other keys', '0x, RPC and ramp partners', PLANNED, store=True),
         I('sec_box', 'Dev box tokens', '/opt/osprey/.env, root only: the engine and admin tokens, the database '
-          'password', BUILT, store=True),
+          "password, Osprey's Alpaca paper key", BUILT, store=True),
     ]),
-    G('cash', None, 'OUTSIDE SERVICES: CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 22.75, 10.0, 3.45), 2, [
+    G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
+    G('alpaca', 'cash', 'Alpaca', "a stock broker; paper accounts only (Alpaca's pretend money)",
+      (36.75, 22.75, 10.0, 2.25), 2, [
+          I('alp_paper', 'Paper trading', "orders, cash and holdings of Osprey's Demo account; the record", BUILT),
+          I('alp_data', 'Market data', "Osprey's key: stock prices and bars (IEX), hours, the stock list", BUILT),
+      ]),
+    G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
         I('ext_moonpay', 'MoonPay', 'the same, as a second partner', PLANNED),
     ]),
-    G('messages', 'cash', 'Messages', '', (36.75, 26.45, 10.0, 1.9), 1, [
+    G('messages', 'cash', 'Messages', '', (36.75, 27.0, 10.0, 1.35), 1, [
         I('ext_push', 'Expo push', 'delivers notifications through Apple and Google', PLANNED),
     ]),
 
@@ -411,6 +418,8 @@ FLOWS = [
       via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'prices every 15 seconds; 5-minute candles; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
+    F('customer:bottom:0.97', 'alpaca:left', 'trade', 'stock orders, account and holdings; prices, hours, search',
+      BUILT, via=(21.7, 36.2), at=(24.0, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',
       via=(0.25, 29.45, 36.15), both=True, at=(18.0, 29.45)),

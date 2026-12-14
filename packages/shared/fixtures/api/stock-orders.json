@@ -1,0 +1,13 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "at": "2026-11-30T12:00:00Z",
+    "symbol": "AAPL",
+    "side": "buy",
+    "usd": 50.0,
+    "status": "filled",
+    "waitedForOpen": false,
+    "filledQty": 0.25,
+    "filledPrice": 200.0
+  }
+]

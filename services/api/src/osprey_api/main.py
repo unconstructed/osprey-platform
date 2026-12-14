@@ -18,7 +18,9 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from . import auth, db, scheduler
+from . import auth, db, scheduler, stocks
+from .alpaca import AlpacaBroker, AlpacaMarket, key_headers
+from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
 from .config import Settings, from_env, set_settings
 from .errors import ApiError
@@ -27,10 +29,11 @@ from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
                "trading.subscriptions", "trading.catchup", "freepool.rules",
-               "freepool.recurring"]
+               "freepool.recurring", "stocks"]
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
-                   "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring"]
+                   "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
+                   "stocks"]
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
 
 for _m in JOB_MODULES:
@@ -57,7 +60,8 @@ class WebApp(StaticFiles):
 
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
-               fetch_jwks: Callable[[], dict[str, Any]] | None = None) -> FastAPI:
+               fetch_jwks: Callable[[], dict[str, Any]] | None = None,
+               stock_market: Market | None = None, stock_broker: Broker | None = None) -> FastAPI:
     settings = settings or from_env()
     clock = clock or SystemClock()
     set_settings(settings)
@@ -68,6 +72,10 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
         importlib.import_module("osprey_api.trading.subscriptions").raise_to_minimums(s, clock.now())
         importlib.import_module("osprey_api.freepool.rules").raise_to_minimums(s, clock.now())
     set_prices(PriceService(feed or CoinbaseFeed()))
+    if stock_market is None and settings.alpaca_key_id and settings.alpaca_secret_key:  # else stocks are off
+        headers = key_headers(settings.alpaca_key_id, settings.alpaca_secret_key)
+        stock_market, stock_broker = AlpacaMarket(headers), AlpacaBroker(headers)
+    stocks.set_stocks(stocks.StockService(stock_market, stock_broker))
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()
 

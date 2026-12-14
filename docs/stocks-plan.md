@@ -1,7 +1,7 @@
 # Stocks plan
 
-How Osprey adds stock trading without becoming a broker. **This is a plan: nothing here is built yet.** Each build
-step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
+Alpaca paper account (section 11, step 1). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
 real money.
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
@@ -31,9 +31,11 @@ real money.
 | 14 | No crypto slice inside Osprey stock mixes at first (crypto sits in the wallet, stocks at the broker). |
 | 15 | **Hard gate:** a securities lawyer reviews the plan (above all the quiz, God mode, auto-trading and any shown backtest results) before any real money. |
 | 16 | **Stocks sit beside crypto, not in a new tab** (2026-12-13): a Crypto / Stocks switch on Home, Strategies and Trade (section 2). |
-| 17 | **Demo stocks come first**, with **one pretend cash balance** shared by crypto and stocks (2026-12-13). |
+| 17 | **Demo stocks come first** (2026-12-13), with **two Demo balances shown as one total** (2026-12-14, replacing "one shared pretend cash"): crypto Demo cash stays on the API; stock cash is the Alpaca paper account's. Home shows one total, split on tap. Nothing converts between them. |
 | 18 | The risk quiz applies to **stocks only** at first; crypto stays as it is (2026-12-13). |
 | 19 | **One lab** for crypto and stocks (2026-12-12); the lab's stock rules are in its `docs/stocks/phase-0.md`. |
+| 20 | **Demo stocks run on an Alpaca paper account** (2026-12-14): Alpaca's pretend money, real prices, market hours and fills. No Osprey pretend stock bank: orders go to Alpaca, and cash, holdings and fills come back from it (the broker's records win). First Osprey's own paper account for every Demo user; then each customer can connect their own (Alpaca's sign-in, paper only). |
+| 21 | **Free prices:** Alpaca's market data, IEX feed, with Osprey's own key for every price (one feed), also for customers who connect their own account (2026-12-14). |
 
 ## 2. Where stocks go in the app
 
@@ -42,7 +44,7 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 
 | Tab | What changes |
 |---|---|
-| **Home** | One total across crypto, stocks and cash, split three ways. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones. |
+| **Home** | One total across crypto, stocks and cash. Built for Demo: crypto Demo plus the stock paper account, split on tap; a Crypto / Stocks switch on Holdings. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones. |
 | **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. |
 | **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
@@ -53,8 +55,8 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper
 account → start, with Approve each trade on.
 
-**Demo, then Live:** Demo stocks use pretend money at live stock prices, exactly like crypto Demo, so anyone can try
-stocks without connecting anything. Live stocks use the connected Alpaca paper account; Live shows each market's money
+**Demo, then Live:** Demo stocks use an Alpaca paper account (decision 20): Osprey's own at first, so anyone can try
+stocks without connecting anything, or the customer's own once connected. Live stocks use the connected Alpaca paper account; Live shows each market's money
 where it really is (the wallet for crypto, the broker for stocks).
 
 **Numbers in the app:** any history figure for an Osprey mix comes from the lab. Until the lab has it, the app shows
@@ -310,8 +312,8 @@ rough.
 
 | # | Step | Rough tokens |
 |---|---|---|
-| 1 | **Stocks in Demo:** coins become assets; stock prices from Alpaca; market hours; search, a stock's page, buy and sell with pretend money, holdings; staging copy | 400–700k |
-| 2 | Broker plug, Alpaca adapter (paper accounts), the connect screen | 500–800k |
+| 1 | **Stocks in Demo on Osprey's Alpaca paper account** (built, PR 1; owner's plan of 2026-12-14): coins become assets; the broker plug with an Alpaca adapter; stock prices, search and market hours from Alpaca; a stock's page with Buy / Sell in dollars; holdings and cash from Alpaca; stock trades in Activity; a stock broker card in Account | 700k–1.2M for steps 1 and 2 |
+| 2 | **Each customer connects their own Alpaca paper account** (Alpaca's sign-in, PR 2) | (with step 1) |
 | 3 | Risk quiz, the five levels and the three access tiers | 200–300k |
 | 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
 | 5 | The five rules for stocks, in Nautilus | 400–600k |
@@ -325,9 +327,14 @@ About **2.9–4.7M tokens** in all.
 (0.5–1M), the Phase 2 ideas, gain protection first (1–1.5M), then the scheduled research jobs. About **2–3M tokens**,
 plus the data subscription.
 
-**Where things stand (2026-12-13):** the lab's Phase 0 brief is approved and merged; the lab is widening its
-multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App step 1, Stocks in Demo, is next, on the
-owner's OK.
+**Where things stand (2026-12-14):** the lab's Phase 0 brief is approved and merged; the lab is widening its
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App step 1 is built; step 2 is next.
+
+**Follow-ups from step 1:** the **staging copy** (decision 13) is left out: a second copy of the stack, with its six
+engines, does not fit the dev box's 2 GB of memory next to the first, so it needs a bigger box (a cost: owner's OK)
+or a staging copy without engines. Not yet in the app: Strategies' Stocks section (waits for step 4), stock trades
+in the tax export, the chart's stock part on Home (the chart and its change are crypto only), cancelling an order
+that waits for the open, and loss limits counting stocks.
 
 ## 12. Things that need the owner's OK (money or risk)
 

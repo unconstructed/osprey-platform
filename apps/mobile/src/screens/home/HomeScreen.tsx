@@ -4,7 +4,7 @@ import { Animated, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollVi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, usePendingApprovals } from '../../api/hooks';
+import { useAccount, useApi, usePendingApprovals, useStockAccount } from '../../api/hooks';
 import { AppBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
@@ -18,7 +18,7 @@ import { PillRoom, refreshControl } from '../../components/ScreenFrame';
 import { SignalCard } from '../../components/SignalCard';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
-import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD } from '../../components/ui';
+import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD, Segmented } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -29,14 +29,18 @@ import { anyNeedsPermission } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { coinTints, color, text } from '../../theme';
+import { StockHoldingsCard } from '../trade/StocksPanel';
+import { combinedTotal, MARKETS, stocksAreOff, type Market } from '../trade/stocks';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
+import { BalanceSplit } from './BalanceSplit';
 import { homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
 import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
 import { cashByPool, cryptoAndCash, justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
 
-// Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails.
+// Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails. The
+// balance is one total of crypto Demo and the stock paper account, split on tap; holdings switch between the two.
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the coin's share, so a coin at 50% has
 // radius 10.
@@ -87,6 +91,9 @@ export function HomeScreen() {
   const rules = useApi('rules', api.getRules);
   const recurring = useApi('recurring', api.getRecurring);
   const paused = me.pause.paused;
+  const stockAccount = useStockAccount();
+  const stocksOff = stocksAreOff(stockAccount.error);
+  const [holdingsOf, setHoldingsOf] = useState<Market>('crypto');
 
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
@@ -99,6 +106,9 @@ export function HomeScreen() {
   );
 
   const total = account.data?.totalValueUsd ?? null;
+  // Stocks that didn't load (not switched off) leave the total at crypto only, and the split says so.
+  const stocksFailed = !stocksOff && !!stockAccount.error && !stockAccount.data;
+  const shownTotal = combinedTotal(total, stockAccount.data, stocksOff || stocksFailed);
   const status = account.error && !account.data
     ? "Couldn't load"
     : account.data && total === null
@@ -133,7 +143,7 @@ export function HomeScreen() {
   };
 
   // Pull to refresh (phones): everything on the page asks again.
-  const queries = [account, bank, approvals, permission, subs, strategies, rules, recurring];
+  const queries = [account, bank, approvals, permission, subs, strategies, rules, recurring, stockAccount];
   const refresh = usePullToRefresh(
     () => {
       for (const q of queries) void q.refresh();
@@ -288,12 +298,19 @@ export function HomeScreen() {
             <PillRoom gap={40} />
             <BalanceDisplay
               mode={mode}
-              balanceUsd={total}
+              balanceUsd={shownTotal}
               period={history.period}
               status={status}
               still={still}
               onLayout={(e) => setDisplay(toBox(e))}
             />
+            {stocksOff ? null : (
+              <BalanceSplit
+                cryptoUsd={total}
+                stocks={stockAccount.data}
+                stocksError={stocksFailed ? `Stocks didn't load, so the total is crypto only. ${stockAccount.error?.message ?? ''}` : undefined}
+              />
+            )}
             <RangeKeys options={RANGES} value={range} onChange={setRange} />
             {quiet ? (
               offline ? null : (
@@ -318,6 +335,12 @@ export function HomeScreen() {
             {fresh ? [getStarted, approvalsSection] : [approvalsSection, strategiesSection, ownSection]}
 
             <Section n={n2(num.holdings)} title="Holdings" hint={<Hint id="holdings" />} meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
+              {stocksOff ? null : (
+                <Segmented options={MARKETS} value={holdingsOf} onChange={setHoldingsOf} accessibilityLabel="Crypto or stocks holdings" style={styles.switch} />
+              )}
+              {holdingsOf === 'stocks' && !stocksOff ? (
+                <StockHoldingsCard />
+              ) : (
               <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
                 {(a) => (
                   <HoldingsCard
@@ -330,6 +353,7 @@ export function HomeScreen() {
                   />
                 )}
               </Loaded>
+              )}
             </Section>
 
             <Section
@@ -355,4 +379,5 @@ const styles = StyleSheet.create({
   stack: { gap: 16 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  switch: { marginBottom: 8 },
 });

@@ -9,7 +9,7 @@ import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Sheet } from '../../components/Sheet';
-import { Appear, Card, CoinMark, Empty, Led, Loaded, Meta, MoneyText, PRETEND_TRADE, Row, Section, Tap, TextButton, webOnly } from '../../components/ui';
+import { Appear, Card, CoinMark, Empty, Led, Loaded, Meta, MoneyText, PRETEND_TRADE, Row, Section, Segmented, Tap, TextButton, webOnly } from '../../components/ui';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
@@ -20,9 +20,12 @@ import { color, text } from '../../theme';
 import { visibleCoins } from './coinList';
 import { useOrder } from './OrderPanel';
 import { MoneySkeleton, PriceMeta, PriceTag } from './parts';
+import { StocksPanel } from './StocksPanel';
+import { MARKETS, type Market } from './stocks';
 import { FEE_PCT, freeQty } from './tradeMath';
 
-// Buy and sell any coin with pretend money at the live price, and the ways to trade on a schedule or move cash.
+// Buy and sell any coin with pretend money at the live price, and the ways to trade on a schedule or move cash. A
+// Crypto / Stocks switch on top shows stocks instead (StocksPanel): an Alpaca paper account, with its own cash.
 // A coin opens its order in a bottom sheet (a drawer on wider screens), with Buy or Sell in the sheet's footer.
 
 const DIALOG = webOnly({ 'aria-haspopup': 'dialog' });
@@ -37,6 +40,7 @@ export function TradeScreen() {
   const nav = useNav();
   const { me } = useSession();
   const searchId = useId();
+  const [market, setMarket] = useState<Market>('crypto');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
   // The sheet's coin stays while it slides away, so it never empties mid-exit.
@@ -60,6 +64,10 @@ export function TradeScreen() {
 
   return (
     <ScreenFrame title="Trade" refresh={refresh}>
+      <Segmented options={MARKETS} value={market} onChange={setMarket} accessibilityLabel="Crypto or stocks" style={styles.switch} />
+      {market === 'stocks' ? <StocksPanel /> : null}
+      {market === 'crypto' ? (
+      <>
       <Section n="01" title="Pretend money" hint={<Hint id="pretendMoney" />} meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(acc) => <MoneyCard account={acc} quotes={quotes} onOpenCoin={(coin) => nav.push({ name: 'coin', coin })} />}
@@ -118,6 +126,8 @@ export function TradeScreen() {
       <Section n="04" title="Cash" hint={<Hint id="cash" />} meta={<Meta>Pretend bank</Meta>}>
         <CashRows bank={bank} />
       </Section>
+      </>
+      ) : null}
 
       {sheetCoin ? (
         <OrderSheet
@@ -314,6 +324,7 @@ function CashRows({ bank }: { bank: ApiQuery<Bank> }) {
 
 const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
+  switch: { marginBottom: 8 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
   grow: { flex: 1 },

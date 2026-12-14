@@ -110,6 +110,35 @@ class Fill(Base):
                 "ruleId": self.rule_id}
 
 
+class StockOrder(Base):
+    """A stock order sent to a broker (docs/stocks-plan.md). The broker's record wins: status and fill are copied from
+    it (stocks.sync_orders). `id` is the broker's client order id, so a retry never trades twice. `owner` is whose
+    broker account: "osprey" (the shared Demo paper account) or "own" (the customer's connected one)."""
+
+    __tablename__ = "stock_orders"
+    __table_args__ = (Index("ix_stock_orders_user_at", "user_key", "at"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    user_key: Mapped[str] = mapped_column(String(200))
+    owner: Mapped[str] = mapped_column(String(10))  # osprey | own
+    broker: Mapped[str] = mapped_column(String(20))  # alpaca
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    symbol: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(4))
+    usd_cents: Mapped[int] = mapped_column(Cents)  # asked for (a sell of everything: its value when sent)
+    qty: Mapped[Decimal | None] = mapped_column(DecimalStr)  # a sell of everything: the shares sent
+    status: Mapped[str] = mapped_column(String(20))  # the broker's, or sending | unknown | failed (never reached it)
+    market_open: Mapped[bool] = mapped_column(default=True)  # when sent; else it waited for the open
+    filled_qty: Mapped[Decimal | None] = mapped_column(DecimalStr)
+    filled_price: Mapped[Decimal | None] = mapped_column(DecimalStr)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"id": self.id, "at": iso(self.at), "symbol": self.symbol, "side": self.side,
+                "usd": usd(self.usd_cents), "status": self.status, "waitedForOpen": not self.market_open,
+                "filledQty": float(self.filled_qty) if self.filled_qty is not None else None,
+                "filledPrice": float(self.filled_price) if self.filled_price is not None else None}
+
+
 class TradeIntentRecord(Base):
     """Idempotency: one row per (signal_id, pool) or (source, source_id, decision key). A repeat is a no-op."""
 
