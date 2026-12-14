@@ -59,8 +59,7 @@ main() {
   set_value COMPOSE_PROJECT_NAME "$(basename "$base")"
   set_value COMPOSE_IGNORE_ORPHANS true
   echo "Tokens are set; Privy App ID, web address and dev tools are set."
-  grep -q '^ALPACA_API_SECRET_KEY=.' "$ENV_FILE" \
-    || echo "Stocks are off: no Alpaca paper key in $ENV_FILE yet (deploy/devbox/README.md, Stocks)."
+  ask_alpaca_key_if_missing
 
   cd "$src"
   say "Building (the first time takes about 10 minutes on the box; later about 1 to 5)"
@@ -90,6 +89,38 @@ add_secret_if_missing() {
   grep -q "^$1=." "$ENV_FILE" && return 0
   sed -i "/^$1=/d" "$ENV_FILE"
   printf '%s=%s\n' "$1" "$(openssl rand -hex 32)" >>"$ENV_FILE"
+}
+
+# Osprey's Alpaca paper key, asked for once on the screen (never printed, never logged) and kept in $ENV_FILE.
+# Paper keys only (they start with PK): test money only. To change it, delete both ALPACA_API_ lines and run again.
+ask_alpaca_key_if_missing() {
+  grep -q '^ALPACA_API_KEY_ID=.' "$ENV_FILE" && grep -q '^ALPACA_API_SECRET_KEY=.' "$ENV_FILE" && return 0
+  local off="Stocks are off: no Alpaca paper key yet. Run this again to add it (deploy/devbox/README.md, Stocks)."
+  # Piped through curl, the script's own input is the script, so ask on the terminal itself.
+  if ! { exec 3</dev/tty; } 2>/dev/null; then echo "$off"; return 0; fi
+  local key secret
+  printf '\nStocks use an Alpaca paper key (alpaca.markets, Paper Trading, API Keys).\n'
+  read -r -u 3 -p "Paste the Alpaca paper Key (starts with PK), or press Enter to skip: " key || key=""
+  key="${key//[[:space:]]/}"
+  if [ -z "$key" ]; then exec 3<&-; echo "$off"; return 0; fi
+  if ! [[ "$key" =~ ^PK[A-Za-z0-9]+$ ]]; then
+    exec 3<&-; echo "That is not a paper key (it should start with PK). Nothing was saved. $off"; return 0
+  fi
+  read -r -s -u 3 -p "Paste the Alpaca paper Secret (it stays hidden), then press Enter: " secret || secret=""
+  echo
+  exec 3<&-
+  secret="${secret//[[:space:]]/}"
+  if ! [[ "$secret" =~ ^[A-Za-z0-9]+$ ]]; then
+    echo "The secret was empty or had unexpected characters. Nothing was saved. $off"; return 0
+  fi
+  set_secret ALPACA_API_KEY_ID "$key"
+  set_secret ALPACA_API_SECRET_KEY "$secret"
+  echo "Alpaca paper key saved in $ENV_FILE. Stocks are on after the restart below."
+}
+
+set_secret() { # replaces the line without passing the value through sed
+  sed -i "/^$1=/d" "$ENV_FILE"
+  printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
 }
 
 add_if_missing() {

@@ -29,7 +29,7 @@ real money.
 | 12 | When Osprey improves a mix, the customer **approves each new version**; automatic updates are opt-in. |
 | 13 | A **staging copy** of the stack runs on the same dev box. |
 | 14 | No crypto slice inside Osprey stock mixes at first (crypto sits in the wallet, stocks at the broker). |
-| 15 | **Hard gate:** a securities lawyer reviews the plan (above all the quiz, God mode, auto-trading and any shown backtest results) before any real money. |
+| 15 | **Hard gate:** a securities lawyer reviews the plan (above all the quiz, God mode, auto-trading and any shown backtest results) before any real money. **Cleared 2026-12-14** (owner: the lawyer OK'd it). Test money only (CLAUDE.md rule 3) still holds. |
 | 16 | **Stocks sit beside crypto, not in a new tab** (2026-12-13): a Crypto / Stocks switch on Home, Strategies and Trade (section 2). |
 | 17 | **Demo stocks come first** (2026-12-13), with **two Demo balances shown as one total** (2026-12-14, replacing "one shared pretend cash"): crypto Demo cash stays on the API; stock cash is the Alpaca paper account's. Home shows one total, split on tap. Nothing converts between them. |
 | 18 | The risk quiz applies to **stocks only** at first; crypto stays as it is (2026-12-13). |
