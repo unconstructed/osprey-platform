@@ -17,6 +17,7 @@ from typing import Any
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
+from fakes import FakeAlpaca
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -79,6 +80,7 @@ class Env:
     clock: FixedClock
     feed: FakeFeed
     privy: FakePrivy
+    alpaca: FakeAlpaca
 
     @property
     def prices(self) -> PriceService:
@@ -107,13 +109,13 @@ class Env:
 
 @pytest.fixture
 def env(tmp_path: Path) -> Iterator[Env]:
-    clock, feed, privy = FixedClock(T0), FakeFeed(), FakePrivy()
+    clock, feed, privy, alpaca = FixedClock(T0), FakeFeed(), FakePrivy(), FakeAlpaca()
     settings = Settings(database_url=f"sqlite:///{tmp_path / 'test.db'}", privy_app_id=APP_ID,
                         engine_token=ENGINE_TOKEN, admin_token=ADMIN_TOKEN, dev_tools=True, run_scheduler=False,
                         pretend_ach_seconds=20)
-    app = create_app(settings, clock, feed, privy.jwks)
+    app = create_app(settings, clock, feed, privy.jwks, stock_market=alpaca, stock_broker=alpaca)
     get_prices().refresh_quotes(clock.now())
-    yield Env(app, TestClient(app), clock, feed, privy)
+    yield Env(app, TestClient(app), clock, feed, privy, alpaca)
 
 
 @pytest.fixture

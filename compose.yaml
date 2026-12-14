@@ -70,6 +70,8 @@ services:
       DEV_TOOLS: ${DEV_TOOLS:-0}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       PRETEND_ACH_SECONDS: ${PRETEND_ACH_SECONDS:-}
+      ALPACA_API_KEY_ID: ${ALPACA_API_KEY_ID:-} # unset: stocks are off
+      ALPACA_API_SECRET_KEY: ${ALPACA_API_SECRET_KEY:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000" # this machine only; reach it from elsewhere with a port forward or tunnel
     mem_limit: 384m

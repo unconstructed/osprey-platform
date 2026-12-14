@@ -29,6 +29,8 @@ describe('activity filters', () => {
     expect(['trade', 'blocked', 'dropped'].map((k) => filterOf(k as ActivityEntry['kind']))).toEqual(['trades', 'trades', 'trades']);
     expect(filterOf('cash_in')).toBe('cash');
     expect(filterOf('approval_expired')).toBe('approvals');
+    expect(['stock_order', 'stock_buy', 'stock_sell'].map((k) => filterOf(k as ActivityEntry['kind']))).toEqual(['trades', 'trades', 'trades']);
+    expect(kindTag({ kind: 'stock_buy', fill: null })).toBe('Stock buy');
     expect(filterOf('permission_revoked')).toBe('controls');
     expect(filterOf('account_reset')).toBe('controls');
   });

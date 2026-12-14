@@ -72,6 +72,33 @@ with the address can use the app and make as many pretend accounts as they like 
 stop it when you are done. Expo Go can use it too: start Expo with
 `EXPO_PUBLIC_API_URL=<the address>`.
 
+## Stocks: put Osprey's Alpaca paper key on the box
+
+Stocks in Demo run on an Alpaca **paper** account (Alpaca's pretend money, real prices) and need Osprey's own paper
+key. Until it is on the box, the app says stocks aren't switched on. The key never goes in the code, in chat or in a
+log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
+
+1. Sign up or log in at alpaca.markets (free). At the top left, make sure you are in **Paper Trading** (not Live).
+2. On the paper dashboard's home page, under **API Keys**, choose **Generate New Keys** (or **Regenerate**). Alpaca
+   shows the **Key** and the **Secret**. The secret is shown **once**: keep this page open until step 4.
+3. In the Session Manager window: `sudo nano /opt/osprey/.env`. At the end, add two lines, pasting the values
+   (right-click pastes):
+
+   ```
+   ALPACA_API_KEY_ID=PK...
+   ALPACA_API_SECRET_KEY=...
+   ```
+
+   Save with Ctrl-O, Enter, then leave with Ctrl-X. No third line is needed: the code always uses Alpaca's paper
+   trading address.
+4. Restart the API: `cd /opt/osprey/src && sudo docker compose up -d api`. Open the app: Trade, Stocks.
+
+Check it worked: `sudo docker compose logs --tail 30 api` shows no "alpaca ... 401" lines, and Account, Stock broker
+shows the paper account's cash (100,000 USD at first, unless you changed it in Alpaca). To reset the stock side, use
+**Reset account** in Alpaca's paper dashboard; Osprey's Reset Demo only resets crypto. Lost the secret? Regenerate
+the keys in Alpaca and replace both lines. Every Demo user shares this one paper account until each customer can
+connect their own.
+
 ## Everyday commands
 
 In the Session Manager window, always from `/opt/osprey/src` (not `/opt/osprey`):

@@ -1,0 +1,115 @@
+"""Stocks in Demo (stocks.py): the market's hours, search, quotes, a stock's price history, the paper account, and
+orders. Every answer is 503 stocks_off while the server has no Alpaca key."""
+
+import logging
+from typing import Any, Literal
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from .. import stocks
+from ..auth import CurrentUser, Db
+from ..broker import BrokerError
+from ..clock import get_clock
+from ..errors import ApiError, not_found
+from ..models import StockOrder
+from ..money import MAX_AMOUNT_USD, to_cents
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+
+def _svc() -> stocks.StockService:
+    svc = stocks.get_stocks()
+    if not svc.on:
+        raise ApiError(503, "stocks_off", stocks.OFF)
+    return svc
+
+
+def _unavailable(e: BrokerError) -> ApiError:
+    return ApiError(503, "broker_unavailable", e.message)
+
+
+@router.get("/stocks/market")
+def market() -> dict[str, Any]:
+    try:
+        return stocks.market_json(_svc().clock(get_clock().now()))
+    except BrokerError as e:
+        raise _unavailable(e) from None
+
+
+@router.get("/stocks/search")
+def search(q: str = Query("", max_length=40)) -> list[dict[str, Any]]:
+    """Up to 20 stocks and funds by symbol or name, with prices; an empty search lists popular ones, funds first."""
+    svc, now = _svc(), get_clock().now()
+    try:
+        found = svc.search(q, now)
+    except BrokerError as e:
+        raise _unavailable(e) from None
+    quotes = svc.quotes([a.symbol for a in found], now)
+    return [stocks.quote_json(a.symbol, a.name, quotes.get(a.symbol)) for a in found]
+
+
+@router.get("/stocks/quotes")
+def quotes(symbols: str = Query(..., max_length=600)) -> list[dict[str, Any]]:
+    """Comma-separated symbols (at most 50); ones we don't offer are left out."""
+    svc, now = _svc(), get_clock().now()
+    try:
+        assets = svc.assets(now)
+    except BrokerError as e:
+        raise _unavailable(e) from None
+    wanted = [s for s in dict.fromkeys(x.strip().upper() for x in symbols.split(",")) if s in assets][:50]
+    got = svc.quotes(wanted, now)
+    return [stocks.quote_json(s, assets[s].name, got.get(s)) for s in wanted]
+
+
+@router.get("/stocks/{symbol}/history")
+def history(symbol: str, span: Literal["1d", "1w", "1m", "1y"] = Query("1d", alias="range")) -> dict[str, Any]:
+    """Closing prices over the latest trading day, a week, a month or a year, oldest first."""
+    svc, now = _svc(), get_clock().now()
+    sym = symbol.upper()
+    try:
+        if svc.asset(sym, now) is None:
+            raise not_found("We don't have prices for that stock.")
+        points = svc.history(sym, span, now)
+    except BrokerError as e:
+        log.warning("stock history %s %s: %s", sym, span, e.message)
+        raise ApiError(503, "history_unavailable",
+                       "Its price history isn't available right now. Try again in a minute.") from None
+    return {"symbol": sym, "range": span, "points": [{"t": t, "price": p} for t, p in points]}
+
+
+@router.get("/stocks/account")
+def account(db: Db, user: CurrentUser) -> dict[str, Any]:
+    """The paper account stock orders go to: its cash, holdings and the market's hours (the broker's figures)."""
+    _svc()
+    try:
+        return stocks.account_json(db, user, get_clock().now())
+    except BrokerError as e:
+        raise _unavailable(e) from None
+
+
+class OrderBody(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    side: Literal["buy", "sell"]
+    usd: float = Field(gt=0, le=MAX_AMOUNT_USD)
+    all: bool = False  # sells only: sell every share held (usd is what the app showed)
+
+
+@router.post("/stocks/orders")
+def place(body: OrderBody, db: Db, user: CurrentUser) -> dict[str, Any]:
+    _svc()
+    now = get_clock().now()
+    order = stocks.place(db, user, body.symbol, body.side, to_cents(body.usd), body.all, now)
+    return order.to_json()
+
+
+@router.get("/stocks/orders")
+def orders(db: Db, user: CurrentUser, limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
+    """Your stock orders, newest first, with the broker's latest status."""
+    if stocks.get_stocks().on:
+        stocks.sync_orders(db, get_clock().now(), user.key)
+    rows = db.scalars(select(StockOrder).where(StockOrder.user_key == user.key)
+                      .order_by(StockOrder.at.desc()).limit(limit))
+    return [o.to_json() for o in rows]

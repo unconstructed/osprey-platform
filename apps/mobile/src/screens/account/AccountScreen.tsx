@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useAccount, useApi, useInbox, useRun } from '../../api/hooks';
+import { invalidateAll, useAccount, useApi, useInbox, useRun, useStockAccount } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section, Toggle } from '../../components/ui';
@@ -14,6 +14,7 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
 import { Readout } from '../trade/parts';
+import { stocksAreOff } from '../trade/stocks';
 import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus, resetFacts } from './logic';
 
 // The Account tab: login and Demo/Live, Pause everything, your settings, money, the Demo reset, developer tools.
@@ -29,6 +30,7 @@ export function AccountScreen() {
   const bank = useApi('bank', api.getBank);
   const inbox = useInbox();
   const account = useAccount();
+  const stocks = useStockAccount();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const hintsOn = useHintsOn();
@@ -38,6 +40,13 @@ export function AccountScreen() {
   const perm = permission.data ? permissionStatus(permission.data) : null;
   const linked = bank.data?.linked;
   const facts = resetFacts(account.data);
+  const brokerDetail = stocks.data
+    ? `${stocks.data.broker}: ${stocks.data.ownerName}`
+    : stocksAreOff(stocks.error)
+      ? 'Stocks aren’t switched on yet'
+      : stocks.error
+        ? stocks.error.message
+        : 'Loading';
 
   const loginDetail =
     Platform.OS !== 'web'
@@ -127,6 +136,7 @@ export function AccountScreen() {
             }
             onPress={() => nav.push({ name: 'bank' })}
           />
+          <Row label="Stock broker" detail={brokerDetail} onPress={() => nav.push({ name: 'broker' })} />
           <Row label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
           <Row label="Tax export" detail="Every pretend trade, as a CSV file" onPress={() => nav.push({ name: 'taxExport' })} />
         </Card>
@@ -183,7 +193,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'reset'}
         title="Reset Demo?"
-        body="Opens a new pretend account with $10,000. Your strategies (your own mix too) stop, rules and recurring buys are removed, and trades waiting for approval are cancelled. Activity keeps the old record."
+        body="Opens a new pretend account with $10,000. Your strategies (your own mix too) stop, rules and recurring buys are removed, and trades waiting for approval are cancelled. Activity keeps the old record. Stocks stay as they are: they're in the Alpaca paper account."
         confirmLabel="Reset Demo"
         cancelLabel="Keep Demo"
         danger

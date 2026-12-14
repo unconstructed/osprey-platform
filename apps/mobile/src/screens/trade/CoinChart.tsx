@@ -1,9 +1,9 @@
-import { COIN_NAMES, type TradeCoin } from '@osprey/shared';
+import { COIN_NAMES, type PricePoint, type PriceRange, type TradeCoin } from '@osprey/shared';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi } from '../../api/hooks';
+import { useApi, type CacheKey } from '../../api/hooks';
 import { ChartChange, DotChart } from '../../components/DotChart';
 import { RangeKeys } from '../../components/RangeKeys';
 import { ErrorBox, Skeleton } from '../../components/ui';
@@ -24,8 +24,24 @@ const DAY_POLL_MS = 60_000;
  * line. Touch and drag along the line to read the price at any point; let go and it shows the live price again.
  */
 export function CoinChart({ coin, live }: { coin: TradeCoin; live: number | undefined }) {
+  return <PriceChart name={COIN_NAMES[coin]} cacheKey={`priceHistory:${coin}`} load={(r) => api.getPriceHistory(coin, r)} live={live} />;
+}
+
+/** The same chart for anything with a price history: a coin, or a stock (whose day is its latest trading day). */
+export function PriceChart({
+  name,
+  cacheKey,
+  load,
+  live,
+}: {
+  name: string;
+  /** The history's cache key without the range, e.g. 'stockHistory:AAPL'. */
+  cacheKey: CacheKey;
+  load: (range: PriceRange) => Promise<{ points: PricePoint[] }>;
+  live: number | undefined;
+}) {
   const [range, setRange] = useState<CoinRange>('1D');
-  const q = useApi(`priceHistory:${coin}:${range}`, () => api.getPriceHistory(coin, RANGE_PARAM[range]), {
+  const q = useApi(`${cacheKey}:${range}` as CacheKey, () => load(RANGE_PARAM[range]), {
     pollMs: range === '1D' ? DAY_POLL_MS : undefined,
   });
   const [width, setWidth] = useState(0);
@@ -68,8 +84,8 @@ export function CoinChart({ coin, live }: { coin: TradeCoin; live: number | unde
   const when = marker !== null ? pointWhen(points[marker].t, range) : RANGE_WHEN[range];
   const summary =
     stats && price !== undefined
-      ? `${COIN_NAMES[coin]} price ${formatPrice(price)}. ${RANGE_WHEN[range]}: ${formatSignedPct(stats.changePct, 2)}, high ${formatPrice(stats.high)}, low ${formatPrice(stats.low)}.`
-      : `${COIN_NAMES[coin]} price ${price !== undefined ? formatPrice(price) : 'loading'}.`;
+      ? `${name} price ${formatPrice(price)}. ${RANGE_WHEN[range]}: ${formatSignedPct(stats.changePct, 2)}, high ${formatPrice(stats.high)}, low ${formatPrice(stats.low)}.`
+      : `${name} price ${price !== undefined ? formatPrice(price) : 'loading'}.`;
 
   return (
     <View>

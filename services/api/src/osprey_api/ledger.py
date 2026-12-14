@@ -11,7 +11,7 @@ KINDS = frozenset({
     "trade", "blocked", "dropped", "approval_created", "approval_approved", "approval_skipped", "approval_expired",
     "cash_in", "cash_out", "subscription_started", "subscription_changed", "subscription_stopped", "rule_changed",
     "permission_granted", "permission_revoked", "permission_expired", "paused", "resumed",
-    "limits_changed", "level_changed", "account_reset",
+    "limits_changed", "level_changed", "account_reset", "stock_order", "stock_buy", "stock_sell",
 })
 
 

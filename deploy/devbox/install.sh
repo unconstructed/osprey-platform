@@ -58,6 +58,8 @@ main() {
   set_value COMPOSE_PROJECT_NAME "$(basename "$base")"
   set_value COMPOSE_IGNORE_ORPHANS true
   echo "Tokens are set; Privy App ID, web address and dev tools are set."
+  grep -q '^ALPACA_API_SECRET_KEY=.' "$ENV_FILE" \
+    || echo "Stocks are off: no Alpaca paper key in $ENV_FILE yet (deploy/devbox/README.md, Stocks)."
 
   cd "$src"
   say "Building (the first time takes about 10 minutes on the box; later about 1 to 5)"

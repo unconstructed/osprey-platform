@@ -15,6 +15,9 @@ class Settings:
     web_dist: str = ""
     pretend_ach_seconds: int = 20
     run_scheduler: bool = True
+    # Osprey's Alpaca paper key (stocks in Demo and the stock price feed). Secret: only in the git-ignored .env.
+    alpaca_key_id: str = ""
+    alpaca_secret_key: str = field(default="", repr=False)  # never printed
 
 
 def from_env() -> Settings:
@@ -29,6 +32,8 @@ def from_env() -> Settings:
         allowed_origins=origins,
         web_dist=env("WEB_DIST", ""),
         pretend_ach_seconds=int(env("PRETEND_ACH_SECONDS") or 20),
+        alpaca_key_id=env("ALPACA_API_KEY_ID", ""),
+        alpaca_secret_key=env("ALPACA_API_SECRET_KEY", ""),
     )
 
 
