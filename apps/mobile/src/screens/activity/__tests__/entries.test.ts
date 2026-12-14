@@ -33,6 +33,9 @@ describe('activity filters', () => {
     expect(kindTag({ kind: 'stock_buy', fill: null })).toBe('Stock buy');
     expect(filterOf('permission_revoked')).toBe('controls');
     expect(filterOf('account_reset')).toBe('controls');
+    expect(kindTag({ kind: 'god_mode', fill: null })).toBe('God mode');
+    expect(filterOf('god_mode')).toBe('controls');
+    expect(kindTag({ kind: 'level_changed', fill: null })).toBe('Level');
   });
 
   it('keep the order, newest first', () => {

@@ -3,7 +3,8 @@ broker through the plug (broker.py). Demo stocks run on an Alpaca paper account,
 and fills come back from it; Osprey keeps only each order it sent (StockOrder) and its Activity.
 
 Stock cash is the paper account's own, separate from crypto Demo cash (owner, 2026-12-14): nothing moves between them.
-Every order passes the same platform and customer checks as a crypto hand trade (kill switch, your limits) first.
+Every order passes the same platform and customer checks as a crypto hand trade (kill switch, your limits) first,
+and your stock access: the quiz's level or God mode (stocklevels.py; Training wheels until the quiz is taken).
 Answers from Alpaca are kept a few seconds, to stay well inside its rate limit (200 requests a minute).
 """
 
@@ -18,7 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import ledger, scheduler
+from . import ledger, scheduler, stocklevels
 from .broker import FINAL, Asset, Broker, BrokerAccount, BrokerError, Market, MarketClock, Position, StockQuote
 from .errors import ApiError, bad_request
 from .models import StockOrder, User, iso, kill_switch_on
@@ -186,7 +187,8 @@ def market_json(clock: MarketClock) -> dict[str, Any]:
 
 
 def quote_json(symbol: str, name: str, q: StockQuote | None) -> dict[str, Any]:
-    return {"symbol": symbol, "name": name, "price": float(q.price) if q else None,
+    return {"symbol": symbol, "name": name, "kind": stocklevels.kind_of(symbol, name),
+            "price": float(q.price) if q else None,
             "prevClose": float(q.prev_close) if q and q.prev_close is not None else None,
             "at": iso(q.at) if q else None}
 
@@ -236,6 +238,10 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
     if kill_switch_on(session):
         raise bad_request("kill_switch", "Trading is on hold for everyone while we check something. "
                                          "Nothing was traded.")
+    profile = stocklevels.get_profile(session, user.key)
+    if stocklevels.counts_orders(profile, now):  # Training wheels: count your orders as the broker has them now
+        sync_orders(session, now, user.key)
+    stocklevels.check_kind(session, profile, user.key, asset, side, now)  # locked, one_a_day
     try:
         h = svc.holdings(cache_key(owner, user.key), broker, now, fresh=True)
     except BrokerError as e:
@@ -258,6 +264,8 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
         elif usd_cents > to_cents(pos.market_value):
             raise bad_request("over_holding", f"You hold about ${pos.market_value:,.2f} of {asset.symbol}. Sell "
                                               "that much or less, or use Sell all.")
+    if side == "buy":
+        stocklevels.check_size(session, profile, user.key, owner, asset, usd_cents, h, now)  # holding_cap
     if user.max_per_trade_cents is not None and usd_cents > user.max_per_trade_cents:
         raise bad_request("over_trade_limit", f"This trade is over your limit of {_m(user.max_per_trade_cents)} "
                                               "per trade.")

@@ -17,7 +17,7 @@ from osprey_api.broker import (
 
 ASSETS = [Asset("AAPL", "Apple Inc. Common Stock"), Asset("SPY", "SPDR S&P 500 ETF Trust"),
           Asset("VOO", "Vanguard S&P 500 ETF"), Asset("MSFT", "Microsoft Corporation Common Stock"),
-          Asset("AA", "Alcoa Corporation Common Stock")]
+          Asset("AA", "Alcoa Corporation Common Stock"), Asset("TQQQ", "ProShares UltraPro QQQ")]
 
 
 class FakeAlpaca:
@@ -29,7 +29,7 @@ class FakeAlpaca:
         self.held: dict[str, Decimal] = {}
         self.cost: dict[str, Decimal] = {}
         self.prices = {"AAPL": Decimal("200"), "SPY": Decimal("600"), "VOO": Decimal("550"),
-                       "MSFT": Decimal("400"), "AA": Decimal("40")}
+                       "MSFT": Decimal("400"), "AA": Decimal("40"), "TQQQ": Decimal("80")}
         self.is_open = True
         self.orders: dict[str, Order] = {}
         self.down = False  # every call fails, as when Alpaca can't be reached

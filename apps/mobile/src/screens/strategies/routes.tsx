@@ -2,6 +2,7 @@ import type { Rule } from '@osprey/shared';
 import type { ReactNode } from 'react';
 
 import { LevelScreen } from './LevelScreen';
+import { QuizScreen } from './QuizScreen';
 import { RuleNewScreen } from './RuleNewScreen';
 import { RuleScreen } from './RuleScreen';
 import { RulesScreen } from './RulesScreen';
@@ -10,7 +11,7 @@ import { StrategyScreen } from './StrategyScreen';
 import { SubscribeScreen } from './SubscribeScreen';
 import { SubscriptionScreen } from './SubscriptionScreen';
 
-// The Strategies tab's screens: its routes and their params. Push one from any tab with useNav().push(route). Other tabs push 'level' too.
+// The Strategies tab's screens: its routes and their params. Push one from any tab with useNav().push(route). Other tabs push 'level' and 'stockQuiz' too.
 
 export type StrategiesRoute =
   | { name: 'strategies' }
@@ -18,12 +19,13 @@ export type StrategiesRoute =
   | { name: 'subscribe'; slug: string; settings?: Record<string, number> }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
+  | { name: 'stockQuiz' }
   | { name: 'rules' }
   | { name: 'ruleNew'; template: Rule['template'] }
   | { name: 'rule'; id: string };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
+export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
 
 export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
   switch (route.name) {
@@ -37,6 +39,8 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
       return <SubscriptionScreen id={route.id} />;
     case 'level':
       return <LevelScreen />;
+    case 'stockQuiz':
+      return <QuizScreen />;
     case 'rules':
       return <RulesScreen />;
     case 'ruleNew':

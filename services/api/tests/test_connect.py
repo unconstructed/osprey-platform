@@ -3,13 +3,20 @@
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-from conftest import Env, save_fixture
+import pytest
+from conftest import QUIZ_EXPERIENCED, Env, save_fixture, take_quiz
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from osprey_api import connections, scheduler
 from osprey_api.alpaca import AlpacaOAuth
 from osprey_api.models import BrokerConnection
+
+
+@pytest.fixture(autouse=True)
+def _standard_access(user: TestClient) -> None:
+    """Standard access (the quiz's Explorer), so these tests can buy a single stock (test_stock_levels.py)."""
+    take_quiz(user, QUIZ_EXPERIENCED)
 
 
 def sign_in(env: Env, user: TestClient, code: str = "abc") -> httpx.Response:

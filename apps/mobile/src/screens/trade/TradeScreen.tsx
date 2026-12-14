@@ -49,6 +49,10 @@ export function TradeScreen() {
 
   const refresh = usePullToRefresh(
     () => {
+      if (market === 'stocks') {
+        void invalidate('stocks', 'stockProfile', 'stockLevels', 'stockSearch');
+        return;
+      }
       for (const q of [account, recurring, bank]) void q.refresh();
       void invalidate('prices');
     },

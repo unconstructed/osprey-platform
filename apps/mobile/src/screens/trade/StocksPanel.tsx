@@ -1,20 +1,22 @@
-import type { StockAccount, StockQuote } from '@osprey/shared';
+import type { StockAccount, StockLevels, StockProfile, StockQuote } from '@osprey/shared';
 import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useStockAccount } from '../../api/hooks';
+import { useApi, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
 import { Card, Empty, ErrorBox, Led, Loaded, Meta, Row, Section } from '../../components/ui';
 import { formatPrice, formatSignedUsd, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
-import { color, text } from '../../theme';
+import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
+import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
 import { marketText, stocksAreOff } from './stocks';
 
-// The Trade tab's Stocks side: the market's hours, the paper account's cash and holdings, and search (funds first
-// before anything is typed). A stock opens its own page, with Buy and Sell.
+// The Trade tab's Stocks side: the market's hours, the paper account's cash and holdings, and search (funds, then
+// stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
+// stock opens its own page, with Buy and Sell.
 
 export function StocksPanel() {
   const account = useStockAccount();
@@ -22,6 +24,8 @@ export function StocksPanel() {
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
   const found = useApi(`stockSearch:${trimmed.toUpperCase()}`, () => api.searchStocks(trimmed));
+  const profile = useStockProfile().data;
+  const guide = useStockLevels().data;
 
   if (stocksAreOff(account.error)) return <StocksOff />;
   const market = account.data?.market;
@@ -37,7 +41,7 @@ export function StocksPanel() {
         </Loaded>
       </Section>
 
-      <Section n="02" title="Stocks and funds">
+      <Section n="02" title="Stocks and funds" meta={profile && guide ? <Meta>{levelMeta(profile, guide)}</Meta> : undefined}>
         <SearchField label="Find a stock or fund" nativeID={`stocks${searchId}`} value={query} onChangeText={setQuery} placeholder="Name or symbol, like VOO or Apple" />
         <View style={styles.gap8}>
           <Loaded q={found} skeleton={<RowsSkeleton label="Searching" rows={3} />}>
@@ -45,7 +49,7 @@ export function StocksPanel() {
               list.length === 0 ? (
                 <Empty title={`No matches for “${trimmed}”`} body="Try a symbol like SPY or a name like Microsoft." action={{ label: 'Clear search', onPress: () => setQuery(''), variant: 'ghost' }} />
               ) : (
-                <StockList quotes={list} heading={trimmed ? undefined : 'Popular, funds first'} />
+                <StockList quotes={list} popular={!trimmed} profile={profile} guide={guide} />
               )
             }
           </Loaded>
@@ -119,22 +123,47 @@ export function StockHoldingsCard() {
   );
 }
 
-function StockList({ quotes, heading }: { quotes: StockQuote[]; heading?: string }) {
+/**
+ * Stocks and funds with their prices; the popular list in two groups, Funds and Stocks. One you can't buy yet keeps
+ * its price and page, and says where it unlocks; a footnote under the list says why.
+ */
+function StockList({ quotes, popular, profile, guide }: { quotes: StockQuote[]; popular: boolean; profile?: StockProfile; guide?: StockLevels }) {
   const nav = useNav();
+  const groups = popular
+    ? [
+        { heading: 'Funds', list: splitPopular(quotes).funds },
+        { heading: 'Stocks', list: splitPopular(quotes).stocks },
+      ].filter((g) => g.list.length > 0)
+    : [{ heading: null, list: quotes }];
+  const note = profile && guide ? accessNote(profile, guide, quotes.map((q) => q.kind)) : null;
   return (
-    <Card style={styles.clip}>
-      {heading ? <Text style={[text.label, styles.listHead]}>{heading}</Text> : null}
-      {quotes.map((s, i) => (
-        <Row
-          key={s.symbol}
-          first={!heading && i === 0}
-          label={s.name}
-          detail={s.symbol}
-          value={s.price !== null ? formatPrice(s.price) : '—'}
-          onPress={() => nav.push({ name: 'stock', symbol: s.symbol, title: s.name })}
-        />
-      ))}
-    </Card>
+    <>
+      <Card style={styles.clip}>
+        {groups.map((g, gi) => (
+          <View key={g.heading ?? 'found'} style={gi > 0 ? styles.group : null}>
+            {g.heading ? <Text style={[text.label, styles.listHead]}>{g.heading}</Text> : null}
+            {g.list.map((s, i) => {
+              const lock = profile && guide ? unlocksAt(s.kind, profile, guide) : null;
+              return (
+                <Row
+                  key={s.symbol}
+                  first={!g.heading && i === 0}
+                  label={s.name}
+                  detail={lock ? `${s.symbol} · ${lock}` : s.symbol}
+                  value={s.price !== null ? formatPrice(s.price) : '—'}
+                  onPress={() => nav.push({ name: 'stock', symbol: s.symbol, title: s.name })}
+                />
+              );
+            })}
+          </View>
+        ))}
+      </Card>
+      {note ? (
+        <View style={styles.lockNote}>
+          <Text style={[text.fine, styles.ink]}>{note}</Text>
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -148,4 +177,8 @@ const styles = StyleSheet.create({
   total: { marginTop: 4, marginBottom: 6 },
   note: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   listHead: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  group: { borderTopWidth: 1, borderTopColor: color.line },
+  // Why some rows are locked, printed on a sunk strip right under the list, apart from the general fine print.
+  lockNote: { marginTop: 8, padding: 12, borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset },
+  ink: { color: color.ink },
 });

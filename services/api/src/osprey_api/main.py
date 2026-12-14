@@ -33,7 +33,7 @@ JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "tra
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
                    "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
-                   "stocks", "brokers"]
+                   "stock_levels", "stocks", "brokers"]
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
 
 for _m in JOB_MODULES:

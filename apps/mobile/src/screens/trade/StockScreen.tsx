@@ -1,7 +1,7 @@
 import { StyleSheet, Text } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useApi, useStockAccount } from '../../api/hooks';
+import { invalidate, useApi, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Card, ErrorBox, Led, Loaded, Meta, Row, Section } from '../../components/ui';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -9,6 +9,7 @@ import { formatSignedUsd, formatUsd, formatWhen } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
+import { lockedReason } from './access';
 import { PriceChart } from './CoinChart';
 import { useStockOrder } from './StockOrderPanel';
 import { StocksOff } from './StocksPanel';
@@ -24,11 +25,17 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
   const q = quote.data?.[0];
   const price = q?.price ?? undefined;
   const market = account.data?.market;
-  const order = useStockOrder({ symbol, name: q?.name ?? name, price, account: account.data, market, maxPerTradeUsd: me.limits.maxPerTradeUsd });
+  // Your stock access: a buy it doesn't allow is off, with why. The API checks again.
+  const profile = useStockProfile();
+  const guide = useStockLevels();
+  const locked = q && profile.data && guide.data ? lockedReason(q.kind, profile.data, guide.data) : null;
+  const order = useStockOrder({ symbol, name: q?.name ?? name, price, account: account.data, market, maxPerTradeUsd: me.limits.maxPerTradeUsd, locked });
   const refresh = usePullToRefresh(() => {
     void account.refresh();
+    void profile.refresh();
+    void guide.refresh();
     void invalidate('stockQuotes', 'stockHistory');
-  }, account.refreshing || quote.refreshing);
+  }, account.refreshing || quote.refreshing || profile.refreshing || guide.refreshing);
 
   if (stocksAreOff(account.error)) {
     return (

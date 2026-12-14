@@ -12,8 +12,9 @@ import { shared } from './parts';
 import { FormSkeleton } from './skeletons';
 
 /**
- * What the five risk levels mean, side by side: read only. Every strategy has a level; customers don't pick one for
- * themselves (owner, 2026-12-05). Tap a level to read who it suits.
+ * What the five risk levels mean for crypto strategies, side by side: read only. Every strategy has a level; for crypto,
+ * customers don't pick one for themselves (owner, 2026-12-05). Stocks use the customer's own level, from the quiz
+ * (decisions 7 and 18; Account's StockLevelScreen). Tap a level to read who it suits.
  */
 export function LevelScreen() {
   const q = useApi('riskLevels', api.getRiskLevels);
@@ -33,7 +34,10 @@ export function LevelScreen() {
                     Every strategy has a risk level, from Cash-first (the smallest ups and downs) to Explorer (the biggest). Its level sets how much it keeps
                     in cash, the most it puts in one coin, which coins it buys, and the biggest fall to expect from its best.
                   </Text>
-                  <Text style={[text.body, shared.gap8]}>You don’t set a level for yourself: pick the strategies whose level suits you.</Text>
+                  <Text style={[text.body, shared.gap8]}>
+                    For crypto you don’t set a level for yourself: pick the strategies whose level suits you. Stocks use your own level, from a short quiz
+                    (Account, Stock risk level).
+                  </Text>
                 </Card>
               </Section>
               <Section n="02" title="The five side by side">

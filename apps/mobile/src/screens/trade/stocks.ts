@@ -32,7 +32,8 @@ export function whenItFills(m: MarketHours | undefined): string {
   return m.isOpen ? 'It fills at the market price, in a moment.' : `The market is closed, so it waits and fills when it opens (${nyTime(m.nextOpen)}).`;
 }
 
-/** Why an order can't be sent yet, or null. The server checks again (and the broker last). */
+/** Why an order can't be sent yet, or null. The server checks again (and the broker last). `locked`: why your
+ * stock access doesn't let you buy this one (access.ts lockedReason); selling is never locked. */
 export function stockOrderProblem(o: {
   side: Side;
   usd: number | null;
@@ -40,7 +41,9 @@ export function stockOrderProblem(o: {
   cash: number;
   heldUsd: number;
   maxPerTradeUsd?: number | null;
+  locked?: string | null;
 }): string | null {
+  if (o.side === 'buy' && o.locked) return o.locked;
   if (o.side === 'sell' && o.heldUsd <= 0) return "You don't hold any yet.";
   if (o.all) return null;
   if (o.usd === null || o.usd < MIN_STOCK_ORDER_USD) return `Enter an amount of at least ${formatUsd(MIN_STOCK_ORDER_USD, 0)}.`;

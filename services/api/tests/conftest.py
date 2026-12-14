@@ -126,6 +126,23 @@ def user(env: Env) -> TestClient:
     return env.device_client()
 
 
+# Stocks risk quiz answers (osprey_api/stocklevels.py QUIZ): all lowest (Cash-first), all middle (Steady), all highest
+# (Explorer: Standard access, so single stocks).
+QUIZ_CAREFUL = {"drop": "sell", "when": "year", "experience": "none", "income": "unsteady", "savings": "most",
+                "goal": "keep"}
+QUIZ_MIDDLE = {"drop": "wait", "when": "few_years", "experience": "funds", "income": "mostly", "savings": "some",
+               "goal": "grow"}
+QUIZ_EXPERIENCED = {"drop": "buy_more", "when": "later", "experience": "stocks", "income": "steady",
+                    "savings": "little", "goal": "most"}
+
+
+def take_quiz(client: TestClient, answers: dict[str, str]) -> dict[str, Any]:
+    r = client.post("/api/stocks/quiz", json={"answers": answers})
+    assert r.status_code == 200, r.text
+    out: dict[str, Any] = r.json()
+    return out
+
+
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
