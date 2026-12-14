@@ -1,7 +1,7 @@
 # Stocks plan
 
 How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
-Alpaca paper account (section 11, step 1). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
 real money.
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
@@ -313,7 +313,7 @@ rough.
 | # | Step | Rough tokens |
 |---|---|---|
 | 1 | **Stocks in Demo on Osprey's Alpaca paper account** (built, PR 1; owner's plan of 2026-12-14): coins become assets; the broker plug with an Alpaca adapter; stock prices, search and market hours from Alpaca; a stock's page with Buy / Sell in dollars; holdings and cash from Alpaca; stock trades in Activity; a stock broker card in Account | 700k–1.2M for steps 1 and 2 |
-| 2 | **Each customer connects their own Alpaca paper account** (Alpaca's sign-in, PR 2) | (with step 1) |
+| 2 | **Each customer connects their own Alpaca paper account** (built, PR 2): Alpaca's sign-in (paper), connect, status, disconnect in Account; the token encrypted on the server | (with step 1) |
 | 3 | Risk quiz, the five levels and the three access tiers | 200–300k |
 | 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
 | 5 | The five rules for stocks, in Nautilus | 400–600k |
@@ -328,7 +328,7 @@ About **2.9–4.7M tokens** in all.
 plus the data subscription.
 
 **Where things stand (2026-12-14):** the lab's Phase 0 brief is approved and merged; the lab is widening its
-multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App step 1 is built; step 2 is next.
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 and 2 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 3, the risk quiz, is next on the owner's OK.
 
 **Follow-ups from step 1:** the **staging copy** (decision 13) is left out: a second copy of the stack, with its six
 engines, does not fit the dev box's 2 GB of memory next to the first, so it needs a bigger box (a cost: owner's OK)

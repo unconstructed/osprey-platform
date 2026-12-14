@@ -17,7 +17,7 @@ from typing import Any
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
-from fakes import FakeAlpaca
+from fakes import FakeAlpaca, FakeOAuth
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -81,6 +81,7 @@ class Env:
     feed: FakeFeed
     privy: FakePrivy
     alpaca: FakeAlpaca
+    oauth: FakeOAuth
 
     @property
     def prices(self) -> PriceService:
@@ -109,13 +110,14 @@ class Env:
 
 @pytest.fixture
 def env(tmp_path: Path) -> Iterator[Env]:
-    clock, feed, privy, alpaca = FixedClock(T0), FakeFeed(), FakePrivy(), FakeAlpaca()
+    clock, feed, privy, alpaca, oauth = FixedClock(T0), FakeFeed(), FakePrivy(), FakeAlpaca(), FakeOAuth()
     settings = Settings(database_url=f"sqlite:///{tmp_path / 'test.db'}", privy_app_id=APP_ID,
                         engine_token=ENGINE_TOKEN, admin_token=ADMIN_TOKEN, dev_tools=True, run_scheduler=False,
-                        pretend_ach_seconds=20)
-    app = create_app(settings, clock, feed, privy.jwks, stock_market=alpaca, stock_broker=alpaca)
+                        pretend_ach_seconds=20, broker_token_key="test-broker-token-key")
+    app = create_app(settings, clock, feed, privy.jwks, stock_market=alpaca, stock_broker=alpaca,
+                     oauth=oauth)
     get_prices().refresh_quotes(clock.now())
-    yield Env(app, TestClient(app), clock, feed, privy, alpaca)
+    yield Env(app, TestClient(app), clock, feed, privy, alpaca, oauth)
 
 
 @pytest.fixture

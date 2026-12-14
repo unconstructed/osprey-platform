@@ -46,6 +46,7 @@ main() {
   # Secrets: made once, never printed. Delete a line and run this again to make a new one.
   add_secret_if_missing ENGINE_TOKEN
   add_secret_if_missing ADMIN_TOKEN
+  add_secret_if_missing BROKER_TOKEN_KEY # encrypts customers' broker tokens
   # Public settings. The money is pretend, so the dev tools are on.
   local app_id
   app_id=$(sed -n "s/^export const PRIVY_APP_ID = '\([^']*\)';.*/\1/p" "$src/apps/mobile/src/config.ts")

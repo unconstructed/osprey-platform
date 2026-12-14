@@ -84,6 +84,9 @@ export function kindTag(e: Pick<ActivityEntry, 'kind' | 'fill'>): string {
       return 'Stock buy';
     case 'stock_sell':
       return 'Stock sell';
+    case 'broker_connected':
+    case 'broker_disconnected':
+      return 'Broker';
     default:
       return 'Approval';
   }

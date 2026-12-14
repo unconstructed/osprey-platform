@@ -1,0 +1,59 @@
+"""Connect your own Alpaca paper account (connections.py): status, start, Alpaca's return, disconnect."""
+
+import html
+import logging
+from typing import Any
+
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
+
+from .. import connections
+from ..auth import CurrentUser, Db
+from ..broker import BrokerError
+from ..clock import get_clock
+from ..errors import ApiError
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+
+@router.get("/brokers/alpaca")
+def status(db: Db, user: CurrentUser) -> dict[str, Any]:
+    return connections.status(db, user.key)
+
+
+@router.post("/brokers/alpaca/connect")
+def connect(db: Db, user: CurrentUser) -> dict[str, str]:
+    """Where to send the customer: Alpaca's own sign-in page, for a paper account."""
+    return {"url": connections.start(db, user.key, get_clock().now())}
+
+
+@router.delete("/brokers/alpaca")
+def disconnect(db: Db, user: CurrentUser) -> dict[str, Any]:
+    connections.disconnect(db, user.key, get_clock().now())
+    return connections.status(db, user.key)
+
+
+@router.get("/brokers/alpaca/callback", response_class=HTMLResponse)
+def callback(db: Db, state: str = "", code: str = "", error: str = "") -> HTMLResponse:
+    """Alpaca sends the customer back here (the redirect address registered with Alpaca). No login header comes
+    with it: `state` says whose sign-in it was."""
+    if error or not code or not state:
+        return _page("Not connected", "The sign-in at Alpaca was cancelled or didn't finish. Try again from Osprey.")
+    try:
+        connections.finish(db, state, code, get_clock().now())
+    except ApiError as e:
+        return _page("Not connected", e.message, 400)
+    except BrokerError as e:
+        log.warning("alpaca sign-in failed: %s", e.status)
+        return _page("Not connected", e.message, 400)
+    return _page("Connected", "Your Alpaca paper account is connected. Go back to Osprey: your stock orders now go "
+                              "to your own paper account.")
+
+
+def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
+    t, b = html.escape(title), html.escape(body)
+    return HTMLResponse(
+        f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+        f"<title>{t}</title></head><body style='font-family:sans-serif;max-width:32em;margin:3em auto;padding:0 1em'>"
+        f"<h1>{t}</h1><p>{b}</p><p><a href='/'>Back to Osprey</a></p></body></html>", status_code=status)

@@ -139,6 +139,26 @@ class StockOrder(Base):
                 "filledPrice": float(self.filled_price) if self.filled_price is not None else None}
 
 
+class BrokerConnection(Base):
+    """A customer's own broker account, connected with the broker's sign-in. The token is encrypted (connections.py)
+    and never leaves the server. Disconnecting deletes the row."""
+
+    __tablename__ = "broker_connections"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    broker: Mapped[str] = mapped_column(String(20))  # alpaca
+    token_enc: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class BrokerSignIn(Base):
+    """One sign-in in progress: Alpaca sends `state` back with the customer, which says whose it is."""
+
+    __tablename__ = "broker_sign_ins"
+    state: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_key: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class TradeIntentRecord(Base):
     """Idempotency: one row per (signal_id, pool) or (source, source_id, decision key). A repeat is a no-op."""
 

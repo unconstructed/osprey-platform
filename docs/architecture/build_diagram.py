@@ -324,7 +324,8 @@ GROUPS = [
         I('db_snapshots', 'value_snapshots', 'account value every 5 minutes and after each trade', BUILT,
           store=True),
         I('db_platform', 'platform_settings', 'kill switch, halted strategies', BUILT, store=True),
-        I('db_stock_orders', 'stock_orders', "stock orders sent to Alpaca; Alpaca's record wins", BUILT, store=True),
+        I('db_stock_orders', 'stock_orders', 'and broker_connections (tokens, encrypted)',
+          BUILT, store=True),
     ]),
     G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.6), 2, [
         I('db_signals', 'signals', "the engines' signals and their decisions for each customer; unique ID", BUILT, store=True),
@@ -360,7 +361,8 @@ GROUPS = [
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
     G('alpaca', 'cash', 'Alpaca', "a stock broker; paper accounts only (Alpaca's pretend money)",
       (36.75, 22.75, 10.0, 2.25), 2, [
-          I('alp_paper', 'Paper trading', "orders, cash and holdings of Osprey's Demo account; the record", BUILT),
+          I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record",
+            BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and bars (IEX), hours, the stock list", BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
@@ -418,7 +420,7 @@ FLOWS = [
       via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'prices every 15 seconds; 5-minute candles; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
-    F('customer:bottom:0.97', 'alpaca:left', 'trade', 'stock orders, account and holdings; prices, hours, search',
+    F('customer:bottom:0.97', 'alpaca:left', 'trade', 'stock orders, holdings; prices, hours, search; sign-in tokens',
       BUILT, via=(21.7, 36.2), at=(24.0, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',

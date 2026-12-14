@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -19,6 +20,11 @@ log = logging.getLogger(__name__)
 PAPER_URL = "https://paper-api.alpaca.markets"
 DATA_URL = "https://data.alpaca.markets"
 FEED = "iex"  # the free feed
+# Alpaca's sign-in for outside apps (OAuth, "Alpaca Connect"). The token is asked of api.alpaca.markets (the only host
+# with /oauth/token); env=paper makes the customer pick a paper account, and orders still go only to PAPER_URL.
+AUTHORIZE_URL = "https://app.alpaca.markets/oauth/authorize"
+TOKEN_URL = "https://api.alpaca.markets/oauth/token"
+SCOPE = "account:write trading"
 TIMEOUT = 10
 
 
@@ -139,3 +145,30 @@ class AlpacaMarket:
             "timeframe": timeframe, "start": start.isoformat(), "end": end.isoformat(), "feed": FEED,
             "limit": 10000, "adjustment": "split"}) or {}
         return [(int(_t(b["t"]).timestamp()), float(b["c"])) for b in got.get("bars") or []]
+
+
+class AlpacaOAuth:
+    """Connecting a customer's own paper account. The client secret and the tokens stay on the server."""
+
+    def __init__(self, client_id: str, client_secret: str, redirect_uri: str,
+                 client: httpx.Client | None = None) -> None:
+        self.client_id, self._secret, self.redirect_uri = client_id, client_secret, redirect_uri
+        self.client = client or httpx.Client(timeout=TIMEOUT)
+
+    def authorize_url(self, state: str) -> str:
+        return AUTHORIZE_URL + "?" + urlencode({"response_type": "code", "client_id": self.client_id,
+                                               "redirect_uri": self.redirect_uri, "state": state, "scope": SCOPE,
+                                               "env": "paper"})
+
+    def exchange(self, code: str) -> str:
+        """The access token for a sign-in's code. Raises BrokerError (the code and secret are never in it)."""
+        got = _call(self.client, "POST", TOKEN_URL, data={
+            "grant_type": "authorization_code", "code": code, "client_id": self.client_id,
+            "client_secret": self._secret, "redirect_uri": self.redirect_uri})
+        token = (got or {}).get("access_token")
+        if not token:
+            raise BrokerError(400, "Alpaca didn't finish the sign-in. Try connecting again.")
+        return str(token)
+
+    def broker(self, token: str) -> AlpacaBroker:
+        return AlpacaBroker(token_headers(token))

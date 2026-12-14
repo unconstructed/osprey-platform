@@ -72,6 +72,10 @@ services:
       PRETEND_ACH_SECONDS: ${PRETEND_ACH_SECONDS:-}
       ALPACA_API_KEY_ID: ${ALPACA_API_KEY_ID:-} # unset: stocks are off
       ALPACA_API_SECRET_KEY: ${ALPACA_API_SECRET_KEY:-}
+      ALPACA_CLIENT_ID: ${ALPACA_CLIENT_ID:-} # unset: customers can't connect their own account
+      ALPACA_CLIENT_SECRET: ${ALPACA_CLIENT_SECRET:-}
+      ALPACA_REDIRECT_URI: ${ALPACA_REDIRECT_URI:-}
+      BROKER_TOKEN_KEY: ${BROKER_TOKEN_KEY:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000" # this machine only; reach it from elsewhere with a port forward or tunnel
     mem_limit: 384m

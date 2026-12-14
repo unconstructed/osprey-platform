@@ -99,6 +99,35 @@ shows the paper account's cash (100,000 USD at first, unless you changed it in A
 the keys in Alpaca and replace both lines. Every Demo user shares this one paper account until each customer can
 connect their own.
 
+## Stocks: let customers connect their own Alpaca paper account
+
+Without this, everyone's Demo stocks use Osprey's paper account (above). With it, Account, Stock broker shows
+**Connect with Alpaca**: the customer signs in on Alpaca's own page, picks a paper account, and their stock orders
+go there instead. Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
+by itself) and never reaches the app.
+
+1. In Alpaca's dashboard, open **OAuth Apps** (under your profile or the Connect / developer section) and create an
+   app. Paper-only use needs no approval from Alpaca.
+2. As its **redirect URI**, enter exactly `http://localhost:8000/api/brokers/alpaca/callback`. That address works on
+   your computer while the port forward is open (`Open the app on your computer`, above). Alpaca shows a **Client
+   ID** and a **Client Secret** (keep the secret page open until step 3).
+3. `sudo nano /opt/osprey/.env`, add, then save and leave as before:
+
+   ```
+   ALPACA_CLIENT_ID=...
+   ALPACA_CLIENT_SECRET=...
+   ```
+
+4. Run the install command again (it adds `BROKER_TOKEN_KEY` if missing), or `sudo docker compose up -d api`.
+
+**On a phone (Cloudflare tunnel):** Alpaca sends the customer back to the registered address, and the tunnel's
+address changes at each start. To connect from a phone, add `https://<tunnel address>/api/brokers/alpaca/callback`
+as a second redirect URI in Alpaca, put the same address in `.env` as `ALPACA_REDIRECT_URI=...`, and restart the API.
+A fixed public address (a domain, or a named Cloudflare tunnel) removes this step; it is not set up.
+
+*Not checked from here:* whether Alpaca accepts an `http://localhost` redirect URI. If it refuses one, use the
+tunnel's https address as above.
+
 ## Everyday commands
 
 In the Session Manager window, always from `/opt/osprey/src` (not `/opt/osprey`):
