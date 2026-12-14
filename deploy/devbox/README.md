@@ -80,18 +80,16 @@ log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
 
 1. Sign up or log in at alpaca.markets (free). At the top left, make sure you are in **Paper Trading** (not Live).
 2. On the paper dashboard's home page, under **API Keys**, choose **Generate New Keys** (or **Regenerate**). Alpaca
-   shows the **Key** and the **Secret**. The secret is shown **once**: keep this page open until step 4.
-3. In the Session Manager window: `sudo nano /opt/osprey/.env`. At the end, add two lines, pasting the values
-   (right-click pastes):
+   shows the **Key** and the **Secret**. The secret is shown **once**: keep this page open until step 3.
+3. In the Session Manager window, run the install command (above). While there is no key on the box, it asks for
+   the **Key** (starts with PK) and then the **Secret** (hidden as you paste; right-click pastes), saves them in
+   `/opt/osprey/.env` and carries on. Press Enter at the first question to skip. It only asks once; it accepts paper
+   keys only.
+4. When it finishes, open the app: Trade, Stocks.
 
-   ```
-   ALPACA_API_KEY_ID=PK...
-   ALPACA_API_SECRET_KEY=...
-   ```
-
-   Save with Ctrl-O, Enter, then leave with Ctrl-X. No third line is needed: the code always uses Alpaca's paper
-   trading address.
-4. Restart the API: `cd /opt/osprey/src && sudo docker compose up -d api`. Open the app: Trade, Stocks.
+To change the key later: `sudo nano /opt/osprey/.env`, delete the two `ALPACA_API_` lines (Ctrl-O, Enter, Ctrl-X),
+and run the install again. Or edit them in place and restart the API: `cd /opt/osprey/src && sudo docker compose up
+-d api`. The code always uses Alpaca's paper trading address.
 
 Check it worked: `sudo docker compose logs --tail 30 api` shows no "alpaca ... 401" lines, and Account, Stock broker
 shows the paper account's cash (100,000 USD at first, unless you changed it in Alpaca). To reset the stock side, use
