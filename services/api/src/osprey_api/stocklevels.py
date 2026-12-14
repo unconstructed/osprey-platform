@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .broker import FINAL, Asset
 from .errors import bad_request
-from .models import StockOrder, StockProfile, iso
+from .models import StockMixOrder, StockOrder, StockProfile, iso
 from .money import to_cents
 from .risklevels import get_level, level_ids
 
@@ -106,8 +106,9 @@ LEVEL_ACCESS: dict[str, Access] = {"cash-first": "training", "steady": "training
 HOLDING_CAP_PCT = 50  # placeholder
 TIERS: dict[Access, dict[str, Any]] = {
     "training": {"name": "Training wheels",
-                 "summary": "Only the index funds on Osprey’s list (like SPY, VOO and BND), at most "
-                            f"{HOLDING_CAP_PCT}% of your stock money in any one, and one trade a day in each.",
+                 "summary": "Only the index funds on Osprey’s list (like SPY, VOO and BND). By hand, at most "
+                            f"{HOLDING_CAP_PCT}% of your stock money in any one and one trade a day in each. Stock "
+                            "mixes trade with Approve each trade.",
                  "kinds": ["fund"], "holdingCapPct": HOLDING_CAP_PCT, "tradesPerDayPerHolding": 1,
                  "placeholderFields": ["holdingCapPct", "tradesPerDayPerHolding", "kinds"]},
     "standard": {"name": "Standard",
@@ -200,8 +201,9 @@ def normalize_typed(s: str) -> str:
 
 # --- the checks on a stock order (stocks.place) ---
 
-# An order that is done: final at the broker, or failed (it never got there). Any other is still open: waiting for
-# the broker (for the market to open, say) or, UNSURE, sent with its answer lost, so it may or may not be there.
+# An order that is done: final at the broker (or no longer followed: stocks.untrack), or failed (it never got there).
+# Any other is still open: waiting for the broker (for the market to open, say) or, UNSURE, sent with its answer
+# lost, so it may or may not be there.
 NOT_OPEN = (*FINAL, "failed")
 UNSURE = ("sending", "unknown")
 
@@ -216,15 +218,11 @@ def counts_orders(profile: StockProfile | None, now: datetime) -> bool:
     return tier["tradesPerDayPerHolding"] is not None or tier["holdingCapPct"] is not None
 
 
-def check_kind(session: Session, profile: StockProfile | None, user_key: str, asset: Asset, side: str,
-               now: datetime) -> None:
-    """Raises 400 `locked` for a buy your access doesn't allow, and `one_a_day` for a second trade in one holding
-    under Training wheels (buys and sells): one sent today (New York), or one still waiting for the broker, whatever
-    its day, so orders queued for one open can't stack up. Sells are never locked, so nobody is trapped in a holding."""
-    from .stocks import NEW_YORK
-
-    access = access_of(profile, now)
-    tier = TIERS[access]
+def check_locked(profile: StockProfile | None, asset: Asset, side: str, now: datetime) -> None:
+    """Raises 400 `locked` for a buy your access doesn't allow. Sells are never locked, so nobody is trapped in a
+    holding. Stock mixes' legs are checked with this alone: the holding cap and one trade a day are for hand orders
+    (owner, 2026-12-14)."""
+    tier = TIERS[access_of(profile, now)]
     kind = kind_of(asset.symbol, asset.name)
     if side == "buy" and kind not in tier["kinds"]:
         if kind == "leveraged":
@@ -237,13 +235,30 @@ def check_kind(session: Session, profile: StockProfile | None, user_key: str, as
         raise bad_request("locked", f"{get_level(profile.level)['name']} holds funds on Osprey’s list only. Single "
                                     f"stocks and other funds unlock at {_first_standard_name()}: change your stock "
                                     "level or unlock God mode in Account.")
+
+
+def hand_orders() -> Any:
+    """A filter for stock orders sent by hand: an order a stock mix sent (stock_mix_orders) doesn't count toward the
+    hand-order checks below."""
+    return StockOrder.id.not_in(select(StockMixOrder.order_id))
+
+
+def check_kind(session: Session, profile: StockProfile | None, user_key: str, asset: Asset, side: str,
+               now: datetime) -> None:
+    """Raises 400 `locked` for a buy your access doesn't allow (check_locked), and `one_a_day` for a second hand
+    trade in one holding under Training wheels (buys and sells): one sent today (New York), or one still waiting for
+    the broker, whatever its day, so orders queued for one open can't stack up."""
+    from .stocks import NEW_YORK
+
+    check_locked(profile, asset, side, now)
+    tier = TIERS[access_of(profile, now)]
     most = tier["tradesPerDayPerHolding"]
     if most is None:
         return
     day = datetime.combine(now.astimezone(NEW_YORK).date(), time(0), NEW_YORK)
     counted = session.execute(select(StockOrder.at, StockOrder.status).where(
         StockOrder.user_key == user_key, StockOrder.symbol == asset.symbol,
-        StockOrder.status.not_in(("rejected", "failed")),
+        StockOrder.status.not_in(("rejected", "failed")), hand_orders(),
         or_(StockOrder.at >= day, StockOrder.status.not_in(NOT_OPEN)))).all()
     if len(counted) < most:
         return
@@ -261,22 +276,28 @@ def check_kind(session: Session, profile: StockProfile | None, user_key: str, as
 def check_size(session: Session, profile: StockProfile | None, user_key: str, owner: str, asset: Asset,
                usd_cents: int, h: "Holdings", now: datetime) -> None:
     """Raises 400 `holding_cap` for a buy that takes one holding past the tier's share of the stock account's
-    equity (Training wheels only). Your holding counts your buys still waiting for the broker. On Osprey's shared
-    Demo account (owner "osprey"), which holds every Demo customer's shares, it is your own orders' shares only."""
+    equity (Training wheels only). Your holding counts your hand buys still waiting for the broker, and never the
+    shares your stock mixes hold. On Osprey's shared Demo account (owner "osprey"), which holds every Demo
+    customer's shares, it is your own hand orders' shares only."""
+    from .stockmix import in_mixes
+    from .stocks import cache_key
+
     tier = TIERS[access_of(profile, now)]
     pct = tier["holdingCapPct"]
     if pct is None:
         return
     pos = next((p for p in h.positions if p.symbol == asset.symbol), None)
     mine = list(session.scalars(select(StockOrder).where(
-        StockOrder.user_key == user_key, StockOrder.owner == owner, StockOrder.symbol == asset.symbol)))
+        StockOrder.user_key == user_key, StockOrder.owner == owner, StockOrder.symbol == asset.symbol,
+        hand_orders())))
     if pos is None:
         held = 0
     elif owner == "osprey":
         shares = sum(((o.filled_qty or 0) * (1 if o.side == "buy" else -1) for o in mine), Decimal(0))
         held = to_cents(min(max(shares, Decimal(0)), pos.qty) * pos.price)
     else:
-        held = to_cents(pos.market_value)
+        mixed = in_mixes(session, cache_key(owner, user_key)).get(asset.symbol, Decimal(0))
+        held = to_cents(max(pos.qty - mixed, Decimal(0)) * pos.price)
     held += sum(max(0, o.usd_cents - to_cents((o.filled_qty or 0) * (o.filled_price or 0)))
                 for o in mine if o.side == "buy" and o.status not in NOT_OPEN)
     cap = to_cents(h.account.equity) * pct // 100

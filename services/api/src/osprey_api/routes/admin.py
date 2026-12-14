@@ -4,10 +4,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import ledger
+from .. import ledger, stockmix
 from ..auth import Db
 from ..clock import get_clock
-from ..models import Subscription, set_setting
+from ..models import StockSubscription, Subscription, set_setting
 from .internal import known
 
 router = APIRouter()
@@ -30,17 +30,24 @@ def kill_switch(body: OnBody, db: Db) -> dict[str, bool]:
 
 @router.post("/admin/strategies/{slug}/halt")
 def halt(slug: str, body: HaltBody, db: Db) -> dict[str, bool]:
-    known(slug)
+    """A crypto strategy, or a stock mix (an Osprey mix's slug, or "own-stocks" for every own stock mix)."""
+    stock = stockmix.known_mix(slug)
+    if not stock:
+        known(slug)
     now = get_clock().now()
     set_setting(db, f"halted:{slug}", body.halted, now)
-    users = set(db.scalars(select(Subscription.user_key).where(Subscription.strategy == slug,
+    users = set(db.scalars(select(StockSubscription.user_key).where(StockSubscription.mix == slug,
+                                                                    StockSubscription.status != "stopped"))
+                if stock else
+                db.scalars(select(Subscription.user_key).where(Subscription.strategy == slug,
                                                                Subscription.status != "stopped")))
+    name = stockmix.name_of(slug) if stock else slug
+    again = (f"{name} can trade again from its next check in the market's hours." if stock else
+             f"{slug} can trade again. Trades it missed in the last 24 hours are made within 5 minutes.")
     for key in sorted(users):
         ledger.add_inbox(db, user_key=key, kind="strategy_halted", now=now,
                          title=f"A strategy you follow is {'on hold' if body.halted else 'running again'}",
-                         body=(f"{slug} is on hold for everyone while we check it. It won't trade until then; "
-                               "nothing was sold." if body.halted else
-                               f"{slug} can trade again. Trades it missed in the last 24 hours are made within 5 "
-                               "minutes."))
+                         body=(f"{name} is on hold for everyone while we check it. It won't trade until then; "
+                               "nothing was sold." if body.halted else again))
     db.commit()
     return {"ok": True}

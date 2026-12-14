@@ -1,18 +1,25 @@
 """The engine's endpoints (Bearer ENGINE_TOKEN, checked in main.py): signals in, model-account status, and the
-subscriptions it decides for with their own settings (the list out, its decisions in)."""
+subscriptions it decides for with their own settings (the list out, its decisions in). The stock mixes' engine
+(engine-stocks) uses the same two: its work list is "stock-mix" (stockmix.work), and its decisions are told apart by
+their ids. engine-stocks also reads daily bars through the API (it never holds a broker key) and runs Test it first
+(stocktests.py): it claims a test, then posts its result or the reason it couldn't run."""
 
-from datetime import UTC, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from osprey_strategies import by_slug
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from .. import stockmix, stocktests
 from ..auth import Db
+from ..broker import BrokerError
 from ..clock import get_clock
-from ..errors import bad_request, not_found
+from ..errors import ApiError, bad_request, not_found
 from ..risklevels import TRADE_COINS
+from ..stocks import DAILY_MAX_SESSIONS, NEW_YORK, get_stocks
 from ..trading import decisions, signals
 
 router = APIRouter()
@@ -61,8 +68,9 @@ def utc(t: datetime) -> datetime:
 
 
 def known(slug: str) -> None:
+    """A crypto strategy that sends signals and has a model account."""
     try:
-        if by_slug(slug).spec.own:  # your own mix is decided by the API, never by the engine
+        if by_slug(slug).spec.own:  # your own mix has neither: the engine decides it per subscription (decisions.py)
             raise KeyError(slug)
     except KeyError:
         raise not_found(f"No strategy called {slug!r}.") from None
@@ -95,7 +103,10 @@ def post_model_account(slug: str, body: ModelAccountBody, db: Db) -> dict[str, b
 @router.get("/internal/strategies/{slug}/work")
 def get_work(slug: str, db: Db) -> dict[str, list[dict[str, Any]]]:
     """Every running subscription of this strategy on its own settings (Your own mix: all of them), with the
-    decide() state kept for it. The engine decides for each and posts what changed to /internal/decisions."""
+    decide() state kept for it. The engine decides for each and posts what changed to /internal/decisions.
+    "stock-mix": the stock mixes to decide for this session (stockmix.work), each with asOf and its book."""
+    if slug == stockmix.ENGINE_SLUG:
+        return {"subscriptions": stockmix.work(db, get_clock().now())}
     try:
         by_slug(slug)
     except KeyError:
@@ -111,7 +122,97 @@ def post_decisions(body: DecisionsBody, db: Db) -> dict[str, int]:
             raise bad_request("bad_targets", "Target shares must be from 0 to 1 and add up to at most 1.")
         if d.targets is not None and not d.reason:
             raise bad_request("no_reason", "A decision with targets needs its reason.")
-    applied, dropped = decisions.take(db, [decisions.DecisionIn(
-        subscription_id=d.subscriptionId, rev=d.rev, state=d.state, targets=d.targets, reason=d.reason,
-        at=utc(d.at)) for d in body.decisions], get_clock().now())
+    now = get_clock().now()
+    taken = [decisions.DecisionIn(subscription_id=d.subscriptionId, rev=d.rev, state=d.state, targets=d.targets,
+                                  reason=d.reason, at=utc(d.at)) for d in body.decisions]
+    stock = stockmix.run_ids(db, [d.subscription_id for d in taken])
+    applied, dropped = decisions.take(db, [d for d in taken if d.subscription_id not in stock], now)
+    if stock:
+        more = stockmix.take(db, [d for d in taken if d.subscription_id in stock], now)
+        applied, dropped = applied + more[0], dropped + more[1]
     return {"applied": applied, "dropped": dropped}
+
+
+# --- engine-stocks: daily bars and Test it first ---
+
+SYMBOL = re.compile(r"[A-Z][A-Z0-9.]{0,9}")
+DAILY_MAX_SYMBOLS = 40  # a test's 30 holdings, SPY and BIL, with room
+
+
+@router.get("/internal/stocks/daily")
+def get_daily(symbols: str = Query(min_length=1, max_length=500), end: date = Query(),
+              sessions: int = Query(ge=1, le=DAILY_MAX_SESSIONS)) -> dict[str, Any]:
+    """Each symbol's last `sessions` closed sessions up to `end` (asOf: `end`, or yesterday in New York if that is
+    earlier), adjusted for splits and dividends: {asOf, bars: {SYM: [[date, open, high, low, close], ...]},
+    missing: [SYM]}."""
+    wanted = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    if not wanted or len(wanted) > DAILY_MAX_SYMBOLS or not all(SYMBOL.fullmatch(s) for s in wanted):
+        raise bad_request("bad_symbols", f"Ask for 1 to {DAILY_MAX_SYMBOLS} symbols, separated by commas.")
+    now = get_clock().now()
+    last = min(end, now.astimezone(NEW_YORK).date() - timedelta(days=1))
+    try:
+        got = get_stocks().daily(wanted, last, sessions, now)
+    except BrokerError as e:
+        raise ApiError(503, "broker_unavailable", e.message) from None
+    return {"asOf": last.isoformat(),
+            "bars": {s: [[b.day.isoformat(), b.open, b.high, b.low, b.close] for b in bars] for s, bars in got.items()},
+            "missing": [s for s in wanted if s not in got]}
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class StockTestMeasures(_Strict):
+    endUsd: float = Field(ge=0)
+    yearlyPct: float
+    worstDropPct: float = Field(ge=0, le=100)  # the fall from the high, as a positive percent
+    worstDropFrom: date  # the high's session
+    worstDropTo: date  # the low's session
+
+
+class StockTestPoint(_Strict):
+    at: date
+    mix: float = Field(ge=0)
+    sp500: float = Field(ge=0)
+
+
+class StockTestShort(_Strict):
+    symbol: str = Field(min_length=1, max_length=12)
+    since: date
+
+
+class StockTestResultBody(_Strict):
+    """StockTestResult in packages/shared/src/api.ts. Dates are New York session dates (YYYY-MM-DD)."""
+
+    from_: date = Field(alias="from")
+    to: date
+    years: float = Field(gt=0, le=50)
+    startUsd: float = Field(gt=0)
+    mix: StockTestMeasures
+    sp500: StockTestMeasures
+    points: list[StockTestPoint] = Field(max_length=2000)
+    shortHistory: list[StockTestShort] = Field(max_length=40)
+    trades: int = Field(ge=0)
+    costBps: float = Field(ge=0)
+
+
+class StockTestAnswer(_Strict):
+    result: StockTestResultBody | None = None
+    error: str | None = Field(default=None, min_length=1, max_length=500)  # shown to the customer as it is
+
+
+@router.post("/internal/stocks/tests/claim")
+def claim_test(db: Db) -> dict[str, Any]:
+    """The next Test it first to run, held for 3 minutes: {test: {id, settings, end} | null}."""
+    t = stocktests.claim(db, get_clock().now())
+    return {"test": stocktests.claim_json(t) if t is not None else None}
+
+
+@router.post("/internal/stocks/tests/{test_id}")
+def post_test(test_id: str, body: StockTestAnswer, db: Db) -> dict[str, bool]:
+    """A claimed test's result, or its error. ok false: the test was never claimed or is already done."""
+    if (body.result is None) == (body.error is None):
+        raise bad_request("bad_answer", "Send the test's result or its error, not both.")
+    result = body.result.model_dump(mode="json", by_alias=True) if body.result is not None else None
+    return {"ok": stocktests.finish(db, test_id, get_clock().now(), result=result, error=body.error)}

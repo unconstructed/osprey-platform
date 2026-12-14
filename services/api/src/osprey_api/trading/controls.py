@@ -28,15 +28,19 @@ def pause_everything(session: Session, user: User, now: datetime, reason: str = 
                      detail: str | None = None) -> None:
     """Stops all automatic trading. By the user (reason "user"), it also cancels waiting trades and turns off the
     auto-trading permission. Loss-limit pauses ("daily_loss_limit", "weekly_loss_limit") only pause. Nothing is
-    sold. Does not commit."""
+    sold. When the user runs stock mixes it commits part way (stockmix.skip_waiting commits the pause with their skipped
+    rebalances, under each paper account's lock); the caller commits the rest."""
     if user.paused and user.pause_reason == reason:
         return
     user.paused, user.pause_reason, user.paused_at = True, reason, now
     if reason == "user":
+        from .. import stockmix
+
         cancelled = approvals.cancel_pending(session, user.key, now, "Cancelled when you paused everything.")
         for a in reversed(cancelled):  # a strategy's waiting trade is asked again after Resume (newest noted last)
             catchup.note_cancelled(session, a, now)
-        n = len(cancelled)
+        # A stock mix's waiting rebalance is skipped too: the mix asks again in a later session if it's still off.
+        n = len(cancelled) + stockmix.skip_waiting(session, user.key, now, "Cancelled when you paused everything.")
         revoked = revoke_permission(session, user.key, now, "Turned off when you paused everything.")
         parts = ["No automatic trades will run until you resume."]
         if n:

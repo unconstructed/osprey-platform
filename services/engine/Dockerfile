@@ -1,7 +1,8 @@
-# Osprey engine: one placeholder strategy per container (pretend model account). Build from the repo root:
+# Osprey engine: one placeholder strategy per container (pretend model account), or STRATEGY=stock-mix for
+# engine-stocks (every stock mix, and Test it first). Build from the repo root:
 #   docker build -f services/engine/Dockerfile -t osprey-engine .
 #   docker run --rm -e STRATEGY=steady-mix -e API_URL=http://api:8000/api -e ENGINE_TOKEN=... osprey-engine
-# compose.yaml at the repo root runs three of them next to the API.
+# compose.yaml at the repo root runs seven of them next to the API.
 
 # 1. The Python packages, installed with uv (from PyPI, pinned) into /app/.venv.
 FROM python:3.13-slim AS build

@@ -1,11 +1,13 @@
-# The whole testnet alpha on one Linux box (pretend money only): Postgres, the API serving the web app, and one
-# engine per strategy (six: our five and Your own mix). Settings and passwords come from .env next to this file
+# The whole testnet alpha on one Linux box (pretend money only): Postgres, the API serving the web app, and seven
+# engines (our five crypto strategies, Your own mix, and engine-stocks for every stock mix). Settings and passwords
+# come from .env next to this file
 # (git-ignored; the names are in .env.example). Run from the repo root:
 #   docker compose up -d --build     then open http://localhost:8000
 # The AWS dev box runs this file through deploy/devbox/install.sh.
-# Memory limits (about 2.7 GB in all, far above what is used) fit the dev box's 2 GB plus 2 GB swap next to its
+# Memory limits (about 3.1 GB in all, far above what is used) fit the dev box's 2 GB plus 2 GB swap next to its
 # Valkey. Measured with docker stats: Postgres about
-# 60 MB, the API about 90 MB, each engine 95 to 115 MB (about 150 MB at most in longer runs).
+# 60 MB, the API about 90 MB, each engine 95 to 115 MB (about 150 MB at most in longer runs). engine-stocks idles at
+# about 105 MB; a Test it first of 30 holdings over 10 years takes it to about 285 MB (measured locally, RSS).
 
 x-logging: &logging # keep at most 30 MB of logs per container
   driver: json-file
@@ -112,7 +114,7 @@ services:
   engine-own-mix:
     <<: *engine
     environment: { <<: *engine-env, STRATEGY: own-mix }
-    healthcheck:
+    healthcheck: &alive
       test:
         - CMD
         - python
@@ -124,6 +126,16 @@ services:
       timeout: 10s
       retries: 3
       start_period: 3m
+
+  # The stock mixes (the five Osprey stock mixes and Your own stock mix): one engine decides them all once a
+  # session on daily bars it reads through the API, and runs Test it first. No model account. Healthy as
+  # engine-own-mix: the API answered it with its list in the last 2 minutes. Its own limit: a test can take it to
+  # about 285 MB.
+  engine-stocks:
+    <<: *engine
+    environment: { <<: *engine-env, STRATEGY: stock-mix }
+    mem_limit: 384m
+    healthcheck: *alive
 
   # Optional public https address for the web app (a free Cloudflare quick tunnel; a new address each start).
   # Start it with: docker compose --profile tunnel up -d tunnel   (deploy/devbox/tunnel.sh prints the address)

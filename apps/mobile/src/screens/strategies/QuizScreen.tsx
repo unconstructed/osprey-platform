@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useRun, useStockLevels, useStockProfile } from '../../api/hooks';
+import { useRun, useStockLevels, useStockMixes, useStockProfile } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Appear, Button, Card, Loaded, Meta, Section, TextButton } from '../../components/ui';
@@ -15,6 +15,7 @@ import { color, duration, ease, shadow, text } from '../../theme';
 import { accessNow, levelName, tierOf } from '../trade/access';
 import { LevelReading, OptionRow, ReadoutStrip, shared } from './parts';
 import { FormSkeleton } from './skeletons';
+import { mixForLevel } from './stockMixes';
 
 // The stocks risk quiz (docs/stocks-plan.md section 4): an intro, six questions one at a time, then the level Osprey
 // suggests. One route whose content changes by step, like SubscribeScreen. The API scores the answers and sets your
@@ -197,6 +198,9 @@ function QuizResult({ guide, profile }: { guide: StockLevels; profile: StockProf
   const level = profile.level ?? profile.suggested ?? 'steady';
   const name = levelName(guide, level);
   const tier = tierOf(guide, accessNow(profile));
+  // The Osprey stock mix of this level: the way on from here.
+  const mixes = useStockMixes();
+  const mix = mixForLevel(mixes.data, level);
   useEffect(() => {
     announce(`We suggest ${name}`);
   }, [name]);
@@ -205,7 +209,16 @@ function QuizResult({ guide, profile }: { guide: StockLevels; profile: StockProf
     haptics.success();
   }, []);
   return (
-    <ScreenFrame title="Risk quiz" pinned={<Button label="Done" variant="primary" onPress={nav.back} />}>
+    <ScreenFrame
+      title="Risk quiz"
+      pinned={
+        mix ? (
+          <Button label={`See the ${mix.name}`} variant="primary" onPress={() => nav.reset({ name: 'stockMix', slug: mix.slug })} />
+        ) : (
+          <Button label="Done" variant="primary" onPress={nav.back} />
+        )
+      }
+    >
       <Section n="01" title="Your level" hint={<Hint id="stockLevel" />}>
         <Card padded>
           <LevelReading level={level} name={name} label="We suggest" hero />
@@ -223,6 +236,7 @@ function QuizResult({ guide, profile }: { guide: StockLevels; profile: StockProf
         </Appear>
         {/* Back to the tab's start, then the level screen: never a second copy of it under this one. */}
         <Button label="Pick another level" variant="secondary" onPress={() => nav.reset({ name: 'stockLevel' })} style={shared.gap16} />
+        {mix ? <Button label="Done" variant="ghost" onPress={nav.back} style={shared.gap8} /> : null}
       </Section>
     </ScreenFrame>
   );

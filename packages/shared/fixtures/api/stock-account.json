@@ -3,12 +3,14 @@
   "owner": "osprey",
   "ownerName": "Osprey's Demo account",
   "cash": 99950.0,
+  "freeCash": 99950.0,
   "equity": 100000.0,
   "positions": [
     {
       "symbol": "AAPL",
       "name": "Apple Inc. Common Stock",
       "qty": 0.25,
+      "inMixesQty": 0.0,
       "valueUsd": 50.0,
       "avgPrice": 200.0,
       "price": 200.0,

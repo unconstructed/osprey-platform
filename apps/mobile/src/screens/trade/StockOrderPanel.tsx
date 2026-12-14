@@ -9,7 +9,7 @@ import { AmountField, Button, ConfirmSheet, ErrorBox, Segmented, Skeleton } from
 import { checkAmount, formatUsd } from '../../lib/format';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
-import { heldValue, MIN_STOCK_ORDER_USD, orderStatus, stockOrderProblem, whenItFills } from './stocks';
+import { freeShares, MIN_STOCK_ORDER_USD, orderStatus, stockOrderProblem, whenItFills } from './stocks';
 
 // Buy or sell a stock in dollars (fractions of a share allowed) in the paper account: Review, then Confirm in a
 // sheet, then POST /stocks/orders. A market order: placed while the market is closed it waits for the open, and the
@@ -54,11 +54,12 @@ export function useStockOrder({
   const [result, setResult] = useState<{ order: StockOrder } | { error: string } | null>(null);
 
   const buying = side === 'buy';
-  const held = heldValue(account, symbol);
+  // Only what isn't in your stock mixes can be sold by hand, and only free stock cash spent.
+  const held = freeShares(account, symbol);
   const sellAll = !buying && all;
   const usd = sellAll ? held.usd : checkAmount(amount, { min: MIN_STOCK_ORDER_USD }).usd;
-  const cash = account?.cash ?? 0;
-  const problem = account ? stockOrderProblem({ side, usd, all: sellAll, cash, heldUsd: held.usd, maxPerTradeUsd, locked }) : null;
+  const cash = account?.freeCash ?? 0;
+  const problem = account ? stockOrderProblem({ side, usd, all: sellAll, cash, heldUsd: held.usd, maxPerTradeUsd, locked, inMixes: held.inMixes > 0 }) : null;
   const order = result && 'order' in result ? result.order : null;
 
   const set = (next: string) => {
@@ -83,7 +84,7 @@ export function useStockOrder({
     }
   };
 
-  const what = sellAll ? `Sell all your ${symbol}` : usd !== null ? `${buying ? 'Buy' : 'Sell'} ${formatUsd(usd)} of ${symbol}` : `${buying ? 'Buy' : 'Sell'} ${symbol}`;
+  const what = sellAll ? (held.inMixes > 0 ? `Sell your free ${symbol}` : `Sell all your ${symbol}`) : usd !== null ? `${buying ? 'Buy' : 'Sell'} ${formatUsd(usd)} of ${symbol}` : `${buying ? 'Buy' : 'Sell'} ${symbol}`;
   const action = (
     <>
       <Button
@@ -110,7 +111,7 @@ export function useStockOrder({
         <Readout
           lines={[
             { label: name, value: price !== undefined ? `${formatUsd(price)} a share now` : 'Price not known yet' },
-            sellAll ? { label: 'You sell', value: `every share (about ${formatUsd(held.usd)})`, strong: true } : { label: buying ? 'You spend' : 'You sell', value: formatUsd(usd ?? 0), strong: true },
+            sellAll ? { label: 'You sell', value: `${held.inMixes > 0 ? 'every free share' : 'every share'} (about ${formatUsd(held.usd)})`, strong: true } : { label: buying ? 'You spend' : 'You sell', value: formatUsd(usd ?? 0), strong: true },
             { label: 'Fee', value: 'None (Alpaca paper)' },
           ]}
         />
@@ -145,7 +146,7 @@ export function useStockOrder({
       />
       <View style={styles.gap16}>
         <AmountField
-          label={buying ? 'Dollars to spend' : sellAll ? 'Everything you hold, about' : 'Dollars to sell'}
+          label={buying ? 'Dollars to spend' : sellAll ? (held.inMixes > 0 ? 'Everything you can sell, about' : 'Everything you hold, about') : 'Dollars to sell'}
           value={sellAll ? held.usd.toFixed(2) : amount}
           onChange={(t) => set(t)}
           min={sellAll ? undefined : MIN_STOCK_ORDER_USD}
@@ -171,7 +172,7 @@ export function useStockOrder({
           <Readout lines={[{ label: buying ? 'You get about' : 'You sell about', value: `${(usd / price).toFixed(4)} shares`, strong: true }]} />
         ) : null}
         <Text style={[text.fine, styles.gap8]}>
-          {buying ? `Stock cash ${formatUsd(cash)}. Fractions of a share are fine.` : `You hold ${held.qty} shares (${formatUsd(held.usd)})`}
+          {buying ? `Free cash ${formatUsd(cash)}. Fractions of a share are fine.` : (held.line ?? `You hold ${held.qty} shares (${formatUsd(held.usd)})`)}
         </Text>
         <Text style={[text.fine, styles.gap4]}>{whenItFills(market)}</Text>
       </View>

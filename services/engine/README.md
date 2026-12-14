@@ -1,11 +1,11 @@
 # osprey-engine
 
 The Osprey testnet alpha engine: one NautilusTrader `LiveNode` per **placeholder** strategy (not tested by the lab),
-trading a **pretend** model account, and one for Your own mix (`own-mix`, no model account). The engine is the only
-place a strategy decides: for its model account, and for every customer on their own settings. No real money, no
-keys.
+trading a **pretend** model account, one for Your own mix (`own-mix`, no model account), and **engine-stocks**
+(`stock-mix`) for every stock mix (below). The engine is the only place a strategy decides: for its model account,
+and for every customer on their own settings. No real money, no keys.
 
-Each process:
+Each crypto process:
 
 - warms up from Coinbase's public REST candles (`api.exchange.coinbase.com`, 5-minute bars, `history_hours` of the
   strategy plus an hour);
@@ -25,7 +25,8 @@ uv sync
 API_URL=http://localhost:8000/api ENGINE_TOKEN=... uv run python -m osprey_engine --strategy steady-mix
 ```
 
-Strategies: `cash-first-mix`, `steady-mix`, `dip-buy-btc`, `momentum-bold`, `momentum-explorer`. Stop with Ctrl-C (the Docker image uses SIGINT as its stop
+Strategies: `cash-first-mix`, `steady-mix`, `dip-buy-btc`, `momentum-bold`, `momentum-explorer`, `own-mix`, and
+`stock-mix` (engine-stocks). Stop with Ctrl-C (the Docker image uses SIGINT as its stop
 signal). Docker, from the repo root:
 
 ```sh
@@ -72,13 +73,48 @@ token or body). The engine never stops because of the API.
 - **First trade.** The warm-up decision trades as soon as every coin has a live price (normally within a second).
   A refused model-account order is tried again at the next bar close.
 
+## engine-stocks (`--strategy stock-mix`)
+
+One process for the five Osprey stock mixes and Your own stock mix (`stocks.py`), on daily bars. Placeholder
+mixes; pretend money on Alpaca paper accounts. It never holds a broker key: the API owns the books, the trading
+window, the risk checks and the orders, and reads Alpaca's daily bars for it.
+
+- A bare Nautilus `LiveNode` (no data or execution client) runs `StockHost`, a strategy with a 5-second timer. Each
+  tick it takes the outbox's newest work list (`GET /internal/strategies/stock-mix/work`: each running mix with its
+  settings, state, `asOf` and its book at the last close) and `StockDesk` calls `stock_mix.decide()` once per
+  (run, rev) with SPY's closes up to `asOf`. Every decision goes to `POST /internal/decisions`; a quiet session is
+  sent too, with `targets: null`, so its state (month, drop guard) is kept and the run is done for the session. A
+  run still listed with the same rev 15 minutes on is decided again (same inputs, same decision).
+- `StockWorker`, a thread, does the network work so the timer never waits: SPY's last 240 closes for each new
+  `asOf` (`GET /internal/stocks/daily`; a run waits while it has fewer than 220), and Test it first: every 5 s
+  `POST /internal/stocks/tests/claim`, then the test's daily bars (its holdings, BIL with gain protection, SPY;
+  2,820 sessions), the run, and `POST /internal/stocks/tests/{id}` with the result or the reason it couldn't run.
+  One test at a time. A broker or network problem posts nothing: the API offers the test again.
+- **Test it first** (`stocktest.py`): a Nautilus `BacktestEngine` with the same `decide()`. Each stock is a
+  synthetic currency pair (`S00X/USD`, ... by position: Nautilus's Equity holds whole shares only, and a ticker plus
+  X can clash with a coin Nautilus knows, like AVAX). It decides after each session's close on the book at that
+  close and trades at the next session's opening quote: sells first, buys when they have filled, sized to the cash.
+  Costs: 5 bp a side, 1 bp for SPY, QQQ and DIA (placeholders, lab `config/costs_stocks.yaml`). 10,000 USD,
+  10 years after a 220-session warm-up for the S&P 500's 200-day average, shorter when a holding is younger (it is
+  listed), and refused under a year ("Not enough history: XYZ has only 8 months of prices here."). The result:
+  end value, yearly return and worst drop for the mix and for SPY bought and held (1 bp in), weekly points from
+  10,000, the trades and the cost. It runs in the worker thread: rc9 can't run a backtest inside a LiveNode callback.
+  The data goes in a year at a time and closed orders are purged, so memory stays flat over 10 years.
+- Nautilus's logger serves the whole process, so this node logs at WARNING (a test's orders would fill the log);
+  the engine's own lines (each decision batch, each test) go through Python's logging at INFO.
+
 ## Memory
 
 Measured here (live smoke run, Linux x86-64): about 150 MB RSS for `steady-mix` (2 coins) and about 160 MB for
 `momentum-bold` (8 coins), flat over the run. Most of it is Nautilus itself (its Coinbase client loads all ~900
-Coinbase products); the bars are a few hundred KB. Six engines need roughly 0.6 to 1 GB on the 2 GB dev box
+Coinbase products); the bars are a few hundred KB. Six crypto engines need roughly 0.6 to 1 GB on the 2 GB dev box
 (six times the per-engine figures; not measured with all six running). Deciding for customers adds almost
 nothing: the work list is a few hundred bytes per subscription and one decision takes 0.01 to 0.06 ms.
+
+engine-stocks (measured here, RSS, against a stand-in API): about 105 MB idle. A Test it first of 30 holdings over
+10 years (about 6,700 trades) takes about 2 seconds and peaks at about 285 MB; afterwards the process stays near
+245 MB (Python and Nautilus keep the memory for the next test), and repeated tests stay at that level. A 5-holding
+test takes about 0.5 s. Its compose limit is 384 MB.
 
 ## Checks
 
@@ -90,6 +126,16 @@ uv run ruff check . && uv run mypy . && uv run pytest
   through a Nautilus `BacktestEngine` with the same `ModelAccountStrategy` class and checks its decisions equal
   `decide()` called directly, for each strategy; also that the backtest's model account holds the targets, and
   that a customer on their own settings (work list in, decisions out) gets exactly `decide()`'s decisions.
+- `tests/test_stock_desk.py`: engine-stocks' desk (each run and rev once, state-only decisions, a run waiting for
+  SPY), the host deciding from memory only, the worker (SPY once per session, one test at a time, results, errors,
+  retries, no token in logs), the outbox carrying it all, and `--strategy stock-mix`.
+- `tests/test_stock_test.py`: Test it first's measures on a known 30% fall, SPY bought and held, weekly points, a
+  young holding, the under-a-year refusal, and a test run from a thread while a LiveNode ticks.
+- `tests/test_stock_parity.py`: for each Osprey stock mix and an own mix with the drop guard, the backtest's
+  decisions equal a plain simulator's that calls `decide()` directly, and the frozen
+  `tests/fixtures/stock-mix-decisions.json`. The prices (`tests/fixtures/stock-daily.json`) are seeded synthetic
+  data, about 11 years with a 2008-like and a 2020-like fall; not real prices. Remake the decisions on purpose with
+  `uv run python tests/test_stock_parity.py`.
 - `tests/test_units.py`: bars and gap filling, warm-up paging, signal and status bodies, order planning, the desk
   (once per bar per subscription, waits for the API after a decision), and the outbox (httpx `MockTransport`,
   injected clock): retries, backoff, expiry, the work list, no token in logs.

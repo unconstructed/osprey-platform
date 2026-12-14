@@ -51,6 +51,10 @@ export const HINTS = {
     title: 'How much',
     body: 'This money moves from your free cash into the strategy’s own pot, and the strategy only ever trades with it. Stop the strategy and its cash and coins come back to your free pool.',
   },
+  stockHowMuch: {
+    title: 'How much',
+    body: 'It stays in your stock cash, kept for this mix; hand trades can’t use it. Stop the mix and its cash is free stock cash again; its shares stay yours to sell by hand.',
+  },
   howItTrades: {
     title: 'How it trades',
     body: 'Auto-trade makes trades on its own, inside your limits, once the auto-trading permission is on. Approve each trade asks you first, on Home: nothing trades until you tap Approve.',
@@ -74,6 +78,22 @@ export const HINTS = {
   stockQuiz: {
     title: 'The risk quiz',
     body: 'Six questions about your time, savings, experience and how you’d take a fall. Osprey suggests a level for stocks; you can pick another any time. Crypto isn’t affected.',
+  },
+  stockMixes: {
+    title: 'Osprey stock mixes',
+    body: 'Ready-made mixes of index funds, one per risk level. They rebalance themselves; with Approve each trade you OK every change.',
+  },
+  gainProtection: {
+    title: 'Gain protection',
+    body: 'When the S&P 500 closes below its 200-day average, part of the stocks moves to T-bills, and back when it closes above. It can sell after a fall and buy back higher.',
+  },
+  ownStockMix: {
+    title: 'Your own stock mix',
+    body: 'Pick funds and stocks and their shares, test the mix on real past prices, then start it. It rebalances the way Osprey’s mixes do.',
+  },
+  stockTestFirst: {
+    title: 'Test it first',
+    body: 'Runs your mix on real past prices, with trading costs, against the S&P 500. It is hypothetical: past results don’t promise future ones. Your own mix starts only after a test of exactly these holdings.',
   },
   stockLevel: {
     title: 'Your stock level',
@@ -113,7 +133,7 @@ export const HINTS = {
   },
   accessTiers: {
     title: 'Access',
-    body: 'Training wheels keeps you to the funds on Osprey’s list, caps each holding and allows one trade a day in each. Standard adds single stocks and other funds. God mode removes Osprey’s caps, after a 24-hour wait.',
+    body: 'Training wheels: the funds on Osprey’s list; by hand, a cap on each holding and one trade a day in each; stock mixes ask first. Standard adds single stocks and other funds. God mode removes Osprey’s caps, after a 24-hour wait.',
   },
   godMode: {
     title: 'God mode',

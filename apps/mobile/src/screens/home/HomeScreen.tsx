@@ -4,7 +4,7 @@ import { Animated, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollVi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, usePendingApprovals, useStockAccount } from '../../api/hooks';
+import { useAccount, useApi, usePendingApprovals, useStockAccount, useWaitingRebalances } from '../../api/hooks';
 import { AppBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
@@ -15,7 +15,6 @@ import { OrreryBackground, type Box, type Planet } from '../../components/Orrery
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { RangeKeys } from '../../components/RangeKeys';
 import { PillRoom, refreshControl } from '../../components/ScreenFrame';
-import { SignalCard } from '../../components/SignalCard';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
 import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD, Segmented } from '../../components/ui';
@@ -33,11 +32,13 @@ import { StockHoldingsCard } from '../trade/StocksPanel';
 import { combinedTotal, MARKETS, stocksAreOff, type Market } from '../trade/stocks';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
 import { BalanceSplit } from './BalanceSplit';
-import { homeCards, leadId } from './approvalCards';
+import { allCards, homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
 import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
 import { cashByPool, cryptoAndCash, justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
+import { useRebalanceActions } from './useRebalanceActions';
+import { WaitingCards } from './WaitingCards';
 
 // Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails. The
 // balance is one total of crypto Demo and the stock paper account, split on tap; holdings switch between the two.
@@ -85,6 +86,9 @@ export function HomeScreen() {
   const history = useValueHistory(range, account.data, bank.data?.transfers ?? (bank.error ? [] : undefined));
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
+  // Stock mixes' rebalances wait here too, with the crypto approvals (none while stocks are off).
+  const rebalances = useWaitingRebalances();
+  const stockActions = useRebalanceActions(rebalances.data, me.accountId);
   const permission = useApi('permission', api.getPermission);
   const subs = useApi('subscriptions', api.getSubscriptions);
   const strategies = useApi('strategies', api.getStrategies);
@@ -117,7 +121,7 @@ export function HomeScreen() {
         ? "The chart didn't load"
         : undefined;
 
-  const waiting = approvals.data?.length ?? 0;
+  const waiting = (approvals.data?.length ?? 0) + (rebalances.data?.length ?? 0);
   const setUp = setUpState({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data });
   const fresh = setUp === 'fresh';
   // Something set up while Home watched: a short "You're set up" (set while rendering, as React suggests for state
@@ -143,7 +147,7 @@ export function HomeScreen() {
   };
 
   // Pull to refresh (phones): everything on the page asks again.
-  const queries = [account, bank, approvals, permission, subs, strategies, rules, recurring, stockAccount];
+  const queries = [account, bank, approvals, rebalances, permission, subs, strategies, rules, recurring, stockAccount];
   const refresh = usePullToRefresh(
     () => {
       for (const q of queries) void q.refresh();
@@ -153,7 +157,8 @@ export function HomeScreen() {
     queries.some((q) => q.refreshing) || history.refreshing,
   );
   // The first card still waiting gets the orange Approve; the others are ink.
-  const shownApprovals = homeCards(actions.cards, HOME_APPROVALS);
+  const cards = useMemo(() => allCards(actions.cards, stockActions.cards), [actions.cards, stockActions.cards]);
+  const shownApprovals = homeCards(cards, HOME_APPROVALS);
   const lead = leadId(shownApprovals);
 
   // Where things sit on the page, so the background can be drawn around them.
@@ -186,24 +191,11 @@ export function HomeScreen() {
     >
       <Loaded q={approvals} label="Loading approvals" skeleton={<ApprovalSkeleton />} quiet={quiet}>
         {() =>
-          actions.cards.length === 0 ? (
+          cards.length === 0 ? (
             <Empty title="Nothing to approve" body="Anything set to Approve each trade asks here first, for your yes or no." />
           ) : (
             <View style={styles.stack}>
-              {shownApprovals.map((c) => (
-                <SignalCard
-                  key={c.approval.id}
-                  approval={c.approval}
-                  outcome={c.outcome}
-                  paused={paused}
-                  busy={!!actions.busy[c.approval.id]}
-                  note={actions.notes[c.approval.id]}
-                  primary={c.approval.id === lead}
-                  onApprove={() => void actions.approve(c.approval)}
-                  onSkip={() => void actions.skip(c.approval)}
-                  onDismiss={() => actions.dismiss(c.approval.id)}
-                />
-              ))}
+              <WaitingCards cards={shownApprovals} approvals={actions} rebalances={stockActions} paused={paused} lead={lead} />
               {waiting > HOME_APPROVALS ? (
                 <Button label={`See all ${waiting} waiting`} onPress={() => push({ name: 'approvals' })} />
               ) : null}

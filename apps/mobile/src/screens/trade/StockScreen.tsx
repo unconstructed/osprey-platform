@@ -13,7 +13,7 @@ import { lockedReason } from './access';
 import { PriceChart } from './CoinChart';
 import { useStockOrder } from './StockOrderPanel';
 import { StocksOff } from './StocksPanel';
-import { heldValue, marketText, stocksAreOff } from './stocks';
+import { heldValue, marketText, sharesText, stocksAreOff } from './stocks';
 
 const QUOTE_POLL_MS = 15_000;
 
@@ -65,8 +65,13 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
             const p = a.positions.find((x) => x.symbol === symbol);
             return (
               <Card style={styles.clip}>
-                <Row first label="Shares" detail={`${held.qty} ${symbol}${p ? ` · ${formatSignedUsd(p.gainUsd)} so far` : ''}`} value={formatUsd(held.usd)} />
-                <Row label="Stock cash" detail={`${a.broker}, ${a.ownerName}`} value={formatUsd(a.cash)} />
+                <Row
+                  first
+                  label="Shares"
+                  detail={`${held.qty} ${symbol}${p ? ` · ${formatSignedUsd(p.gainUsd)} so far` : ''}${p && p.inMixesQty > 0 ? ` · ${sharesText(p.inMixesQty)} in stock mixes` : ''}`}
+                  value={formatUsd(held.usd)}
+                />
+                <Row label="Free cash" detail={`${a.broker}, ${a.ownerName}${a.freeCash < a.cash - 0.005 ? ` · ${formatUsd(a.cash)} in all` : ''}`} value={formatUsd(a.freeCash)} />
               </Card>
             );
           }}

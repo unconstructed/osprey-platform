@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useToast } from '../state/toast';
-import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, getStockLevels, getStockProfile, toApiError } from './client';
+import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockSubscriptions, toApiError } from './client';
 
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
@@ -34,10 +34,14 @@ export type ApiKey =
   | 'stockHistory'
   | 'stockLevels'
   | 'stockProfile'
+  | 'stockMixes'
+  | 'stockSubscriptions'
+  | 'stockRebalances'
+  | 'stockTest'
   | 'broker';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
-export const POLL = { prices: 15_000, approvals: 20_000, inbox: 20_000, account: 30_000, me: 30_000 } as const;
+export const POLL = { prices: 15_000, approvals: 20_000, stockRebalances: 20_000, inbox: 20_000, account: 30_000, me: 30_000 } as const;
 
 export type Snapshot = { data: unknown; error: ApiError | undefined; fetching: boolean };
 type Entry = {
@@ -216,6 +220,15 @@ export function useStockProfile() {
   }, [onAt, refresh]);
   return q;
 }
+/** Osprey's five stock mixes. Fetched once: the catalog doesn't change while the app is open. */
+export const useStockMixes = () => useApi('stockMixes', getStockMixes);
+/** Your stock mixes (running, paused, the last few stopped), refreshed every 30 seconds while shown. */
+export const useStockSubscriptions = () => useApi('stockSubscriptions', getStockSubscriptions, { pollMs: POLL.account });
+/** Your stock mixes' rebalances, newest first (waiting, placing and the last few over), refreshed every 20 seconds:
+ * a run is "Trading now" while one of its rebalances is placing. */
+export const useStockRebalances = () => useApi('stockRebalances', () => getStockRebalances(), { pollMs: POLL.stockRebalances });
+/** Stock mix rebalances waiting for your OK, refreshed every 20 seconds. */
+export const useWaitingRebalances = () => useApi('stockRebalances:waiting', () => getStockRebalances('waiting'), { pollMs: POLL.stockRebalances });
 /** Approvals waiting for a yes or no, refreshed every 20 seconds. */
 export const usePendingApprovals = () => useApi('approvals:pending', () => getApprovals('pending'), { pollMs: POLL.approvals });
 /** The inbox (newest 50), refreshed every 20 seconds. */
@@ -225,7 +238,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
   'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
-  'stocks', 'stockOrders',
+  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions',
 ];
 
 /** True when the newest inbox message is one not seen before (not on the first load). */

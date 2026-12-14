@@ -1,4 +1,4 @@
-import type { Rule } from '@osprey/shared';
+import type { Rule, StockMixSettings } from '@osprey/shared';
 import type { ReactNode } from 'react';
 
 import { LevelScreen } from './LevelScreen';
@@ -6,6 +6,10 @@ import { QuizScreen } from './QuizScreen';
 import { RuleNewScreen } from './RuleNewScreen';
 import { RuleScreen } from './RuleScreen';
 import { RulesScreen } from './RulesScreen';
+import { StockBuildScreen } from './StockBuildScreen';
+import { StockMixScreen } from './StockMixScreen';
+import { StockRunScreen } from './StockRunScreen';
+import { StockStartScreen } from './StockStartScreen';
 import { StrategiesScreen } from './StrategiesScreen';
 import { StrategyScreen } from './StrategyScreen';
 import { SubscribeScreen } from './SubscribeScreen';
@@ -20,12 +24,16 @@ export type StrategiesRoute =
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'stockQuiz' }
+  | { name: 'stockMix'; slug: string }
+  | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string }
+  | { name: 'stockBuild'; from?: string }
+  | { name: 'stockRun'; id: string }
   | { name: 'rules' }
   | { name: 'ruleNew'; template: Rule['template'] }
   | { name: 'rule'; id: string };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
+export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
 
 export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
   switch (route.name) {
@@ -41,6 +49,14 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
       return <LevelScreen />;
     case 'stockQuiz':
       return <QuizScreen />;
+    case 'stockMix':
+      return <StockMixScreen slug={route.slug} />;
+    case 'stockStart':
+      return <StockStartScreen mix={route.mix} settings={route.settings} testId={route.testId} />;
+    case 'stockBuild':
+      return <StockBuildScreen from={route.from} />;
+    case 'stockRun':
+      return <StockRunScreen id={route.id} />;
     case 'rules':
       return <RulesScreen />;
     case 'ruleNew':

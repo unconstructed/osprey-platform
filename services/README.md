@@ -22,7 +22,8 @@ cd services/api && set -a && . ./.env && set +a
 uv run uvicorn osprey_api.main:create_app --factory --port 8000
 
 # 3. In another terminal, one engine per strategy (cash-first-mix, steady-mix, dip-buy-btc, momentum-bold, momentum-explorer,
-#    and own-mix for Your own mix), about 150 MB each. Only a running engine decides: without it nothing of that strategy trades.
+#    own-mix for Your own mix, and stock-mix for every stock mix and Test it first), about 150 MB each (stock-mix up to
+#    about 285 MB during a test). Only a running engine decides: without it nothing of that strategy trades.
 cd services/engine && set -a && . ../api/.env && set +a
 API_URL=http://localhost:8000/api uv run python -m osprey_engine --strategy steady-mix
 ```
@@ -44,7 +45,7 @@ add `localhost,127.0.0.1` to `NO_PROXY` so the engine reaches the API directly.
 
 ## Run everything with Docker
 
-From the repo root, with Docker and Compose (Postgres, the API serving the web app, the six engines):
+From the repo root, with Docker and Compose (Postgres, the API serving the web app, the seven engines):
 
 ```sh
 cp .env.example .env            # fill in POSTGRES_PASSWORD, ENGINE_TOKEN, ADMIN_TOKEN (openssl rand -hex 32), DEV_TOOLS=1

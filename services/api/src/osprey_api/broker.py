@@ -4,7 +4,7 @@ which broker it talks to. Paper accounts only for now (CLAUDE.md, rule 3).
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, Protocol
 
@@ -89,6 +89,18 @@ class StockQuote:
     at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class DailyBar:
+    """One closed session of a stock, adjusted for splits and dividends (for Test it first and the stock mixes'
+    trend). `day` is the session's New York date."""
+
+    day: date
+    open: float
+    high: float
+    low: float
+    close: float
+
+
 @dataclass(frozen=True)
 class MarketClock:
     is_open: bool
@@ -109,4 +121,9 @@ class Market(Protocol):
 
     def bars(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[tuple[int, float]]:
         """(unix seconds, close), oldest first. `timeframe` as Alpaca names it: 5Min, 1Hour, 1Day."""
+        ...
+
+    def daily(self, symbols: list[str], start: date, end: date) -> dict[str, list[DailyBar]]:
+        """Daily bars from `start` to `end` (New York dates, both included), oldest first, adjusted for splits and
+        dividends. A symbol with no bars is left out."""
         ...

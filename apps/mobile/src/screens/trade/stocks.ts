@@ -33,7 +33,8 @@ export function whenItFills(m: MarketHours | undefined): string {
 }
 
 /** Why an order can't be sent yet, or null. The server checks again (and the broker last). `locked`: why your
- * stock access doesn't let you buy this one (access.ts lockedReason); selling is never locked. */
+ * stock access doesn't let you buy this one (access.ts lockedReason); selling is never locked. `cash` is the free
+ * stock cash and `heldUsd` the free shares' worth: what stock mixes keep can't be used by hand. */
 export function stockOrderProblem(o: {
   side: Side;
   usd: number | null;
@@ -42,14 +43,20 @@ export function stockOrderProblem(o: {
   heldUsd: number;
   maxPerTradeUsd?: number | null;
   locked?: string | null;
+  /** Some of the shares are in stock mixes: `heldUsd` is then only the free part. */
+  inMixes?: boolean;
 }): string | null {
   if (o.side === 'buy' && o.locked) return o.locked;
-  if (o.side === 'sell' && o.heldUsd <= 0) return "You don't hold any yet.";
+  if (o.side === 'sell' && o.heldUsd <= 0) return o.inMixes ? "All of it is in your stock mixes, so there's none to sell by hand." : "You don't hold any yet.";
   if (o.all) return null;
   if (o.usd === null || o.usd < MIN_STOCK_ORDER_USD) return `Enter an amount of at least ${formatUsd(MIN_STOCK_ORDER_USD, 0)}.`;
   if (o.maxPerTradeUsd != null && o.usd > o.maxPerTradeUsd) return `That's over your limit of ${formatUsd(o.maxPerTradeUsd)} per trade.`;
-  if (o.side === 'buy' && o.usd > o.cash) return `You have ${formatUsd(o.cash)} of stock cash.`;
-  if (o.side === 'sell' && o.usd > o.heldUsd) return `You hold about ${formatUsd(o.heldUsd)}. Sell that much or less, or use Sell all.`;
+  if (o.side === 'buy' && o.usd > o.cash) return `You have ${formatUsd(o.cash)} of stock cash free.`;
+  if (o.side === 'sell' && o.usd > o.heldUsd) {
+    return o.inMixes
+      ? `You can sell about ${formatUsd(o.heldUsd)} by hand; the rest is in stock mixes. Sell that much or less, or use Sell all.`
+      : `You hold about ${formatUsd(o.heldUsd)}. Sell that much or less, or use Sell all.`;
+  }
   return null;
 }
 
@@ -86,6 +93,29 @@ export function combinedTotal(cryptoUsd: number | null | undefined, stocks: Stoc
 export function heldValue(account: StockAccount | undefined, symbol: string): { qty: number; usd: number } {
   const p = account?.positions.find((x) => x.symbol === symbol);
   return p ? { qty: p.qty, usd: p.valueUsd } : { qty: 0, usd: 0 };
+}
+
+/** Shares as the API writes them: at most six decimals (rounded down), at least one ("3.2", "2.0"). */
+export function sharesText(q: number): string {
+  const t = (Math.floor(q * 1e6 + 1e-6) / 1e6).toFixed(6).replace(/0+$/, '');
+  return t.endsWith('.') ? `${t}0` : t;
+}
+
+/**
+ * A holding's shares you may sell by hand: what you hold less what's in your stock mixes' books, and what that is
+ * worth. `line` says so when some are in mixes ("You hold 3.2 BND; 2.0 of it is in your stock mixes. You can sell up
+ * to 1.2."), or is null.
+ */
+export function freeShares(account: StockAccount | undefined, symbol: string): { qty: number; usd: number; inMixes: number; line: string | null } {
+  const p = account?.positions.find((x) => x.symbol === symbol);
+  if (!p || !account) return { qty: 0, usd: 0, inMixes: 0, line: null };
+  const inMixes = Math.min(Math.max(p.inMixesQty, 0), p.qty);
+  const qty = Math.max(0, p.qty - inMixes);
+  const usd = p.qty > 0 ? Math.floor((p.valueUsd * qty) / p.qty * 100) / 100 : 0;
+  if (inMixes <= 0) return { qty, usd, inMixes, line: null };
+  const where = account.owner === 'osprey' ? 'in stock mixes on the shared Demo account' : 'in your stock mixes';
+  const head = `You hold ${sharesText(p.qty)} ${symbol}; ${sharesText(inMixes)} of it is ${where}.`;
+  return { qty, usd, inMixes, line: qty > 0 ? `${head} You can sell up to ${sharesText(qty)}.` : `${head} There's none to sell by hand.` };
 }
 
 /** True when the server has no Alpaca key: stocks are simply not offered. */

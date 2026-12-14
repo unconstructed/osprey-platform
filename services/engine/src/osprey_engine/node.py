@@ -3,7 +3,8 @@
 Coinbase public market data (no keys) in, a Sandbox model account (pretend 10,000 USD, 0.3% placeholder fee)
 traded on the default settings, signals and status out to the Osprey API. On the same bars it decides for every
 customer on their own settings and sends those decisions to the API too. `own-mix` has no model account: its
-engine only decides for customers."""
+engine only decides for customers. `stock-mix` runs engine-stocks instead (stocks.py): the stock mixes, decided once
+a session on daily bars, and Test it first."""
 
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from nautilus_trader.live import LiveNode
 from nautilus_trader.model import AccountId, AccountType, Money, OmsType, TraderId
 from osprey_strategies import ALL, by_slug
 
+from . import stocks
 from .api import Outbox
 from .bars import BarBook, closed_boundary
 from .coinbase import fetch_history
@@ -72,12 +74,14 @@ def build_node(strategy: ModelAccountStrategy) -> LiveNode:
 
 
 def main(argv: list[str] | None = None) -> int:
-    slugs = ", ".join(e.spec.slug for e in ALL)
+    slugs = ", ".join([*(e.spec.slug for e in ALL), stocks.ENGINE_SLUG])
     parser = argparse.ArgumentParser(prog="python -m osprey_engine", description="Run one strategy.")
     parser.add_argument("--strategy", default=os.environ.get("STRATEGY"), help=f"one of: {slugs} (or STRATEGY)")
     args = parser.parse_args(argv)
     if not args.strategy:
         parser.error(f"pick a strategy with --strategy or STRATEGY: {slugs}")
+    if args.strategy == stocks.ENGINE_SLUG:  # engine-stocks: every stock mix, on daily bars
+        return stocks.main()
     try:
         entry = by_slug(args.strategy)
     except KeyError:

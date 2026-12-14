@@ -292,13 +292,16 @@ export type Asset = { type: AssetType; symbol: string; name: string };
 export type MarketHours = { isOpen: boolean; nextOpen: Iso; nextClose: Iso };
 /** price, prevClose and at are null when the feed has no trade for it yet. `kind` decides which access tier can buy it. */
 export type StockQuote = { symbol: string; name: string; kind: StockKind; price: number | null; prevClose: number | null; at: Iso | null };
-export type StockPosition = { symbol: string; name: string; qty: number; valueUsd: Usd; avgPrice: number; price: number; gainUsd: Usd };
-/** The paper account stock orders go to: Osprey's shared Demo account ("osprey") or your own connected one ("own"). */
+/** inMixesQty: the shares of it that belong to your stock mixes' books; only the rest can be sold by hand. */
+export type StockPosition = { symbol: string; name: string; qty: number; inMixesQty: number; valueUsd: Usd; avgPrice: number; price: number; gainUsd: Usd };
+/** The paper account stock orders go to: Osprey's shared Demo account ("osprey") or your own connected one ("own").
+ * freeCash: the cash a hand buy may spend, after what your stock mixes keep and buys still waiting to fill. */
 export type StockAccount = {
   broker: string;
   owner: 'osprey' | 'own';
   ownerName: string;
   cash: Usd;
+  freeCash: Usd;
   equity: Usd;
   positions: StockPosition[];
   market: MarketHours;
@@ -342,3 +345,116 @@ export type StockLevels = { placeholder: boolean; quiz: QuizQuestion[]; levels: 
 export type GodMode = { status: 'off' | 'waiting' | 'on'; askedAt: Iso | null; onAt: Iso | null };
 /** GET /stocks/profile. level null: the quiz isn't taken yet (Training wheels). Stocks only: crypto has no customer level. */
 export type StockProfile = { level: RiskLevelId | null; suggested: RiskLevelId | null; why: string | null; quizAt: Iso | null; levelAt: Iso | null; access: StockAccess; godMode: GodMode };
+
+// Stock mixes (docs/stocks-plan.md section 5): Osprey's five mixes and Your own stock mix. A run keeps its own book
+// (cash and shares, from its fills) on the paper account it started on; hand orders only use the free cash and shares.
+
+/** Which part of a mix a holding is in: gain protection moves part of the stocks part to T-bills. */
+export type StockPart = 'stocks' | 'bonds' | 'tbills';
+/** One holding of a mix: a symbol and its whole-percent share. */
+export type StockHolding = { symbol: string; pct: number };
+/** A mix's settings. protectPct: how much of the stocks part moves to T-bills when the S&P 500 is below its 200-day
+ * average (0, 25, 50, 75 or 100). dropGuardPct: 0 (off) or a fall from the high that also turns protection on.
+ * bandPct: how far a holding may drift from its target, as a percent of the target, before the mix rebalances. */
+export type StockMixSettings = { holdings: StockHolding[]; protectPct: number; dropGuardPct: number; bandPct: number };
+/** One of Osprey's stock mixes (GET /stocks/mixes). `placeholder`: its numbers wait for the owner's OK. It has no
+ * history figure. */
+export type StockMix = {
+  slug: string;
+  name: string;
+  level: RiskLevelId;
+  version: number;
+  summary: string;
+  howItWorks: string[];
+  risks: string[];
+  benchmark: string;
+  holdings: (StockHolding & { name: string; part: StockPart })[];
+  settings: StockMixSettings;
+  lossLimitPct: number;
+  placeholder: boolean;
+};
+/** A holding in a run's book. valueUsd and nowPct are null when there's no price (or the run is stopped). */
+export type StockMixHolding = { symbol: string; name: string; qty: number; valueUsd: Usd | null; nowPct: number | null; targetPct: number };
+/** A stock mix you run (GET /stocks/subscriptions). mix is a slug from /stocks/mixes, or "own-stocks" (own: true).
+ * pausedReason: user, loss_limit or disconnected. A stopped run shows no book: its shares and cash became yours. */
+export type StockSubscription = {
+  id: string;
+  mix: string;
+  name: string;
+  own: boolean;
+  version: number;
+  owner: 'osprey' | 'own';
+  ownerName: string;
+  mode: 'approve' | 'auto';
+  allocationUsd: Usd;
+  valueUsd: Usd | null;
+  cashUsd: Usd;
+  holdings: StockMixHolding[];
+  settings: StockMixSettings;
+  status: 'active' | 'paused' | 'stopped';
+  pausedReason: string | null;
+  lossLimitPct: number;
+  createdAt: Iso;
+  lastRebalanceAt: Iso | null;
+  lastRebalanceWhy: string | null;
+  waitingRebalanceId: string | null;
+  nextCheckAt: Iso | null;
+};
+/** POST /stocks/subscriptions. settings and testId are for Your own stock mix only (a finished test of the same
+ * settings). lossLimitPct: 5 to 95; the mix's own by default. */
+export type StockSubscriptionRequest = {
+  mix: string;
+  allocationUsd: Usd;
+  mode?: 'approve' | 'auto';
+  settings?: StockMixSettings;
+  testId?: string;
+  lossLimitPct?: number;
+};
+/** PATCH /stocks/subscriptions/{id}. Resuming starts the loss limit from the value then. */
+export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number };
+/** One trade of a rebalance. Sells are by qty (usd is an estimate), buys by usd (qty null). status is its order's
+ * (as StockOrder.status), or refused or skipped (never sent), or null (not sent yet). */
+export type StockLeg = { symbol: string; side: Side; usd: Usd; qty: number | null; status: string | null };
+/** A rebalance a mix wants (GET /stocks/rebalances). It waits for your OK until expiresAt (15 minutes before the
+ * close), unless the mix trades on its own. statusReason says why it ended as it did. */
+export type StockRebalance = {
+  id: string;
+  subscriptionId: string;
+  mixName: string;
+  createdAt: Iso;
+  expiresAt: Iso;
+  why: string;
+  mode: 'approve' | 'auto';
+  status: 'waiting' | 'placing' | 'done' | 'skipped' | 'expired' | 'failed';
+  statusReason: string | null;
+  legs: StockLeg[];
+};
+/** One line of a Test it first result: where it ended, its yearly return, and its worst drop (a positive percent,
+ * from the high on worstDropFrom to the low on worstDropTo). */
+export type StockTestMeasures = { endUsd: Usd; yearlyPct: number; worstDropPct: number; worstDropFrom: Iso; worstDropTo: Iso };
+/** How a mix would have done on real past prices (hypothetical), against the S&P 500 (SPY, bought and held). Dates
+ * are New York session dates (YYYY-MM-DD). points: weekly values of each, starting at startUsd. shortHistory: the
+ * holdings whose prices start late, which shorten the test. costBps: the trading cost assumed per trade. */
+export type StockTestResult = {
+  from: Iso;
+  to: Iso;
+  years: number;
+  startUsd: Usd;
+  mix: StockTestMeasures;
+  sp500: StockTestMeasures;
+  points: { at: Iso; mix: number; sp500: number }[];
+  shortHistory: { symbol: string; since: Iso }[];
+  trades: number;
+  costBps: number;
+};
+/** Test it first (POST /stocks/tests {settings}, GET /stocks/tests/{id}): Your own stock mix's settings run on real
+ * past prices, in about a minute. The same settings asked again within a day give the same test back. result is set
+ * when done; error (the reason, to show as it is) when failed. A finished test (done or failed) lets the mix start. */
+export type StockTest = {
+  id: string;
+  status: 'waiting' | 'running' | 'done' | 'failed';
+  settings: StockMixSettings;
+  createdAt: Iso;
+  result: StockTestResult | null;
+  error: string | null;
+};

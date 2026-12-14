@@ -6,14 +6,26 @@ logged or put in an error message. Tests use a fake (tests/fakes.py) or an httpx
 """
 
 import logging
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import httpx
 
-from .broker import Asset, BrokerAccount, BrokerError, Capabilities, MarketClock, Order, Position, Side, StockQuote
+from .broker import (
+    Asset,
+    BrokerAccount,
+    BrokerError,
+    Capabilities,
+    DailyBar,
+    MarketClock,
+    Order,
+    Position,
+    Side,
+    StockQuote,
+)
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +38,9 @@ AUTHORIZE_URL = "https://app.alpaca.markets/oauth/authorize"
 TOKEN_URL = "https://api.alpaca.markets/oauth/token"
 SCOPE = "account:write trading"
 TIMEOUT = 10
+NEW_YORK = ZoneInfo("America/New_York")
+# Daily bars: symbols per request, bars per page (Alpaca's most), and a stop for a page token that never ends.
+DAILY_BATCH, DAILY_PAGE, DAILY_MAX_PAGES = 40, 10_000, 50
 
 
 def key_headers(key_id: str, secret: str) -> dict[str, str]:
@@ -145,6 +160,32 @@ class AlpacaMarket:
             "timeframe": timeframe, "start": start.isoformat(), "end": end.isoformat(), "feed": FEED,
             "limit": 10000, "adjustment": "split"}) or {}
         return [(int(_t(b["t"]).timestamp()), float(b["c"])) for b in got.get("bars") or []]
+
+    def daily(self, symbols: list[str], start: date, end: date) -> dict[str, list[DailyBar]]:
+        """Adjusted daily bars (adjustment=all: splits and dividends), 40 symbols a request, every page. A bar's
+        time is read as its New York date."""
+        first = datetime.combine(start, time(0), NEW_YORK).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        last = datetime.combine(end, time(23, 59, 59), NEW_YORK).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        out: dict[str, dict[date, DailyBar]] = {}
+        for i in range(0, len(symbols), DAILY_BATCH):
+            params: dict[str, str | int] = {
+                "symbols": ",".join(symbols[i:i + DAILY_BATCH]), "timeframe": "1Day", "start": first, "end": last,
+                "adjustment": "all", "feed": FEED, "limit": DAILY_PAGE}
+            for _ in range(DAILY_MAX_PAGES):
+                got = _call(self.data, "GET", "/v2/stocks/bars", params=params) or {}
+                for sym, rows in (got.get("bars") or {}).items():
+                    days = out.setdefault(sym, {})
+                    for b in rows or []:
+                        day = _t(b["t"]).astimezone(NEW_YORK).date()
+                        days[day] = DailyBar(day, float(b["o"]), float(b["h"]), float(b["l"]), float(b["c"]))
+                token = got.get("next_page_token")
+                if not token:
+                    break
+                params = params | {"page_token": str(token)}
+            else:
+                log.warning("alpaca daily bars: more than %s pages", DAILY_MAX_PAGES)
+                raise BrokerError(0, "Alpaca's daily prices didn't all come through. Try again in a minute.")
+        return {sym: [days[d] for d in sorted(days)] for sym, days in out.items() if days}
 
 
 class AlpacaOAuth:

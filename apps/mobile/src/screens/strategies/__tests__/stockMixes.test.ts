@@ -1,0 +1,303 @@
+import type { StockLevels, StockMix, StockProfile, StockRebalance, StockSubscription, StockTest } from '@osprey/shared';
+
+import levelsFixture from '../../../../../../packages/shared/fixtures/api/stock-levels.json';
+import mixesFixture from '../../../../../../packages/shared/fixtures/api/stock-mixes.json';
+import rebalancesFixture from '../../../../../../packages/shared/fixtures/api/stock-rebalances.json';
+import profileFixture from '../../../../../../packages/shared/fixtures/api/stock-profile.json';
+import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/stock-subscriptions.json';
+import testFixture from '../../../../../../packages/shared/fixtures/api/stock-test.json';
+import { color } from '../../../theme';
+import {
+  addProblem,
+  approvedView,
+  approveByText,
+  autoUnlockText,
+  cashLeftText,
+  chartLabel,
+  draftOf,
+  freeCashText,
+  legStatusText,
+  legText,
+  lockedProblem,
+  mixForLevel,
+  mixProblem,
+  newHoldingPct,
+  normalisePoints,
+  pointText,
+  protectionText,
+  rebalanceTitle,
+  runStatusText,
+  sameSettings,
+  sessionDay,
+  settingsOf,
+  shortSpanText,
+  splitPreview,
+  splitText,
+  startProblem,
+  stepPct,
+  testCostText,
+  testState,
+  testText,
+  thinIndexes,
+  wholeOf,
+} from '../stockMixes';
+
+const mixes = mixesFixture.mixes as StockMix[];
+const steady = mixes[1];
+const explorer = mixes[4];
+const run = subscriptionsFixture.subscriptions[0] as StockSubscription;
+const rebalance = rebalancesFixture.rebalances[0] as StockRebalance;
+const result = (testFixture as StockTest).result!;
+
+describe('a mix split into stocks, bonds and T-bills', () => {
+  it('gives three parts in sage, mustard and graphite, never orange', () => {
+    const p = splitPreview(steady.holdings, 'Steady mix');
+    expect(p.parts.map((x) => [x.label, x.share])).toEqual([
+      ['stocks', 0.5],
+      ['bonds', 0.4],
+      ['T-bills', 0.1],
+    ]);
+    expect(p.tints).toEqual([color.sage, color.mustard, color.graphite]);
+    expect(p.tints).not.toContain(color.accent);
+  });
+  it('says it in one line, leaving out an empty part', () => {
+    expect(splitText(steady.holdings)).toBe('50% stocks · 40% bonds · 10% T-bills');
+    expect(splitText(explorer.holdings)).toBe('95% stocks · 5% T-bills');
+    expect(splitPreview(explorer.holdings).parts.map((x) => x.key)).toEqual(['stocks', 'tbills']);
+    expect(splitText([{ pct: 60, part: 'stocks' }])).toBe('60% stocks · 40% cash');
+  });
+  it("finds the suggested level's mix", () => {
+    expect(mixForLevel(mixes, 'steady')?.name).toBe('Steady mix');
+    expect(mixForLevel(mixes, null)).toBeUndefined();
+  });
+  it('says what gain protection does', () => {
+    expect(protectionText('Steady mix', steady.settings)).toBe(
+      'When the S&P 500 closes below its 200-day average, 75% of the stocks part moves to T-bills. It moves back when the S&P 500 closes above it.',
+    );
+    expect(protectionText('Explorer mix', explorer.settings)).toBe('None: Explorer mix keeps its stocks part in stocks.');
+    expect(protectionText('Your own stock mix', { protectPct: 100, dropGuardPct: 15 })).toContain('all of the stocks part moves to T-bills');
+    expect(protectionText('Your own stock mix', { protectPct: 100, dropGuardPct: 15 })).toContain('falls 15% from its high');
+  });
+});
+
+describe('mixProblem', () => {
+  const ok = { holdings: [{ symbol: 'SPY', pct: 60 }, { symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 15, bandPct: 25 };
+  it('passes a good mix', () => {
+    expect(mixProblem(ok)).toBeNull();
+    expect(mixProblem({ ...ok, holdings: [{ symbol: 'spy', pct: 5 }] })).toBeNull();
+  });
+  it('gives each problem in the API’s words', () => {
+    expect(mixProblem({ ...ok, holdings: [] })).toBe('Pick at least one holding.');
+    expect(mixProblem({ ...ok, holdings: [{ symbol: 'SPY', pct: 64 }, { symbol: 'BND', pct: 40 }] })).toBe(
+      'Your holdings add up to 104%. Make them 100% or less; the rest stays in cash.',
+    );
+    const many = Array.from({ length: 31 }, (_, i) => ({ symbol: `S${i}`, pct: 1 }));
+    expect(mixProblem({ ...ok, holdings: many })).toBe('A mix can hold at most 30 holdings.');
+    expect(mixProblem(ok, (s) => s !== 'BND')).toBe("BND can't be traded here.");
+    expect(mixProblem({ ...ok, holdings: [{ symbol: 'SPY', pct: 2.5 }] })).toBe('Each holding is a whole percent from 1 to 100.');
+    expect(mixProblem({ ...ok, holdings: [{ symbol: 'SPY', pct: 0 }] })).toBe('Each holding is a whole percent from 1 to 100.');
+    expect(mixProblem({ ...ok, holdings: [{ symbol: 'SPY', pct: 10 }, { symbol: 'spy', pct: 10 }] })).toBe('SPY is in the mix twice.');
+    expect(mixProblem({ ...ok, protectPct: 0 })).toBe('Pick how much gain protection moves first.');
+    expect(mixProblem({ ...ok, dropGuardPct: 60 })).toBe('The drop guard is off or a whole percent from 5 to 50.');
+    expect(mixProblem({ ...ok, bandPct: 2 })).toBe('The drift band is a whole percent from 5 to 50.');
+  });
+  it('matches settings whatever the case of a symbol', () => {
+    expect(sameSettings(ok, { ...ok, holdings: [{ symbol: 'spy', pct: 60 }, { symbol: 'BND', pct: 40 }] })).toBe(true);
+    expect(sameSettings(ok, { ...ok, bandPct: 30 })).toBe(false);
+  });
+});
+
+describe('testText', () => {
+  it('says what the test is, over which years, and how the mix did against the S&P 500', () => {
+    const t = testText(result);
+    expect(t.caption).toBe(
+      'Hypothetical: how this mix would have done from Mar 2019 to Nov 2026 with $10,000, on real past prices, trading costs included. Past results don’t promise future ones.',
+    );
+    expect(t.rows).toEqual([
+      { label: 'Ends at', mix: '$17,321', sp500: '$26,350' },
+      { label: 'Each year', mix: '+7.4%', sp500: '+13.3%' },
+      { label: 'Worst drop', mix: '−17.9%', sp500: '−33.7%', mixNote: 'Mar 2020', sp500Note: 'Mar 2020' },
+    ]);
+    expect(t.short).toBe('VXUS has prices only from Mar 2019, so the test covers the last 7 years.');
+  });
+  it('names every young holding, and none when all are old enough', () => {
+    const two = { ...result, years: 1.5, shortHistory: [...result.shortHistory, { symbol: 'XYZ', since: '2025-06-02' }] };
+    expect(testText(two).short).toBe('VXUS has prices only from Mar 2019 and XYZ from Jun 2025, so the test covers the last 1.5 years.');
+    expect(testText({ ...result, shortHistory: [] }).short).toBeNull();
+  });
+});
+
+describe('normalisePoints', () => {
+  it('scales both lines onto one axis from the lowest to the highest value', () => {
+    const n = normalisePoints([
+      { at: '2019-03-01', mix: 10_000, sp500: 10_000 },
+      { at: '2019-03-08', mix: 9_000, sp500: 12_000 },
+      { at: '2019-03-15', mix: Number.NaN, sp500: 11_000 },
+    ]);
+    expect(n).toEqual({ at: ['2019-03-01', '2019-03-08'], mix: [1 / 3, 0], sp500: [1 / 3, 1], min: 9_000, max: 12_000 });
+  });
+  it('puts a flat line in the middle and copes with no points', () => {
+    expect(normalisePoints([{ at: 'a', mix: 5, sp500: 5 }]).mix).toEqual([0.5]);
+    expect(normalisePoints([])).toEqual({ at: [], mix: [], sp500: [], min: 0, max: 0 });
+  });
+});
+
+describe('runStatusText', () => {
+  const now = new Date('2026-12-14T16:00:00Z');
+  it('covers each state', () => {
+    expect(runStatusText({ ...run, nextCheckAt: '2026-12-15T15:00:00Z' }, { now })).toBe('Next rebalance check Tue 10:00 AM ET');
+    expect(runStatusText({ ...run, nextCheckAt: now.toISOString() }, { now })).toBe('Checks its mix now');
+    expect(runStatusText({ ...run, nextCheckAt: null }, { now })).toBe('Waits for the market');
+    expect(runStatusText({ ...run, waitingRebalanceId: 'r1' }, { now })).toBe('Wants to rebalance: approve on Home');
+    expect(runStatusText(run, { now, placing: true })).toBe('Trading now');
+    expect(runStatusText(run, { now, allPaused: true })).toBe('On hold: everything is paused');
+    expect(runStatusText({ ...run, status: 'paused', pausedReason: 'loss_limit' }, { now })).toBe('Paused: fell 20% from its high');
+    expect(runStatusText({ ...run, status: 'paused', pausedReason: 'user' }, { now })).toBe('Paused');
+    expect(runStatusText({ ...run, status: 'stopped' }, { now })).toBe('Stopped');
+  });
+});
+
+describe('a rebalance', () => {
+  it('names the mix and each trade', () => {
+    expect(rebalanceTitle(rebalance)).toBe('Steady mix wants to rebalance');
+    expect(legText({ symbol: 'BND', side: 'sell', usd: 120 })).toBe('Sell about $120.00 of BND');
+    expect(legText(rebalance.legs[0])).toBe('Buy about $350.00 of SPY');
+    expect(legStatusText({ status: null })).toBe('Not sent yet');
+    expect(legStatusText({ status: 'filled' })).toBe('Filled');
+    expect(legStatusText({ status: 'refused' })).toBe('Not traded');
+  });
+  it('says what Approve did: approved, some trades left out, nothing to trade, or not traded', () => {
+    const legs = rebalance.legs;
+    const approved = approvedView({ status: 'placing', statusReason: null, legs });
+    expect(approved).toEqual({ glyph: 'check', title: 'Approved', body: 'Its sells go first; its buys follow when they fill. Each trade shows in Activity.', haptic: true });
+    const some = '2 of its 4 trades were not made: It’s over your limit of $50.00 per trade.';
+    expect(approvedView({ status: 'done', statusReason: some, legs })).toMatchObject({ glyph: 'check', title: 'Approved', haptic: true });
+    expect(approvedView({ status: 'done', statusReason: some, legs }).body).toContain(some);
+    const none = '4 of its 4 trades were not made: It’s over your limit of $50.00 per trade.';
+    expect(approvedView({ status: 'failed', statusReason: none, legs })).toEqual({ glyph: 'dash', title: 'Not traded', body: none, haptic: false });
+    const back = 'Nothing to trade any more: the mix is back on its mix.';
+    expect(approvedView({ status: 'done', statusReason: back, legs: [] })).toEqual({ glyph: 'dash', title: 'Nothing to trade', body: back, haptic: false });
+  });
+  it('says when it must be approved by, in New York time', () => {
+    const now = new Date('2026-11-30T16:00:00Z');
+    expect(approveByText(rebalance.expiresAt, now)).toBe('Approve by 3:45 PM ET today. Sells go first; buys follow when they fill.');
+    expect(approveByText(rebalance.expiresAt, new Date('2026-11-29T16:00:00Z'))).toContain('Approve by Mon 3:45 PM ET.');
+  });
+});
+
+describe('starting a mix', () => {
+  const base = { usd: 1000, free: 8450, mode: 'approve' as const, access: 'training' as const, permission: false, lossLimit: 20, own: false, tested: false };
+  it('passes a good start', () => {
+    expect(startProblem(base)).toBeNull();
+    expect(startProblem({ ...base, mode: 'auto', access: 'standard', permission: true })).toBeNull();
+    expect(startProblem({ ...base, own: true, tested: true })).toBeNull();
+  });
+  it('says the minimum, the cash, the tier, the permission and the test', () => {
+    expect(startProblem({ ...base, usd: 50 })).toBe('A stock mix starts at $100.');
+    expect(startProblem({ ...base, usd: null })).toBe('Enter how much to put in: at least $100.00.');
+    expect(startProblem({ ...base, usd: 9000 })).toBe('You have $8,450.00 of stock cash free.');
+    expect(startProblem({ ...base, mode: 'auto', standardAt: 'Balanced' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at Balanced.');
+    expect(startProblem({ ...base, mode: 'auto' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at a higher stock level.');
+    expect(autoUnlockText('Balanced')).toBe('Auto-trade unlocks at Balanced.');
+    expect(startProblem({ ...base, mode: 'auto', access: 'god' })).toBe(
+      'Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.',
+    );
+    expect(startProblem({ ...base, own: true })).toBe('Test it first: run the test for these exact holdings before you start.');
+    expect(startProblem({ ...base, running: 'Steady mix' })).toBe('You’re already running Steady mix.');
+    expect(startProblem({ ...base, lossLimit: null })).toContain('Loss limit');
+  });
+  it('says why the free stock cash is unknown, not "Checking…" for ever', () => {
+    expect(startProblem({ ...base, free: undefined })).toBe('Checking your free stock cash…');
+    expect(startProblem({ ...base, free: undefined, freeError: 'Sign in to Alpaca again in Account.' })).toBe(
+      "Can't check your stock cash: Sign in to Alpaca again in Account.",
+    );
+  });
+  it('says what stock cash is free and what is kept', () => {
+    expect(freeCashText({ cash: 10_000, freeCash: 10_000, owner: 'own' })).toBe('You have $10,000.00 of stock cash free.');
+    expect(freeCashText({ cash: 10_000, freeCash: 8_450, owner: 'osprey' })).toBe(
+      'You have $8,450.00 of stock cash free. $1,550.00 is kept for stock mixes on the shared Demo account and buys waiting to fill.',
+    );
+  });
+});
+
+describe('building your own stock mix', () => {
+  it('starts blank, or as a Make it mine copy of an Osprey mix', () => {
+    expect(draftOf()).toEqual({ holdings: [], protectPct: 0, guardText: '', bandText: '25' });
+    const copy = draftOf(steady);
+    expect(copy.holdings.map((h) => [h.symbol, h.pctText, h.kind])).toEqual(steady.holdings.map((h) => [h.symbol, String(h.pct), 'fund']));
+    expect(sameSettings(settingsOf(copy), steady.settings)).toBe(true);
+    expect(mixProblem(settingsOf(copy))).toBeNull();
+  });
+
+  it('reads what is typed: whole percents only, an empty drop guard is off', () => {
+    expect([wholeOf('35'), wholeOf(' 35% '), wholeOf(''), wholeOf('3.5'), wholeOf('abc')]).toEqual([35, 35, NaN, NaN, NaN]);
+    const d = { holdings: [{ symbol: 'bnd', name: 'Bond fund', kind: 'fund' as const, pctText: '40' }], protectPct: 50, guardText: '', bandText: '25' };
+    expect(settingsOf(d)).toEqual({ holdings: [{ symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 0, bandPct: 25 });
+    expect(settingsOf({ ...d, guardText: '15' }).dropGuardPct).toBe(15);
+    expect(mixProblem(settingsOf({ ...d, holdings: [{ ...d.holdings[0], pctText: '' }] }))).toBe('Each holding is a whole percent from 1 to 100.');
+    expect(mixProblem(settingsOf({ ...d, guardText: 'x' }))).toBe('The drop guard is off or a whole percent from 5 to 50.');
+    expect(mixProblem(settingsOf({ ...d, protectPct: 0, guardText: '15' }))).toBe('Pick how much gain protection moves first.');
+  });
+
+  it('says the cash left and gives a new holding 10%, or what is left', () => {
+    expect(cashLeftText([{ pct: 60 }, { pct: 35 }])).toBe('Cash left: 5%');
+    expect(cashLeftText([{ pct: 60 }, { pct: 44 }])).toBe('Over 100% by 4%');
+    expect(cashLeftText([{ pct: 60 }, { pct: NaN }])).toBe('Cash left: 40%');
+    expect([newHoldingPct([]), newHoldingPct([{ pct: 95 }]), newHoldingPct([{ pct: 100 }])]).toEqual([10, 5, 1]);
+  });
+
+  it('steps a share by whole percents from 1 to 100', () => {
+    expect([stepPct('35', 1), stepPct('35', -1), stepPct('1', -1), stepPct('100', 1), stepPct('', 1)]).toEqual(['36', '34', '1', '100', '1']);
+  });
+
+  it('adds a holding once, up to 30', () => {
+    expect(addProblem([{ symbol: 'SPY' }], 'spy')).toBe('In your mix');
+    expect(addProblem([{ symbol: 'SPY' }], 'BND')).toBeNull();
+    expect(addProblem(Array.from({ length: 30 }, (_, i) => ({ symbol: `S${i}` })), 'BND')).toBe('A mix can hold at most 30 holdings.');
+  });
+
+  it('keeps single stocks out on Training wheels, in step 3’s words', () => {
+    const guide = levelsFixture as StockLevels;
+    const profile = profileFixture as StockProfile; // Steady, Training wheels; God mode turns on 1 Dec
+    const before = new Date('2026-11-30T13:00:00Z');
+    expect(lockedProblem([{ symbol: 'SPY', kind: 'fund' }], profile, guide, before)).toBeNull();
+    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, before)).toBe(
+      'AAPL: Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.',
+    );
+    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, new Date('2026-12-02T00:00:00Z'))).toBeNull();
+    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], undefined, guide, before)).toBeNull();
+  });
+});
+
+describe('Test it first', () => {
+  const test = testFixture as StockTest;
+  it('is done, failed, still testing, or out of date once the settings change', () => {
+    expect(testState(undefined, test.settings)).toBe('none');
+    expect(testState(test, test.settings)).toBe('done');
+    expect(testState({ ...test, status: 'failed' }, test.settings)).toBe('failed');
+    expect(testState({ ...test, status: 'running' }, test.settings)).toBe('testing');
+    expect(testState({ ...test, status: 'waiting' }, test.settings)).toBe('testing');
+    expect(testState(test, { ...test.settings, bandPct: 30 })).toBe('stale');
+  });
+
+  it('reads out a week of the chart and sums the chart up', () => {
+    expect(sessionDay('2020-03-23')).toBe('23 Mar 2020');
+    expect(pointText({ mix: 8210.4, sp500: 7105 })).toBe('Your mix $8,210 · S&P 500 $7,105');
+    expect(chartLabel(result)).toBe(
+      'Chart of a hypothetical test from Mar 2019 to Nov 2026. Your mix went from $10,000 to $17,321; the S&P 500 went from $10,000 to $26,350.',
+    );
+  });
+
+  it('thins a long line to what a narrow chart can draw, keeping both ends', () => {
+    expect(thinIndexes(4, 10)).toEqual([0, 1, 2, 3]);
+    const t = thinIndexes(516, 100);
+    expect([t.length, t[0], t[t.length - 1]]).toEqual([100, 0, 515]);
+    expect(t.every((v, i) => i === 0 || v > t[i - 1])).toBe(true);
+  });
+
+  it('says the trading cost, and when a test covers under a year', () => {
+    expect(testCostText(result)).toBe('141 trades in the test, each paying a 0.05% trading cost (0.01% for SPY, QQQ and DIA).');
+    expect(shortSpanText(7.74)).toBeNull();
+    expect(shortSpanText(0.7)).toBe('The test covers only 8 months of prices, too little to say much about this mix.');
+  });
+});
