@@ -14,7 +14,7 @@ from cryptography.fernet import Fernet, InvalidToken  # installed with pyjwt[cry
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from . import ledger, stocks
+from . import accounts, ledger, stocks
 from .broker import Broker
 from .config import get_settings
 from .errors import ApiError
@@ -94,15 +94,28 @@ def finish(session: Session, state: str, code: str, now: datetime) -> None:
 
 
 def disconnect(session: Session, user_key: str, now: datetime) -> None:
+    """Deletes the connection. Stock mixes running in that account stop (stockmix.stop_own) and its orders not final
+    yet are no longer followed (stocks.untrack_own): a new connection may be another paper account, where their books
+    and orders mean nothing. Nothing is sold."""
+    from . import stockmix
+
     c = session.get(BrokerConnection, user_key)
     if c is None:
         return
-    session.delete(c)
-    ledger.add_entry(session, user_key=user_key, kind="broker_disconnected", now=now,
-                     title="Disconnected your Alpaca paper account",
-                     detail="Osprey no longer has access to it. Demo stocks use Osprey's own paper account again. "
-                            "To take the access away at Alpaca too, remove Osprey in Alpaca's dashboard.")
-    session.commit()
+    with accounts.account_lock(stocks.lock_key(stocks.cache_key("own", user_key))):
+        session.delete(c)
+        ledger.add_entry(session, user_key=user_key, kind="broker_disconnected", now=now,
+                         title="Disconnected your Alpaca paper account",
+                         detail="Osprey no longer has access to it. Demo stocks use Osprey's own paper account "
+                                "again. To take the access away at Alpaca too, remove Osprey in Alpaca's dashboard.")
+        stockmix.stop_own(session, user_key, now)
+        stocks.untrack_own(session, user_key, now)
+        session.commit()
+
+
+def connected(session: Session, user_key: str) -> bool:
+    """Whether the customer has connected their own account (it may still need a new sign-in: own_broker)."""
+    return session.get(BrokerConnection, user_key) is not None
 
 
 def own_broker(session: Session, user_key: str) -> Broker | None:

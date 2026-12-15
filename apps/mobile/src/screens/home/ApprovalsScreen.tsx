@@ -1,33 +1,43 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { usePendingApprovals } from '../../api/hooks';
+import { usePendingApprovals, useWaitingRebalances } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { SignalCard } from '../../components/SignalCard';
 import { Empty, Led, Loaded, Meta, Section } from '../../components/ui';
 import { useReducedMotion } from '../../hooks/motion';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color } from '../../theme';
-import { leadId } from './approvalCards';
+import { allCards, leadId } from './approvalCards';
 import { ApprovalSkeleton } from './skeletons';
 import { useApprovalActions } from './useApprovalActions';
+import { useRebalanceActions } from './useRebalanceActions';
+import { WaitingCards } from './WaitingCards';
 
-/** Every approval waiting for a yes or no. Other tabs push it too. */
+/** Every approval waiting for a yes or no: crypto trades and stock mixes' rebalances. Other tabs push it too. */
 export function ApprovalsScreen() {
   const { me } = useSession();
   const { push } = useNav();
   const still = useReducedMotion();
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
-  const refresh = usePullToRefresh(() => void approvals.refresh(), approvals.refreshing);
+  const rebalances = useWaitingRebalances();
+  const stockActions = useRebalanceActions(rebalances.data, me.accountId);
+  const refresh = usePullToRefresh(
+    () => {
+      void approvals.refresh();
+      void rebalances.refresh();
+    },
+    approvals.refreshing || rebalances.refreshing,
+  );
   const paused = me.pause.paused;
-  const waiting = approvals.data?.length ?? 0;
-  const lead = leadId(actions.cards);
+  const waiting = (approvals.data?.length ?? 0) + (rebalances.data?.length ?? 0);
+  const cards = useMemo(() => allCards(actions.cards, stockActions.cards), [actions.cards, stockActions.cards]);
+  const lead = leadId(cards);
   // Once something has been decided here, an empty list is a finish, not a first visit.
   const [decidedHere, setDecidedHere] = useState(false);
-  if (!decidedHere && actions.cards.some((c) => c.outcome !== null)) setDecidedHere(true);
+  if (!decidedHere && cards.some((c) => c.outcome !== null)) setDecidedHere(true);
 
   return (
     <ScreenFrame title="Approvals" refresh={refresh}>
@@ -42,7 +52,7 @@ export function ApprovalsScreen() {
       >
         <Loaded q={approvals} label="Loading approvals" skeleton={<ApprovalSkeleton />}>
           {() =>
-            actions.cards.length === 0 ? (
+            cards.length === 0 ? (
               decidedHere ? (
                 <Empty icon="check" title="All caught up" body="Nothing else waits for your yes or no. New suggestions show up here and in your inbox." />
               ) : (
@@ -55,20 +65,7 @@ export function ApprovalsScreen() {
               )
             ) : (
               <View style={styles.stack}>
-                {actions.cards.map((c) => (
-                  <SignalCard
-                    key={c.approval.id}
-                    approval={c.approval}
-                    outcome={c.outcome}
-                    paused={paused}
-                    busy={!!actions.busy[c.approval.id]}
-                    note={actions.notes[c.approval.id]}
-                    primary={c.approval.id === lead}
-                    onApprove={() => void actions.approve(c.approval)}
-                    onSkip={() => void actions.skip(c.approval)}
-                    onDismiss={() => actions.dismiss(c.approval.id)}
-                  />
-                ))}
+                <WaitingCards cards={cards} approvals={actions} rebalances={stockActions} paused={paused} lead={lead} />
               </View>
             )
           }

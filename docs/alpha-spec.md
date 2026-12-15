@@ -36,14 +36,16 @@ apps/mobile/            Expo app (web + Expo Go). Talks to the API only (plus Pr
 packages/shared/        TS types (src/index.ts, src/api.ts), risk-levels.json, fixtures/ (contract examples)
 services/strategies/    osprey_strategies: placeholder decision functions, pure Python, no I/O
 services/api/           osprey_api: FastAPI app: accounts, trade router, risk checks, rules, scheduler, bank, ...
-services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per strategy, send signals and each customer's decisions to the API
-compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box; deploy/devbox/ for the AWS box
+services/engine/        osprey_engine: NautilusTrader 2.0.0rc9 nodes, one per crypto strategy and engine-stocks for the stock mixes, send signals and each customer's decisions to the API
+compose.yaml            postgres + api + seven engines (engine-<strategy> x6, engine-stocks), for any Linux box; deploy/devbox/ for the AWS box
 ```
 
 - **One API process** (uvicorn, one worker) holds the HTTP API and the scheduler (a background thread). Money
   changes for one account are serialized by an in-process per-account lock and made in one DB transaction.
 - **Engine:** one process per strategy (`python -m osprey_engine --strategy <slug>`), each a Nautilus `LiveNode`
-  trading its own sandbox **model account**, posting signals and status to the API over HTTP.
+  trading its own sandbox **model account**, posting signals and status to the API over HTTP. Your own mix's engine
+  has no model account, and neither has engine-stocks (`--strategy stock-mix`), which decides every stock mix and
+  runs Test it first (section 7, Stock mixes): seven engines in all.
 - **Database:** PostgreSQL 17 in deployment; SQLite in tests. SQLAlchemy 2.0 ORM, sync sessions. Tables are created
   at startup (`create_all`); no migrations in the alpha (dev data is pretend and may be wiped).
 - The API serves the web app's static export at `/` when `WEB_DIST` points to it; the API lives under `/api`.
@@ -209,8 +211,8 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   trade user preferences"): every 5 seconds it fetches its strategy's work list from the API (each such
   subscription's settings and `decide()` state), calls `decide()` for each on the engine's own bars, once per bar
   and again at once when the settings change, and POSTs the decisions. The engine keeps nothing per customer:
-  settings and state live in the API's database, so a restart loses nothing. `own-mix` gets an engine too (six in
-  all), with no model account. A **parity test** replays a
+  settings and state live in the API's database, so a restart loses nothing. `own-mix` gets an engine too (six
+  crypto engines in all), with no model account. A **parity test** replays a
   fixed bar series through Nautilus (`BacktestEngine`, same `Strategy` class) and checks it makes the same
   decisions as calling `decide()` directly, for the model account and for a customer on their own settings. If Nautilus's Coinbase live client cannot work, fall back to feeding
   Coinbase REST bars into the node yourself, keep the same `Strategy` class, and say so in the engine README.
@@ -272,6 +274,42 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   15% ETH, 60% cash); a mix that fits no level is refused. Its loss limit is typed like any subscription's (1 to 95; the quick
   picks go up to its level's budget), and a change of level keeps the limit the customer typed. Its trades get its level's limits like any strategy's.
   The old "at most N rebalances a month" and "reset every N days" options are gone.
+
+### Stock mixes
+
+The five Osprey stock mixes and Your own stock mix, on Alpaca paper (`docs/stocks-plan.md` section 6, Built in step 4;
+the flows in `docs/architecture.md`). They do not use the crypto trade router: `services/api/.../stockmix.py` keeps
+the runs and places their orders through the same `stocks.send` as hand orders.
+
+- **Books on a paper account:** a run (`stock_subscriptions`) stores no balances. Its book is its allocation, less
+  its buys, plus its sells (the fills of its own orders, linked in `stock_mix_orders`), plus trims when the account
+  holds fewer shares than the runs' books (shares traded outside Osprey; checked every 5 minutes). So many runs and
+  Demo customers share one paper account, and the broker's record wins. A hand order spends only the **free cash**
+  (the account's cash less every running mix's cash and every buy not filled yet) and sells only **free shares**
+  (the account's shares less those in mixes and in hand sells not final yet). Whatever checks and spends one account's cash or shares holds that account's lock.
+- **Work and decisions, once a session:** every 5 seconds engine-stocks fetches
+  `GET /internal/strategies/stock-mix/work`: inside the trading window, each active run not yet decided this session
+  and with no rebalance open, with its `settings`, `state`, `asOf` (the weekday before today), `book` (weights and
+  value at the last close) and a `rev` (a hash of settings, state, book and asOf). It calls `stock_mix.decide()` once
+  for each run and rev, with SPY's daily closes up to asOf (`GET /internal/stocks/daily`), and posts one decision for
+  every run to `POST /internal/decisions` (the crypto body; `targets: null` keeps only the state). The API drops a
+  decision whose rev no longer matches, made outside the window, or over 15 minutes old; otherwise it saves the
+  state, marks the run done for the session, and turns new targets into a rebalance (`stock_rebalances`).
+- **The window and approvals:** from 10:00 New York time until 15 minutes before Alpaca's next close, while the
+  market is open (placeholders). A rebalance's trades are planned at live prices: sells by shares, then buys in
+  dollars once every sell is final, sized to the cash there is; under 1 USD is left out. Approve each trade (the only
+  mode on Training wheels) waits on Home and expires at the window's end, and approving plans the trades again.
+  Auto-trade (Standard or God mode, with the auto-trading permission and its caps) places them at once. Each trade
+  passes the kill switch, a halted mix, Pause everything, the run's own pause, your access on buys and your own
+  limits; Training wheels' 50% cap and one trade a day are for hand orders only. A job every 15 seconds moves
+  rebalances along; one every 5 minutes pauses a run that fell past its loss limit from its high (nothing is sold).
+- **Test it first** (your own stock mixes only): `POST /stocks/tests` stores a test (`stock_tests`); engine-stocks
+  claims it (`POST /internal/stocks/tests/claim`), runs it in a Nautilus `BacktestEngine` on the API's daily bars,
+  and posts the result or the reason it couldn't run (`POST /internal/stocks/tests/{id}`). It is hypothetical: at
+  most 10 years, placeholder costs, fills at the next open. Your own stock mix starts only with a finished test (done
+  or failed) of the same settings.
+- **Placeholders live in data** (`placeholder: true` on each Osprey mix), never in the app's wording, and the app
+  shows no history figure for an Osprey mix.
 
 ## 8. Rules and recurring buys (the free pool)
 
@@ -468,7 +506,8 @@ the last item you have):
 | `POST /dev/finish-transfers` | | `Bank` |
 
 The stock endpoints (`/stocks/*`, `/brokers/*`) are not listed here. The risk quiz, stock level and God mode ones are
-in `docs/stocks-plan.md` section 4; the rest are in `services/api/src/osprey_api/routes/stocks.py` and `brokers.py`.
+in `docs/stocks-plan.md` section 4, the stock mixes' in section 6; the code is in `services/api/src/osprey_api/routes/`
+(`stocks.py`, `brokers.py`, `stock_levels.py`, `stockmixes.py`).
 
 ## 13. The app (phase 2)
 
@@ -477,10 +516,11 @@ shows the Privy wallet (web).
 
 - **Home:** total value, today's change, the holdings orrery, holdings with a Crypto / Cash switch (owner,
   2026-12-05: the picture shows the coins, or the cash in each pool, free cash first; the other total sits in a
-  bubble that switches too), approvals waiting (real `SignalCard`s: approve or
-  skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
+  bubble that switches too), approvals waiting (real `SignalCard`s, and a stock mix's
+  rebalance as a `RebalanceCard`: approve or skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** a Crypto / Stocks switch (stocks: the quiz and your stock level; `docs/stocks-plan.md`). For
+- **Strategies:** a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey stock mixes, your
+  running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
@@ -502,7 +542,7 @@ shows the Privy wallet (web).
 
 ## 14. Running and deploying (phase 3)
 
-- Local: `compose.yaml` (postgres, api with the web build, engine x5) or each service with `uv run`.
+- Local: `compose.yaml` (postgres, api with the web build, the seven engines) or each service with `uv run`.
 - AWS dev box (`infra/README.md`, no inbound ports): the API and engines run in Docker on the box next to its
   Postgres; the tester reaches the web app with an SSM port forward (`localhost:8000`, listed in Privy's allowed
   domains); for the phone, a free Cloudflare quick tunnel and `EXPO_PUBLIC_API_URL`. Tokens are generated on the

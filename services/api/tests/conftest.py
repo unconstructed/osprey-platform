@@ -2,6 +2,7 @@
 
 Use the `env` fixture: env.client (no auth), env.device_client(), env.privy.token(), env.set_price(),
 env.session(), env.user_key(client), env.clock.advance(seconds=...), scheduler.run_job(name, env.clock.now()).
+Stock mixes: engine_round(env) plays engine-stocks once (work list, the real stock_mix.decide, decisions).
 """
 
 import json
@@ -9,17 +10,20 @@ import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fakes import FakeAlpaca, FakeOAuth
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from osprey_strategies import stock_mix
 from sqlalchemy.orm import Session
 
 from osprey_api import db
@@ -155,3 +159,32 @@ def save_fixture(name: str, data: Any) -> None:
                     json.dumps(data, indent=2))
     FIXTURES.mkdir(parents=True, exist_ok=True)
     (FIXTURES / f"{name}.json").write_text(text + "\n")
+
+
+# SPY's daily closes for engine_round: rising, so the S&P 500 is above its 200-day average (gain protection off).
+SPY_UP = [400.0 + i for i in range(240)]
+SPY_DOWN = [640.0 - i for i in range(240)]  # falling: below its average (gain protection on)
+
+
+def engine_round(env: Env, closes: list[float] | None = None) -> dict[str, Any]:
+    """engine-stocks, once: GET the stock-mix work list, decide each run with the real stock_mix.decide on `closes`
+    (SPY_UP by default), POST the decisions. Returns {"work", "decisions", "result"}."""
+    eng = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
+    r = env.client.get("/api/internal/strategies/stock-mix/work", headers=eng)
+    assert r.status_code == 200, r.text
+    work: list[dict[str, Any]] = r.json()["subscriptions"]
+    out = []
+    for job in work:
+        d = stock_mix.decide(closes or SPY_UP, job["settings"], job["state"], job["book"]["weights"],
+                             job["book"]["value"], date.fromisoformat(job["asOf"]))
+        out.append({"subscriptionId": job["id"], "rev": job["rev"], "state": d.state, "targets": d.targets,
+                    "reason": d.reason, "at": env.clock.now().isoformat()})
+    result = env.client.post("/api/internal/decisions", headers=eng, json={"decisions": out}).json() if out else {}
+    return {"work": work, "decisions": out, "result": result}
+
+
+def sign_in(env: Env, user: TestClient, code: str = "abc") -> httpx.Response:
+    """Connects the user's own Alpaca paper account (FakeOAuth: the token is "token-<code>")."""
+    url = user.post("/api/brokers/alpaca/connect").json()["url"]
+    state = parse_qs(urlparse(url).query)["state"][0]
+    return env.client.get("/api/brokers/alpaca/callback", params={"state": state, "code": code})

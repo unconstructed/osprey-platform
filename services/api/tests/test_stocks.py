@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from conftest import ADMIN_TOKEN, QUIZ_EXPERIENCED, Env, save_fixture, take_quiz
+from conftest import ADMIN_TOKEN, QUIZ_EXPERIENCED, Env, save_fixture, sign_in, take_quiz
 from fastapi.testclient import TestClient
 
 from osprey_api import scheduler, stocks
@@ -42,7 +42,8 @@ def test_search_quotes_and_market(env: Env, user: TestClient) -> None:
     assert [s["kind"] for s in popular] == ["fund", "fund", "stock", "stock"]  # for the access tiers
     save_fixture("stock-search", popular)
     assert [s["symbol"] for s in user.get("/api/stocks/search", params={"q": "aa"}).json()] == ["AA", "AAPL"]
-    assert [s["symbol"] for s in user.get("/api/stocks/search", params={"q": "vanguard"}).json()] == ["VOO"]
+    assert [s["symbol"] for s in user.get("/api/stocks/search", params={"q": "vanguard"}).json()] == [
+        "BND", "VOO", "VXUS"]
     q = user.get("/api/stocks/quotes", params={"symbols": "aapl,NOPE,SPY"}).json()
     assert [(s["symbol"], s["price"], s["prevClose"]) for s in q] == [("AAPL", 200, 199), ("SPY", 600, 599)]
     m = user.get("/api/stocks/market").json()
@@ -60,9 +61,10 @@ def test_buy_while_open_fills_and_shows_everywhere(env: Env, user: TestClient) -
 
     acc = user.get("/api/stocks/account").json()
     assert acc["owner"] == "osprey" and acc["broker"] == "Alpaca paper"
-    assert acc["cash"] == 99950 and acc["equity"] == 100000
+    assert acc["cash"] == 99950 and acc["freeCash"] == 99950 and acc["equity"] == 100000
     assert acc["positions"][0] | {} == {"symbol": "AAPL", "name": "Apple Inc. Common Stock", "qty": 0.25,
-                                        "valueUsd": 50, "avgPrice": 200, "price": 200, "gainUsd": 0}
+                                        "inMixesQty": 0, "valueUsd": 50, "avgPrice": 200, "price": 200,
+                                        "gainUsd": 0}
     save_fixture("stock-account", acc)
     a = activity(user)
     assert [(e["kind"], e["title"]) for e in a[:2]] == [("stock_buy", "Bought $50.00 of AAPL"),
@@ -229,3 +231,34 @@ def test_the_order_is_recorded_before_it_is_sent(env: Env, user: TestClient) -> 
         from osprey_api.models import StockOrder
         row = s.query(StockOrder).one()
         assert row.status == "unknown" and row.at == env.clock.now() and row.at + timedelta(0) == row.updated_at
+
+
+def test_buys_waiting_to_fill_keep_their_cash(env: Env, user: TestClient) -> None:
+    """The broker's cash drops only when a buy fills, so a buy still waiting keeps its dollars out of free cash: two
+    buys queued for the open can't spend the same cash (a paper account would lend the rest)."""
+    env.alpaca.cash = Decimal("1000")
+    env.alpaca.is_open = False
+    assert buy(user, usd=700).status_code == 200
+    acc = user.get("/api/stocks/account").json()
+    assert acc["cash"] == 1000 and acc["freeCash"] == 300
+    r = buy(user, usd=400)
+    assert r.json()["error"] == {"code": "not_enough_cash", "message": "You have $300.00 of stock cash free, so this "
+                                 "buy wasn't sent. ($700.00 is kept for buys still waiting to fill.)"}
+    assert buy(user, usd=300).status_code == 200
+    env.alpaca.open_market()
+    scheduler.run_job("stock_orders", env.advance(minutes=1))
+    assert user.get("/api/stocks/account").json()["freeCash"] == 0
+
+
+def test_a_connection_that_cant_be_used_never_falls_back_to_osprey(env: Env, user: TestClient) -> None:
+    """A connected account whose token can't be read (the key changed) asks for a new sign-in: the order is never
+    sent to Osprey's shared account instead."""
+    sign_in(env, user)
+    with env.session() as db:
+        from osprey_api.models import BrokerConnection
+        db.query(BrokerConnection).update({"token_enc": "not-a-token"})
+        db.commit()
+    for r in (buy(user, usd=10), user.get("/api/stocks/account")):
+        assert r.status_code == 503
+        assert r.json()["error"] == {"code": "broker_signin", "message": "Sign in to Alpaca again in Account."}
+    assert env.alpaca.placed == [] and env.oauth.accounts["token-abc"].placed == []

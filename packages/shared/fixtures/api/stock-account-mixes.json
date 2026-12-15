@@ -1,0 +1,55 @@
+{
+  "broker": "Alpaca paper",
+  "owner": "osprey",
+  "ownerName": "Osprey's Demo account",
+  "cash": 500.0,
+  "freeCash": 500.0,
+  "equity": 2500.0,
+  "positions": [
+    {
+      "symbol": "BND",
+      "name": "Vanguard Total Bond Market ETF",
+      "qty": 11.111111112,
+      "inMixesQty": 11.111111112,
+      "valueUsd": 800.0,
+      "avgPrice": 72.0,
+      "price": 72.0,
+      "gainUsd": 0.0
+    },
+    {
+      "symbol": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "qty": 1.166666666,
+      "inMixesQty": 1.166666666,
+      "valueUsd": 700.0,
+      "avgPrice": 600.0,
+      "price": 600.0,
+      "gainUsd": 0.0
+    },
+    {
+      "symbol": "VXUS",
+      "name": "Vanguard Total International Stock ETF",
+      "qty": 4.285714286,
+      "inMixesQty": 4.285714286,
+      "valueUsd": 300.0,
+      "avgPrice": 70.0,
+      "price": 70.0,
+      "gainUsd": 0.0
+    },
+    {
+      "symbol": "BIL",
+      "name": "SPDR Bloomberg 1-3 Month T-Bill ETF",
+      "qty": 2.173913044,
+      "inMixesQty": 2.173913044,
+      "valueUsd": 200.0,
+      "avgPrice": 92.0,
+      "price": 92.0,
+      "gainUsd": 0.0
+    }
+  ],
+  "market": {
+    "isOpen": true,
+    "nextOpen": "2026-12-01T14:30:00Z",
+    "nextClose": "2026-11-30T21:00:00Z"
+  }
+}

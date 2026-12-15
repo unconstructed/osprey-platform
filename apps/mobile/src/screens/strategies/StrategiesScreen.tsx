@@ -31,7 +31,7 @@ const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', a
 
 /**
  * Your running strategies, the strategy cards (with a level filter), your own mix and your rules. A Crypto / Stocks
- * switch on top shows stocks instead (StockStrategiesPanel): your stock level from the quiz, and later stock mixes.
+ * switch on top shows stocks instead (StockStrategiesPanel): your stock level from the quiz and the stock mixes.
  */
 export function StrategiesScreen() {
   const { me, refreshMe } = useSession();
@@ -50,12 +50,13 @@ export function StrategiesScreen() {
   const stockQueries = [
     useApi(market === 'stocks' ? 'stockProfile' : null, api.getStockProfile),
     useApi(market === 'stocks' ? 'stockLevels' : null, api.getStockLevels),
+    useApi(market === 'stocks' ? 'stockSubscriptions' : null, api.getStockSubscriptions),
   ];
   const queries = [levels, strategies, subs, rules, permission];
   const refresh = usePullToRefresh(
     () => {
       if (market === 'stocks') {
-        void invalidate('stockProfile', 'stockLevels', 'stocks');
+        void invalidate('stockProfile', 'stockLevels', 'stocks', 'stockMixes', 'stockSubscriptions', 'stockRebalances');
         return;
       }
       for (const q of queries) void q.refresh();

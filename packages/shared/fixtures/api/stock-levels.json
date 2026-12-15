@@ -146,7 +146,7 @@
     {
       "id": "training",
       "name": "Training wheels",
-      "summary": "Only the index funds on Osprey\u2019s list (like SPY, VOO and BND), at most 50% of your stock money in any one, and one trade a day in each.",
+      "summary": "Only the index funds on Osprey\u2019s list (like SPY, VOO and BND). By hand, at most 50% of your stock money in any one and one trade a day in each. Stock mixes trade with Approve each trade.",
       "kinds": [
         "fund"
       ],

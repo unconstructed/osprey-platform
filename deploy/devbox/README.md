@@ -1,7 +1,8 @@
 # Osprey on the AWS dev box
 
 The whole testnet alpha (pretend money only) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
-the API serving the web app, and six engines, one per strategy and one for Your own mix. The box accepts no connections from
+the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
+the stock mixes. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
 
 **Cost:** running, about 19 USD a month; stopped, about 5 (`infra/README.md`). Stop it when you are not using it:
@@ -141,8 +142,9 @@ sudo docker compose up -d                              # start it again
 sudo docker compose exec postgres psql -U osprey       # database shell
 ```
 
-An engine is "healthy" when it has reported to the API in the last 11 minutes (Your own mix's, which has no
-model account to report: when the API has answered it in the last 2 minutes). Settings are in `/opt/osprey/.env`
+An engine is "healthy" when it has reported to the API in the last 11 minutes (Your own mix's and engine-stocks,
+which have no model account to report: when the API has answered them in the last 2 minutes). engine-stocks
+logs each Test it first it runs (`sudo docker compose logs --tail 50 engine-stocks`). Settings are in `/opt/osprey/.env`
 (`sudo nano /opt/osprey/.env`, then `sudo docker compose up -d`). To make a new token, delete its line and run the
 install again.
 
@@ -158,7 +160,8 @@ sudo docker compose restart api
 
 The API makes empty tables when it starts, and the engines report their model accounts again within 5 minutes.
 While an engine is stopped, subscriptions on their own settings for its strategy (and Your own mix, for its
-engine) do not trade; they carry on when it is back.
+engine) do not trade; they carry on when it is back. Without engine-stocks, stock mixes are not decided and Test it
+first waits (a test not run in 10 minutes fails with "The test didn't finish. Try again.").
 A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
 
 ## What runs, and how much memory it uses
@@ -167,11 +170,12 @@ A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
 |---|---|---|
 | Postgres (the box's data volume, kept) | 384 MB | about 60 MB |
 | API with the web app | 384 MB | about 90 MB |
-| Each of the six engines | 320 MB | 95 to 115 MB (up to about 150 MB) |
+| Each of the six crypto engines | 320 MB | 95 to 115 MB (up to about 150 MB) |
+| engine-stocks (the stock mixes, Test it first) | 384 MB | about 105 MB idle; about 285 MB while a 30-holding test runs, about 245 MB after (measured locally) |
 | Valkey (the box's own, left as it was; nothing uses it yet) | none | about 10 MB |
 | Cloudflare tunnel, when on | 128 MB | |
 
-About 0.8 GB of the box's 2 GB in use (the parts added up, up to about 1.1 GB in longer runs; not yet measured
-with all six engines running). A build peaks at about 0.7 GB (the web app's build, with Node's memory
+About 0.9 GB of the box's 2 GB in use (the parts added up, up to about 1.4 GB in longer runs and after a big Test it
+first; not yet measured with all seven engines running). A build peaks at about 0.7 GB (the web app's build, with Node's memory
 capped), so it fits next to the running app, with the 2 GB of swap as a cushion. Each part keeps at most 30 MB of
 logs. Old images are removed after each update.

@@ -24,10 +24,17 @@ import type {
   StockAccount,
   StockHistory,
   StockLevels,
+  StockMix,
+  StockMixSettings,
   StockOrder,
   StockOrderRequest,
   StockProfile,
   StockQuote,
+  StockRebalance,
+  StockSubscription,
+  StockSubscriptionChange,
+  StockSubscriptionRequest,
+  StockTest,
   Strategy,
   Subscription,
   TradeCoin,
@@ -262,6 +269,28 @@ export const setStockLevel = (level: RiskLevelId) => request<StockProfile>('PUT'
 export const askForGodMode = (typed: string) => request<StockProfile>('POST', '/stocks/profile/god-mode', { typed });
 /** Cancels God mode while it waits, or turns it off at once. */
 export const cancelGodMode = () => request<StockProfile>('DELETE', '/stocks/profile/god-mode');
+
+// Stock mixes (docs/stocks-plan.md section 5): Osprey's five mixes and Your own stock mix, each run keeping its own
+// book on the paper account it started on. The catalog works without the Alpaca key; starting needs it.
+/** Osprey's five stock mixes, in level order. */
+export const getStockMixes = () => request<{ mixes: StockMix[] }>('GET', '/stocks/mixes').then((r) => r.mixes);
+/** Your stock mixes: running and paused ones, then the last few stopped. */
+export const getStockSubscriptions = () => request<{ subscriptions: StockSubscription[] }>('GET', '/stocks/subscriptions').then((r) => r.subscriptions);
+/** Starts a mix with stock cash kept for it. Your own stock mix needs its settings and a finished Test it first. */
+export const startStockMix = (body: StockSubscriptionRequest) => request<StockSubscription>('POST', '/stocks/subscriptions', body);
+/** Pause (a waiting rebalance is skipped), resume, switch how it trades or change its loss limit. */
+export const updateStockMix = (id: string, change: StockSubscriptionChange) => request<StockSubscription>('PATCH', `/stocks/subscriptions/${seg(id)}`, change);
+/** Stops it. Nothing is sold: its shares and cash become yours. */
+export const stopStockMix = (id: string) => request<StockSubscription>('DELETE', `/stocks/subscriptions/${seg(id)}`);
+/** Your stock mixes' rebalances, newest first; 'waiting' for the ones waiting for your OK. */
+export const getStockRebalances = (status?: StockRebalance['status']) =>
+  request<{ rebalances: StockRebalance[] }>('GET', `/stocks/rebalances${q({ status })}`).then((r) => r.rebalances);
+/** Sends the rebalance's sells now; its buys follow when they fill. A late or refused approve throws ApiError. */
+export const approveRebalance = (id: string) => request<StockRebalance>('POST', `/stocks/rebalances/${seg(id)}/approve`);
+export const skipRebalance = (id: string) => request<StockRebalance>('POST', `/stocks/rebalances/${seg(id)}/skip`);
+/** Test it first: these settings on real past prices, in about a minute. Ask again for the result with getStockTest. */
+export const requestStockTest = (settings: StockMixSettings) => request<StockTest>('POST', '/stocks/tests', { settings });
+export const getStockTest = (id: string) => request<StockTest>('GET', `/stocks/tests/${seg(id)}`);
 
 export const getActivity = (page: Paging = {}) => request<ActivityEntry[]>('GET', `/activity${q(page)}`);
 

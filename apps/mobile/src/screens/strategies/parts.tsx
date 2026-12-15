@@ -222,6 +222,46 @@ export function ReadoutStrip({ cells, style }: { cells: readonly { label: string
   );
 }
 
+/**
+ * Test it first's measures as a small table on a sunk strip: a row per measure, your mix against the S&P 500, each
+ * row read out whole. Values never shrink to fit: a note (the month of a worst drop) goes on its own line.
+ */
+export function MeasureTable({
+  rows,
+  style,
+}: {
+  rows: readonly { label: string; mix: string; sp500: string; mixNote?: string; sp500Note?: string }[];
+  style?: StyleProp<ViewStyle>;
+}) {
+  const value = (v: string, note: string | undefined, dim: boolean) => (
+    <View style={styles.tableCell}>
+      <Text style={[text.number, dim && styles.tableDim]}>{v}</Text>
+      {note ? <Text style={text.fine}>{note}</Text> : null}
+    </View>
+  );
+  return (
+    <View style={[styles.table, style]}>
+      <View style={styles.tableRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={styles.tableLabel} />
+        <Text style={[text.small, styles.tableCell, shared.ink]}>Your mix</Text>
+        <Text style={[text.small, styles.tableCell]}>{'S&P 500'}</Text>
+      </View>
+      {rows.map((r) => (
+        <View
+          key={r.label}
+          style={[styles.tableRow, styles.tableRule]}
+          accessible
+          accessibilityLabel={`${r.label}: your mix ${r.mix}${r.mixNote ? ` (${r.mixNote})` : ''}, S&P 500 ${r.sp500}${r.sp500Note ? ` (${r.sp500Note})` : ''}.`}
+        >
+          <Text style={[text.small, styles.tableLabel]}>{r.label}</Text>
+          {value(r.mix, r.mixNote, false)}
+          {value(r.sp500, r.sp500Note, true)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** A plain list, one line per item. */
 export function Lines({ items, numbered = false }: { items: readonly string[]; numbered?: boolean }) {
   return (
@@ -514,9 +554,11 @@ const PART_TINTS = [color.accent, color.sage, color.mustard, color.ink2, color.g
 
 /**
  * A strategy's money as one bar: a tinted part per coin, the sunk rest is cash, with the shares printed under it. It
- * redraws as the settings change.
+ * redraws as the settings change. `tints`: a tint per part instead of the coins' (a stock mix's stocks, bonds and
+ * T-bills).
  */
-export function MixBar({ preview, style }: { preview: MixPreview; style?: StyleProp<ViewStyle> }) {
+export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?: readonly string[]; style?: StyleProp<ViewStyle> }) {
+  const tint = (i: number) => tints?.[i] ?? PART_TINTS[i % PART_TINTS.length];
   const held = preview.parts.reduce((sum, p) => sum + p.share, 0);
   const cash = Math.max(0, 1 - held);
   const pct = (share: number) => formatPct(share * 100, share * 100 >= 10 || Number.isInteger(Math.round(share * 1000) / 10) ? 0 : 1);
@@ -526,14 +568,14 @@ export function MixBar({ preview, style }: { preview: MixPreview; style?: StyleP
       {preview.caption ? <Text style={text.small}>{preview.caption}</Text> : null}
       <View style={styles.mixBar}>
         {preview.parts.map((p, i) => (
-          <View key={p.key} style={[styles.mixPart, { flexGrow: p.share, backgroundColor: PART_TINTS[i % PART_TINTS.length] }]} />
+          <View key={p.key} style={[styles.mixPart, { flexGrow: p.share, backgroundColor: tint(i) }]} />
         ))}
         {cash > 0.0005 ? <View style={{ flexGrow: cash }} /> : null}
       </View>
       <View style={styles.mixLegend}>
         {preview.parts.map((p, i) => (
           <View key={p.key} style={styles.mixKey}>
-            <View style={[styles.mixDot, { backgroundColor: PART_TINTS[i % PART_TINTS.length] }]} />
+            <View style={[styles.mixDot, { backgroundColor: tint(i) }]} />
             <Text style={text.readout}>{`${p.label} ${pct(p.share)}`}</Text>
           </View>
         ))}
@@ -652,6 +694,12 @@ const styles = StyleSheet.create({
   strip: { flexDirection: 'row', borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset, paddingVertical: 12 },
   cell: { flex: 1, paddingHorizontal: 12 },
   cellRule: { borderLeftWidth: 1, borderLeftColor: color.line },
+  table: { borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset, paddingHorizontal: 12, paddingVertical: 4 },
+  tableRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 8 },
+  tableRule: { borderTopWidth: 1, borderTopColor: color.line },
+  tableLabel: { width: 84, paddingTop: 2 },
+  tableCell: { flex: 1 },
+  tableDim: { color: color.ink2 },
   lines: { gap: 8 },
   line: { flexDirection: 'row', gap: 12 },
   // 52 pt or taller: a big, easy target for a quiz answer.

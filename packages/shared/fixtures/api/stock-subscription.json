@@ -1,0 +1,78 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "mix": "stocks-steady",
+  "name": "Steady mix",
+  "own": false,
+  "version": 1,
+  "owner": "osprey",
+  "ownerName": "Osprey's Demo account",
+  "mode": "approve",
+  "allocationUsd": 1000.0,
+  "valueUsd": 1000.0,
+  "cashUsd": 1000.0,
+  "holdings": [
+    {
+      "symbol": "SPY",
+      "name": "SPDR S&P 500 ETF Trust",
+      "qty": 0.0,
+      "valueUsd": 0.0,
+      "nowPct": 0.0,
+      "targetPct": 35.0
+    },
+    {
+      "symbol": "VXUS",
+      "name": "Vanguard Total International Stock ETF",
+      "qty": 0.0,
+      "valueUsd": 0.0,
+      "nowPct": 0.0,
+      "targetPct": 15.0
+    },
+    {
+      "symbol": "BND",
+      "name": "Vanguard Total Bond Market ETF",
+      "qty": 0.0,
+      "valueUsd": 0.0,
+      "nowPct": 0.0,
+      "targetPct": 40.0
+    },
+    {
+      "symbol": "BIL",
+      "name": "SPDR Bloomberg 1-3 Month T-Bill ETF",
+      "qty": 0.0,
+      "valueUsd": 0.0,
+      "nowPct": 0.0,
+      "targetPct": 10.0
+    }
+  ],
+  "settings": {
+    "holdings": [
+      {
+        "symbol": "SPY",
+        "pct": 35
+      },
+      {
+        "symbol": "VXUS",
+        "pct": 15
+      },
+      {
+        "symbol": "BND",
+        "pct": 40
+      },
+      {
+        "symbol": "BIL",
+        "pct": 10
+      }
+    ],
+    "protectPct": 75,
+    "dropGuardPct": 0,
+    "bandPct": 25
+  },
+  "status": "active",
+  "pausedReason": null,
+  "lossLimitPct": 20.0,
+  "createdAt": "2026-11-30T12:00:00Z",
+  "lastRebalanceAt": null,
+  "lastRebalanceWhy": null,
+  "waitingRebalanceId": null,
+  "nextCheckAt": "2026-11-30T15:00:00Z"
+}

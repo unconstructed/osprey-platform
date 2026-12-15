@@ -54,7 +54,9 @@ describe('the tiers', () => {
   it('finds a tier and says what it lets you buy', () => {
     expect(tierOf(guide, 'training').name).toBe('Training wheels');
     expect(tierOf(guide, 'god').kinds).toEqual(['fund', 'stock', 'leveraged']);
-    expect(accessLine(tierOf(guide, 'training'))).toBe('Training wheels: funds on Osprey’s list only, at most 50% in one, one trade a day in each.');
+    expect(accessLine(tierOf(guide, 'training'))).toBe(
+      'Training wheels: funds on Osprey’s list only. By hand, at most 50% in one and one trade a day in each. Stock mixes trade with Approve each trade.',
+    );
     expect(accessLine(tierOf(guide, 'standard'))).toBe('Standard: funds and single stocks, with no caps. Leveraged and inverse funds need God mode.');
     expect(accessLine(tierOf(guide, 'god'))).toBe('God mode: any stock or fund, leveraged and inverse ones too, with no caps.');
   });

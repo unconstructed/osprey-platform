@@ -11,7 +11,7 @@ Answers from Alpaca are kept a few seconds, to stay well inside its rate limit (
 import logging
 import threading
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -19,10 +19,23 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import ledger, scheduler, stocklevels
-from .broker import FINAL, Asset, Broker, BrokerAccount, BrokerError, Market, MarketClock, Position, StockQuote
+from . import accounts, ledger, scheduler, stocklevels
+from .broker import (
+    FINAL,
+    Asset,
+    Broker,
+    BrokerAccount,
+    BrokerError,
+    DailyBar,
+    Market,
+    MarketClock,
+    Order,
+    Position,
+    StockQuote,
+)
+from .db import new_id
 from .errors import ApiError, bad_request
-from .models import StockOrder, User, iso, kill_switch_on
+from .models import StockMixOrder, StockOrder, User, iso, kill_switch_on
 from .money import MIN_ORDER_CENTS, to_cents
 
 log = logging.getLogger(__name__)
@@ -41,6 +54,11 @@ HISTORY_RANGES: dict[str, tuple[str, timedelta, int]] = {
     "1y": ("1Day", timedelta(days=366), 21_600),
 }
 OWNER_NAME = {"osprey": "Osprey's Demo account", "own": "Your own paper account"}
+BILLIONTH = Decimal("0.000000001")  # Alpaca's smallest fraction of a share
+# Daily bars (Test it first and the stock mixes' trend): the most sessions one ask can have (10 years and a
+# 300-session warm-up, with room; placeholder), and how many calendar days a session spans, weekends and holidays in.
+DAILY_MAX_SESSIONS = 2900
+DAYS_PER_SESSION = 1.45
 
 
 @dataclass(frozen=True)
@@ -61,6 +79,7 @@ class StockService:
         self._quotes: dict[str, tuple[datetime, StockQuote]] = {}
         self._history: dict[tuple[str, str], tuple[datetime, list[tuple[int, float]]]] = {}
         self._holdings: dict[str, tuple[datetime, Holdings]] = {}
+        self._daily: tuple[date, dict[str, list[DailyBar]]] | None = None  # (New York date, bars by symbol)
 
     @property
     def on(self) -> bool:
@@ -132,6 +151,30 @@ class StockService:
             self._history[(symbol, span)] = kept
         return list(kept[1])
 
+    def daily(self, symbols: list[str], end: date, sessions: int, now: datetime) -> dict[str, list[DailyBar]]:
+        """The last `sessions` closed sessions of each symbol up to `end` (a New York date), oldest first; symbols
+        with no bars are left out. Each symbol is fetched once a New York day, as far back as the longest ask can
+        go, and kept until the next day, so SPY's trend for every run and a test's holdings share one fetch."""
+        today = now.astimezone(NEW_YORK).date()
+        want = sorted({s.upper() for s in symbols})
+        with self._lock:
+            if self._daily is None or self._daily[0] != today:
+                self._daily = (today, {})
+            kept = self._daily[1]
+            new = [s for s in want if s not in kept]
+        if new:
+            last = today - timedelta(days=1)
+            got = self._feed().daily(new, last - timedelta(days=int(DAILY_MAX_SESSIONS * DAYS_PER_SESSION) + 10), last)
+            with self._lock:
+                for s in new:
+                    kept[s] = [b for b in got.get(s, []) if b.day < today]  # a session still trading isn't closed
+        out: dict[str, list[DailyBar]] = {}
+        for s in want:
+            bars = [b for b in kept.get(s, []) if b.day <= end]
+            if bars:
+                out[s] = bars[-sessions:]
+        return out
+
     # --- a broker account ---
 
     def holdings(self, owner: str, broker: Broker, now: datetime, fresh: bool = False) -> Holdings:
@@ -162,15 +205,41 @@ def cache_key(owner: str, user_key: str) -> str:
     return owner if owner == "osprey" else f"own:{user_key}"
 
 
+def lock_key(key: str) -> str:
+    """The lock (accounts.account_lock) held while one paper account's cash or shares are checked and spent: hand
+    orders, stock mixes' decisions and legs, and the mix checks. `key` is cache_key's."""
+    return f"stocks:{key}"
+
+
+SIGN_IN_AGAIN = "Sign in to Alpaca again in Account."
+
+
 def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
-    """Whose paper account a customer's stock orders go to, and its broker: their own if connected, else Osprey's."""
+    """Whose paper account a customer's stock orders go to, and its broker: their own if connected, else Osprey's.
+    A connection that can't be used (the token can't be read) raises 503 broker_signin: an order never lands in
+    another account than the one the customer connected."""
+    from .connections import connected
+
+    svc = get_stocks()
+    if svc.osprey is None:
+        raise ApiError(503, "stocks_off", OFF)
+    return ("own", broker_at(session, "own", user_key)) if connected(session, user_key) else ("osprey", svc.osprey)
+
+
+def broker_at(session: Session, owner: str, user_key: str) -> Broker:
+    """The broker of one paper account: Osprey's shared Demo account ("osprey") or the customer's own ("own"), with no
+    fallback to the other (a stock mix keeps the account it started on)."""
     from .connections import own_broker
 
     svc = get_stocks()
     if svc.osprey is None:
         raise ApiError(503, "stocks_off", OFF)
+    if owner == "osprey":
+        return svc.osprey
     own = own_broker(session, user_key)
-    return ("own", own) if own is not None else ("osprey", svc.osprey)
+    if own is None:
+        raise ApiError(503, "broker_signin", SIGN_IN_AGAIN)
+    return own
 
 
 def broker_of(session: Session, order: StockOrder) -> Broker | None:
@@ -194,16 +263,23 @@ def quote_json(symbol: str, name: str, q: StockQuote | None) -> dict[str, Any]:
 
 
 def account_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
+    """The paper account, as the broker has it. `freeCash` is what a hand buy may spend (stockmix.free_cash), and each
+    position's `inMixesQty` the shares stock mixes hold in it (on the shared Demo account, everyone's mixes)."""
+    from . import stockmix
+
     svc = get_stocks()
     owner, broker = broker_for(session, user.key)
-    h = svc.holdings(cache_key(owner, user.key), broker, now)
+    key = cache_key(owner, user.key)
+    h = svc.holdings(key, broker, now)
     assets = svc.assets(now)
     positions = sorted(h.positions, key=lambda p: -p.market_value)
+    free, mixed = stockmix.free_cash(session, key, h.account.cash), stockmix.in_mixes(session, key)
     return {
         "broker": broker.name, "owner": owner, "ownerName": OWNER_NAME[owner],
-        "cash": _f(h.account.cash), "equity": _f(h.account.equity),
+        "cash": _f(h.account.cash), "freeCash": _f(max(free.free, Decimal(0))), "equity": _f(h.account.equity),
         "positions": [{"symbol": p.symbol, "name": a.name if (a := assets.get(p.symbol)) else p.symbol,
-                       "qty": float(p.qty), "valueUsd": _f(p.market_value), "avgPrice": float(p.avg_price),
+                       "qty": float(p.qty), "inMixesQty": float(min(mixed.get(p.symbol, Decimal(0)), p.qty)),
+                       "valueUsd": _f(p.market_value), "avgPrice": float(p.avg_price),
                        "price": float(p.price), "gainUsd": _f(p.unrealized_pl)} for p in positions],
         "market": market_json(svc.clock(now)),
     }
@@ -225,11 +301,21 @@ def traded_today_cents(session: Session, user_key: str, now: datetime) -> int:
 
 def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, sell_all: bool,
           now: datetime) -> StockOrder:
-    """Checks a hand order and sends it. Raises ApiError (400) with a plain reason when it isn't sent."""
+    """Checks a hand order and sends it. Raises ApiError (400) with a plain reason when it isn't sent. Holds the paper
+    account's lock from the checks to the send: a buy spends only free cash and a sell only free shares, which stock
+    mixes and other orders on the same account (every Demo customer's, on Osprey's) can't take at the same time."""
+    owner, broker = broker_for(session, user.key)
+    with accounts.account_lock(lock_key(cache_key(owner, user.key))):
+        return _place(session, user, owner, broker, symbol, side, usd_cents, sell_all, now)
+
+
+def _place(session: Session, user: User, owner: str, broker: Broker, symbol: str, side: str, usd_cents: int,
+           sell_all: bool, now: datetime) -> StockOrder:
+    from . import stockmix
     from .trading.execute import traded_today_cents as all_traded_today  # crypto and stocks
 
     svc = get_stocks()
-    owner, broker = broker_for(session, user.key)
+    key = cache_key(owner, user.key)
     asset = svc.asset(symbol, now)
     if asset is None:
         raise bad_request("unknown_stock", "That stock can't be traded here.")
@@ -243,27 +329,50 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
         sync_orders(session, now, user.key)
     stocklevels.check_kind(session, profile, user.key, asset, side, now)  # locked, one_a_day
     try:
-        h = svc.holdings(cache_key(owner, user.key), broker, now, fresh=True)
+        h = svc.holdings(key, broker, now, fresh=True)
     except BrokerError as e:
         raise ApiError(503, "broker_unavailable", e.message) from None
     qty = None
     if side == "buy":
         if usd_cents < MIN_ORDER_CENTS:
             raise bad_request("too_small", "The smallest order is $1.")
-        if usd_cents > to_cents(h.account.cash):
-            raise bad_request("not_enough_cash", f"You have ${h.account.cash:,.2f} of stock cash, so this buy "
-                                                 "wasn't sent. (Stocks use cash only, never borrowed money.)")
+        free = stockmix.free_cash(session, key, h.account.cash)
+        if usd_cents > to_cents(max(free.free, Decimal(0))):
+            if free.mixes <= 0 and free.waiting <= 0:
+                raise bad_request("not_enough_cash", f"You have ${h.account.cash:,.2f} of stock cash, so this buy "
+                                                     "wasn't sent. (Stocks use cash only, never borrowed money.)")
+            raise bad_request("not_enough_cash", f"You have {_m(to_cents(max(free.free, Decimal(0))))} of stock cash "
+                                                 f"free, so this buy wasn't sent. ({free.kept_text()})")
     else:
         pos = next((p for p in h.positions if p.symbol == asset.symbol), None)
         if pos is None or pos.qty <= 0:
             raise bad_request("nothing_to_sell", f"You don't hold any {asset.symbol}.")
-        if sell_all:
-            qty, usd_cents = pos.qty, to_cents(pos.market_value)
-        elif usd_cents < MIN_ORDER_CENTS:
-            raise bad_request("too_small", "The smallest order is $1.")
-        elif usd_cents > to_cents(pos.market_value):
-            raise bad_request("over_holding", f"You hold about ${pos.market_value:,.2f} of {asset.symbol}. Sell "
-                                              "that much or less, or use Sell all.")
+        mixed = min(stockmix.in_mixes(session, key).get(asset.symbol, Decimal(0)), pos.qty)
+        waiting = stockmix.waiting_hand_sells(session, key, asset.symbol, pos.price)
+        if mixed <= 0 and waiting <= 0:  # nothing else holds a claim on these shares
+            free_qty = pos.qty
+            if sell_all:
+                qty, usd_cents = pos.qty, to_cents(pos.market_value)
+            elif usd_cents < MIN_ORDER_CENTS:
+                raise bad_request("too_small", "The smallest order is $1.")
+            elif usd_cents > to_cents(pos.market_value):
+                raise bad_request("over_holding", f"You hold about ${pos.market_value:,.2f} of {asset.symbol}. "
+                                                  "Sell that much or less, or use Sell all.")
+        else:
+            free_qty = max(pos.qty - mixed - waiting, Decimal(0)).quantize(BILLIONTH, ROUND_DOWN)
+            free_cents = to_cents(free_qty * pos.price)
+            said = _free_shares_text(asset.symbol, owner, pos.qty, mixed, waiting, free_qty, free_cents)
+            if free_cents < MIN_ORDER_CENTS:
+                raise bad_request("in_mixes", said)
+            if sell_all:
+                qty, usd_cents = free_qty, free_cents
+            elif usd_cents < MIN_ORDER_CENTS:
+                raise bad_request("too_small", "The smallest order is $1.")
+            elif usd_cents > free_cents:
+                raise bad_request("over_holding", said)
+        if qty is None:  # by shares, not dollars: a lower fill price must not sell more than are free (or held)
+            want = Decimal(usd_cents) / 100 / pos.price if pos.price > 0 else free_qty
+            qty = min(want, free_qty).quantize(BILLIONTH, ROUND_DOWN)
     if side == "buy":
         stocklevels.check_size(session, profile, user.key, owner, asset, usd_cents, h, now)  # holding_cap
     if user.max_per_trade_cents is not None and usd_cents > user.max_per_trade_cents:
@@ -275,34 +384,73 @@ def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, 
             raise bad_request("over_day_limit", f"This trade would go past your limit of "
                                                 f"{_m(user.max_per_day_cents)} a day ({_m(today)} traded today).")
     try:
+        order, sent = send(session, user.key, owner, broker, asset.symbol, side, usd_cents, qty, now)
+    except BrokerError as e:
+        raise bad_request("broker_said_no", e.message) from None
+    word = "buy" if side == "buy" else "sell"
+    amount = _m(usd_cents) + " of" if side == "buy" else f"about {_m(usd_cents)} of"  # a sell goes by shares
+    what = f"{word} {'all your' if sell_all else amount} {asset.symbol}"
+    when = "It fills at the market price." if order.market_open else (
+        "The market is closed, so it waits and fills when the market opens.")
+    ledger.add_entry(session, user_key=user.key, kind="stock_order", now=now, title=f"Sent: {what}",
+                     detail=f"A market order to {broker.name} ({OWNER_NAME[owner]}). {when}",
+                     amount_cents=usd_cents, ref_id=order.id)
+    record(session, order, sent, now)
+    session.commit()
+    return order
+
+
+def _free_shares_text(symbol: str, owner: str, held: Decimal, mixed: Decimal, waiting: Decimal, free: Decimal,
+                      free_cents: int) -> str:
+    """Like "You hold 3.2 BND; 2.0 of it is in your stock mixes. You can sell up to 1.2 (about $86.40)."."""
+    where = "in stock mixes on the shared Demo account" if owner == "osprey" else "in your stock mixes"
+    parts = [f"{shares_text(mixed)} of it is {where}"] if mixed > 0 else []
+    if waiting > 0:
+        parts.append(f"{shares_text(waiting)} is in sells still waiting to fill")
+    if free_cents < MIN_ORDER_CENTS:
+        return f"You hold {shares_text(held)} {symbol}; {' and '.join(parts)}, so there's none to sell by hand."
+    return (f"You hold {shares_text(held)} {symbol}; {' and '.join(parts)}. You can sell up to {shares_text(free)} "
+            f"(about {_m(free_cents)}).")
+
+
+def shares_text(q: Decimal) -> str:
+    """3.2, 2.0, 0.123456: at most six decimals, at least one."""
+    text = f"{q.quantize(Decimal('0.000001'), ROUND_DOWN).normalize():f}"
+    return text if "." in text else text + ".0"
+
+
+def send(session: Session, user_key: str, owner: str, broker: Broker, symbol: str, side: str, usd_cents: int,
+         qty: Decimal | None, now: datetime, order_id: str | None = None,
+         mix: tuple[str, str] | None = None) -> tuple[StockOrder, Order]:
+    """Records an order that passed its checks and sends it: in dollars, or in shares when `qty` is given. The row
+    is committed before the broker is asked, so a lost answer is matched back by its id (sync_orders) and the order
+    is never sent again. `mix` (subscription id, rebalance id) links a stock mix's leg (StockMixOrder) in the same
+    commit. Returns the row and the broker's answer; raises BrokerError once the row says what happened (lost:
+    "unknown"; refused: "rejected", with its Activity)."""
+    svc = get_stocks()
+    try:
         is_open = svc.clock(now).is_open
     except BrokerError:
         is_open = True  # unknown: Alpaca still queues an order placed while closed
-    order = StockOrder(user_key=user.key, owner=owner, broker="alpaca", at=now, symbol=asset.symbol, side=side,
-                       usd_cents=usd_cents, qty=qty, status="sending", market_open=is_open, updated_at=now)
+    order = StockOrder(id=order_id or new_id(), user_key=user_key, owner=owner, broker="alpaca", at=now,
+                       symbol=symbol, side=side, usd_cents=usd_cents, qty=qty, status="sending", market_open=is_open,
+                       updated_at=now)
     session.add(order)
-    session.commit()  # recorded before it is sent: a lost answer is matched back by its id (sync_orders)
+    if mix is not None:
+        session.add(StockMixOrder(order_id=order.id, subscription_id=mix[0], rebalance_id=mix[1]))
+    session.commit()  # recorded before it is sent
     try:
-        sent = broker.place_order(order.id, asset.symbol, side,  # type: ignore[arg-type]
+        sent = broker.place_order(order.id, symbol, side,  # type: ignore[arg-type]
                                   notional=None if qty is not None else Decimal(usd_cents) / 100, qty=qty)
     except BrokerError as e:
         order.status, order.updated_at = ("unknown" if e.status == 0 else "rejected"), now
         if order.status == "rejected":
             _not_traded(session, order, now, e.message)
         session.commit()
-        raise bad_request("broker_said_no", e.message) from None
+        raise
     finally:
-        svc.forget_holdings(cache_key(owner, user.key))
-    word = "buy" if side == "buy" else "sell"
-    what = f"{word} {'all your' if sell_all else _m(usd_cents) + ' of'} {asset.symbol}"
-    when = "It fills at the market price." if is_open else (
-        "The market is closed, so it waits and fills when the market opens.")
-    ledger.add_entry(session, user_key=user.key, kind="stock_order", now=now, title=f"Sent: {what}",
-                     detail=f"A market order to {broker.name} ({OWNER_NAME[owner]}). {when}",
-                     amount_cents=usd_cents, ref_id=order.id)
-    _update(session, order, sent.status, sent.filled_qty, sent.filled_avg_price, now)
-    session.commit()
-    return order
+        svc.forget_holdings(cache_key(owner, user_key))
+    return order, sent
 
 
 # --- matching orders back (the broker's records win) ---
@@ -325,12 +473,47 @@ def sync_orders(session: Session, now: datetime, user_key: str | None = None) ->
             log.warning("stock order %s: %s", order.id, e.message)
             continue
         if o is None:
-            if order.status in ("sending", "unknown") and now - order.at > timedelta(minutes=5):
+            if now - order.at <= timedelta(minutes=5):
+                continue
+            if order.status in stocklevels.UNSURE:
                 order.status, order.updated_at = "failed", now
                 _not_traded(session, order, now, "It never reached the broker.")
+            else:  # it reached a broker, but not the account connected now: another paper account was connected
+                untrack(session, order, now, NOT_CONNECTED)
             continue
         _update(session, order, o.status, o.filled_qty, o.filled_avg_price, now)
     session.commit()
+
+
+DISCONNECTED = ("You disconnected the paper account it was sent to, so Osprey no longer follows it. If it fills, "
+                "it shows in that account at Alpaca.")
+NOT_CONNECTED = ("The paper account it was sent to isn't the one connected now, so Osprey no longer follows it. If "
+                 "it fills, it shows in that account at Alpaca.")
+
+
+def untrack(session: Session, order: StockOrder, now: datetime, reason: str) -> None:
+    """An order not final yet in a paper account Osprey can't reach any more: cancelled here, so no cash or shares
+    stay kept for it, with a line in Activity. Does not commit."""
+    order.status, order.updated_at = "canceled", now
+    word = "buy" if order.side == "buy" else "sell"
+    line, why = _mix_note(session, order)
+    ledger.add_entry(session, user_key=order.user_key, kind="stock_order", now=now,
+                     title=f"No longer followed: {word} {_m(order.usd_cents)} of {order.symbol}",
+                     detail=reason + line, amount_cents=order.usd_cents, ref_id=order.id, why=why)
+
+
+def untrack_own(session: Session, user_key: str, now: datetime) -> None:
+    """The customer's own paper account is being disconnected: its orders not final yet are no longer followed.
+    Does not commit; hold the account's lock."""
+    for order in list(session.scalars(select(StockOrder).where(
+            StockOrder.owner == "own", StockOrder.user_key == user_key,
+            StockOrder.status.not_in(stocklevels.NOT_OPEN)))):
+        untrack(session, order, now, DISCONNECTED)
+
+
+def record(session: Session, order: StockOrder, sent: Order, now: datetime) -> None:
+    """Copies the broker's answer to a just-sent order onto it (Activity when it is final). Does not commit."""
+    _update(session, order, sent.status, sent.filled_qty, sent.filled_avg_price, now)
 
 
 def _update(session: Session, order: StockOrder, status: str, filled_qty: Decimal, price: Decimal | None,
@@ -355,8 +538,9 @@ def _filled(session: Session, order: StockOrder, qty: Decimal, price: Decimal, n
     detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper, {OWNER_NAME[order.owner].lower()})."
     if part:
         detail += " Only part of the order filled before the market closed; the rest was cancelled."
+    line, why = _mix_note(session, order)
     ledger.add_entry(session, user_key=order.user_key, kind=f"stock_{order.side}", now=now, title=title,
-                     detail=detail, amount_cents=cents, ref_id=order.id)
+                     detail=detail + line, amount_cents=cents, ref_id=order.id, why=why)
     if not order.market_open:  # it waited for the open: say so, since the app may be closed by then
         ledger.add_inbox(session, user_key=order.user_key, kind="stock_fill", now=now, title=title,
                          body=f"Your order waited for the market to open. {detail}", dedupe_key=f"stock:{order.id}")
@@ -364,9 +548,18 @@ def _filled(session: Session, order: StockOrder, qty: Decimal, price: Decimal, n
 
 def _not_traded(session: Session, order: StockOrder, now: datetime, reason: str) -> None:
     word = "buy" if order.side == "buy" else "sell"
+    line, why = _mix_note(session, order)
     ledger.add_entry(session, user_key=order.user_key, kind="blocked", now=now,
-                     title=f"Not traded: {word} {_m(order.usd_cents)} of {order.symbol}", detail=reason,
-                     amount_cents=order.usd_cents, ref_id=order.id)
+                     title=f"Not traded: {word} {_m(order.usd_cents)} of {order.symbol}", detail=reason + line,
+                     amount_cents=order.usd_cents, ref_id=order.id, why=why)
+
+
+def _mix_note(session: Session, order: StockOrder) -> tuple[str, str | None]:
+    """For a stock mix's order: " Steady mix: monthly rebalance." and the decision's full why. Else ("", None)."""
+    from . import stockmix
+
+    note = stockmix.order_note(session, order.id)
+    return ("", None) if note is None else (f" {note[0]}", note[1])
 
 
 def _m(cents: int) -> str:

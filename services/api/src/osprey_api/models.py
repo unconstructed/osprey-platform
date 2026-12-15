@@ -1,6 +1,7 @@
 """Every table of the alpha. Money is integers: USD in cents (`*_cents`), coins in 1e-12 units (`*_e12`).
 
-Other agents may append tables (never columns: no migrations, db.py). The ledger is append-only (see ledger.py).
+Other agents may append tables, never columns or indexes on existing tables: no migrations (db.py). The ledger is
+append-only (see ledger.py).
 """
 
 from datetime import datetime
@@ -295,6 +296,85 @@ class StockProfile(Base):
     level: Mapped[str | None] = mapped_column(String(20))  # chosen level id; None: no quiz yet
     level_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     god_asked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # None: off (never asked, cancelled, turned off)
+
+
+class StockSubscription(Base):
+    """A running stock mix (docs/stocks-plan.md section 5): an Osprey mix (`mix` is its slug) or Your own stock mix
+    ("own-stocks"), on one paper account for its whole life (`owner`: "osprey", the shared Demo account, or "own").
+    Its book (cash and shares) is never stored: it comes from the fills of its own orders (StockMixOrder) and
+    `adjust`, the trims the reconcile made (stockmix.book)."""
+
+    __tablename__ = "stock_subscriptions"
+    __table_args__ = (Index("ix_stock_subs_user_status", "user_key", "status"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    user_key: Mapped[str] = mapped_column(String(200))
+    mix: Mapped[str] = mapped_column(String(40))  # an Osprey mix's slug, or "own-stocks"
+    version: Mapped[int] = mapped_column(default=1)
+    owner: Mapped[str] = mapped_column(String(10))  # osprey | own: pinned at start, never changes
+    mode: Mapped[str] = mapped_column(String(10))  # approve | auto
+    allocation_cents: Mapped[int] = mapped_column(Cents)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # StockMixSettings
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # stock_mix.decide() state
+    adjust: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # symbol -> shares trimmed (decimal string)
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active | paused | stopped
+    paused_reason: Mapped[str | None] = mapped_column(String(40))  # user | loss_limit | disconnected
+    last_session: Mapped[str | None] = mapped_column(String(10))  # New York date of the last decision taken
+    loss_limit_pct: Mapped[float]
+    peak_cents: Mapped[int] = mapped_column(Cents)
+    test_id: Mapped[str | None] = mapped_column(String(36))  # Test it first (own mixes)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    stopped_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class StockMixOrder(Base):
+    """Links a stock order to the stock mix and rebalance it was sent for (its own table: stock_orders gets no new
+    column). An order with no row here is a hand order."""
+
+    __tablename__ = "stock_mix_orders"
+    order_id: Mapped[str] = mapped_column(Id, primary_key=True)  # = stock_orders.id
+    subscription_id: Mapped[str] = mapped_column(String(36), index=True)
+    rebalance_id: Mapped[str] = mapped_column(String(36))
+
+
+class StockRebalance(Base):
+    """One decision of a stock mix that trades: its legs (sells first, then buys), waiting for the customer's OK
+    (Approve each trade) or being placed. `legs`: [{symbol, side, usdCents, qty (string or null), orderId, phase,
+    status (null until sent, "refused" when a check stopped it), reason}]."""
+
+    __tablename__ = "stock_rebalances"
+    __table_args__ = (Index("ix_stock_rebalances_user_status", "user_key", "status"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    subscription_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_key: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)  # the end of the session's trading window
+    why: Mapped[str] = mapped_column(Text)
+    targets: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    legs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    mode: Mapped[str] = mapped_column(String(10))  # approve | auto
+    status: Mapped[str] = mapped_column(String(10))  # waiting | placing | done | skipped | expired | failed
+    status_reason: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class StockTest(Base):
+    """Test it first: one run of an own stock mix's settings on real past prices, done by the engine
+    (docs/stocks-plan.md section 6). `key` names the settings and the day asked, so the same test is reused."""
+
+    __tablename__ = "stock_tests"
+    __table_args__ = (Index("ix_stock_tests_user_key", "user_key", "key"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    user_key: Mapped[str] = mapped_column(String(200))
+    key: Mapped[str] = mapped_column(String(64))  # sha256 of the settings and as_of
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    as_of: Mapped[str] = mapped_column(String(10))  # the last session's New York date
+    status: Mapped[str] = mapped_column(String(10), default="waiting")  # waiting | running | done | failed
+    tries: Mapped[int] = mapped_column(default=0)
+    leased_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class ModelAccount(Base):

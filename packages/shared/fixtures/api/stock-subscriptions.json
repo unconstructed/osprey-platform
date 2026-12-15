@@ -1,0 +1,82 @@
+{
+  "subscriptions": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "mix": "stocks-steady",
+      "name": "Steady mix",
+      "own": false,
+      "version": 1,
+      "owner": "osprey",
+      "ownerName": "Osprey's Demo account",
+      "mode": "approve",
+      "allocationUsd": 1000.0,
+      "valueUsd": 1000.0,
+      "cashUsd": 0.0,
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "name": "SPDR S&P 500 ETF Trust",
+          "qty": 0.583333333,
+          "valueUsd": 350.0,
+          "nowPct": 35.0,
+          "targetPct": 35.0
+        },
+        {
+          "symbol": "VXUS",
+          "name": "Vanguard Total International Stock ETF",
+          "qty": 2.142857143,
+          "valueUsd": 150.0,
+          "nowPct": 15.0,
+          "targetPct": 15.0
+        },
+        {
+          "symbol": "BND",
+          "name": "Vanguard Total Bond Market ETF",
+          "qty": 5.555555556,
+          "valueUsd": 400.0,
+          "nowPct": 40.0,
+          "targetPct": 40.0
+        },
+        {
+          "symbol": "BIL",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF",
+          "qty": 1.086956522,
+          "valueUsd": 100.0,
+          "nowPct": 10.0,
+          "targetPct": 10.0
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 35
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 15
+          },
+          {
+            "symbol": "BND",
+            "pct": 40
+          },
+          {
+            "symbol": "BIL",
+            "pct": 10
+          }
+        ],
+        "protectPct": 75,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "status": "active",
+      "pausedReason": null,
+      "lossLimitPct": 20.0,
+      "createdAt": "2026-11-30T12:00:00Z",
+      "lastRebalanceAt": "2026-11-30T15:05:00Z",
+      "lastRebalanceWhy": "Starting position",
+      "waitingRebalanceId": null,
+      "nextCheckAt": "2026-12-01T15:00:00Z"
+    }
+  ]
+}

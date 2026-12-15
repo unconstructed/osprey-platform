@@ -1,8 +1,9 @@
 # Stocks plan
 
 How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
-Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2), and the risk quiz with the five
-levels for stocks and the three access tiers (step 3). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2), the risk quiz with the five
+levels for stocks and the three access tiers (step 3), and the stock mixes in Demo: the five Osprey stock mixes and
+Your own stock mix with Test it first (step 4; section 6). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
 real money.
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
@@ -10,7 +11,7 @@ real money.
 - **Numbers marked placeholder** are guesses until the lab has tested them.
 - **To check before building:** facts about outside services (Alpaca's paper-account sign-in and free price limits,
   SnapTrade's broker list, trading support and pricing, whether Nautilus has an Alpaca connector) were current to our
-  knowledge in mid-2026 and change often.
+  knowledge in mid-2026 and change often. The Nautilus question is answered in section 3.
 
 ## 1. Decisions
 
@@ -45,8 +46,8 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 
 | Tab | What changes |
 |---|---|
-| **Home** | One total across crypto, stocks and cash. Built for Demo: crypto Demo plus the stock paper account, split on tap; a Crypto / Stocks switch on Holdings. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones. |
-| **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. Built (step 3): the switch, the quiz banner and your stock level; the mixes wait for step 4. |
+| **Home** | One total across crypto, stocks and cash. Built for Demo: crypto Demo plus the stock paper account, split on tap; a Crypto / Stocks switch on Holdings. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones (built, step 4). |
+| **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. Built (steps 3 and 4): the switch, the quiz banner, your stock level, the suggested Osprey mix after the quiz, the five Osprey mixes, your running mixes and Your own stock mix (Test it first is for your own mixes only, until the lab has figures for Osprey's). Your stock rules and In the lab come later (steps 5 to 7). |
 | **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. Built (steps 1 and 3). |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
 | **Activity** | Stock trades listed with crypto ones, marked by market. |
@@ -111,8 +112,9 @@ Nautilus never talks to a broker. Every trade passes the API's one safety gate, 
 ### What stocks add to the platform
 
 - **Coins become assets**, each with a kind (coin or stock) and market hours. Today everything assumes 24/7 trading.
-- **Stock prices and bars** from Alpaca's market data, in the API's price loop and in the engines (a small price feed
-  for Nautilus, like the Coinbase one; *to check:* whether Nautilus has its own Alpaca connector).
+- **Stock prices and bars** from Alpaca's market data, in the API's price loop and in the engines. *Checked in
+  step 4:* the Nautilus version here (2.0.0rc9) has no Alpaca connector, so engine-stocks reads daily bars through
+  the API (`GET /api/internal/stocks/daily`), which holds Osprey's key; the API fetches each symbol once a New York day.
 - **Real orders, not instant fills:** an order can fill in part or be rejected, and must be matched back.
 - **Market hours:** rules and strategies wait or queue while the market is closed and cope with the gap at the open.
   Day-trading limits and settlement rules apply.
@@ -171,8 +173,10 @@ shorting.
   - An order these checks refuse never reaches Alpaca and is not in Activity.
 - **Activity:** the quiz and level changes show as Level; God mode asked for, cancelled and turned off show as God
   mode. Crypto is unchanged (decision 18), and Reset Demo leaves the stock level alone.
-- **Not yet (step 4):** Approve each trade, Auto-trade, the pause on a fall, and moving money gradually after a level
-  change. Nothing trades stocks on its own before the stock mixes.
+- **Built in step 4:** a stock mix on Training wheels trades with Approve each trade only; Auto-trade needs Standard
+  or God mode and the auto-trading permission. Each mix has its own loss limit, which pauses it (section 6). **Not
+  yet:** Training wheels' pause on an account-wide fall for hand orders, and moving money gradually after a level
+  change.
 - **Placeholders** for the owner's OK, marked in the data (`placeholder`, `placeholderFields`), never in the app:
   - the six questions and their points;
   - the score bands (0–3 Cash-first, 4–6 Steady, 7–8 Balanced, 9–10 Bold, 11–12 Explorer);
@@ -184,9 +188,10 @@ shorting.
     "Inverse", "Leveraged" or "Bear", a multiple from 1X to 5X ("1.5X", "-1X"), or a name starting "ProShares
     Ultra" or "ProShares Short". Any fund not on the fund list counts as a single stock.
 - **In Demo** Osprey's one shared paper account holds every Demo customer's shares, so the 50% cap counts only your
-  own orders' shares (and your buys still waiting), against the shared account's value. On a customer's own
-  connected account it counts that account's holding. (Sells on the shared account still check only the shared
-  holding: per-customer books are a step 4 question.)
+  own hand orders' shares (and your buys still waiting), against the shared account's value. On a customer's own
+  connected account it counts that account's holding, less the shares in your stock mixes. Since step 4 a hand
+  order uses only the free cash and free shares (what the stock mixes keep is left out), and the 50% cap and one
+  trade a day count hand orders only.
 
 ## 5. Osprey stock mixes
 
@@ -236,6 +241,50 @@ market opens, when spreads have narrowed.
   S&P 500, with its worst drop.
 - Fractional shares where the broker has them; otherwise whole shares, and the app says so.
 - Each sale at a gain can be taxed; the app shows it.
+
+### Built in step 4 (placeholders marked)
+
+- **Where a mix runs:** on the paper account your hand orders use: Osprey's shared Demo account, or your own once
+  connected. Each run keeps its own **book** (its cash and shares, worked out from its own orders' fills), so many
+  runs and customers can share one account; a hand order uses only the free cash and free shares (a sell goes by
+  shares, so a lower fill never takes a mix's). A run starts with
+  at least $100 of free stock cash; one run per Osprey mix, any number of your own.
+- **The five Osprey mixes** (placeholders, `placeholder: true` in the data, never said in the app), in SPY (US
+  stocks), VXUS (international stocks), BND (bonds) and BIL (T-bills). No satellite (the lab has approved none), and
+  no history figure until the lab's study S3:
+
+  | Mix | SPY / VXUS / BND / BIL | Gain protection moves | Loss limit |
+  |---|---|---|---|
+  | Cash-first | 21 / 9 / 50 / 20 | all of the stocks part | 10% |
+  | Steady | 35 / 15 / 40 / 10 | most (75%) | 20% |
+  | Balanced | 49 / 21 / 25 / 5 | half | 30% |
+  | Bold | 60 / 25 / 10 / 5 | a quarter | 40% |
+  | Explorer | 66 / 29 / 0 / 5 | none | 50% |
+
+- **Gain protection** (placeholder): the trend switch on SPY's close against its 200-day average, with no buffer.
+  The drop guard is off in Osprey's mixes and an option in your own (5 to 50%, 15% suggested); it holds for at
+  least 20 sessions and lets go once SPY has closed above its average for 20 sessions in a row.
+- **Rebalancing** (placeholder): the first session of each month, and when a holding drifts past 25% of its share
+  (your own: 5 to 50%). engine-stocks decides once a session on the last session's close (after a holiday, the
+  session before it, as in Test it first); a decision whose trades can't be planned is made again later. Trades go
+  in from 10:00 New York time until 15 minutes before the close, sells first, then buys sized to the cash there
+  really is. Approve each trade asks on Home and expires at the window's end; Auto-trade places at once.
+- **Your own stock mix:** up to 30 funds and stocks your access allows (Training wheels: the funds on Osprey's list),
+  in whole percents, the rest in cash. Make it mine copies an Osprey mix. **Test it first** comes before the start:
+  the last 10 years (less when a holding is younger; under a year is refused), 10,000 USD at the start, 0.05% a
+  trade (0.01% for SPY, QQQ and DIA), trades at the next session's open, weekly points against the S&P 500, said to
+  be hypothetical. A test that fails still lets the mix start. To change a running mix's holdings, stop it and start
+  a new one.
+- **Controls:** each run's loss limit (Osprey's above; your own 20% unless you pick 5 to 95%) pauses it when it falls
+  that far from its high; nothing is sold. Pause, Resume (its high starts again from that day's value), and Stop
+  (nothing is sold; the shares stay yours to sell by hand). Pause everything, the kill switch and halting a mix stop
+  its trades; disconnecting your own paper account stops the runs in it, and Osprey stops following its orders not
+  final yet.
+- **Endpoints** (under `/api`): `GET /stocks/mixes`; `GET` and `POST /stocks/subscriptions`; `PATCH` and
+  `DELETE /stocks/subscriptions/{id}`; `GET /stocks/rebalances`; `POST /stocks/rebalances/{id}/approve` and
+  `/skip`; `POST /stocks/tests` and `GET /stocks/tests/{id}`. Code: `services/strategies/.../stock_mix.py`,
+  `services/api/src/osprey_api/stockmix.py`, `stocktests.py` and `routes/stockmixes.py`, and
+  `services/engine/src/osprey_engine/stocks.py` and `stocktest.py`. How it flows: `docs/architecture.md`.
 
 ## 7. Your own stock rules
 
@@ -361,7 +410,7 @@ rough.
 | 1 | **Stocks in Demo on Osprey's Alpaca paper account** (built, PR 1; owner's plan of 2026-12-14): coins become assets; the broker plug with an Alpaca adapter; stock prices, search and market hours from Alpaca; a stock's page with Buy / Sell in dollars; holdings and cash from Alpaca; stock trades in Activity; a stock broker card in Account | 700k–1.2M for steps 1 and 2 |
 | 2 | **Each customer connects their own Alpaca paper account** (built, PR 2): Alpaca's sign-in (paper), connect, status, disconnect in Account; the token encrypted on the server | (with step 1) |
 | 3 | **Risk quiz, the five levels and the three access tiers** (built, PR 3): the quiz, your stock level and God mode in Strategies and Account; access checked on every hand stock order (section 4) | 200–300k |
-| 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
+| 4 | **Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first** (built, PR 4): the five Osprey mixes and Your own stock mix in Strategies, decided once a session by a seventh engine, engine-stocks; Approve each trade on Home, or Auto-trade; a loss limit per mix; Test it first as a Nautilus backtest (section 6) | 400–700k |
 | 5 | The five rules for stocks, in Nautilus | 400–600k |
 | 6 | Rule builder | 500–800k |
 | 7 | Osprey Lab screen | 200–300k |
@@ -374,20 +423,35 @@ About **2.9–4.7M tokens** in all.
 plus the data subscription.
 
 **Where things stand (2026-12-14):** the lab's Phase 0 brief is approved and merged; the lab is widening its
-multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 to 3 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 4, the stock mixes, is next on the owner's OK.
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 to 4 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 5, the five rules for stocks, is next on the owner's OK.
 
 **A change for Demo users since step 3:** anyone who hasn't taken the quiz has Training wheels, so a buy of a single
 stock (AAPL, say) that worked before is refused until they take the quiz and pick Balanced or higher, or turn on
 God mode. Stocks they already hold stay, and they can still sell them.
 
-**Follow-ups from step 1:** the **staging copy** (decision 13) is left out: a second copy of the stack, with its six
+**Follow-ups from step 1:** the **staging copy** (decision 13) is left out: a second copy of the stack, with its seven
 engines, does not fit the dev box's 2 GB of memory next to the first, so it needs a bigger box (a cost: owner's OK)
-or a staging copy without engines. Not yet in the app: Strategies' stock mixes (wait for step 4), stock trades
-in the tax export, the chart's stock part on Home (the chart and its change are crypto only), cancelling an order
+or a staging copy without engines. Not yet in the app: stock trades in the tax export, the chart's stock part on Home (the chart and its change are crypto only), cancelling an order
 that waits for the open, and loss limits counting stocks.
 
-**Follow-ups from step 3:** Training wheels' Approve each trade and its pause on a fall arrive with step 4 (nothing
-trades stocks on its own before it); so does moving money gradually after a level change.
+**Follow-ups from step 3:** Training wheels' Approve each trade came with step 4 (for the stock mixes); its pause on
+an account-wide fall and moving money gradually after a level change are still to do (below).
+
+**Follow-ups from step 4:**
+- The **satellite** slice is left out until the lab approves one.
+- **Osprey mix figures** (worst drop, the S&P 500 comparison) and Test it first on Osprey's mixes wait for the lab's
+  study S3, which also replaces the five placeholder mixes.
+- **New versions** (decision 12): every run stores version 1; the upgrade flow comes when a v2 exists.
+- **A level change** does not touch running mixes; moving money gradually is not built.
+- **Running mixes inside Home's holdings** (and the stock part of Home's chart).
+- **Training wheels' account-wide fall pause** for hand orders (the mixes have their own loss limit).
+- **Test it first's data:** the free IEX feed's daily bars (from about 2016, unverified) cap the test's depth, and
+  the Alpaca details below are checked only against a stand-in: `adjustment=all`, paging, how an unknown symbol is
+  answered, and how far back the bars go. Check them on the dev box, with `docker stats` while a 30-holding test
+  runs (about 285 MB measured locally, against engine-stocks' 384 MB limit).
+- **Smaller gaps in the app:** the run page changes only Pause and Resume (the API also takes the mode and the loss
+  limit); the builder's draft is lost when you leave it; Home's "Get started" card counts crypto only.
+- **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw).
 
 ## 12. Things that need the owner's OK (money or risk)
 

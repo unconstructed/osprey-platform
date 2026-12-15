@@ -42,8 +42,8 @@ function levelAccess(guide: StockLevels, level: RiskLevelId | null): StockAccess
   return guide.levels.find((l) => l.id === level)?.access ?? 'training';
 }
 
-/** The first level that allows single stocks ("Balanced"). */
-function firstStandard(guide: StockLevels): string {
+/** The first level that allows single stocks, and Auto-trade for stock mixes ("Balanced"). */
+export function firstStandard(guide: StockLevels): string {
   return guide.levels.find((l) => l.access === 'standard')?.name ?? 'Balanced';
 }
 
@@ -123,14 +123,17 @@ export function whyLine(profile: StockProfile, guide: StockLevels): string | nul
   return `Why Osprey suggested ${levelName(guide, profile.suggested)}: ${profile.why.charAt(0).toLowerCase()}${profile.why.slice(1)}`;
 }
 
-/** One line on what a tier lets you buy: "Training wheels: funds on Osprey’s list only, at most 50% in one, …" */
+/** One line on what a tier lets you buy: "Training wheels: funds on Osprey’s list only. By hand, at most 50% in one
+ * and one trade a day in each. Stock mixes trade with Approve each trade." The cap and the daily count are for hand
+ * orders only; a stock mix's trades skip them (stocklevels.check_locked). */
 export function accessLine(tier: StockTier): string {
   if (tier.id === 'god') return `${tier.name}: any stock or fund, leveraged and inverse ones too, with no caps.`;
   if (tier.id === 'standard') return `${tier.name}: funds and single stocks, with no caps. Leveraged and inverse funds need God mode.`;
-  const parts = [`${LISTED} only`];
-  if (tier.holdingCapPct !== null) parts.push(`at most ${tier.holdingCapPct}% in one`);
-  if (tier.tradesPerDayPerHolding !== null) parts.push(`${tier.tradesPerDayPerHolding === 1 ? 'one trade' : `${tier.tradesPerDayPerHolding} trades`} a day in each`);
-  return `${tier.name}: ${parts.join(', ')}.`;
+  const hand: string[] = [];
+  if (tier.holdingCapPct !== null) hand.push(`at most ${tier.holdingCapPct}% in one`);
+  if (tier.tradesPerDayPerHolding !== null) hand.push(`${tier.tradesPerDayPerHolding === 1 ? 'one trade' : `${tier.tradesPerDayPerHolding} trades`} a day in each`);
+  const byHand = hand.length ? ` By hand, ${hand.join(' and ')}.` : '';
+  return `${tier.name}: ${LISTED} only.${byHand} Stock mixes trade with Approve each trade.`;
 }
 
 /** Account's God mode line, for off, waiting and on. */

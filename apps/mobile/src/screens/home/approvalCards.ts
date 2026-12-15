@@ -1,4 +1,4 @@
-import type { Approval, Fill } from '@osprey/shared';
+import type { Approval, Fill, StockRebalance } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
 
@@ -9,6 +9,16 @@ export type Outcome = { kind: 'approved'; fill: Fill } | { kind: 'skipped' } | {
 export type Decided = { approval: Approval; outcome: Outcome };
 export type ApprovalCard = { approval: Approval; outcome: Outcome | null };
 
+/** A stock mix's rebalance on the same list: approved (its trades are on their way), skipped or not made. */
+export type RebalanceOutcome = { kind: 'approved'; rebalance: StockRebalance } | { kind: 'skipped' } | { kind: 'failed'; message: string };
+export type RebalanceDecided = { rebalance: StockRebalance; outcome: RebalanceOutcome };
+export type RebalanceCardData = { rebalance: StockRebalance; outcome: RebalanceOutcome | null };
+/** One card on Home or in Approvals: a crypto approval or a stock mix's rebalance. */
+export type AnyCard = ApprovalCard | RebalanceCardData;
+
+export const cardId = (c: AnyCard): string => ('approval' in c ? c.approval.id : c.rebalance.id);
+const cardAt = (c: AnyCard): number => Date.parse('approval' in c ? c.approval.createdAt : c.rebalance.createdAt);
+
 /** Waiting approvals and decided ones, newest first, each once. A decision wins over the list's copy. */
 export function approvalCards(pending: readonly Approval[], decided: Readonly<Record<string, Decided>>): ApprovalCard[] {
   const cards = new Map<string, ApprovalCard>();
@@ -17,11 +27,24 @@ export function approvalCards(pending: readonly Approval[], decided: Readonly<Re
   return [...cards.values()].sort((x, y) => Date.parse(y.approval.createdAt) - Date.parse(x.approval.createdAt));
 }
 
+/** Waiting rebalances and ones decided here, newest first, each once. A decision wins over the list's copy. */
+export function rebalanceCards(waiting: readonly StockRebalance[], decided: Readonly<Record<string, RebalanceDecided>>): RebalanceCardData[] {
+  const cards = new Map<string, RebalanceCardData>();
+  for (const r of waiting) cards.set(r.id, { rebalance: r, outcome: null });
+  for (const d of Object.values(decided)) cards.set(d.rebalance.id, { rebalance: d.rebalance, outcome: d.outcome });
+  return [...cards.values()];
+}
+
+/** Crypto approvals and stock rebalances in one list, newest first. */
+export function allCards(approvals: readonly ApprovalCard[], rebalances: readonly RebalanceCardData[]): AnyCard[] {
+  return [...approvals, ...rebalances].sort((x, y) => cardAt(y) - cardAt(x));
+}
+
 /**
  * What Home shows: every card decided here (its result, until Done), then the first `max` still waiting. Decided
  * cards don't take a waiting one's place.
  */
-export function homeCards(cards: readonly ApprovalCard[], max: number): ApprovalCard[] {
+export function homeCards<C extends AnyCard>(cards: readonly C[], max: number): C[] {
   let waiting = 0;
   return cards.filter((c) => c.outcome !== null || waiting++ < max);
 }
@@ -59,6 +82,15 @@ export function closesCard(status: number, code = ''): boolean {
 }
 
 /** The card whose Approve is the screen's one orange action: the first still waiting (null when none is). */
-export function leadId(cards: readonly ApprovalCard[]): string | null {
-  return cards.find((c) => c.outcome === null)?.approval.id ?? null;
+export function leadId(cards: readonly AnyCard[]): string | null {
+  const lead = cards.find((c) => c.outcome === null);
+  return lead ? cardId(lead) : null;
+}
+
+/** 400s after which a rebalance still waits: the mix or everything is paused, or trading is on hold for a while. */
+const REBALANCE_STILL_WAITING = ['paused', 'kill_switch', 'strategy_halted'];
+
+/** Like closesCard, for a rebalance: an expired or already decided one closes; a paused or held one still waits. */
+export function closesRebalance(status: number, code = ''): boolean {
+  return status >= 400 && status < 500 && !REBALANCE_STILL_WAITING.includes(code);
 }

@@ -1,30 +1,56 @@
-import type { StockLevels, StockProfile } from '@osprey/shared';
+import type { StockLevels, StockMix, StockProfile, StockSubscription } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import {
+  useStockAccount,
+  useStockLevels,
+  useStockMixes,
+  useStockProfile,
+  useStockRebalances,
+  useStockSubscriptions,
+  useWaitingRebalances,
+} from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
-import { Card, Empty, Loaded, Row, Section, Tap } from '../../components/ui';
+import { Button, Card, Led, Loaded, Meta, Row, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
+import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { useNav } from '../../nav/nav';
+import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessLine, accessNow, godModeNow, godModeText, levelName, levelSource, quizDue, tierOf, untilQuiz } from '../trade/access';
 import { StocksOff } from '../trade/StocksPanel';
 import { stocksAreOff } from '../trade/stocks';
-import { LevelReading, shared } from './parts';
+import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
+import { mixForLevel, runStatusText, splitPreview, splitText } from './stockMixes';
 
-// The Strategies tab's Stocks side: your stock level (or the quiz, until it is taken) and, from step 4 of
-// docs/stocks-plan.md, Osprey's stock mixes. Its sections number from 01, like Trade's StocksPanel.
+// The Strategies tab's Stocks side: your stock level (or the quiz, until it is taken), the stock mixes you run, the
+// mix suggested for your level, Osprey's five stock mixes and Your own stock mix (docs/stocks-plan.md section 5).
+// Its sections number from 01, like Trade's StocksPanel. With stocks off (no Alpaca key on the server) the level and
+// Osprey's mixes still show; "Stocks aren't switched on yet" takes the place of the running mixes and the builder.
 
 export function StockStrategiesPanel() {
+  const nav = useNav();
+  const { me } = useSession();
   const stocks = useStockAccount();
   const profile = useStockProfile();
   const guide = useStockLevels();
-  if (stocksAreOff(stocks.error)) return <StocksOff />;
+  const mixes = useStockMixes();
+  const runs = useStockSubscriptions();
+  const waiting = useWaitingRebalances();
+  const rebalances = useStockRebalances();
+  const off = stocksAreOff(stocks.error);
+  const live = runs.data?.filter((r) => r.status !== 'stopped') ?? [];
+  // Shown while you run a mix, and when your mixes couldn't be read (never hidden as if there were none).
+  const showRunning = !off && (live.length > 0 || (runs.data === undefined && !!runs.error));
+  const placing = new Set(rebalances.data?.filter((r) => r.status === 'placing').map((r) => r.subscriptionId));
+  const suggested = mixForLevel(mixes.data, profile.data?.level ?? null);
+  let section = 0;
+  const n = () => String(++section).padStart(2, '0');
   return (
     <>
-      <Section n="01" title="Your level" hint={<Hint id="stockLevel" />}>
+      <Section n={n()} title="Your level" hint={<Hint id="stockLevel" />}>
         <Loaded q={profile} label="Loading your stock level" skeleton={<RowsSkeleton label="Loading your stock level" rows={1} rowHeight={88} />}>
           {(p) => (
             <Loaded q={guide} label="Loading your stock level" skeleton={<RowsSkeleton label="Loading your stock level" rows={1} rowHeight={88} />}>
@@ -34,10 +60,136 @@ export function StockStrategiesPanel() {
         </Loaded>
       </Section>
 
-      <Section n="02" title="Osprey stock mixes">
-        <Empty title="No stock mixes yet" body="Osprey’s stock mixes show up here once the lab offers them. You can buy funds and stocks by hand in Trade." />
+      {off ? <StocksOff /> : null}
+
+      {showRunning ? (
+        <Section
+          n={n()}
+          title="Running"
+          meta={
+            live.length ? (
+              <Meta led={<Led on={!me.pause.paused} tint={me.pause.paused ? color.loss : color.accent} />}>{`${live.length} ${live.length === 1 ? 'mix' : 'mixes'}`}</Meta>
+            ) : undefined
+          }
+        >
+          <Loaded q={runs} label="Loading your stock mixes">
+            {() => (
+              <Card style={styles.clip}>
+                {live.map((r, i) => (
+                  <RunRow
+                    key={r.id}
+                    run={r}
+                    first={i === 0}
+                    status={runStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
+                    onPress={() => nav.push({ name: 'stockRun', id: r.id })}
+                  />
+                ))}
+              </Card>
+            )}
+          </Loaded>
+          {waiting.data?.length ? (
+            <Button
+              label={`Review ${waiting.data.length === 1 ? 'the rebalance' : `${waiting.data.length} rebalances`}`}
+              variant="secondary"
+              onPress={() => nav.push({ name: 'approvals' })}
+              style={shared.gap8}
+            />
+          ) : null}
+        </Section>
+      ) : null}
+
+      {suggested ? (
+        <Section n={n()} title="Suggested for you">
+          <SuggestedCard mix={suggested} onOpen={() => nav.push({ name: 'stockMix', slug: suggested.slug })} />
+        </Section>
+      ) : null}
+
+      <Section n={n()} title="Osprey mixes" hint={<Hint id="stockMixes" />}>
+        <Loaded q={mixes} label="Loading the stock mixes" skeleton={<RowsSkeleton label="Loading the stock mixes" rows={5} rowHeight={72} />}>
+          {(list) => (
+            <Card style={styles.clip}>
+              {list.map((m, i) => (
+                <Row
+                  key={m.slug}
+                  first={i === 0}
+                  label={m.name}
+                  detail={splitText(m.holdings)}
+                  right={<LevelTag level={m.level} />}
+                  onPress={() => nav.push({ name: 'stockMix', slug: m.slug })}
+                />
+              ))}
+            </Card>
+          )}
+        </Loaded>
       </Section>
+
+      {off ? null : (
+        <Section n={n()} title="Your own stock mix" hint={<Hint id="ownStockMix" />}>
+          <Card style={styles.clip}>
+            <Row
+              first
+              label="Build your own mix"
+              detail="Pick funds and stocks and their shares, then test it on real past prices."
+              onPress={() => nav.push({ name: 'stockBuild' })}
+            />
+          </Card>
+        </Section>
+      )}
     </>
+  );
+}
+
+const MODE_SHORT: Record<StockSubscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
+
+/** One running stock mix: a light (orange while it runs), its name and status, its value and change. */
+function RunRow({ run, first, status, onPress }: { run: StockSubscription; first: boolean; status: string; onPress: () => void }) {
+  const value = run.valueUsd;
+  const change = value !== null ? formatSignedUsd(value - run.allocationUsd) : null;
+  const on = run.status === 'active' && !status.startsWith('On hold');
+  return (
+    <Tap
+      onPress={onPress}
+      feedback="highlight"
+      insetRing
+      accessibilityRole="button"
+      accessibilityLabel={`${run.name}, ${status}, ${MODE_NAMES[run.mode]}${value !== null ? `, ${formatUsd(value)}, ${change} on ${formatUsd(run.allocationUsd)}` : ''}`}
+      style={[styles.runRow, !first && styles.rule]}
+    >
+      <View style={styles.runLed}>
+        <Led on={on} tint={color.accent} />
+      </View>
+      <View style={shared.grow}>
+        <Text style={text.name} numberOfLines={1}>
+          {run.name}
+        </Text>
+        <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{`${status} · ${MODE_SHORT[run.mode]}`}</Text>
+      </View>
+      <View style={styles.runRight}>
+        <Text style={text.number}>{formatUsd(value ?? run.allocationUsd)}</Text>
+        <Text style={[text.readout, shared.gap4, change !== null && readsAsLoss(change) && shared.loss]}>{change ?? 'kept for it'}</Text>
+      </View>
+      <Icon name="chevron" color={color.ink2} size={20} />
+    </Tap>
+  );
+}
+
+/** After the quiz: the Osprey mix of your level, as a bar of stocks, bonds and T-bills, and the way to its page. */
+function SuggestedCard({ mix, onOpen }: { mix: StockMix; onOpen: () => void }) {
+  const { cardPad } = useLayout();
+  const split = splitPreview(mix.holdings);
+  return (
+    <Card>
+      <View style={{ padding: cardPad }}>
+        <View style={shared.between}>
+          <Text style={text.label}>For your level</Text>
+          <LevelTag level={mix.level} />
+        </View>
+        <Text style={[text.heading, shared.gap8]}>{mix.name}</Text>
+        <Text style={[text.body, shared.gap4]}>{mix.summary}</Text>
+        <MixBar preview={split} tints={split.tints} style={shared.gap16} />
+        <Button label={`See ${mix.name}`} variant="secondary" onPress={onOpen} style={shared.gap16} />
+      </View>
+    </Card>
   );
 }
 
@@ -90,6 +242,10 @@ function LevelCard({ profile: p, guide }: { profile: StockProfile; guide: StockL
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
+  rule: { borderTopWidth: 1, borderTopColor: color.line },
+  runRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  runLed: { width: 8, alignItems: 'center' },
+  runRight: { alignItems: 'flex-end' },
   banner: {
     minHeight: 72,
     padding: 16,

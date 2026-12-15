@@ -51,7 +51,7 @@ LAYERS = [
             ('Notifications', 'an in-app inbox; push and email later', PARTLY, 'box'),
         ]),
         ('Trading side: from a decision to a trade', [
-            ('Nautilus engine', "5 stand-in strategies, and each customer's own settings", BUILT, 'box'),
+            ('Nautilus engine', "5 crypto stand-ins, customers' own settings, the stock mixes", BUILT, 'box'),
             ('Rules', 'customer rules and recurring buys; in the API', BUILT, 'box'),
             ('Trade router', 'pretend fills; stock orders to Alpaca paper; in the API', BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', 'login and wallets (web); later the auto-trading limits', PARTLY, 'box'),
     ('Coinbase Exchange', 'free live prices and candles', BUILT, 'box'),
-    ('Alpaca', "paper stock trading; free stock prices (IEX)", BUILT, 'box'),
+    ('Alpaca', "paper stock trading; free stock prices and daily bars (IEX)", BUILT, 'box'),
     ('RPC provider', 'the free public Base Sepolia RPC: test balances', BUILT, 'box'),
     ('0x Swap API', 'finds the best swap route', PLANNED, 'box'),
     ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
@@ -89,7 +89,7 @@ LINKS = [
     ('5', '6', 'wallets, balances', True),
 ]
 WHERE_IT_RUNS = [
-    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and six engines in Docker '
+    ('Today, for testing:', 'the AWS dev box runs Postgres, the API with the web app and seven engines in Docker '
      'Compose. Its tokens are in a root-only file on the box.'),
     ('Production, not decided:', 'the lab plan (ECS, RDS, ElastiCache, SQS, Secrets Manager and KMS, S3 archive), '
      'or one server with Docker and Supabase. The auto-trading key needs a safer home before real money.'),
@@ -141,8 +141,10 @@ GROUPS = [
     G('device', None, "CUSTOMER'S PHONE OR BROWSER", 'the Osprey app: one Expo codebase for iOS, Android and web '
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
     G('screens', 'device', 'Screens', 'the five tabs, all on the API', (1.25, 3.55, 11.0, 1.75), 5, [
-        I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals, automations', BUILT),
-        I('scr_strategies', 'Strategies', 'Crypto / Stocks: strategy cards, your own mix, rules; the stocks quiz', BUILT),
+        I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals and stock rebalances, '
+          'automations', BUILT),
+        I('scr_strategies', 'Strategies', 'Crypto / Stocks: strategy cards, your own mix, rules; the quiz, '
+          'stock mixes, Test it first', BUILT),
         I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell, recurring buys, the bank; stocks by access', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
         I('scr_account', 'Account', 'limits, pause, permission, stock broker and level, God mode; wallet (web)', BUILT),
@@ -184,7 +186,7 @@ GROUPS = [
     ]),
     G('hosting', None, 'APP DELIVERY AND HOSTING', 'how the app reaches phones, and where our services run',
       (22.5, 2.8, 13.0, 3.1), 5, [
-          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 6 engines, in Docker '
+          I('host_devbox', 'Dev box', 'an AWS server: Postgres, the API with the web app and 7 engines, in Docker '
             'Compose', BUILT),
           I('host_expogo', 'Expo Go testing', "the phone runs the app from Expo's dev server and reaches the API "
             'through the tunnel', BUILT),
@@ -216,53 +218,61 @@ GROUPS = [
     # ---- Row 2: our services and the outside services they call
     G('customer', None, 'OUR SERVICES: CUSTOMER SIDE', '', (1.0, 12.2, 11.5, 8.6)),
     G('api', 'customer', 'App API', "services/api: Python (FastAPI); the app's only way in",
-      (1.25, 12.95, 7.0, 3.75), 3, [
+      (1.25, 12.95, 7.0, 4.5), 3, [
           I('api_auth', 'Login check', 'the Privy token, checked on every request; or a device ID for Demo', BUILT),
           I('api_portfolio', 'Portfolio and trades', 'coins, stocks (broker plug, access), Activity', BUILT),
           I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
           I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
-          I('api_approvals', 'Approvals', 'approve or skip; every check runs again first', BUILT),
+          I('api_approvals', 'Approvals', 'approve or skip, stock rebalances too; every check runs again first',
+            BUILT),
           I('api_limits', 'Controls', 'limits, loss limits, Pause everything', BUILT),
           I('api_prices', 'Live prices', "in the API's memory: every 15 s, 5-minute candles, chart history", BUILT),
-          I('api_sched', 'Scheduler', 'a thread in the API: rules, recurring buys, expiries, retries', BUILT),
+          I('api_sched', 'Scheduler', 'a thread: rules, recurring buys, stock mixes, expiries, retries', BUILT),
           I('api_web', 'Web app', 'serves the web build at /; the API is under /api', BUILT),
+          I('api_stockmix', 'Stock mixes', "each run's book from its fills; rebalances: Approve or Auto", BUILT),
+          I('api_stocktests', 'Test it first', 'keeps each test; engine-stocks runs it and posts the result', BUILT),
+          I('api_daily', 'Daily bars', "Alpaca's, for engine-stocks; kept in memory for the New York day", BUILT),
       ]),
-    G('perms', 'customer', 'Permissions', 'Auto-trade on and off', (8.5, 12.95, 3.75, 3.75), 1, [
+    G('perms', 'customer', 'Permissions', 'Auto-trade on and off', (8.5, 12.95, 3.75, 4.5), 1, [
         I('perm_summary', 'Plain-English summary', 'what Auto-trade would allow, before Face ID or a confirm', BUILT),
         I('perm_policy', 'Pretend permission', "allowed coins, optional caps, 90 days; Privy's real policy later",
           PARTLY),
         I('perm_record', 'Record and revoke', 'grants, revokes and expiry, in the ledger; a reminder 7 days before',
           BUILT),
     ]),
-    G('ramps', 'customer', 'Ramps', 'cash in and cash out', (1.25, 16.95, 5.35, 3.6), 1, [
+    G('ramps', 'customer', 'Ramps', 'cash in and cash out', (1.25, 17.7, 5.35, 2.85), 1, [
         I('ramp_bank', 'Pretend bank', 'link a made-up bank; ACH takes 20 seconds, a card is instant', BUILT),
         I('ramp_session', 'Real cash in and out', 'a Coinbase session or a signed MoonPay link; webhooks back',
           PLANNED),
         I('ramp_cashout', 'Cash-out address', 'the customer sends USDC there with Face ID', PLANNED),
     ]),
-    G('notify', 'customer', 'Notifications', '', (6.85, 16.95, 5.4, 3.6), 1, [
+    G('notify', 'customer', 'Notifications', '', (6.85, 17.7, 5.4, 2.85), 1, [
         I('ntf_inbox', 'Inbox', 'in-app messages: Auto fills, approvals, blocks, pauses, transfers', BUILT),
         I('ntf_push', 'Push', 'approval requests and trade results; needs the phone build', PLANNED),
         I('ntf_email', 'Monthly email', 'statements', PLANNED),
     ]),
     G('engine', None, 'DECISION ENGINE', 'decides what to trade; never touches a wallet', (13.5, 12.2, 8.0, 8.6)),
-    G('nautilus', 'engine', 'Nautilus engine', 'services/engine: one process per strategy; the only place a '
-      'strategy decides', (13.75, 12.95, 7.5, 5.3), 3, [
+    G('nautilus', 'engine', 'Nautilus engine', 'services/engine: seven processes, the only place a strategy '
+      'decides', (13.75, 12.95, 7.5, 5.4), 3, [
           I('nt_steady', 'cash-first-mix, steady-mix', 'stand-in rebalancing; each trades its own pretend model account', BUILT),
           I('nt_dip', 'dip-buy-btc', 'stand-in dip buying; trades its own pretend model account', BUILT),
           I('nt_bold', 'momentum-bold, momentum-explorer', 'stand-in momentum; each trades its own pretend model account', BUILT),
           I('nt_custom', 'Your own settings', "each customer's settings and state come from the API; decided on "
             'every bar', BUILT),
-          I('nt_mix', 'Your own mix', 'its own engine, no model account: BTC, ETH and cash, back to the mix past '
-            'the band', BUILT),
-          I('nt_market', 'Market data', 'Coinbase candles: a REST warm-up, then the live WebSocket', BUILT),
-          I('nt_code', 'Strategy code', 'services/strategies: the placeholders and your own mix; only the engines '
-            'run it', BUILT),
-          I('nt_parity', 'Parity test', 'a Nautilus backtest makes the same decisions as decide()', BUILT),
+          I('nt_mix', 'Your own mix', 'its own engine, no model account: any coins and cash, back to the mix '
+            'past the band', BUILT),
+          I('nt_market', 'Market data', 'Coinbase candles: a REST warm-up, then the live WebSocket. engine-stocks: '
+            'daily bars from the API', BUILT),
+          I('nt_stocks', 'engine-stocks', "Osprey's five stock mixes and each own stock mix, once a session; Test it "
+            'first in a backtest', BUILT),
+          I('nt_code', 'Strategy code', 'services/strategies: the placeholders, your own mix and the stock mixes; '
+            'only the engines run it', BUILT),
+          I('nt_parity', 'Parity test', 'a Nautilus backtest makes the same decisions as decide(), for crypto and '
+            'stock mixes', BUILT),
           I('nt_pinned', 'Pinned versions', "the lab's package, export and model hash; refuses to start on a "
             'mismatch', PLANNED),
       ]),
-    G('rules', 'engine', 'Automations', 'inside the API: its scheduler decides', (13.75, 18.5, 7.5, 2.05), 2, [
+    G('rules', 'engine', 'Automations', 'inside the API: its scheduler decides', (13.75, 18.55, 7.5, 2.0), 2, [
         I('rl_rules', 'Customer rules', 'buy the dip, price drop, at a price (stop-loss on each lot); take profit, trailing '
           'stop; every minute', BUILT),
         I('rl_recurring', 'Recurring buys', 'a coin every hour, day, week or month', BUILT),
@@ -308,8 +318,8 @@ GROUPS = [
     # ---- Row 3: our data, and the outside services for cash and messages
     G('postgres', None, 'POSTGRES', 'Postgres 17 in Docker on the dev box; SQLite when the API runs on its own. '
       'Only the API reads and writes it. Tables are made at start; no migrations (the money is pretend)',
-      (1.0, 22.0, 11.5, 6.6)),
-    G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.6), 2, [
+      (1.0, 22.0, 11.5, 8.0)),
+    G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.3), 2, [
         I('db_users', 'users', 'Privy or device user: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
         I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
@@ -318,7 +328,7 @@ GROUPS = [
         I('db_perms', 'permissions', 'the pretend permission: coins, caps, expiry', BUILT, store=True),
         I('db_bank', 'bank', 'bank_links and transfers, all pretend', BUILT, store=True),
     ]),
-    G('pg_records', 'postgres', 'Records', '', (5.25, 22.75, 2.9, 5.6), 1, [
+    G('pg_records', 'postgres', 'Records', '', (5.25, 22.75, 2.9, 5.3), 1, [
         I('db_ledger', 'ledger', 'every trade, block, approval and cash move; append-only', BUILT, store=True),
         I('db_inbox', 'inbox', 'in-app messages', BUILT, store=True),
         I('db_snapshots', 'value_snapshots', 'account value every 5 minutes and after each trade', BUILT,
@@ -327,7 +337,7 @@ GROUPS = [
         I('db_stock_orders', 'stock_orders', 'broker_connections (encrypted), stock_profiles (quiz, level)',
           BUILT, store=True),
     ]),
-    G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.6), 2, [
+    G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.3), 2, [
         I('db_signals', 'signals', "the engines' signals and their decisions for each customer; unique ID", BUILT, store=True),
         I('db_intents', 'trade_intents', 'one per signal and pool: never twice', BUILT, store=True),
         I('db_approvals', 'approvals', 'waiting for an OK; they expire', BUILT, store=True),
@@ -335,6 +345,17 @@ GROUPS = [
         I('db_catchups', 'catch_ups', 'trades owed, made when the cause clears', BUILT, store=True),
         I('db_models', 'model_accounts', "each engine's pretend record, with its points", BUILT, store=True),
     ]),
+    G('pg_stocks', 'postgres', 'Stock mixes', 'each run keeps its own book of shares and cash on a paper account',
+      (1.25, 28.25, 11.0, 1.55), 4, [
+          I('db_stock_subs', 'stock_subscriptions', 'each run: mix, money, mode, settings, state, loss limit', BUILT,
+            store=True),
+          I('db_stock_mix_orders', 'stock_mix_orders', "a run's own stock orders; its book is their fills", BUILT,
+            store=True),
+          I('db_stock_rebalances', 'stock_rebalances', "a run's trades: waiting for an OK or placed; they expire",
+            BUILT, store=True),
+          I('db_stock_tests', 'stock_tests', 'Test it first: the settings, then the result or why not', BUILT,
+            store=True),
+      ]),
     G('redis', None, 'REDIS', 'Valkey 8 runs on the dev box; nothing uses it yet', (13.5, 22.0, 8.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
           store=True),
@@ -361,9 +382,10 @@ GROUPS = [
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
     G('alpaca', 'cash', 'Alpaca', "a stock broker; paper accounts only (Alpaca's pretend money)",
       (36.75, 22.75, 10.0, 2.25), 2, [
-          I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record",
-            BUILT),
-          I('alp_data', 'Market data', "Osprey's key: stock prices and bars (IEX), hours, the stock list", BUILT),
+          I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record. "
+            'Orders by hand and from stock mixes', BUILT),
+          I('alp_data', 'Market data', "Osprey's key: stock prices, charts and daily bars (IEX), hours, the stock "
+            'list', BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
@@ -375,7 +397,7 @@ GROUPS = [
 
     # ---- Row 4: where it runs, records and alerts, the blockchain
     G('aws', None, 'WHERE IT RUNS TODAY: AWS DEV', 'Terraform in infra/; the dev box runs the whole alpha; about 19 '
-      'USD a month (5 if stopped)', (1.0, 29.8, 11.5, 5.2), 3, [
+      'USD a month (5 if stopped)', (1.0, 30.9, 11.5, 4.3), 3, [
           I('aws_vpc', 'Network', 'VPC, no NAT gateway; the box takes no inbound connections', BUILT),
           I('aws_box', 'Dev box', 't4g.small, 2 GB: the alpha in Docker Compose. Its Valkey is unused', BUILT),
           I('aws_sqs', 'SQS', 'trade queue and failed-trade queue; unused', PARTLY),
@@ -383,22 +405,22 @@ GROUPS = [
           I('aws_state', 'Terraform state', 'S3 bucket', BUILT),
           I('aws_prod', 'Production', 'not decided: AWS as planned, or one server and Supabase', PLANNED),
       ]),
-    G('records', None, 'RECORDS AND ALERTS', '', (13.5, 29.8, 8.0, 5.2), 2, [
+    G('records', None, 'RECORDS AND ALERTS', '', (13.5, 30.9, 8.0, 4.3), 2, [
         I('rec_archive', 'Locked archive', 'scheduled copies of the ledger and audit log no one can change (S3 '
           'Object Lock)', PLANNED, store=True),
         I('rec_monitor', 'Monitoring', 'today: Docker health checks and logs on the box. Later: failed swaps, '
           'backlogs, outages page you', PARTLY),
     ]),
     G('base', None, 'BASE BLOCKCHAIN', 'Sepolia testnet only; the truth for every real balance. Demo trades never '
-      'touch it', (22.5, 29.8, 24.5, 5.2)),
+      'touch it', (22.5, 30.9, 24.5, 4.3)),
     G('ch_wallets', 'base', 'Customer wallets', 'made by Privy, owned by each customer; we never hold their money',
-      (22.75, 30.55, 15.0, 4.2), 3, [
+      (22.75, 31.65, 15.0, 3.3), 3, [
           I('ch_usdc', 'USDC', 'cash, shown as dollars; test USDC today: the web app reads and sends it', BUILT,
             store=True),
           I('ch_eth', 'ETH', 'test ETH today: the web app reads it', BUILT, store=True),
           I('ch_cbbtc', 'cbBTC', 'bitcoin on Base, backed 1:1 by Coinbase', PLANNED, store=True),
       ]),
-    G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 30.55, 8.75, 4.2), 1, [
+    G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 31.65, 8.75, 3.3), 1, [
         I('ch_0x', '0x swap contracts', 'route each swap through Uniswap and other exchanges', PLANNED),
     ]),
 ]
@@ -416,25 +438,28 @@ FLOWS = [
     F('admin:bottom:0.12', 'frontdoor:right:0.17', 'app', 'admin requests'),
     F('api:top:0.9', 'pv_token:left', 'app', "Privy's public keys", BUILT, via=(11.95, 12.75, 10.5, 35.65),
       at=(28.0, 10.5)),
-    F('perm_policy:right', 'pv_policy:left:0.3', 'app', 'make the policy; remove our signer',
+    F('perm_policy:right:0.15', 'pv_policy:left:0.3', 'app', 'make the policy; remove our signer',
       via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'prices every 15 seconds; 5-minute candles; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
-    F('customer:bottom:0.97', 'alpaca:left', 'trade', 'stock orders, holdings; prices, hours, search; sign-in tokens',
-      BUILT, via=(21.7, 36.2), at=(24.0, 21.7)),
+    F('customer:bottom:0.97', 'alpaca:left', 'trade',
+      'stock orders, holdings; prices, daily bars, hours, search; sign-in tokens', BUILT, via=(21.7, 36.2),
+      at=(24.3, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',
-      via=(0.25, 29.45, 36.15), both=True, at=(18.0, 29.45)),
+      via=(0.25, 30.4, 36.15), both=True, at=(18.0, 30.4)),
     F('ntf_push:right', 'ext_push:left', 'app', 'push messages', via=(13.0, 29.2, 35.95), at=(26.0, 29.2)),
     # The trade path
     F('lab_package:bottom:0.8', 'engine:top', 'lab', 'pinned package and export', at=(20.53, 8.86)),
     F('cb_feed:left', 'nautilus:top:0.95', 'trade', 'live candles', BUILT, via=(35.6, 11.5)),
-    F('nautilus:right:0.464', 'tr_intake:left:0.25', 'trade', "signals, and each\ncustomer's decisions", BUILT, via=(22.2,),
+    F('nautilus:right:0.455', 'tr_intake:left:0.25', 'trade', "signals, and each\ncustomer's decisions", BUILT, via=(22.2,),
       at=(22.2, 16.2)),
-    F('nautilus:right:0.71', 'rd_signals:right:0.3', 'trade', '', via=(21.75,)),
+    F('nautilus:right:0.69', 'rd_signals:right:0.3', 'trade', '', via=(21.75,)),
     F('rd_signals:right:0.7', 'tr_intake:bottom', 'trade', '', via=(22.3, 21.35)),
-    F('customer:right:0.416', 'nt_custom:left', 'trade', "each customer's\nsettings and state", BUILT, at=(13.0, 16.2)),
-    F('rules:right:0.31', 'tr_intake:left:0.75', 'trade', '', BUILT),
+    F('customer:right:0.372', 'nt_custom:left', 'trade', "each customer's\nsettings and state", BUILT, at=(13.0, 15.4)),
+    F('customer:right:0.457', 'nt_stocks:left', 'trade', 'work list, daily\nbars, tests', BUILT, at=(13.0, 16.13)),
+    F('nt_stocks:left:0.85', 'customer:right', 'trade', 'decisions,\ntest\nresults', BUILT, at=(13.2, 16.81)),
+    F('rules:right:0.294', 'tr_intake:left', 'trade', '', BUILT),
     F('tr_intake:right', 'tr_fanout:left', 'trade', '', BUILT),
     F('tr_fanout:right', 'tr_size:left', 'trade', '', BUILT),
     F('tr_size:right', 'tr_check:left', 'trade', '', BUILT),
@@ -449,7 +474,7 @@ FLOWS = [
     F('tr_execute:right', 'pv_policy:left:0.7', 'trade', 'Auto: sign this swap', via=(36.05,), at=(36.05, 16.0)),
     F('sec_key:top', 'tr_execute:bottom', 'trade', 'signing key', at=(34.17, 21.4)),
     F('privy:right:0.95', 'base:right:0.6', 'trade', 'sends the swap;\nwe pay the gas', via=(47.8,),
-      at=(47.8, 32.15)),
+      at=(47.8, 33.0)),
     F('privy:right:0.4', 'base:right:0.2', 'app', 'test\nUSDC\nsends', BUILT, via=(48.3,), at=(48.3, 12.0)),
     F('rpc:right:0.8', 'base:right:0.3', 'app', 'reads', BUILT, via=(47.6,), at=(47.6, 24.0)),
     F('router:bottom:0.05', 'pg_trading:right', 'data', 'signals, intents, approvals, fills, ledger', BUILT,

@@ -13,6 +13,7 @@ const PATHS = {
   ],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
   dash: ['M6 12h12'],
+  plus: ['M12 6v12M6 12h12'],
   pause: ['M9 6v12M15 6v12'],
   play: ['M8 5.5v13l10-6.5z'],
   home: ['M3.5 11 12 4l8.5 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],

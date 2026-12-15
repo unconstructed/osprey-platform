@@ -1,0 +1,337 @@
+{
+  "mixes": [
+    {
+      "slug": "stocks-cash-first",
+      "name": "Cash-first mix",
+      "level": "cash-first",
+      "version": 1,
+      "summary": "Mostly bonds and T-bills, with a small part in US and world stock funds.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills.",
+        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+      ],
+      "risks": [
+        "The small stocks part can still fall a lot. Most of the money is in bonds and T-bills, which fall less.",
+        "Bond funds can fall too, mostly when interest rates rise.",
+        "With so little in stocks, it also gains little when stocks rise."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 21,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 9,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 50,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 20,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 21
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 9
+          },
+          {
+            "symbol": "BND",
+            "pct": 50
+          },
+          {
+            "symbol": "BIL",
+            "pct": 20
+          }
+        ],
+        "protectPct": 100,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "lossLimitPct": 10,
+      "placeholder": true
+    },
+    {
+      "slug": "stocks-steady",
+      "name": "Steady mix",
+      "level": "steady",
+      "version": 1,
+      "summary": "A calm mix of stock funds, bonds and T-bills, half of it in stocks.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills.",
+        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "Bond funds can fall too, mostly when interest rates rise.",
+        "Rebalancing sells some of what rose and buys some of what fell.",
+        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 35,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 15,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 40,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 10,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 35
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 15
+          },
+          {
+            "symbol": "BND",
+            "pct": 40
+          },
+          {
+            "symbol": "BIL",
+            "pct": 10
+          }
+        ],
+        "protectPct": 75,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "lossLimitPct": 20,
+      "placeholder": true
+    },
+    {
+      "slug": "stocks-balanced",
+      "name": "Balanced mix",
+      "level": "balanced",
+      "version": 1,
+      "summary": "Most of it in US and world stock funds, the rest in bonds and T-bills.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills.",
+        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "Bond funds can fall too, mostly when interest rates rise.",
+        "Rebalancing sells some of what rose and buys some of what fell.",
+        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 49,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 21,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 25,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 5,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 49
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 21
+          },
+          {
+            "symbol": "BND",
+            "pct": 25
+          },
+          {
+            "symbol": "BIL",
+            "pct": 5
+          }
+        ],
+        "protectPct": 50,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "lossLimitPct": 30,
+      "placeholder": true
+    },
+    {
+      "slug": "stocks-bold",
+      "name": "Bold mix",
+      "level": "bold",
+      "version": 1,
+      "summary": "Mostly US and world stock funds, with a little in bonds and T-bills.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills.",
+        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "With most of it in stocks, a big fall hits most of the mix.",
+        "Rebalancing sells some of what rose and buys some of what fell.",
+        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 60,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 25,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 10,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 5,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 60
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 25
+          },
+          {
+            "symbol": "BND",
+            "pct": 10
+          },
+          {
+            "symbol": "BIL",
+            "pct": 5
+          }
+        ],
+        "protectPct": 25,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "lossLimitPct": 40,
+      "placeholder": true
+    },
+    {
+      "slug": "stocks-explorer",
+      "name": "Explorer mix",
+      "level": "explorer",
+      "version": 1,
+      "summary": "Almost all in US and world stock funds, for the most growth.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills.",
+        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "It has no gain protection, so a big fall hits almost all of the mix.",
+        "Rebalancing sells some of what rose and buys some of what fell."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 66,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 29,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 5,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 66
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 29
+          },
+          {
+            "symbol": "BIL",
+            "pct": 5
+          }
+        ],
+        "protectPct": 0,
+        "dropGuardPct": 0,
+        "bandPct": 25
+      },
+      "lossLimitPct": 50,
+      "placeholder": true
+    }
+  ]
+}

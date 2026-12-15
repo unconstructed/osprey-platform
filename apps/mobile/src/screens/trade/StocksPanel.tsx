@@ -12,7 +12,7 @@ import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
-import { marketText, stocksAreOff } from './stocks';
+import { marketText, sharesText, stocksAreOff } from './stocks';
 
 // The Trade tab's Stocks side: the market's hours, the paper account's cash and holdings, and search (funds, then
 // stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
@@ -83,7 +83,10 @@ function StockMoneyCard({ account }: { account: StockAccount }) {
           <Text style={[text.number, styles.total]}>{formatUsd(account.equity)}</Text>
         </View>
       </View>
-      <Text style={[text.fine, styles.note]}>{`${account.broker}, ${account.ownerName}. Its cash is separate from your crypto cash. Market: ${marketText(account.market)}.`}</Text>
+      {account.freeCash < account.cash - 0.005 ? <Text style={[text.body, styles.free]}>{`Free cash ${formatUsd(account.freeCash)}`}</Text> : null}
+      <Text style={[text.fine, styles.note]}>
+        {`${account.broker}, ${account.ownerName}. Its cash is separate from your crypto cash.${account.freeCash < account.cash - 0.005 ? ` The rest is kept for stock mixes${account.owner === 'osprey' ? ' on the shared Demo account' : ''} and buys waiting to fill.` : ''} Market: ${marketText(account.market)}.`}
+      </Text>
       <StockHoldingRows account={account} />
     </Card>
   );
@@ -99,7 +102,7 @@ export function StockHoldingRows({ account, first = false }: { account: StockAcc
           key={p.symbol}
           first={first && i === 0}
           label={p.name}
-          detail={`${p.qty} ${p.symbol} · ${formatSignedUsd(p.gainUsd)}`}
+          detail={`${p.qty} ${p.symbol} · ${formatSignedUsd(p.gainUsd)}${p.inMixesQty > 0 ? ` · ${sharesText(p.inMixesQty)} in stock mixes` : ''}`}
           value={formatUsd(p.valueUsd)}
           onPress={() => nav.push({ name: 'stock', symbol: p.symbol, title: p.name })}
         />
@@ -176,6 +179,7 @@ const styles = StyleSheet.create({
   cashRow: { padding: 16, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 },
   total: { marginTop: 4, marginBottom: 6 },
   note: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
+  free: { paddingHorizontal: 16, paddingBottom: 8, marginTop: -4, color: color.ink },
   listHead: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   group: { borderTopWidth: 1, borderTopColor: color.line },
   // Why some rows are locked, printed on a sunk strip right under the list, apart from the general fine print.

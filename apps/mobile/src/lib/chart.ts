@@ -36,3 +36,22 @@ export function chartPaths(values: number[], width: number, height = 84, top = 1
     points,
   };
 }
+
+/** Room left around a plot, in points. */
+export type Margins = { top: number; right: number; bottom: number; left: number };
+
+/** Where a value from 0 (the bottom) to 1 (the top) sits in a plot `height` tall. */
+export function unitY(v: number, height: number, m: Margins): number {
+  return m.top + (1 - v) * (height - m.top - m.bottom);
+}
+
+/**
+ * A line through values from 0 (bottom) to 1 (top), spread evenly from the left margin to the right one: its SVG
+ * path and each point's place. Two lines scaled together (normalisePoints) share one axis.
+ */
+export function unitLine(values: readonly number[], width: number, height: number, m: Margins): { d: string; points: { x: number; y: number }[] } {
+  const span = width - m.left - m.right;
+  const points = values.map((v, i) => ({ x: m.left + (values.length > 1 ? (i * span) / (values.length - 1) : span / 2), y: unitY(v, height, m) }));
+  const d = points.length ? `M${points.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L')}` : '';
+  return { d, points };
+}

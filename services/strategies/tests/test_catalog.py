@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from osprey_strategies import ALL, LEVELS, by_slug, validate_settings
+from osprey_strategies import ALL, LEVELS, STOCK_MIXES, by_slug, validate_settings
 
 from .series import bars, upto
 
@@ -24,6 +24,10 @@ def test_lineup():
             assert all(s.min <= o <= s.max or (s.off and o == 0) for o in s.options)
     # one strategy for each of the five risk levels
     assert sorted(e.spec.level for e in ALL if not e.spec.own) == sorted(LEVELS)
+    # the stock mixes stay out of the crypto lineup (GET /strategies, signals, levels)
+    assert not {e.spec.slug for e in ALL} & {*(m.slug for m in STOCK_MIXES), "own-stocks"}
+    with pytest.raises(KeyError):
+        by_slug("stocks-steady")
 
 
 def random_walk(seed: int, coins: tuple[str, ...], n: int) -> dict:

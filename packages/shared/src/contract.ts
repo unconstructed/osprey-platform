@@ -6,8 +6,8 @@
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  BrokerStatus, StockAccount, StockLevels, StockOrder, StockProfile, StockQuote, MarketHours, Subscription,
-  TradeResponse,
+  BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRebalance,
+  StockSubscription, StockTest, MarketHours, Subscription, TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -39,6 +39,12 @@ import stockMarket from '../fixtures/api/stock-market.json';
 import stockOrders from '../fixtures/api/stock-orders.json';
 import stockProfile from '../fixtures/api/stock-profile.json';
 import stockSearch from '../fixtures/api/stock-search.json';
+import stockAccountMixes from '../fixtures/api/stock-account-mixes.json';
+import stockMixes from '../fixtures/api/stock-mixes.json';
+import stockRebalances from '../fixtures/api/stock-rebalances.json';
+import stockSubscription from '../fixtures/api/stock-subscription.json';
+import stockSubscriptions from '../fixtures/api/stock-subscriptions.json';
+import stockTest from '../fixtures/api/stock-test.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
 type Wide<T> = T extends string ? string
@@ -114,3 +120,15 @@ stockLevels satisfies Wide<StockLevels>;
 true satisfies NoExtra<typeof stockLevels, StockLevels>;
 stockProfile satisfies Wide<StockProfile>;
 true satisfies NoExtra<typeof stockProfile, StockProfile>;
+stockAccountMixes satisfies Wide<StockAccount>;
+true satisfies NoExtra<typeof stockAccountMixes, StockAccount>;
+stockMixes satisfies Wide<{ mixes: StockMix[] }>;
+true satisfies NoExtra<typeof stockMixes, { mixes: StockMix[] }>;
+stockSubscription satisfies Wide<StockSubscription>;
+true satisfies NoExtra<typeof stockSubscription, StockSubscription>;
+stockSubscriptions satisfies Wide<{ subscriptions: StockSubscription[] }>;
+true satisfies NoExtra<typeof stockSubscriptions, { subscriptions: StockSubscription[] }>;
+stockRebalances satisfies Wide<{ rebalances: StockRebalance[] }>;
+true satisfies NoExtra<typeof stockRebalances, { rebalances: StockRebalance[] }>;
+stockTest satisfies Wide<StockTest>;
+true satisfies NoExtra<typeof stockTest, StockTest>;
