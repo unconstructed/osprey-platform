@@ -520,8 +520,8 @@ an account-wide fall and moving money gradually after a level change are still t
   keeping the shares.
 - **The API's daily bars** are kept in memory per symbol for a New York day; many customers watching many symbols
   will need a shared store (price history, planned).
-- **$1 legs:** Alpaca's smallest order is 1 USD, so a Price drop or Buy at a price amount near 1 USD may never trade
-  (owner question: raise their smallest amount to 2 USD).
+- **$1 legs (done 2026-12-15, owner):** Alpaca's smallest order is 1 USD, so an amount near 1 USD may never trade
+  after rounding: Price drop's and Buy at a price's smallest amount is now 2 USD (`MIN_AMOUNT_USD`).
 
 ## 12. Things that need the owner's OK (money or risk)
 

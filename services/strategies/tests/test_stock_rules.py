@@ -121,6 +121,8 @@ def test_validate_fills_defaults_and_normalizes():
     ({"template": "trailing_stop", "symbols": [], "params": {}}, "Pick at least one stock or fund for this rule."),
     ({"template": "price_drop", "symbols": ["SPY"], "params": {"usd": 500, "stopLossPct": 10},
       "allocationUsd": 400}, "The amount to buy can't be more than the money for this rule ($400)."),
+    ({"template": "price_drop", "symbols": ["SPY"], "params": {"usd": 1.99, "stopLossPct": 10},
+      "allocationUsd": 1000}, "Pick the amount to buy from $2 to $10,000,000."),
     ({"template": "price_drop", "symbols": ["SPY"], "params": {"stopLossPct": 10}, "allocationUsd": 99.99},
      "Money for this rule starts at $100."),
     ({"template": "price_drop", "symbols": ["SPY"], "params": {"stopLossPct": 10}},
