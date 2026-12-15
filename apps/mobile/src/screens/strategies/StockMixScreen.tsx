@@ -9,7 +9,7 @@ import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
 import { LevelTag, Lines, MixBar, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { lossLimitText, PART_NAMES, protectionText, splitPreview, splitText } from './stockMixes';
+import { lossLimitText, OSPREY_PROTECTION, PART_NAMES, PLACEHOLDER_NOTE, splitPreview, splitText } from './stockMixes';
 
 /**
  * One of Osprey's stock mixes: what it holds, how it trades, gain protection, risks, its benchmark, costs and loss
@@ -48,6 +48,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                   <Text style={[text.body, shared.gap8]}>{mix.summary}</Text>
                   <MixBar preview={split} tints={split.tints} style={shared.gap16} />
                   <Text style={[text.body, shared.gap8, shared.ink]}>{splitText(mix.holdings)}</Text>
+                  {mix.placeholder ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
                 </Card>
               </Section>
 
@@ -67,7 +68,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
 
               <Section n="04" title="Gain protection" hint={<Hint id="gainProtection" />}>
                 <Card padded>
-                  <Text style={text.body}>{protectionText(mix.name, mix.settings)}</Text>
+                  <Text style={text.body}>{OSPREY_PROTECTION}</Text>
                 </Card>
               </Section>
 

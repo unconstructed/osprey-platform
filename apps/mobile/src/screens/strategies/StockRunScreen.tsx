@@ -16,7 +16,7 @@ import { sharesText } from '../trade/stocks';
 import { formatDay } from './logic';
 import { MixBar, MODE_NAMES, shared } from './parts';
 import { ValueSkeleton } from './skeletons';
-import { holdingsPreview, lossLimitText, runStatusText } from './stockMixes';
+import { holdingsPreview, lossLimitText, oldProtectionNote, runStatusText } from './stockMixes';
 
 const AFTER_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
@@ -143,6 +143,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
           <Row label="Loss limit" detail={lossLimitText(run.lossLimitPct)} value={formatPct(run.lossLimitPct)} />
           <Row label="Runs in" value={run.ownerName} />
         </Card>
+        {oldProtectionNote(run) ? <Text style={[text.fine, shared.gap8]}>{oldProtectionNote(run)}</Text> : null}
       </Section>
 
       {!stopped ? (

@@ -25,6 +25,7 @@ PARTS = {"stocks-cash-first": (30, 50, 20), "stocks-steady": (50, 40, 10), "stoc
 UP = [100 + i * 0.1 for i in range(240)]  # SPY rising: every close of the last 40 is above its 200-day average
 DOWN = [*UP, 100.0]  # the last close falls below it
 STEADY = stock_mix_by_slug("stocks-steady").settings
+STEADY_V1 = STEADY | {"protectPct": 75}  # version 1 had the trend switch on; running v1 mixes keep it
 BASE = {"SPY": 0.35, "VXUS": 0.15, "BND": 0.4, "BIL": 0.1}
 DEC = date(2026, 12, 1)
 OWN = {"holdings": [{"symbol": "VOO", "pct": 60}, {"symbol": "BND", "pct": 40}], "protectPct": 50,
@@ -34,10 +35,10 @@ OWN = {"holdings": [{"symbol": "VOO", "pct": 60}, {"symbol": "BND", "pct": 40}],
 def test_five_osprey_mixes_one_per_level_in_plain_index_funds():
     assert [m.slug for m in STOCK_MIXES] == list(PARTS)
     assert [m.level for m in STOCK_MIXES] == LEVEL_IDS
-    assert [m.protect_pct for m in STOCK_MIXES] == [100, 75, 50, 25, 0]
+    assert [m.protect_pct for m in STOCK_MIXES] == [0] * 5  # plain mixes: the lab's protection rules failed
     assert [m.loss_limit_pct for m in STOCK_MIXES] == [10, 20, 30, 40, 50]
     for m in STOCK_MIXES:
-        assert stock_mix_by_slug(m.slug) is m and m.placeholder and m.version == 1 and m.benchmark == "SPY"
+        assert stock_mix_by_slug(m.slug) is m and m.placeholder and m.version == 2 and m.benchmark == "SPY"
         assert m.drop_guard_pct == 0 and m.band_pct == 25
         assert sum(p for _, p in m.holdings) == 100
         parts = {"stocks": 0, "bonds": 0, "tbills": 0}
@@ -57,7 +58,7 @@ def test_five_osprey_mixes_one_per_level_in_plain_index_funds():
     assert j["name"] == "Steady mix" and j["holdings"][2] == {"symbol": "BND", "pct": 40, "part": "bonds"}
     assert j["settings"] == {"holdings": [{"symbol": "SPY", "pct": 35}, {"symbol": "VXUS", "pct": 15},
                                           {"symbol": "BND", "pct": 40}, {"symbol": "BIL", "pct": 10}],
-                             "protectPct": 75, "dropGuardPct": 0, "bandPct": 25}
+                             "protectPct": 0, "dropGuardPct": 0, "bandPct": 25}
     assert j["howItWorks"][1].startswith("Once a month, or when a fund drifts more than 25% from its share")
     assert not {e.spec.slug for e in ALL} & {m.slug for m in STOCK_MIXES}
 
@@ -109,7 +110,8 @@ def test_good_settings_are_filled_in_and_the_broker_is_asked():
 
 def test_gain_protection_moves_part_of_the_stocks_to_t_bills():
     assert targets_for(STEADY) == BASE
-    assert targets_for(STEADY, protect=True) == {"SPY": 0.0875, "VXUS": 0.0375, "BND": 0.4, "BIL": 0.475}
+    assert targets_for(STEADY, protect=True) == BASE  # protection off
+    assert targets_for(STEADY_V1, protect=True) == {"SPY": 0.0875, "VXUS": 0.0375, "BND": 0.4, "BIL": 0.475}
     # a mix without BIL lists it at 0, so the protected part is sold when protection ends
     assert targets_for(OWN) == {"VOO": 0.6, "BND": 0.4, "BIL": 0.0}
     assert targets_for(OWN, protect=True) == {"VOO": 0.3, "BND": 0.4, "BIL": 0.3}
@@ -170,25 +172,28 @@ def test_a_holding_with_a_target_of_zero_counts_as_drift_from_a_dollar():
 
 
 def test_the_trend_switch_follows_the_200_day_average_without_waiting():
-    d = decide(UP, STEADY, {}, {}, 1000.0, DEC)
-    d = again(d, DOWN, STEADY, BASE, 1000.0, DEC + timedelta(1))
+    d = decide(UP, STEADY_V1, {}, {}, 1000.0, DEC)
+    d = again(d, DOWN, STEADY_V1, BASE, 1000.0, DEC + timedelta(1))
     assert d.targets == {"SPY": 0.0875, "VXUS": 0.0375, "BND": 0.4, "BIL": 0.475} and d.state["protect"] is True
     assert d.reason == ("The S&P 500 closed below its 200-day average, so 75% of the stocks part moves to T-bills: "
                         "8.8% SPY, 3.8% VXUS, 40% BND, 47.5% BIL.")
     held = dict(d.targets)
-    assert again(d, DOWN, STEADY, held, 1000.0, DEC + timedelta(2)).targets is None
-    d = again(d, UP, STEADY, held, 1000.0, DEC + timedelta(2))
+    assert again(d, DOWN, STEADY_V1, held, 1000.0, DEC + timedelta(2)).targets is None
+    d = again(d, UP, STEADY_V1, held, 1000.0, DEC + timedelta(2))
     assert d.targets == BASE and d.reason == ("The S&P 500 closed above its 200-day average, so the stocks part "
                                               "moves back: 35% SPY, 15% VXUS, 40% BND, 10% BIL.")
     # under 200 closes there is no average, so no protection
-    assert decide([100.0] * 150 + [50.0], STEADY, {}, {}, 1000.0, DEC).targets == BASE
+    assert decide([100.0] * 150 + [50.0], STEADY_V1, {}, {}, 1000.0, DEC).targets == BASE
 
 
-def test_explorer_never_protects():
-    explorer = stock_mix_by_slug("stocks-explorer").settings
-    d = decide(DOWN, explorer, {}, {}, 1000.0, DEC)
-    assert d.targets == {"SPY": 0.66, "VXUS": 0.29, "BIL": 0.05}
-    assert again(d, DOWN, explorer, dict(d.targets), 600.0, DEC + timedelta(1)).targets is None
+def test_osprey_mixes_never_protect():
+    for m in STOCK_MIXES:
+        base = targets_for(m.settings)
+        d = decide(UP, m.settings, {}, {}, 1000.0, DEC)
+        assert d.targets == base
+        d = again(d, DOWN, m.settings, dict(base), 1000.0, DEC + timedelta(1))
+        assert d.targets is None and d.state["protect"] is False
+        assert again(d, DOWN, m.settings, dict(base), 600.0, DEC + timedelta(2)).targets is None
 
 
 def test_the_drop_guard_holds_for_20_sessions_of_closes_above_the_average_then_lets_go():

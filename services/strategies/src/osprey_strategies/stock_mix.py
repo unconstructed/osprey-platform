@@ -67,7 +67,7 @@ class StockMixSpec:
     loss_limit_pct: int  # pauses the mix when it falls this far from its high; nothing is sold
     drop_guard_pct: int = 0
     band_pct: int = DEFAULT_BAND_PCT
-    version: int = 1
+    version: int = 2  # 2 (2026-12-15): gain protection off; 1 had the trend switch on
     benchmark: str = BENCHMARK
     placeholder: bool = True
 
@@ -105,45 +105,49 @@ def _how(band_pct: int = DEFAULT_BAND_PCT) -> tuple[str, ...]:
 FALLS = "Stock funds can fall a lot, and the stocks part falls with them."
 BOND_FALLS = "Bond funds can fall too, mostly when interest rates rise."
 REBALANCE = "Rebalancing sells some of what rose and buys some of what fell."
-WHIPSAW = "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+PLAIN = ("Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall "
+         "less.")
 
-# Placeholder splits: plan section 5's stocks / bonds / T-bills parts, the stocks part about 70/30 US/world, no
-# satellite. Loss limits: the lab's stock drawdown budgets (placeholders).
+# Plain mixes (owner, 2026-12-15): fixed shares, rebalanced; no gain protection. The lab tested the trend switch and
+# drop guards on 1976-2026 data and none passed (unconstructed/osprey research/*-stocks RESULTS.md), so a calmer
+# level is the protection. Version 2: version 1 had the trend switch on (protect_pct 100/75/50/25/0).
+# PLACEHOLDER shares until the lab's sizing lands: plan section 5's stocks / bonds / T-bills parts, the stocks part
+# about 70/30 US/world, no satellite. Loss limits: the lab's stock drawdown budgets (placeholders).
 STOCK_MIXES: tuple[StockMixSpec, ...] = (
     StockMixSpec(
         slug="stocks-cash-first", name="Cash-first mix", level="cash-first",
         summary="Mostly bonds and T-bills, with a small part in US and world stock funds.",
         how_it_works=_how(),
         risks=("The small stocks part can still fall a lot. Most of the money is in bonds and T-bills, which fall "
-               "less.", BOND_FALLS, "With so little in stocks, it also gains little when stocks rise."),
-        holdings=(("SPY", 21), ("VXUS", 9), ("BND", 50), ("BIL", 20)), protect_pct=100, loss_limit_pct=10,
+               "less.", BOND_FALLS, "With so little in stocks, it also gains little when stocks rise.", PLAIN),
+        holdings=(("SPY", 21), ("VXUS", 9), ("BND", 50), ("BIL", 20)), protect_pct=0, loss_limit_pct=10,
     ),
     StockMixSpec(
         slug="stocks-steady", name="Steady mix", level="steady",
         summary="A calm mix of stock funds, bonds and T-bills, half of it in stocks.",
         how_it_works=_how(),
-        risks=(FALLS, BOND_FALLS, REBALANCE, WHIPSAW),
-        holdings=(("SPY", 35), ("VXUS", 15), ("BND", 40), ("BIL", 10)), protect_pct=75, loss_limit_pct=20,
+        risks=(FALLS, BOND_FALLS, REBALANCE, PLAIN),
+        holdings=(("SPY", 35), ("VXUS", 15), ("BND", 40), ("BIL", 10)), protect_pct=0, loss_limit_pct=20,
     ),
     StockMixSpec(
         slug="stocks-balanced", name="Balanced mix", level="balanced",
         summary="Most of it in US and world stock funds, the rest in bonds and T-bills.",
         how_it_works=_how(),
-        risks=(FALLS, BOND_FALLS, REBALANCE, WHIPSAW),
-        holdings=(("SPY", 49), ("VXUS", 21), ("BND", 25), ("BIL", 5)), protect_pct=50, loss_limit_pct=30,
+        risks=(FALLS, BOND_FALLS, REBALANCE, PLAIN),
+        holdings=(("SPY", 49), ("VXUS", 21), ("BND", 25), ("BIL", 5)), protect_pct=0, loss_limit_pct=30,
     ),
     StockMixSpec(
         slug="stocks-bold", name="Bold mix", level="bold",
         summary="Mostly US and world stock funds, with a little in bonds and T-bills.",
         how_it_works=_how(),
-        risks=(FALLS, "With most of it in stocks, a big fall hits most of the mix.", REBALANCE, WHIPSAW),
-        holdings=(("SPY", 60), ("VXUS", 25), ("BND", 10), ("BIL", 5)), protect_pct=25, loss_limit_pct=40,
+        risks=(FALLS, "With most of it in stocks, a big fall hits most of the mix.", REBALANCE, PLAIN),
+        holdings=(("SPY", 60), ("VXUS", 25), ("BND", 10), ("BIL", 5)), protect_pct=0, loss_limit_pct=40,
     ),
     StockMixSpec(
         slug="stocks-explorer", name="Explorer mix", level="explorer",
         summary="Almost all in US and world stock funds, for the most growth.",
         how_it_works=_how(),
-        risks=(FALLS, "It has no gain protection, so a big fall hits almost all of the mix.", REBALANCE),
+        risks=(FALLS, "With almost all of it in stocks, a big fall hits almost all of the mix.", REBALANCE, PLAIN),
         holdings=(("SPY", 66), ("VXUS", 29), ("BIL", 5)), protect_pct=0, loss_limit_pct=50,
     ),
 )

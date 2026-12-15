@@ -30,6 +30,7 @@ import {
   OWN_BAND,
   OWN_GUARD,
   OWN_STOCKS,
+  OWN_PROTECTION_NOTE,
   PROTECT_NAMES,
   PROTECT_PICKS,
   protectionText,
@@ -152,6 +153,7 @@ function Builder({ source }: { source?: StockMix }) {
             format={(p) => PROTECT_NAMES[p] ?? `${p}%`}
           />
           <Text style={[text.fine, shared.gap8]}>{protectionText('Your mix', { protectPct: draft.protectPct, dropGuardPct: 0 })}</Text>
+          <Text style={[text.fine, shared.gap8]}>{OWN_PROTECTION_NOTE}</Text>
           <View style={shared.gap16}>
             <NumberSetting
               label="Drop guard"
@@ -162,7 +164,7 @@ function Builder({ source }: { source?: StockMix }) {
               range={GUARD_RANGE}
               value={draft.guardText}
               onChange={(t) => change((d) => ({ ...d, guardText: t }))}
-              help="When your mix falls this far from its high, the gain-protection part moves to T-bills until the S&P 500 has stayed above its 200-day average for 20 sessions."
+              help="When your mix falls this far from its high, the gain-protection part moves to T-bills until the S&P 500 has stayed above its 200-day average for 20 sessions. Osprey tested drop guards too, and none passed."
             />
           </View>
           {draft.guardText.trim() !== '' && draft.protectPct === 0 ? <Text style={[text.body, shared.gap8, shared.ink]}>Pick how much gain protection moves first.</Text> : null}
