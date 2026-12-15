@@ -270,9 +270,9 @@ export const getStockProfile = () => request<StockProfile>('GET', '/stocks/profi
 export const takeStockQuiz = (answers: Record<string, string>) => request<StockProfile>('POST', '/stocks/quiz', { answers });
 /** Any of the five levels, once the quiz is taken. */
 export const setStockLevel = (level: RiskLevelId) => request<StockProfile>('PUT', '/stocks/profile/level', { level });
-/** `typed` must read "I understand". God mode turns on 24 hours later. */
+/** `typed` must read "I understand". God mode turns on at once. */
 export const askForGodMode = (typed: string) => request<StockProfile>('POST', '/stocks/profile/god-mode', { typed });
-/** Cancels God mode while it waits, or turns it off at once. */
+/** Turns God mode off at once. */
 export const cancelGodMode = () => request<StockProfile>('DELETE', '/stocks/profile/god-mode');
 
 // Stock mixes (docs/stocks-plan.md section 5): Osprey's five mixes and Your own stock mix, each run keeping its own

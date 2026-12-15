@@ -54,7 +54,7 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 | **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. Built (steps 1 and 3). |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
 | **Activity** | Stock trades listed with crypto ones, marked by market. |
-| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then a 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the stock broker card, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
+| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then on at once; owner, 2026-12-15: no 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the stock broker card, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
 
 **First time in Stocks:** a short quiz (about 6 questions) → "We suggest Steady" → the suggested mix with Test it
 first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper
@@ -144,7 +144,7 @@ Explorer**.
 | **Standard** | The quiz shows experience (Balanced and up) | Single stocks, Auto-trade, every rule type |
 | **God mode** | Anyone who asks, whatever the quiz says | Any stock or ETF the broker offers, leveraged and inverse ETFs, intraday rules, no caps |
 
-**Unlocking God mode:** a plain-English warning, the customer types "I understand", then a 24-hour wait. Always on,
+**Unlocking God mode:** a plain-English warning, the customer types "I understand" and confirms with Face ID, and it is on at once (the 24-hour wait was dropped on the owner's word, 2026-12-15; mention it to the lawyer before real money). Always on,
 even in God mode: the kill switch, fee-guard warnings and the broker's own limits. Never at first: margin, options,
 shorting.
 
@@ -155,7 +155,7 @@ shorting.
   `GET /stocks/profile` (your level, the quiz's suggestion and why, your access, God mode),
   `POST /stocks/quiz` (`{ answers }`: scores them and sets your level to the suggestion, a retake too),
   `PUT /stocks/profile/level` (`{ level }`: any of the five, once the quiz is taken),
-  `POST /stocks/profile/god-mode` (`{ typed }`: "I understand", then 24 hours) and
+  `POST /stocks/profile/god-mode` (`{ typed }`: "I understand", then on at once) and
   `DELETE /stocks/profile/god-mode` (cancels it while it waits, or turns it off at once). Code:
   `services/api/src/osprey_api/stocklevels.py` and `routes/stock_levels.py`.
 - **Access from the level:** no quiz yet, Cash-first and Steady are Training wheels; Balanced, Bold and Explorer are

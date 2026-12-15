@@ -301,13 +301,13 @@ describe('building your own stock mix', () => {
 
   it('keeps single stocks out on Training wheels, in step 3’s words', () => {
     const guide = levelsFixture as StockLevels;
-    const profile = profileFixture as StockProfile; // Steady, Training wheels; God mode turns on 1 Dec
+    const profile: StockProfile = { ...(profileFixture as StockProfile), access: 'training', godMode: { status: 'off', askedAt: null, onAt: null } as const }; // Steady, Training wheels
     const before = new Date('2026-11-30T13:00:00Z');
     expect(lockedProblem([{ symbol: 'SPY', kind: 'fund' }], profile, guide, before)).toBeNull();
     expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, before)).toBe(
       'AAPL: Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.',
     );
-    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, new Date('2026-12-02T00:00:00Z'))).toBeNull();
+    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profileFixture as StockProfile, guide, before)).toBeNull(); // God mode on
     expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], undefined, guide, before)).toBeNull();
   });
 });

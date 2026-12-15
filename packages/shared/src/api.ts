@@ -341,8 +341,8 @@ export type StockLevel = { id: RiskLevelId; name: string; forWho: string; access
 export type StockTier = { id: StockAccess; name: string; summary: string; kinds: StockKind[]; holdingCapPct: number | null; tradesPerDayPerHolding: number | null; placeholderFields: string[] };
 /** GET /stocks/levels: the quiz, the five levels for stocks and the three tiers. `placeholder`: the quiz and these numbers wait for the owner's OK. */
 export type StockLevels = { placeholder: boolean; quiz: QuizQuestion[]; levels: StockLevel[]; tiers: StockTier[] };
-/** God mode: off, waiting (it turns on at onAt, 24 hours after askedAt) or on. */
-export type GodMode = { status: 'off' | 'waiting' | 'on'; askedAt: Iso | null; onAt: Iso | null };
+/** God mode: off, or on (from askedAt; onAt is the same time). */
+export type GodMode = { status: 'off' | 'on'; askedAt: Iso | null; onAt: Iso | null };
 /** GET /stocks/profile. level null: the quiz isn't taken yet (Training wheels). Stocks only: crypto has no customer level. */
 export type StockProfile = { level: RiskLevelId | null; suggested: RiskLevelId | null; why: string | null; quizAt: Iso | null; levelAt: Iso | null; access: StockAccess; godMode: GodMode };
 

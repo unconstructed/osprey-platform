@@ -154,7 +154,7 @@ sequenceDiagram
   U->>A: Unlock God mode: types "I understand" (Face ID or fingerprint on the phone)
   A->>API: what was typed (checked again on the server)
   API->>DB: when it was asked for. Activity: "God mode asked for"
-  Note over API,DB: God mode is on 24 hours later, worked out on each read (no job). Cancel while it waits, or turn it off at once.
+  Note over API,DB: God mode is on at once. Turn it off at once.
   Note over A,DB: Every stock order checks the access (the stock order flow above). Crypto has no customer level (stocks plan, decision 18).
 ```
 

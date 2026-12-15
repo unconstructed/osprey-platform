@@ -32,7 +32,8 @@ const dip = rulesFixture.rules[0] as StockRule;
 const takeProfit = ruleFixture as StockRule;
 const ruleTest = ruleTestFixture as StockRuleTest;
 const guide = levelsFixture as StockLevels;
-const profile = profileFixture as StockProfile;
+const profile = profileFixture as StockProfile; // Steady, God mode on
+const training: StockProfile = { ...profile, access: 'training', godMode: { status: 'off', askedAt: null, onAt: null } as const };
 const spy = { symbol: 'SPY', name: 'SPDR S&P 500 ETF', kind: 'fund' as const };
 const aapl = { symbol: 'AAPL', name: 'Apple', kind: 'stock' as const };
 
@@ -108,7 +109,7 @@ describe('the form', () => {
     );
   });
   it('keeps Training wheels to the funds on Osprey’s list for a rule that buys, never for one that only sells', () => {
-    const access = { profile, guide, now: new Date('2026-11-30T13:00:00Z') }; // Steady, Training wheels; God mode turns on 1 Dec
+    const access = { profile: training, guide, now: new Date('2026-11-30T13:00:00Z') }; // Steady, Training wheels
     expect(readStockRule(tpl('buy_the_dip'), dipForm({ symbols: [aapl] }), access).problem).toBe(
       'AAPL: Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.',
     );

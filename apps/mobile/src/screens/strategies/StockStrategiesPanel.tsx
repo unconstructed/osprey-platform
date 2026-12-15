@@ -20,7 +20,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { accessLine, accessNow, godModeNow, godModeText, levelName, levelSource, quizDue, tierOf, untilQuiz } from '../trade/access';
+import { accessLine, accessNow, levelName, levelSource, quizDue, tierOf, untilQuiz } from '../trade/access';
 import { StocksOff } from '../trade/StocksPanel';
 import { stocksAreOff } from '../trade/stocks';
 import { ruleBuys } from './logic';
@@ -290,7 +290,6 @@ function LevelCard({ profile: p, guide }: { profile: StockProfile; guide: StockL
         <LevelReading level={p.level} name={levelName(guide, p.level)} />
         <Text style={[text.fine, shared.gap4]}>{levelSource(p, guide)}</Text>
         <Text style={[text.body, shared.gap8]}>{accessLine(tier)}</Text>
-        {godModeNow(p.godMode) === 'waiting' ? <Text style={[text.fine, shared.gap8]}>{godModeText(p.godMode)}</Text> : null}
       </View>
       <Row label="Change it in Account" onPress={() => nav.push({ name: 'stockLevel' })} />
       {quizDue(p) ? <Row label="It’s been a year: retake the quiz?" onPress={() => nav.push({ name: 'stockQuiz' })} /> : null}
