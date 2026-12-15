@@ -4,7 +4,7 @@
       "slug": "stocks-cash-first",
       "name": "Cash-first mix",
       "level": "cash-first",
-      "version": 1,
+      "version": 2,
       "summary": "Mostly bonds and T-bills, with a small part in US and world stock funds.",
       "howItWorks": [
         "Index funds for US and world stocks, bonds and T-bills.",
@@ -13,7 +13,8 @@
       "risks": [
         "The small stocks part can still fall a lot. Most of the money is in bonds and T-bills, which fall less.",
         "Bond funds can fall too, mostly when interest rates rise.",
-        "With so little in stocks, it also gains little when stocks rise."
+        "With so little in stocks, it also gains little when stocks rise.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -61,7 +62,7 @@
             "pct": 20
           }
         ],
-        "protectPct": 100,
+        "protectPct": 0,
         "dropGuardPct": 0,
         "bandPct": 25
       },
@@ -72,7 +73,7 @@
       "slug": "stocks-steady",
       "name": "Steady mix",
       "level": "steady",
-      "version": 1,
+      "version": 2,
       "summary": "A calm mix of stock funds, bonds and T-bills, half of it in stocks.",
       "howItWorks": [
         "Index funds for US and world stocks, bonds and T-bills.",
@@ -82,7 +83,7 @@
         "Stock funds can fall a lot, and the stocks part falls with them.",
         "Bond funds can fall too, mostly when interest rates rise.",
         "Rebalancing sells some of what rose and buys some of what fell.",
-        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -130,7 +131,7 @@
             "pct": 10
           }
         ],
-        "protectPct": 75,
+        "protectPct": 0,
         "dropGuardPct": 0,
         "bandPct": 25
       },
@@ -141,7 +142,7 @@
       "slug": "stocks-balanced",
       "name": "Balanced mix",
       "level": "balanced",
-      "version": 1,
+      "version": 2,
       "summary": "Most of it in US and world stock funds, the rest in bonds and T-bills.",
       "howItWorks": [
         "Index funds for US and world stocks, bonds and T-bills.",
@@ -151,7 +152,7 @@
         "Stock funds can fall a lot, and the stocks part falls with them.",
         "Bond funds can fall too, mostly when interest rates rise.",
         "Rebalancing sells some of what rose and buys some of what fell.",
-        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -199,7 +200,7 @@
             "pct": 5
           }
         ],
-        "protectPct": 50,
+        "protectPct": 0,
         "dropGuardPct": 0,
         "bandPct": 25
       },
@@ -210,7 +211,7 @@
       "slug": "stocks-bold",
       "name": "Bold mix",
       "level": "bold",
-      "version": 1,
+      "version": 2,
       "summary": "Mostly US and world stock funds, with a little in bonds and T-bills.",
       "howItWorks": [
         "Index funds for US and world stocks, bonds and T-bills.",
@@ -220,7 +221,7 @@
         "Stock funds can fall a lot, and the stocks part falls with them.",
         "With most of it in stocks, a big fall hits most of the mix.",
         "Rebalancing sells some of what rose and buys some of what fell.",
-        "Gain protection can sell after a fall and buy back higher if the market turns quickly."
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -268,7 +269,7 @@
             "pct": 5
           }
         ],
-        "protectPct": 25,
+        "protectPct": 0,
         "dropGuardPct": 0,
         "bandPct": 25
       },
@@ -279,7 +280,7 @@
       "slug": "stocks-explorer",
       "name": "Explorer mix",
       "level": "explorer",
-      "version": 1,
+      "version": 2,
       "summary": "Almost all in US and world stock funds, for the most growth.",
       "howItWorks": [
         "Index funds for US and world stocks, bonds and T-bills.",
@@ -287,8 +288,9 @@
       ],
       "risks": [
         "Stock funds can fall a lot, and the stocks part falls with them.",
-        "It has no gain protection, so a big fall hits almost all of the mix.",
-        "Rebalancing sells some of what rose and buys some of what fell."
+        "With almost all of it in stocks, a big fall hits almost all of the mix.",
+        "Rebalancing sells some of what rose and buys some of what fell.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
       ],
       "benchmark": "SPY",
       "holdings": [

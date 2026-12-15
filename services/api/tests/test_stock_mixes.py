@@ -449,8 +449,21 @@ def test_a_decision_from_another_book_is_dropped_and_crypto_decisions_still_coun
         "applied": 0, "dropped": 1}
 
 
-def test_gain_protection_moves_the_stocks_part_to_t_bills(env: Env, user: TestClient) -> None:
-    started(user)
+def test_osprey_mixes_no_longer_protect(env: Env, user: TestClient) -> None:
+    run = started(user)
+    assert run["version"] == 2 and run["settings"]["protectPct"] == 0
+    at(env, 30, 10, month=11)
+    got = engine_round(env, SPY_DOWN)
+    assert got["decisions"][0]["reason"] == "Starting position: 35% SPY, 15% VXUS, 40% BND, 10% BIL."
+
+
+def test_a_running_version_1_mix_keeps_its_gain_protection(env: Env, user: TestClient) -> None:
+    run = started(user)
+    with env.session() as db:  # as Steady v1 started it: the trend switch on most of the stocks part
+        row = db.get(StockSubscription, run["id"])
+        assert row is not None
+        row.version, row.settings = 1, row.settings | {"protectPct": 75}
+        db.commit()
     at(env, 30, 10, month=11)
     got = engine_round(env, SPY_DOWN)
     assert got["decisions"][0]["reason"] == "Starting position: 8.8% SPY, 3.8% VXUS, 40% BND, 47.5% BIL."

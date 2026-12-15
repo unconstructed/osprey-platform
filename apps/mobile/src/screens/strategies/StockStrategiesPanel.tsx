@@ -25,7 +25,7 @@ import { StocksOff } from '../trade/StocksPanel';
 import { stocksAreOff } from '../trade/stocks';
 import { ruleBuys } from './logic';
 import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
-import { mixForLevel, runStatusText, splitPreview, splitText } from './stockMixes';
+import { mixForLevel, PLACEHOLDER_NOTE, runStatusText, splitPreview, splitText } from './stockMixes';
 import { ruleRowValue, ruleStatusText } from './stockRules';
 
 // The Strategies tab's Stocks side: your stock level (or the quiz, until it is taken), the stock mixes you run, the
@@ -114,18 +114,21 @@ export function StockStrategiesPanel() {
       <Section n={n()} title="Osprey mixes" hint={<Hint id="stockMixes" />}>
         <Loaded q={mixes} label="Loading the stock mixes" skeleton={<RowsSkeleton label="Loading the stock mixes" rows={5} rowHeight={72} />}>
           {(list) => (
-            <Card style={styles.clip}>
-              {list.map((m, i) => (
-                <Row
-                  key={m.slug}
-                  first={i === 0}
-                  label={m.name}
-                  detail={splitText(m.holdings)}
-                  right={<LevelTag level={m.level} />}
-                  onPress={() => nav.push({ name: 'stockMix', slug: m.slug })}
-                />
-              ))}
-            </Card>
+            <>
+              <Card style={styles.clip}>
+                {list.map((m, i) => (
+                  <Row
+                    key={m.slug}
+                    first={i === 0}
+                    label={m.name}
+                    detail={splitText(m.holdings)}
+                    right={<LevelTag level={m.level} />}
+                    onPress={() => nav.push({ name: 'stockMix', slug: m.slug })}
+                  />
+                ))}
+              </Card>
+              {list.some((m) => m.placeholder) ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
+            </>
           )}
         </Loaded>
       </Section>

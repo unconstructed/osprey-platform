@@ -44,7 +44,13 @@ OWN = {  # an own mix with the drop guard on, cash left over and a tight band
     "dropGuardPct": 12,
     "bandPct": 10,
 }
-CASES = {**{m.slug: m.settings for m in stock_mix.STOCK_MIXES}, "own-with-drop-guard": OWN}
+# The Osprey mixes as version 1 ran them, trend switch on (100/75/50/25/0): version 2 turned it off, but running v1
+# mixes and own mixes still use it, so the engine stays checked on it. Version 2 is these with protectPct 0.
+V1_PROTECT = {"stocks-cash-first": 100, "stocks-steady": 75, "stocks-balanced": 50, "stocks-bold": 25}
+CASES = {
+    **{m.slug: m.settings | {"protectPct": V1_PROTECT.get(m.slug, 0)} for m in stock_mix.STOCK_MIXES},
+    "own-with-drop-guard": OWN,
+}
 
 Decision = tuple[str, dict[str, float], str]
 
