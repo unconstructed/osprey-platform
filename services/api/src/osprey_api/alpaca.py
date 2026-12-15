@@ -31,7 +31,11 @@ log = logging.getLogger(__name__)
 
 PAPER_URL = "https://paper-api.alpaca.markets"
 DATA_URL = "https://data.alpaca.markets"
-FEED = "iex"  # the free feed
+FEED = "iex"  # the free feed: live prices and charts
+# Past daily bars ask the whole market's feed (SIP) first: free for bars more than 15 minutes old, from 2016. The IEX
+# feed's daily bars only start in mid-2020 (seen on the dev box, 2026-12-15), which cut Test it first to about 5
+# years. If Alpaca refuses SIP for this key, IEX is asked instead.
+HISTORY_FEED = "sip"
 # Alpaca's sign-in for outside apps (OAuth, "Alpaca Connect"). The token is asked of api.alpaca.markets (the only host
 # with /oauth/token); env=paper makes the customer pick a paper account, and orders still go only to PAPER_URL.
 AUTHORIZE_URL = "https://app.alpaca.markets/oauth/authorize"
@@ -163,14 +167,25 @@ class AlpacaMarket:
 
     def daily(self, symbols: list[str], start: date, end: date) -> dict[str, list[DailyBar]]:
         """Adjusted daily bars (adjustment=all: splits and dividends), 40 symbols a request, every page. A bar's
-        time is read as its New York date."""
+        time is read as its New York date. Asks the SIP feed (from 2016) and, if Alpaca refuses it, the IEX feed."""
+        try:
+            return self._daily(symbols, start, end, HISTORY_FEED)
+        except BrokerError as e:
+            if e.status not in (403, 422):
+                raise
+            log.warning("alpaca daily bars: the %s feed was refused (%s); asking %s", HISTORY_FEED, e.status, FEED)
+            return self._daily(symbols, start, end, FEED)
+
+    def _daily(self, symbols: list[str], start: date, end: date, feed: str) -> dict[str, list[DailyBar]]:
         first = datetime.combine(start, time(0), NEW_YORK).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        last = datetime.combine(end, time(23, 59, 59), NEW_YORK).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # A day's bar is stamped at its start. Ending the ask at 8 pm (after-hours trading ends) keeps it hours old
+        # just after midnight, when the first fetch of a day comes: SIP refuses anything under 15 minutes old.
+        last = datetime.combine(end, time(20, 0), NEW_YORK).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         out: dict[str, dict[date, DailyBar]] = {}
         for i in range(0, len(symbols), DAILY_BATCH):
             params: dict[str, str | int] = {
                 "symbols": ",".join(symbols[i:i + DAILY_BATCH]), "timeframe": "1Day", "start": first, "end": last,
-                "adjustment": "all", "feed": FEED, "limit": DAILY_PAGE}
+                "adjustment": "all", "feed": feed, "limit": DAILY_PAGE}
             for _ in range(DAILY_MAX_PAGES):
                 got = _call(self.data, "GET", "/v2/stocks/bars", params=params) or {}
                 for sym, rows in (got.get("bars") or {}).items():
