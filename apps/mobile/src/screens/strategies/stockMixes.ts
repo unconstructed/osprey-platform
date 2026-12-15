@@ -184,9 +184,13 @@ export function testText(r: StockTestResult): TestText {
     { label: 'Worst drop', mix: drop(r.mix.worstDropPct), sp500: drop(r.sp500.worstDropPct), mixNote: monthOf(r.mix.worstDropTo), sp500Note: monthOf(r.sp500.worstDropTo) },
   ];
   const [first, ...rest] = r.shortHistory;
-  const short = first
-    ? `${listText([`${first.symbol} has prices only from ${monthOf(first.since)}`, ...rest.map((s) => `${s.symbol} from ${monthOf(s.since)}`)])}, so the test covers the last ${spanText(r.years)}.`
-    : null;
+  // When every holding's prices start the same month, it's where the prices themselves start: say it once.
+  const sameStart = rest.length > 0 && rest.every((s) => monthOf(s.since) === monthOf(first.since));
+  const short = !first
+    ? null
+    : sameStart
+      ? `Prices here start in ${monthOf(first.since)}, so the test covers the last ${spanText(r.years)}.`
+      : `${listText([`${first.symbol} has prices only from ${monthOf(first.since)}`, ...rest.map((s) => `${s.symbol} from ${monthOf(s.since)}`)])}, so the test covers the last ${spanText(r.years)}.`;
   return { caption, rows, short };
 }
 

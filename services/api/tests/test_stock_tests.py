@@ -268,14 +268,46 @@ def test_alpaca_daily_bars_batch_symbols_and_follow_pages() -> None:
     assert [r.url.params.get("page_token") for r in seen] == [None, "page-2", None, "page-2"]
     for r in seen:
         p = r.url.params
-        assert (p["timeframe"], p["adjustment"], p["feed"], p["limit"]) == ("1Day", "all", "iex", "10000")
-        assert (p["start"], p["end"]) == ("2025-12-01T05:00:00Z", "2026-11-28T04:59:59Z")  # New York days
+        assert (p["timeframe"], p["adjustment"], p["feed"], p["limit"]) == ("1Day", "all", "sip", "10000")
+        assert (p["start"], p["end"]) == ("2025-12-01T05:00:00Z", "2026-11-28T01:00:00Z")  # midnight to 8 pm, New York
         assert r.url.host == "data.alpaca.markets" and r.headers["APCA-API-KEY-ID"] == "KEY-ID"
         assert "SECRET" not in str(r.url) and "KEY-ID" not in str(r.url)
     assert sorted(got) == ["S00", "S40"]
     assert [(b.day, b.open, b.high, b.low, b.close) for b in got["S00"]] == [
         (date(2025, 12, 1), 9.0, 10.0, 8.5, 9.5), (date(2025, 12, 2), 10.0, 11.0, 9.5, 10.5),
         (date(2025, 12, 3), 10.5, 12.0, 10.0, 11.5)]
+
+
+@pytest.mark.parametrize("status", [403, 422])
+def test_alpaca_daily_bars_fall_back_to_iex_when_sip_is_refused(status: int) -> None:
+    feeds: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        feeds.append(req.url.params["feed"])
+        if req.url.params["feed"] == "sip":
+            return httpx.Response(status, json={"message": "subscription does not permit querying recent SIP data"})
+        return httpx.Response(200, json={"bars": {"SPY": [
+            {"t": "2026-11-27T05:00:00Z", "o": 600, "h": 605, "l": 598, "c": 603, "v": 100, "n": 5, "vw": 601}]},
+            "next_page_token": None})
+
+    market = AlpacaMarket({}, data=httpx.Client(base_url=DATA_URL, transport=httpx.MockTransport(handler)))
+    got = market.daily(["SPY"], date(2025, 12, 1), date(2026, 11, 27))
+
+    assert feeds == ["sip", "iex"]
+    assert [(b.day, b.close) for b in got["SPY"]] == [(date(2026, 11, 27), 603.0)]
+
+
+def test_alpaca_daily_bars_a_refused_key_is_not_asked_again() -> None:
+    feeds: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        feeds.append(req.url.params["feed"])
+        return httpx.Response(401, json={"message": "unauthorized."})
+
+    market = AlpacaMarket({}, data=httpx.Client(base_url=DATA_URL, transport=httpx.MockTransport(handler)))
+    with pytest.raises(BrokerError):
+        market.daily(["SPY"], date(2025, 12, 1), date(2026, 11, 27))
+    assert feeds == ["sip"]
 
 
 def test_alpaca_daily_bars_stop_on_endless_pages() -> None:

@@ -37,7 +37,7 @@ real money.
 | 18 | The risk quiz applies to **stocks only** at first; crypto stays as it is (2026-12-13). |
 | 19 | **One lab** for crypto and stocks (2026-12-12); the lab's stock rules are in its `docs/stocks/phase-0.md`. |
 | 20 | **Demo stocks run on an Alpaca paper account** (2026-12-14): Alpaca's pretend money, real prices, market hours and fills. No Osprey pretend stock bank: orders go to Alpaca, and cash, holdings and fills come back from it (the broker's records win). First Osprey's own paper account for every Demo user; then each customer can connect their own (Alpaca's sign-in, paper only). |
-| 21 | **Free prices:** Alpaca's market data, IEX feed, with Osprey's own key for every price (one feed), also for customers who connect their own account (2026-12-14). |
+| 21 | **Free prices:** Alpaca's market data, IEX feed, with Osprey's own key for every price (one feed), also for customers who connect their own account (2026-12-14). Past daily bars ask the SIP feed, still free when over 15 minutes old, because IEX's start in mid-2020 (2026-12-15, owner: "5 years isn't really enough"). |
 
 ## 2. Where stocks go in the app
 
@@ -445,10 +445,12 @@ an account-wide fall and moving money gradually after a level change are still t
 - **A level change** does not touch running mixes; moving money gradually is not built.
 - **Running mixes inside Home's holdings** (and the stock part of Home's chart).
 - **Training wheels' account-wide fall pause** for hand orders (the mixes have their own loss limit).
-- **Test it first's data:** the free IEX feed's daily bars (from about 2016, unverified) cap the test's depth, and
-  the Alpaca details below are checked only against a stand-in: `adjustment=all`, paging, how an unknown symbol is
-  answered, and how far back the bars go. Check them on the dev box, with `docker stats` while a 30-holding test
-  runs (about 285 MB measured locally, against engine-stocks' 384 MB limit).
+- **Test it first's data:** on the dev box (2026-12-15) a 30-fund test ran on Alpaca's real daily bars
+  (`adjustment=all` and paging work), but the free IEX feed's daily bars start only in mid-2020, so the test began in
+  June 2021, about 5 years. Past daily bars now ask the SIP feed first (free for bars over 15 minutes old, from 2016;
+  IEX if Alpaca refuses it): check on the box that a test starts around late 2016. Still to check: how an unknown
+  symbol is answered, and `docker stats` while a 30-holding test runs (about 285 MB measured locally, against
+  engine-stocks' 384 MB limit).
 - **Smaller gaps in the app:** the run page changes only Pause and Resume (the API also takes the mode and the loss
   limit); the builder's draft is lost when you leave it; Home's "Get started" card counts crypto only.
 - **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw).

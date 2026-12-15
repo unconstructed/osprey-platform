@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', 'login and wallets (web); later the auto-trading limits', PARTLY, 'box'),
     ('Coinbase Exchange', 'free live prices and candles', BUILT, 'box'),
-    ('Alpaca', "paper stock trading; free stock prices and daily bars (IEX)", BUILT, 'box'),
+    ('Alpaca', "paper stock trading; free stock prices (IEX) and daily bars (SIP)", BUILT, 'box'),
     ('RPC provider', 'the free public Base Sepolia RPC: test balances', BUILT, 'box'),
     ('0x Swap API', 'finds the best swap route', PLANNED, 'box'),
     ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
@@ -384,7 +384,7 @@ GROUPS = [
       (36.75, 22.75, 10.0, 2.25), 2, [
           I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record. "
             'Orders by hand and from stock mixes', BUILT),
-          I('alp_data', 'Market data', "Osprey's key: stock prices, charts and daily bars (IEX), hours, the stock "
+          I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [

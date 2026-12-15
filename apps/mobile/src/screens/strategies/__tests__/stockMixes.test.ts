@@ -124,6 +124,8 @@ describe('testText', () => {
     const two = { ...result, years: 1.5, shortHistory: [...result.shortHistory, { symbol: 'XYZ', since: '2025-06-02' }] };
     expect(testText(two).short).toBe('VXUS has prices only from Mar 2019 and XYZ from Jun 2025, so the test covers the last 1.5 years.');
     expect(testText({ ...result, shortHistory: [] }).short).toBeNull();
+    const all = { ...result, years: 5, shortHistory: ['SPY', 'BND', 'VXUS'].map((symbol) => ({ symbol, since: '2020-07-27' })) };
+    expect(testText(all).short).toBe('Prices here start in Jul 2020, so the test covers the last 5 years.');
   });
 });
 
