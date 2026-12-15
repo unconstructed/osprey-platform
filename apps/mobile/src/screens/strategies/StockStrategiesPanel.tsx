@@ -1,7 +1,9 @@
 import type { StockLevels, StockMix, StockProfile, StockSubscription } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 
+import * as api from '../../api/client';
 import {
+  useRun,
   useStockAccount,
   useStockLevels,
   useStockMixes,
@@ -10,9 +12,11 @@ import {
   useStockRules,
   useStockSubscriptions,
   useWaitingRebalances,
+  type ApiKey,
 } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
+import { ModeBar } from '../../components/ModeBar';
 import { Button, Card, Led, Loaded, Meta, Row, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
@@ -27,6 +31,7 @@ import { ruleBuys } from './logic';
 import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
 import { mixForLevel, runStatusText, splitPreview, splitText } from './stockMixes';
 import { ruleRowValue, ruleStatusText } from './stockRules';
+import { AFTER_RULE_CHANGE } from './StockRuleNewScreen';
 
 // The Strategies tab's Stocks side: your stock level (or the quiz, until it is taken), the stock mixes you run, the
 // mix suggested for your level, Osprey's five stock mixes, Your own stock mix (docs/stocks-plan.md section 5) and your
@@ -37,6 +42,7 @@ import { ruleRowValue, ruleStatusText } from './stockRules';
 export function StockStrategiesPanel() {
   const nav = useNav();
   const { me } = useSession();
+  const { run } = useRun();
   const stocks = useStockAccount();
   const profile = useStockProfile();
   const guide = useStockLevels();
@@ -96,6 +102,7 @@ export function StockStrategiesPanel() {
                     status={runStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
                     value={mixValue(r)}
                     onPress={() => nav.push({ name: 'stockRun', id: r.id })}
+                    onMode={(mode) => run(() => api.updateStockMix(r.id, { mode }), { invalidates: AFTER_MIX_CHANGE })}
                   />
                 ))}
               </Card>
@@ -157,6 +164,7 @@ export function StockStrategiesPanel() {
                 status={ruleStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
                 value={ruleRowValue(r, ruleBuys(r.template))}
                 onPress={() => nav.push({ name: 'stockRule', id: r.id })}
+                onMode={(mode) => run(() => api.updateStockRule(r.id, { mode }), { invalidates: AFTER_RULE_CHANGE })}
               />
             ))}
             <Row
@@ -173,7 +181,7 @@ export function StockStrategiesPanel() {
   );
 }
 
-const MODE_SHORT: Record<StockSubscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
+const AFTER_MIX_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
 type RowValue = { top: string | null; bottom: string; loss: boolean };
 
@@ -194,6 +202,7 @@ function RunRow({
   status,
   value,
   onPress,
+  onMode,
 }: {
   name: string;
   mode: StockSubscription['mode'];
@@ -202,32 +211,36 @@ function RunRow({
   status: string;
   value: RowValue;
   onPress: () => void;
+  onMode: (mode: StockSubscription['mode']) => Promise<unknown>;
 }) {
   const on = active && !status.startsWith('On hold');
   return (
-    <Tap
-      onPress={onPress}
-      feedback="highlight"
-      insetRing
-      accessibilityRole="button"
-      accessibilityLabel={[name, status, MODE_NAMES[mode], value.top, value.bottom].filter(Boolean).join(', ')}
-      style={[styles.runRow, !first && styles.rule]}
-    >
-      <View style={styles.runLed}>
-        <Led on={on} tint={color.accent} />
-      </View>
-      <View style={shared.grow}>
-        <Text style={text.name} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{`${status} · ${MODE_SHORT[mode]}`}</Text>
-      </View>
-      <View style={styles.runRight}>
-        {value.top !== null ? <Text style={text.number}>{value.top}</Text> : null}
-        <Text style={[text.readout, value.top !== null && shared.gap4, value.loss && shared.loss]}>{value.bottom}</Text>
-      </View>
-      <Icon name="chevron" color={color.ink2} size={20} />
-    </Tap>
+    <View style={!first && styles.rule}>
+      <Tap
+        onPress={onPress}
+        feedback="highlight"
+        insetRing
+        accessibilityRole="button"
+        accessibilityLabel={[name, status, MODE_NAMES[mode], value.top, value.bottom].filter(Boolean).join(', ')}
+        style={styles.runRow}
+      >
+        <View style={styles.runLed}>
+          <Led on={on} tint={color.accent} />
+        </View>
+        <View style={shared.grow}>
+          <Text style={text.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{status}</Text>
+        </View>
+        <View style={styles.runRight}>
+          {value.top !== null ? <Text style={text.number}>{value.top}</Text> : null}
+          <Text style={[text.readout, value.top !== null && shared.gap4, value.loss && shared.loss]}>{value.bottom}</Text>
+        </View>
+        <Icon name="chevron" color={color.ink2} size={20} />
+      </Tap>
+      <ModeBar mode={mode} name={name} onChange={onMode} />
+    </View>
   );
 }
 

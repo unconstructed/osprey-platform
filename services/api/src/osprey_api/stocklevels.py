@@ -103,19 +103,17 @@ LEVEL_ACCESS: dict[str, Access] = {"cash-first": "training", "steady": "training
 HOLDING_CAP_PCT = 50  # placeholder
 TIERS: dict[Access, dict[str, Any]] = {
     "training": {"name": "Training wheels",
-                 "summary": "Only the index funds on Osprey’s list (like SPY, VOO and BND). By hand, at most "
-                            f"{HOLDING_CAP_PCT}% of your stock money in any one and one trade a day in each. Stock "
-                            "mixes trade with Approve each trade.",
+                 "summary": "Index funds only, like SPY, VOO and BND. When you trade by hand: up to "
+                            f"{HOLDING_CAP_PCT}% in one fund, one trade a day in each.",
                  "kinds": ["fund"], "holdingCapPct": HOLDING_CAP_PCT, "tradesPerDayPerHolding": 1,
                  "placeholderFields": ["holdingCapPct", "tradesPerDayPerHolding", "kinds"]},
     "standard": {"name": "Standard",
-                 "summary": "Single stocks and other funds too, with no cap on a holding and no daily count. Not "
-                            "leveraged or inverse funds.",
+                 "summary": "Adds single stocks and other funds. No caps.",
                  "kinds": ["fund", "stock"], "holdingCapPct": None, "tradesPerDayPerHolding": None,
                  "placeholderFields": ["kinds"]},
     "god": {"name": "God mode",
-            "summary": "Any stock or fund the broker offers, leveraged and inverse funds too, with no caps. Never "
-                       "margin, options or shorting.",
+            "summary": "Anything the broker offers, leveraged funds too. No caps. Never margin, options or "
+                       "shorting.",
             "kinds": ["fund", "stock", "leveraged"], "holdingCapPct": None, "tradesPerDayPerHolding": None,
             "placeholderFields": []},
 }

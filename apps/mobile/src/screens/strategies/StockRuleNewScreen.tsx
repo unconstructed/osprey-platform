@@ -12,13 +12,13 @@ import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
-import { accessNow, firstStandard, unlocksAt } from '../trade/access';
+import { unlocksAt } from '../trade/access';
 import { stocksAreOff } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { paramSteps } from './logic';
 import { MODE_NAMES, NumberSetting, OptionRow, PriceSetting, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
-import { autoUnlockText, freeCashText, permissionOn } from './stockMixes';
+import { freeCashText, permissionOn } from './stockMixes';
 import { StockSearch, TestCard, TEST_POLL_MS, TESTING } from './stockParts';
 import {
   draftFor,
@@ -98,21 +98,16 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
     return () => clearInterval(id);
   }, [state, refresh]);
 
-  const access = profile ? accessNow(profile) : undefined;
   const allowed = permissionOn(permission.data);
-  const standardAt = guide ? firstStandard(guide) : undefined;
-  const autoOff = access === 'training' ? autoUnlockText(standardAt) : null;
   const startProblem = ruleStartProblem({
     buys,
     money: settings.allocationUsd,
     free: account.data?.freeCash,
     freeError: account.error?.message,
     mode,
-    access,
     permission: allowed,
-    standardAt,
   });
-  const warning = onceADayText({ buys, access, mode });
+  const warning = onceADayText({ buys, mode });
 
   const change = (f: (d: StockRuleDraft) => StockRuleDraft) => setDraft((d) => f(d));
   const setText = (key: string, t: string) => change((d) => ({ ...d, texts: { ...d.texts, [key]: t } }));
@@ -291,9 +286,8 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
             />
             <OptionRow
               label={MODE_NAMES.auto}
-              detail={autoOff ?? 'Trades on its own in the trading window. Needs the auto-trading permission.'}
+              detail="Trades on its own in the trading window. Needs the auto-trading permission."
               checked={mode === 'auto'}
-              disabled={!!autoOff}
               onPress={() => setMode('auto')}
             />
           </View>

@@ -140,8 +140,8 @@ Explorer**.
 
 | Access | Who gets it | What is allowed |
 |---|---|---|
-| **Training wheels** | Default; the quiz's safest result (Cash-first, Steady) | Index funds and ETFs, Approve each trade, a cap on each holding, a pause if the account falls a set %, at most one trade a day per holding |
-| **Standard** | The quiz shows experience (Balanced and up) | Single stocks, Auto-trade, every rule type |
+| **Training wheels** | Default; the quiz's safest result (Cash-first, Steady) | Index funds and ETFs, Auto-trade or Approve each trade (owner, 2026-12-15), a cap on each holding, a pause if the account falls a set %, at most one trade a day per holding |
+| **Standard** | The quiz shows experience (Balanced and up) | Single stocks, every rule type |
 | **God mode** | Anyone who asks, whatever the quiz says | Any stock or ETF the broker offers, leveraged and inverse ETFs, intraday rules, no caps |
 
 **Unlocking God mode:** a plain-English warning, the customer types "I understand" and confirms with Face ID, and it is on at once (the 24-hour wait was dropped on the owner's word, 2026-12-15; mention it to the lawyer before real money). Always on,
@@ -176,8 +176,9 @@ shorting.
   - An order these checks refuse never reaches Alpaca and is not in Activity.
 - **Activity:** the quiz and level changes show as Level; God mode asked for, cancelled and turned off show as God
   mode. Crypto is unchanged (decision 18), and Reset Demo leaves the stock level alone.
-- **Built in step 4:** a stock mix on Training wheels trades with Approve each trade only; Auto-trade needs Standard
-  or God mode and the auto-trading permission. Each mix has its own loss limit, which pauses it (section 6). **Not
+- **Built in step 4:** a stock mix on Training wheels traded with Approve each trade only. **Since 2026-12-15 (owner):**
+  every tier may Auto-trade, with the auto-trading permission, and each running mix or rule has an Auto / Approve
+  switch on its card in Strategies. Each mix has its own loss limit, which pauses it (section 6). **Not
   yet:** Training wheels' pause on an account-wide fall for hand orders, and moving money gradually after a level
   change.
 - **Placeholders** for the owner's OK, marked in the data (`placeholder`, `placeholderFields`), never in the app:
@@ -305,7 +306,7 @@ live rule are the same code.
 - **Owner's choices (2026-12-15):** rules are **checked once a day**, after the close, and decided at the 10:00 New
   York window like the mixes (not every minute, as in crypto). The three recommended defaults were accepted: (1) on
   Training wheels every rule trade, stop-loss sales included, waits for Approve each trade; Auto-trade only on
-  Standard and God mode, with the auto-trading permission; (2) rule trades are left out of Training wheels' 50% cap
+  Standard and God mode, with the auto-trading permission (changed 2026-12-15: every tier may Auto-trade); (2) rule trades are left out of Training wheels' 50% cap
   and one trade a day, like mix trades; (3) the mixes' window, 10:00 New York to 15 minutes before the close, is kept.
 - **The five rules on daily closes** (every number a placeholder, `placeholder: true` in the data, never said in the
   app; Alpaca's daily closes adjusted for splits and dividends, up to 240 sessions back):
@@ -333,9 +334,9 @@ live rule are the same code.
 - **The once-a-day warning**, in the app beside the stop-loss: "Checked once a day, after the close". A stop-loss
   sells the next trading day, so a fast fall, or a lower open after news, can go past it. Your per-trade and per-day
   limits apply to its sales too, and a sale you don't approve is asked again the next trading day.
-- **Access:** Training wheels: a rule that buys holds only the funds on Osprey's list, and Approve each trade only
+- **Access:** Training wheels: a rule that buys holds only the funds on Osprey's list (Auto-trade allowed since 2026-12-15)
   (Take profit and Trailing stop can watch any of your shares; their sales count as your trade in that holding that
-  day). Standard adds single stocks, other funds and Auto-trade; God mode adds leveraged and inverse funds.
+  day). Standard adds single stocks and other funds; God mode adds leveraged and inverse funds.
 - **Test it first** comes before the start, for exactly the settings you start: the same rule on real past prices
   (about 10 years, from late 2016), checked once a day, with the rule's money (or 10,000 USD of the shares a Take
   profit or Trailing stop rule watches, bought at the start), trading costs, against the S&P 500 with the same money.

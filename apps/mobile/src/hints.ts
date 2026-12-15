@@ -141,7 +141,7 @@ export const HINTS = {
   },
   accessTiers: {
     title: 'Access',
-    body: 'Training wheels: the funds on Osprey’s list; by hand, a cap on each holding and one trade a day in each; stock mixes ask first. Standard adds single stocks and other funds. God mode removes Osprey’s caps.',
+    body: 'Training wheels: index funds only, with safety caps when you trade by hand. Standard: adds single stocks. God mode: anything the broker offers, no caps. On any of them, each strategy or rule can trade on its own or ask you first.',
   },
   godMode: {
     title: 'God mode',

@@ -12,7 +12,6 @@ import {
   approvedView,
   approveByText,
   askAgainText,
-  autoUnlockText,
   beforeTestText,
   cashLeftText,
   chartLabel,
@@ -229,20 +228,17 @@ describe('a rebalance', () => {
 });
 
 describe('starting a mix', () => {
-  const base = { usd: 1000, free: 8450, mode: 'approve' as const, access: 'training' as const, permission: false, lossLimit: 20, own: false, tested: false };
+  const base = { usd: 1000, free: 8450, mode: 'approve' as const, permission: false, lossLimit: 20, own: false, tested: false };
   it('passes a good start', () => {
     expect(startProblem(base)).toBeNull();
-    expect(startProblem({ ...base, mode: 'auto', access: 'standard', permission: true })).toBeNull();
+    expect(startProblem({ ...base, mode: 'auto', permission: true })).toBeNull(); // any tier, Training wheels too
     expect(startProblem({ ...base, own: true, tested: true })).toBeNull();
   });
-  it('says the minimum, the cash, the tier, the permission and the test', () => {
+  it('says the minimum, the cash, the permission and the test', () => {
     expect(startProblem({ ...base, usd: 50 })).toBe('A stock mix starts at $100.');
     expect(startProblem({ ...base, usd: null })).toBe('Enter how much to put in: at least $100.00.');
     expect(startProblem({ ...base, usd: 9000 })).toBe('You have $8,450.00 of stock cash free.');
-    expect(startProblem({ ...base, mode: 'auto', standardAt: 'Balanced' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at Balanced.');
-    expect(startProblem({ ...base, mode: 'auto' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at a higher stock level.');
-    expect(autoUnlockText('Balanced')).toBe('Auto-trade unlocks at Balanced.');
-    expect(startProblem({ ...base, mode: 'auto', access: 'god' })).toBe(
+    expect(startProblem({ ...base, mode: 'auto' })).toBe(
       'Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.',
     );
     expect(startProblem({ ...base, own: true })).toBe('Test it first: run the test for these exact holdings before you start.');

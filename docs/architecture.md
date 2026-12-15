@@ -189,7 +189,7 @@ sequenceDiagram
   N->>API: one decision for each run: its rev, its new state, and targets with why (or none)
   API->>API: drop it if the window has closed, the rev no longer matches, it is over 15 minutes old, or its trades can't be planned now (nothing is kept, so it is decided again 15 minutes on; when your own account needs a new sign-in, Activity and the inbox say so once a session)
   API->>DB: the state (the run is done for the session), and new targets become a stock_rebalances row, its trades planned at live prices
-  alt Approve each trade (always on Training wheels)
+  alt Approve each trade (the card's Auto / Approve switch, on any access tier)
     API->>DB: Activity and inbox: "Steady mix wants to rebalance", to approve by 15 minutes before the close
     U->>A: Home: Approve (Face ID on the phone), or Skip
     A->>API: approve
@@ -286,12 +286,12 @@ sequenceDiagram
   N->>API: one decision for each rule: its rev, its new state, and actions with their label and why (or none)
   API->>API: drop it if the window has closed, the rev no longer matches (its facts changed), or it is over 15 minutes old, and leave out an action that doesn't fit the rule (a symbol it doesn't watch, lots that aren't open)
   API->>DB: the state (the rule is done for the session), and the actions become one stock_rebalances row: sells first, then buys, each leg with its label and why
-  alt Approve each trade (always on Training wheels)
+  alt Approve each trade (the card's Auto / Approve switch, on any access tier)
     API->>DB: Activity and inbox: "Buy the SPY dip wants to trade", to approve by 15 minutes before the close
     U->>A: Home: Approve, or Skip (skipped or expired: it looks again after the next close)
     A->>API: approve
     API->>API: every check again, and the trade isn't planned again
-  else Auto-trade (Standard or God mode, with the auto-trading permission)
+  else Auto-trade (any access tier, with the auto-trading permission)
     API->>API: placed at once
   end
   API->>API: under the account's lock, each leg sized when it is sent: a rule that buys sells at most its book's shares (the lots it named) and buys with at most its own cash, and Take profit and Trailing stop sell their percent of your free shares then (on Osprey's shared Demo account, never more than your own orders' shares)

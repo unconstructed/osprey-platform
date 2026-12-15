@@ -114,17 +114,17 @@ export function whyLine(profile: StockProfile, guide: StockLevels): string | nul
   return `Why Osprey suggested ${levelName(guide, profile.suggested)}: ${profile.why.charAt(0).toLowerCase()}${profile.why.slice(1)}`;
 }
 
-/** One line on what a tier lets you buy: "Training wheels: funds on Osprey’s list only. By hand, at most 50% in one
- * and one trade a day in each. Stock mixes trade with Approve each trade." The cap and the daily count are for hand
- * orders only; a stock mix's trades skip them (stocklevels.check_locked). */
+/** One line on what a tier lets you buy: "Training wheels: index funds only. When you trade by hand: up to 50% in one
+ * fund, one trade a day in each." The cap and the daily count are for hand orders only; a stock mix's trades skip them
+ * (stocklevels.check_locked). Every tier may Auto-trade. */
 export function accessLine(tier: StockTier): string {
-  if (tier.id === 'god') return `${tier.name}: any stock or fund, leveraged and inverse ones too, with no caps.`;
-  if (tier.id === 'standard') return `${tier.name}: funds and single stocks, with no caps. Leveraged and inverse funds need God mode.`;
+  if (tier.id === 'god') return `${tier.name}: anything the broker offers, leveraged funds too. No caps.`;
+  if (tier.id === 'standard') return `${tier.name}: adds single stocks and other funds. No caps.`;
   const hand: string[] = [];
-  if (tier.holdingCapPct !== null) hand.push(`at most ${tier.holdingCapPct}% in one`);
+  if (tier.holdingCapPct !== null) hand.push(`up to ${tier.holdingCapPct}% in one fund`);
   if (tier.tradesPerDayPerHolding !== null) hand.push(`${tier.tradesPerDayPerHolding === 1 ? 'one trade' : `${tier.tradesPerDayPerHolding} trades`} a day in each`);
-  const byHand = hand.length ? ` By hand, ${hand.join(' and ')}.` : '';
-  return `${tier.name}: ${LISTED} only.${byHand} Stock mixes trade with Approve each trade.`;
+  const byHand = hand.length ? ` When you trade by hand: ${hand.join(', ')}.` : '';
+  return `${tier.name}: index funds only.${byHand}`;
 }
 
 /** Account's God mode line, for off and on. */
