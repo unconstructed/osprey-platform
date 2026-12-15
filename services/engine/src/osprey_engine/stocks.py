@@ -1,15 +1,22 @@
-"""engine-stocks (`STRATEGY=stock-mix`): decides every running stock mix once a session, and runs Test it first.
+"""engine-stocks (`STRATEGY=stock-mix`): decides every running stock mix and stock rule once a session, and runs
+Test it first.
 
 One bare Nautilus LiveNode (no data or execution client: the API owns the books, the window and the orders) runs a
 `StockHost` strategy with a 5-second timer. Each tick it takes the newest work list from the outbox
-(GET /internal/strategies/stock-mix/work: each run with its settings, state, asOf and its book at the last close)
-and a `StockDesk` calls `stock_mix.decide()` once for each (run, rev), with the S&P 500's closes up to asOf. Every
-decision goes back to the API, a state-only one with targets None, so the run is done for the session.
+(GET /internal/strategies/stock-mix/work) and a `StockDesk` decides once for each (run, rev):
+- a stock mix (no `kind`, or "mix": its settings, state, asOf and its book at the last close) with
+  `stock_mix.decide()` on the S&P 500's closes up to asOf;
+- a stock rule (kind "rule": its rule, state, facts and asOf) with `stock_rules.decide()` on the daily closes of its
+  symbols up to asOf.
+Every decision goes back to the API (POST /internal/decisions); a state-only one (targets None, or no actions) marks
+the run done for the session.
 
 A `StockWorker` thread does all the slow work, so the timer never waits on the network:
-- it fetches SPY's daily closes for each new asOf (GET /internal/stocks/daily; the API holds the broker key);
-- every 5 seconds it claims a Test it first, fetches its daily bars, runs it in a BacktestEngine (stocktest.py; rc9
-  can't run one inside a LiveNode callback) and posts the result or the reason it couldn't run. One at a time.
+- it fetches SPY's daily closes, and each rule symbol's, for each new asOf (GET /internal/stocks/daily; the API holds
+  the broker key);
+- every 5 seconds it claims a Test it first (a mix's or a rule's), fetches its daily bars, runs it in a
+  BacktestEngine (stocktest.py; rc9 can't run one inside a LiveNode callback) and posts the result or the reason it
+  couldn't run. One at a time.
 
 Nothing about a customer is kept here between ticks: settings, state and books live in the API's database."""
 
@@ -28,7 +35,7 @@ from nautilus_trader.config import StrategyConfig
 from nautilus_trader.live import LiveNode
 from nautilus_trader.model import TraderId
 from nautilus_trader.trading import Strategy
-from osprey_strategies import stock_mix
+from osprey_strategies import stock_mix, stock_rules
 
 from . import stocktest
 from .api import Outbox, iso
@@ -43,6 +50,8 @@ SPY_RETRY_S = 60.0  # after the API couldn't give SPY's closes
 KEEP_AS_OF = 3  # SPY closes kept for this many sessions
 ANSWER_FOR = timedelta(minutes=10)  # a test's answer is retried this long, then dropped (the API gives up too)
 DAILY_TIMEOUT_S = 120.0  # a test's bars can take the API a while (up to 40 symbols, about 11 years)
+DAILY_MAX_SYMBOLS = 40  # symbols in one GET /internal/stocks/daily (the API's limit)
+RULE_SESSIONS = stock_rules.SESSIONS  # the closes a rule's look gets
 COULDNT_RUN = "The test couldn't run. Try again."
 log = logging.getLogger(__name__)
 
@@ -54,11 +63,14 @@ def _utcnow() -> datetime:
 # ------------------------------------------------------------------------------------------- deciding
 
 
+RuleCloses = Callable[[Sequence[str], str], Mapping[str, Sequence[tuple[str, float]]] | None]
+
+
 class StockDesk:
-    """Decides each (run, rev) once. The rev names the settings, state, book and session a decision is made from;
-    the API keeps the decision's state and leaves the run off the list for the rest of the session. A run still
-    listed with the same rev 15 minutes on (the API never got its decision) is decided again: same inputs, same
-    decision."""
+    """Decides each (run, rev) once. The rev names the settings (or rule), state, book (or facts) and session a
+    decision is made from; the API keeps the decision's state and leaves the run off the list for the rest of the
+    session. A run still listed with the same rev 15 minutes on (the API never got its decision) is decided again:
+    same inputs, same decision."""
 
     def __init__(self) -> None:
         self.done: dict[str, tuple[str, datetime]] = {}  # run -> (rev, when decided)
@@ -69,9 +81,11 @@ class StockDesk:
         jobs: Sequence[Mapping[str, Any]],
         closes: Callable[[str], Sequence[float] | None],
         created: datetime,
+        rule_closes: RuleCloses | None = None,
     ) -> list[dict[str, Any]]:
-        """Decisions to post: one per run due. `closes(asOf)` gives SPY's closes up to asOf, or None while the
-        worker fetches them (the run waits for a later tick)."""
+        """Decisions to post: one per run due. `closes(asOf)` gives SPY's closes up to asOf, and
+        `rule_closes(symbols, asOf)` each symbol's [(day, close)] up to asOf ([] when the API has none), or None while
+        the worker fetches them (the run waits for a later tick). Without `rule_closes`, rule jobs wait."""
         out: list[dict[str, Any]] = []
         live = set()
         for job in jobs:
@@ -80,36 +94,51 @@ class StockDesk:
             last = self.done.get(run_id)
             if last is not None and last[0] == rev and created - last[1] < RETRY:
                 continue
-            spy = closes(str(job["asOf"]))
-            if spy is None:
-                continue
-            self.done[run_id] = (rev, created)
+            rule = job.get("kind", "mix") == "rule"
+            what = "Stock rule" if rule else "Stock mix"
             try:
-                book = job["book"]
-                decision = stock_mix.decide(spy, job["settings"], job["state"], book["weights"], float(book["value"]),
-                                            date.fromisoformat(str(job["asOf"])))
+                decision = self._rule(job, rule_closes) if rule else self._mix(job, closes)
             except Exception as exc:  # one run's failure never stops the others; tried again with a new rev
+                self.done[run_id] = (rev, created)
                 if self.refused.get(run_id) != rev:
                     self.refused[run_id] = rev
                     if isinstance(exc, ValueError):  # settings today's code refuses
-                        log.warning("Stock mix %s: %s", run_id, exc)
+                        log.warning("%s %s: %s", what, run_id, exc)
                     else:
-                        log.exception("Stock mix %s could not be decided", run_id)
+                        log.exception("%s %s could not be decided", what, run_id)
                 continue
-            out.append(
-                {
-                    "subscriptionId": run_id,
-                    "rev": rev,
-                    "state": decision.state,
-                    "targets": decision.targets,  # None: only the state moves on
-                    "reason": decision.reason,
-                    "at": iso(created),
-                }
-            )
+            if decision is None:  # the closes aren't here yet
+                continue
+            self.done[run_id] = (rev, created)
+            out.append({"subscriptionId": run_id, "rev": rev, **decision, "at": iso(created)})
         for gone in [r for r in (*self.done, *self.refused) if r not in live]:
             self.done.pop(gone, None)
             self.refused.pop(gone, None)
         return out
+
+    @staticmethod
+    def _mix(job: Mapping[str, Any], closes: Callable[[str], Sequence[float] | None]) -> dict[str, Any] | None:
+        spy = closes(str(job["asOf"]))
+        if spy is None:
+            return None
+        book = job["book"]
+        decision = stock_mix.decide(spy, job["settings"], job["state"], book["weights"], float(book["value"]),
+                                    date.fromisoformat(str(job["asOf"])))
+        return {"state": decision.state, "targets": decision.targets, "reason": decision.reason}  # targets None: a
+        # state-only decision
+
+    @staticmethod
+    def _rule(job: Mapping[str, Any], rule_closes: RuleCloses | None) -> dict[str, Any] | None:
+        if rule_closes is None:
+            return None
+        rule, as_of = job["rule"], str(job["asOf"])
+        symbols = [str(s) for s in rule["symbols"]]
+        got = rule_closes(symbols, as_of)
+        if got is None:
+            return None
+        decision = stock_rules.decide(rule, got, job["state"], job["facts"], as_of)
+        return {"state": decision.state, "targets": None, "reason": None,  # no actions: a state-only decision
+                "actions": [a.to_json() for a in decision.actions]}
 
 
 class Sink(Protocol):
@@ -119,6 +148,7 @@ class Sink(Protocol):
 
 class Closes(Protocol):
     def closes(self, as_of: str) -> Sequence[float] | None: ...
+    def rule_closes(self, symbols: Sequence[str], as_of: str) -> Mapping[str, Sequence[tuple[str, float]]] | None: ...
 
 
 class StockHost(Strategy):
@@ -143,14 +173,14 @@ class StockHost(Strategy):
         try:
             self.serve(datetime.fromtimestamp(event.ts_event / 1e9, UTC))
         except Exception:  # keep the node running; the next tick tries again
-            log.exception("Deciding the stock mixes failed")
+            log.exception("Deciding the stock mixes and rules failed")
 
     def serve(self, now: datetime) -> int:
         """Decide for the newest work list and hand the decisions to the outbox. Memory only: no network."""
         _, jobs = self.sink.work()
-        decisions = self.desk.decide(jobs, self.worker.closes, now)
+        decisions = self.desk.decide(jobs, self.worker.closes, now, self.worker.rule_closes)
         if decisions:
-            log.info("Decided for %d stock mix run(s)", len(decisions))
+            log.info("Decided for %d stock mix or rule run(s)", len(decisions))
             self.sink.add_decisions(decisions)
         return len(decisions)
 
@@ -159,7 +189,8 @@ class StockHost(Strategy):
 
 
 class StockWorker:
-    """SPY's closes for the desk, and Test it first. All its HTTP calls happen in its own thread."""
+    """SPY's closes and the rules' closes for the desk, and Test it first. All its HTTP calls happen in its own
+    thread."""
 
     def __init__(
         self,
@@ -168,6 +199,7 @@ class StockWorker:
         client: httpx.Client | None = None,
         now: Callable[[], datetime] = _utcnow,
         run_test: Callable[..., dict[str, Any]] = stocktest.run_test,
+        run_rule_test: Callable[..., dict[str, Any]] = stocktest.run_rule_test,
     ) -> None:
         self.base = api_url.rstrip("/")
         self.client = client or httpx.Client(timeout=15.0)
@@ -175,10 +207,14 @@ class StockWorker:
             self.client.headers.update({"Authorization": f"Bearer {token}"})
         self.now = now
         self.run_test = run_test
+        self.run_rule_test = run_rule_test
         self.lock = threading.Lock()
         self.spy: dict[str, list[float]] = {}  # asOf -> SPY's closes up to it, oldest first
         self.wanted: set[str] = set()
         self.next_spy: datetime | None = None
+        self.rules: dict[str, dict[str, list[tuple[str, float]]]] = {}  # asOf -> {SYM: [(day, close)]}, oldest first
+        self.rule_wanted: set[tuple[str, str]] = set()  # (asOf, symbol)
+        self.next_rules: datetime | None = None
         self.next_claim: datetime | None = None
         self.answer: tuple[str, dict[str, Any], datetime] | None = None  # (test id, body, since) not yet taken
         self.tests = 0  # tests run
@@ -191,9 +227,21 @@ class StockWorker:
                 self.wanted.add(as_of)
             return got
 
+    def rule_closes(self, symbols: Sequence[str], as_of: str) -> dict[str, list[tuple[str, float]]] | None:
+        """Each symbol's [(day, close)] up to `as_of` ([] when the API has none), or None while any is missing (then
+        asked for: fetched on the worker's next pass)."""
+        with self.lock:
+            got = self.rules.get(as_of, {})
+            missing = [s for s in symbols if s not in got]
+            if missing:
+                self.rule_wanted.update((as_of, s) for s in missing)
+                return None
+            return {s: got[s] for s in symbols}
+
     def step(self) -> None:
         """One pass: the closes the desk waits for first, then a test when one is due."""
         self.fetch_spy()
+        self.fetch_rule_closes()
         self.test()
 
     def run(self, stop: threading.Event, interval_s: float = 1.0) -> None:
@@ -231,6 +279,52 @@ class StockWorker:
             log.info("S&P 500 closes up to %s: %d sessions", bars[-1].day, len(bars))
         self.next_spy = None
 
+    # ---------------------------------------------------------------------- the rules' symbols
+
+    def fetch_rule_closes(self) -> None:
+        """The closes the desk asked for, DAILY_MAX_SYMBOLS symbols a request. A symbol the API has no bars for (or
+        can't have: not a symbol) is kept as [] (decide() skips it), so it isn't asked again for that asOf. After a
+        failed request the rest wait a minute."""
+        now = self.now()
+        with self.lock:
+            for as_of, sym in [w for w in self.rule_wanted if not stock_rules.SYMBOL.fullmatch(w[1])]:
+                self.rules.setdefault(as_of, {})[sym] = []
+            wanted = sorted((a, s) for a, s in self.rule_wanted if s not in self.rules.get(a, {}))
+            self.rule_wanted = set(wanted)
+        if not wanted or (self.next_rules is not None and now < self.next_rules):
+            return
+        by_as_of: dict[str, list[str]] = {}
+        for as_of, sym in wanted:
+            by_as_of.setdefault(as_of, []).append(sym)
+        for as_of, symbols in sorted(by_as_of.items()):
+            for i in range(0, len(symbols), DAILY_MAX_SYMBOLS):
+                batch = symbols[i:i + DAILY_MAX_SYMBOLS]
+                data = self._get("/internal/stocks/daily",
+                                 {"symbols": ",".join(batch), "end": as_of, "sessions": RULE_SESSIONS},
+                                 timeout=DAILY_TIMEOUT_S)
+                try:
+                    bars = stocktest.parse_bars(data["bars"]) if data is not None else None
+                except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+                    bars = None
+                if bars is None:
+                    log.warning("The closes of %d rule symbol(s) up to %s didn't come; asked again in a minute",
+                                len(batch), as_of)
+                    self.next_rules = now + timedelta(seconds=SPY_RETRY_S)
+                    return
+                days: dict[date, str] = {}  # one string per day, shared by every symbol
+                with self.lock:
+                    kept = self.rules.setdefault(as_of, {})
+                    for sym in batch:
+                        kept[sym] = [(days.setdefault(b.day, b.day.isoformat()), b.close)
+                                     for b in bars.get(sym, [])][-RULE_SESSIONS:]
+                        self.rule_wanted.discard((as_of, sym))
+                    for old in sorted(self.rules)[:-KEEP_AS_OF]:
+                        del self.rules[old]
+                missing = [s for s in batch if not bars.get(s)]
+                log.info("Closes up to %s for %d rule symbol(s)%s", as_of, len(batch),
+                         f"; none for {', '.join(missing)}" if missing else "")
+        self.next_rules = None
+
     # ---------------------------------------------------------------------- Test it first
 
     def test(self) -> None:
@@ -251,13 +345,20 @@ class StockWorker:
             self._send_answer(now)
 
     def _run(self, test: Mapping[str, Any]) -> dict[str, Any] | None:
-        """{result} or {error} for a claimed test, or None for a passing problem (the API offers it again)."""
+        """{result} or {error} for a claimed test (kind "mix", the default, with settings; or "rule", with rule), or
+        None for a passing problem (the API offers it again)."""
         self.tests += 1
         try:
-            settings = stock_mix.validate_stock_settings(test["settings"])
+            rule = test.get("kind", "mix") == "rule"
             end = date.fromisoformat(str(test["end"]))
-            symbols = [h["symbol"] for h in settings["holdings"]]
-            symbols += [stock_mix.TBILL] if settings["protectPct"] else []
+            settings: dict[str, Any]
+            if rule:
+                settings = stock_rules.validate(test["rule"])
+                symbols = list(settings["symbols"])
+            else:
+                settings = stock_mix.validate_stock_settings(test["settings"])
+                symbols = [h["symbol"] for h in settings["holdings"]]
+                symbols += [stock_mix.TBILL] if settings["protectPct"] else []
             symbols = list(dict.fromkeys([*symbols, stock_mix.BENCHMARK]))
             data = self._get("/internal/stocks/daily",
                              {"symbols": ",".join(symbols), "end": end.isoformat(), "sessions": stocktest.SESSIONS},
@@ -265,7 +366,8 @@ class StockWorker:
             if data is None:
                 return None
             started = datetime.now(UTC)
-            result = self.run_test(settings, stocktest.parse_bars(data["bars"]), end)
+            run = self.run_rule_test if rule else self.run_test
+            result = run(settings, stocktest.parse_bars(data["bars"]), end)
             log.info("Test %s ran in %.1f s: %s to %s, %d trades", test["id"],
                      (datetime.now(UTC) - started).total_seconds(), result["from"], result["to"], result["trades"])
             return {"result": result}
@@ -350,7 +452,8 @@ def main() -> int:
     token = os.environ.get("ENGINE_TOKEN", "")
     if not token:
         log.warning("ENGINE_TOKEN is not set, so the API will refuse the engine")
-    log.info("Starting %s: the stock mixes' decisions and Test it first (pretend money, Alpaca paper)", ENGINE_SLUG)
+    log.info("Starting %s: the stock mixes' and rules' decisions and Test it first (pretend money, Alpaca paper)",
+             ENGINE_SLUG)
     outbox = Outbox(api_url, token, ENGINE_SLUG, alive=ALIVE_FILE)
     worker = StockWorker(api_url, token)
     stop = threading.Event()

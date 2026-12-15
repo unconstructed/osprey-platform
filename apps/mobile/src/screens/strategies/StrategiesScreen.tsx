@@ -51,12 +51,13 @@ export function StrategiesScreen() {
     useApi(market === 'stocks' ? 'stockProfile' : null, api.getStockProfile),
     useApi(market === 'stocks' ? 'stockLevels' : null, api.getStockLevels),
     useApi(market === 'stocks' ? 'stockSubscriptions' : null, api.getStockSubscriptions),
+    useApi(market === 'stocks' ? 'stockRules' : null, api.getStockRules),
   ];
   const queries = [levels, strategies, subs, rules, permission];
   const refresh = usePullToRefresh(
     () => {
       if (market === 'stocks') {
-        void invalidate('stockProfile', 'stockLevels', 'stocks', 'stockMixes', 'stockSubscriptions', 'stockRebalances');
+        void invalidate('stockProfile', 'stockLevels', 'stocks', 'stockMixes', 'stockSubscriptions', 'stockRules', 'stockRebalances');
         return;
       }
       for (const q of queries) void q.refresh();

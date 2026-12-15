@@ -9,6 +9,7 @@ import { AmountField, Button, Card, Choice, Choices, Led, Section, TextField } f
 import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
+import { usePrices } from '../../state/prices';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { defaultRuleName, listText, paramRange, paramSteps, paramTexts, permissionNeed, readRule, ruleSummary, type RuleParams, type TemplateParam } from './logic';
@@ -70,6 +71,7 @@ export function RuleForm({
   const nav = useNav();
   const { me } = useSession();
   const permission = useApi('permission', api.getPermission);
+  const { quotes } = usePrices();
   const [picked, setPicked] = useState<TradeCoin[]>(initial.coins);
   // `base` holds the amount; every other setting is the text in its field, read by readRule.
   const [base, setBase] = useState<RuleParams>(initial.params);
@@ -168,7 +170,10 @@ export function RuleForm({
                     <PriceSetting
                       key={p.key}
                       label={p.label}
-                      coin={picked[0]}
+                      symbol={picked[0]}
+                      now={picked[0] ? quotes[picked[0]]?.price : undefined}
+                      whenAbove="the next check (about a minute)"
+                      pickFirst="Pick a coin first."
                       range={paramRange(p)}
                       value={texts[p.key] ?? ''}
                       onChange={(t) => setTexts((old) => ({ ...old, [p.key]: t }))}

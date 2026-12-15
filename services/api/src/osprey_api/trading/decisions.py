@@ -40,6 +40,7 @@ class DecisionIn:
     targets: dict[str, float] | None  # None: only the state moved on
     reason: str | None
     at: datetime
+    actions: list[dict[str, Any]] | None = None  # a stock rule's (stockrules.decided); never a mix's or crypto's
 
 
 def take(session: Session, decisions: list[DecisionIn], now: datetime) -> tuple[int, int]:

@@ -170,12 +170,28 @@ function spanText(years: number): string {
 /** One measure of a test, your mix against the S&P 500; a note goes under a value (the month of a worst drop). */
 export type TestRow = { label: string; mix: string; sp500: string; mixNote?: string; sp500Note?: string };
 export type TestText = { caption: string; rows: TestRow[]; short: string | null };
+/** What was tested: a stock mix, a stock rule that buys with its money, or one that sells only the shares it watches
+ * (its test starts with that money in those shares). */
+export type TestSubject = 'mix' | 'rule' | 'sells';
+/** Test it first's words before a test. A sell-only rule has no money of its own: it is tested on 10,000 USD of the
+ * shares it watches (engine-stocks' START_USD, the result's startUsd). */
+export function beforeTestText(subject: TestSubject): string {
+  if (subject === 'mix') {
+    return 'Runs your mix on real past prices from about 10 years back, trading costs included, against the S&P 500. It takes about a minute. Your mix starts only after a test of exactly these settings.';
+  }
+  const money = subject === 'sells' ? 'on $10,000 of the shares it watches bought at the start, with trading costs, against the S&P 500 with the same $10,000' : 'with trading costs, against the S&P 500 with the same money';
+  return `Runs this rule on real past prices from about 10 years back, checked once a day like the real rule, ${money}. It takes about a minute. The rule starts only after a test of exactly these settings.`;
+}
+
+/** The tested line's name beside the S&P 500's, in the table and the chart. */
+export const subjectName = (s: TestSubject): string => (s === 'mix' ? 'Your mix' : 'This rule');
 
 /** Test it first's result in words: the caption that says what it is, three measures (mix vs S&P 500), and why it's
  * shorter. */
-export function testText(r: StockTestResult): TestText {
+export function testText(r: StockTestResult, subject: TestSubject = 'mix'): TestText {
+  const money = subject === 'sells' ? `${formatUsd(r.startUsd, 0)} of the shares it watches, bought at the start,` : `${formatUsd(r.startUsd, 0)},`;
   const caption =
-    `Hypothetical: how this mix would have done from ${monthOf(r.from)} to ${monthOf(r.to)} with ${formatUsd(r.startUsd, 0)}, ` +
+    `Hypothetical: how this ${subject === 'mix' ? 'mix' : 'rule'} would have done from ${monthOf(r.from)} to ${monthOf(r.to)} with ${money} ` +
     'on real past prices, trading costs included. Past results don’t promise future ones.';
   const drop = (pct: number) => formatSignedPct(-pct, 1);
   const rows: TestRow[] = [
@@ -236,9 +252,9 @@ export function runStatusText(
   return `Next rebalance check ${nyTime(run.nextCheckAt)}`;
 }
 
-/** "Steady mix wants to rebalance". */
-export function rebalanceTitle(rb: Pick<StockRebalance, 'mixName'>): string {
-  return `${rb.mixName} wants to rebalance`;
+/** "Steady mix wants to rebalance"; a stock rule's: "Buy the SPY dip wants to trade". */
+export function rebalanceTitle(rb: Pick<StockRebalance, 'mixName' | 'kind'>): string {
+  return `${rb.mixName} wants to ${rb.kind === 'rule' ? 'trade' : 'rebalance'}`;
 }
 
 /** "Sell about $120.00 of BND": sells go by shares, so the dollars are an estimate; buys follow the cash they get. */
@@ -257,41 +273,52 @@ export function legStatusText(leg: Pick<StockLeg, 'status'>): string {
 const nyDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
 const nyClock = (d: Date) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(d);
 
-/** "Approve by 3:45 PM ET today. Sells go first; buys follow when they fill." */
-export function approveByText(expiresAt: string, now = new Date()): string {
+/** True when a trade both sells and buys, so its sells go first and its buys wait for them. Unknown legs count as both. */
+export function sellsThenBuys(legs?: readonly Pick<StockLeg, 'side'>[]): boolean {
+  return !legs || (legs.some(l => l.side === 'sell') && legs.some(l => l.side === 'buy'));
+}
+
+/** "Approve by 3:45 PM ET today. Sells go first; buys follow when they fill." The second sentence only when the trade
+ * both sells and buys. */
+export function approveByText(expiresAt: string, now = new Date(), legs?: readonly Pick<StockLeg, 'side'>[]): string {
   const end = new Date(expiresAt);
   const when = nyDay(end) === nyDay(now) ? `${nyClock(end)} ET today` : nyTime(expiresAt);
-  return `Approve by ${when}. Sells go first; buys follow when they fill.`;
+  return sellsThenBuys(legs) ? `Approve by ${when}. Sells go first; buys follow when they fill.` : `Approve by ${when}.`;
 }
 
 /** What a rebalance card says once Approve came back: approved (trading, or traded with some trades left out), nothing
  * to trade any more, or not traded at all. `haptic`: the success buzz, only when something trades. */
-export function approvedView(r: Pick<StockRebalance, 'status' | 'statusReason' | 'legs'>): {
+export function approvedView(r: Pick<StockRebalance, 'status' | 'statusReason' | 'legs'> & { kind?: StockRebalance['kind'] }): {
   glyph: 'check' | 'dash';
   title: string;
   body: string;
   haptic: boolean;
 } {
-  if (!r.legs.length) return { glyph: 'dash', title: 'Nothing to trade', body: r.statusReason ?? 'The mix is back on its mix.', haptic: false };
+  if (!r.legs.length) {
+    return { glyph: 'dash', title: 'Nothing to trade', body: r.statusReason ?? (r.kind === 'rule' ? 'Nothing to trade any more.' : 'The mix is back on its mix.'), haptic: false };
+  }
   if (r.status === 'failed') return { glyph: 'dash', title: 'Not traded', body: r.statusReason ?? 'Nothing was traded.', haptic: false };
-  const body = 'Its sells go first; its buys follow when they fill. Each trade shows in Activity.';
+  const body = sellsThenBuys(r.legs)
+    ? 'Its sells go first; its buys follow when they fill. Each trade shows in Activity.'
+    : 'Each trade shows in Activity.';
   return { glyph: 'check', title: 'Approved', body: r.statusReason ? `${body} ${r.statusReason}` : body, haptic: true };
 }
 
-/** What a closed rebalance card says, after Skip or when it expired. */
-export function askAgainText(mixName: string): string {
-  return `${mixName} asks again in a later session if it’s still off its mix.`;
+/** What a closed rebalance card says, after Skip or when it expired. A stock rule decides again at its next look. */
+export function askAgainText(rb: Pick<StockRebalance, 'mixName' | 'kind'>): string {
+  if (rb.kind === 'rule') return `${rb.mixName} looks again after the next close.`;
+  return `${rb.mixName} asks again in a later session if it’s still off its mix.`;
 }
-export function expiredText(rb: Pick<StockRebalance, 'expiresAt' | 'mixName'>): string {
-  return `It expired at ${nyClock(new Date(rb.expiresAt))} ET. ${askAgainText(rb.mixName)}`;
+export function expiredText(rb: Pick<StockRebalance, 'expiresAt' | 'mixName' | 'kind'>): string {
+  return `It expired at ${nyClock(new Date(rb.expiresAt))} ET. ${askAgainText(rb)}`;
 }
 
-/** The stock cash a new mix or a hand buy may use, and how much is kept for mixes and waiting buys. */
+/** The stock cash a new mix or rule or a hand buy may use, and how much is kept for mixes, rules and waiting buys. */
 export function freeCashText(account: Pick<StockAccount, 'cash' | 'freeCash' | 'owner'>): string {
   const kept = Math.round((account.cash - account.freeCash) * 100) / 100;
   const base = `You have ${formatUsd(account.freeCash)} of stock cash free.`;
   if (kept < 0.01) return base;
-  return `${base} ${formatUsd(kept)} is kept for ${account.owner === 'osprey' ? 'stock mixes on the shared Demo account' : 'your stock mixes'} and buys waiting to fill.`;
+  return `${base} ${formatUsd(kept)} is kept for ${account.owner === 'osprey' ? 'stock mixes and rules on the shared Demo account' : 'your stock mixes and rules'} and buys waiting to fill.`;
 }
 
 /** Whether the auto-trading permission is on now (one permission for all automatic trading). */
@@ -441,9 +468,9 @@ export function sessionDay(day: string): string {
   return `${Number(d)} ${MONTHS[Number(m) - 1] ?? ''} ${y}`;
 }
 
-/** One week of the test chart in words: "Your mix $8,210 · S&P 500 $7,105". */
-export function pointText(p: { mix: number; sp500: number }): string {
-  return `Your mix ${formatUsd(p.mix, 0)} · S&P 500 ${formatUsd(p.sp500, 0)}`;
+/** One week of the test chart in words: "Your mix $8,210 · S&P 500 $7,105" (or "This rule …"). */
+export function pointText(p: { mix: number; sp500: number }, name = 'Your mix'): string {
+  return `${name} ${formatUsd(p.mix, 0)} · S&P 500 ${formatUsd(p.sp500, 0)}`;
 }
 
 /**
@@ -456,10 +483,10 @@ export function thinIndexes(n: number, max: number): number[] {
   return [...new Set(out)];
 }
 
-/** What the test chart shows, for a screen reader. */
-export function chartLabel(r: Pick<StockTestResult, 'from' | 'to' | 'startUsd' | 'mix' | 'sp500'>): string {
+/** What the test chart shows, for a screen reader. `name`: the tested line's ("Your mix", "This rule"). */
+export function chartLabel(r: Pick<StockTestResult, 'from' | 'to' | 'startUsd' | 'mix' | 'sp500'>, name = 'Your mix'): string {
   return (
-    `Chart of a hypothetical test from ${monthOf(r.from)} to ${monthOf(r.to)}. Your mix went from ${formatUsd(r.startUsd, 0)} to ` +
+    `Chart of a hypothetical test from ${monthOf(r.from)} to ${monthOf(r.to)}. ${name} went from ${formatUsd(r.startUsd, 0)} to ` +
     `${formatUsd(r.mix.endUsd, 0)}; the S&P 500 went from ${formatUsd(r.startUsd, 0)} to ${formatUsd(r.sp500.endUsd, 0)}.`
   );
 }
@@ -481,8 +508,8 @@ export function lockedProblem(
 }
 
 /** A note when a finished test covers under a year (the engine normally refuses those), or null. */
-export function shortSpanText(years: number): string | null {
-  return years >= 1 ? null : `The test covers only ${spanText(years)} of prices, too little to say much about this mix.`;
+export function shortSpanText(years: number, subject: TestSubject = 'mix'): string | null {
+  return years >= 1 ? null : `The test covers only ${spanText(years)} of prices, too little to say much about this ${subject === 'mix' ? 'mix' : 'rule'}.`;
 }
 
 /** "141 trades in the test, each paying a 0.05% trading cost (0.01% for SPY, QQQ and DIA)." The engine charges the

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, StyleSheet, Text } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
+import { AFTER_BROKER_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
@@ -24,11 +24,12 @@ export function BrokerScreen() {
   const off = stocksAreOff(account.error);
   const a = account.data;
   const s = status.data;
-  // Connected or disconnected elsewhere: the account shown must follow.
+  // Connected or disconnected elsewhere: the account shown, and its stock mixes and rules, must follow (the status
+  // itself just came in).
   const [seen, setSeen] = useState<boolean | null>(null);
   if (s && s.connected !== seen) {
     setSeen(s.connected);
-    if (seen !== null) void invalidate('stocks', 'activity');
+    if (seen !== null) void invalidate(...AFTER_BROKER_CHANGE.filter((k) => k !== 'broker'));
   }
 
   const connect = async () => {
@@ -36,7 +37,7 @@ export function BrokerScreen() {
     if (r) await Linking.openURL(r.url);
   };
   const disconnect = async () => {
-    await run(api.disconnectAlpaca, { invalidates: ['broker', 'stocks', 'activity'], success: 'Disconnected. Demo stocks use Osprey’s paper account again.' });
+    await run(api.disconnectAlpaca, { invalidates: AFTER_BROKER_CHANGE, success: 'Disconnected. Demo stocks use Osprey’s paper account again.' });
     setConfirm(false);
   };
 

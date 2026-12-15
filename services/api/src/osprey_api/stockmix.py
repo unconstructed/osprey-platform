@@ -10,6 +10,12 @@ trims (`adjust`), so the broker's records win and several runs and Demo customer
 order spends only the account's free cash and sells only its free shares (stocks.place). Everything that checks and
 spends one account's cash or shares holds its lock (stocks.lock_key) until it commits.
 
+Stock rules (stockrules.py) are runs too, with `mix` "rule:<template>": the books, free cash, the lock, pauses and
+stops here cover them. A rule that buys keeps a book like a mix; Take profit and Trailing stop (SELLS_YOURS) keep none:
+they sell only your own free shares. A rule is on the same work list (kind "rule", with its facts); its decision comes
+back with actions instead of targets, and becomes one rebalance (a trade, in the customer's words) whose legs keep
+their label and why and are sized when sent, never planned again.
+
 PLACEHOLDERS (data, never wording in the app): the trading window, from 10:00 New York time (about 30 minutes after
 the open) until 15 minutes before the close, while the market is open (Alpaca's clock knows holidays and early
 closes); the $100 minimum; one run per Osprey mix.
@@ -25,6 +31,7 @@ from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from typing import TYPE_CHECKING, Any
 
 from osprey_strategies import stock_mix as sm
+from osprey_strategies import stock_rules as sr
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
@@ -67,16 +74,67 @@ MODES = {"approve": "Approve each trade", "auto": "Auto-trade"}
 BILLIONTH = stocks.BILLIONTH
 NOT_OPEN = stocklevels.NOT_OPEN
 HALTED = "Trading is on hold for this mix while we check something."
+RULE_HALTED = "Trading is on hold for this kind of rule while we check something."
 KILL = "Trading is on hold for everyone while we check something."
 ASK_AGAIN = "asks again in a later session if it's still off its mix."
+LOOKS_AGAIN = "looks again after the next close."  # a stock rule's: it decides again at the next session's look
+RULE_PREFIX = "rule:"  # a stock rule's run: mix is "rule:<template>"
+# Rules that keep no book and sell only your own free shares (Take profit, Trailing stop): their orders count as yours.
+SELLS_YOURS = tuple(f"{RULE_PREFIX}{k}" for k, t in sr.TEMPLATES.items() if not t.buys)
+
+
+def is_rule(run: StockSubscription | str) -> bool:
+    """A stock rule's run (or its `mix`), not a stock mix's."""
+    return (run if isinstance(run, str) else run.mix).startswith(RULE_PREFIX)
 
 
 def known_mix(slug: str) -> bool:
+    """An Osprey mix's slug, "own-stocks", or a stock rule template's "rule:<template>" (the admin halt's names)."""
+    if slug.startswith(RULE_PREFIX):
+        return slug.removeprefix(RULE_PREFIX) in sr.TEMPLATES
     return slug == OWN or any(m.slug == slug for m in sm.STOCK_MIXES)
 
 
 def name_of(mix: str) -> str:
+    """A mix's name, or for "rule:<template>" every rule of that kind ("Buy the dip (stock rules)")."""
+    if mix.startswith(RULE_PREFIX):
+        return f"{sr.TEMPLATES[mix.removeprefix(RULE_PREFIX)].name} (stock rules)"
     return OWN_NAME if mix == OWN else sm.stock_mix_by_slug(mix).name
+
+
+def run_name(run: StockSubscription) -> str:
+    """A run's own name: a stock rule's ("Buy the SPY dip"), else its mix's."""
+    if is_rule(run):
+        return str(run.settings.get("name") or sr.default_name(run.settings))
+    return name_of(run.mix)
+
+
+def _word(run: StockSubscription) -> str:
+    return "rule" if is_rule(run) else "mix"
+
+
+def _verb(run: StockSubscription) -> str:
+    """What a run's rebalance is called: a stock rule's is a trade."""
+    return "trade" if is_rule(run) else "rebalance"
+
+
+def _halted(run: StockSubscription) -> str:
+    return RULE_HALTED if is_rule(run) else HALTED
+
+
+def _again(run: StockSubscription, name: str) -> str:
+    """When a run that didn't trade tries again: "Steady mix asks again in a later session ..."."""
+    return f"{name} {LOOKS_AGAIN if is_rule(run) else ASK_AGAIN}"
+
+
+def rule_why(name: str, items: Sequence[Mapping[str, Any]]) -> str:
+    """A stock rule's trade, why: 'Your rule “Buy the SPY dip”: stop-loss. SPY closed at $529.80, ...' from its
+    actions' (or legs') labels and whys, in their order."""
+    parts = []
+    for i, a in enumerate(items):
+        label = str(a.get("label") or "trade")
+        parts.append(f"{label if i == 0 else label[:1].upper() + label[1:]}. {a.get('why') or ''}".strip())
+    return f"Your rule “{name}”: " + " ".join(parts)
 
 
 def _m(cents: int) -> str:
@@ -190,13 +248,13 @@ def window(now: datetime) -> Window | None:
 
 
 def next_check(run: StockSubscription, w: Window | None, now: datetime) -> datetime | None:
-    """When the run is next looked at: now (in the window, not yet decided today), today's 10:00, or the next
-    session's. None for a run that isn't active, or when the market's hours can't be read."""
+    """When the run is next looked at: now (in the window, not yet decided today), today's 10:00 (not yet decided
+    today), or the next session's. None for a run that isn't active, or when the market's hours can't be read."""
     if run.status != "active" or w is None:
         return None
     if w.inside and run.last_session != w.today:
         return now
-    if w.is_open and now < w.start:
+    if w.is_open and now < w.start and run.last_session != w.today:
         return w.start.astimezone(UTC)
     return datetime.combine(w.next_open.astimezone(NEW_YORK).date(), WINDOW_START, NEW_YORK).astimezone(UTC)
 
@@ -223,7 +281,10 @@ class Book:
 
 def book(session: Session, run: StockSubscription) -> Book:
     """A run's cash and shares, from the fills of its own orders: allocation, less buys (a buy not final yet keeps
-    the larger of what it asked and what filled), plus sells, plus the reconcile's trims."""
+    the larger of what it asked and what filled), plus sells, plus the reconcile's trims. Take profit and Trailing
+    stop keep none: what they sell was yours, and the money from it is yours."""
+    if run.mix in SELLS_YOURS:
+        return Book(Decimal(0), {})
     cash, pending = Decimal(run.allocation_cents) / 100, Decimal(0)
     shares: dict[str, Decimal] = {}
     rows = session.scalars(select(StockOrder).join(StockMixOrder, StockMixOrder.order_id == StockOrder.id)
@@ -267,16 +328,16 @@ def _orders_on(key: str) -> Select[StockOrder]:
 
 @dataclass(frozen=True)
 class FreeCash:
-    free: Decimal  # what a hand buy or a new mix may spend (can be below 0)
-    mixes: Decimal  # kept in stock mixes' books
+    free: Decimal  # what a hand buy, a new mix or a new rule may spend (can be below 0)
+    mixes: Decimal  # kept in the books of stock mixes and rules
     waiting: Decimal  # kept for buys sent but not filled yet (the broker's cash hasn't dropped for them)
 
     def kept_text(self) -> str:
         if self.mixes > 0 and self.waiting > 0:
-            return (f"{_money(self.mixes)} is kept for stock mixes and {_money(self.waiting)} for buys still waiting "
-                    "to fill.")
+            return (f"{_money(self.mixes)} is kept for stock mixes and rules and {_money(self.waiting)} for buys "
+                    "still waiting to fill.")
         if self.mixes > 0:
-            return f"{_money(self.mixes)} is kept for stock mixes."
+            return f"{_money(self.mixes)} is kept for stock mixes and rules."
         return f"{_money(self.waiting)} is kept for buys still waiting to fill."
 
 
@@ -292,7 +353,7 @@ def free_cash(session: Session, key: str, account_cash: Decimal) -> FreeCash:
 
 
 def in_mixes(session: Session, key: str) -> dict[str, Decimal]:
-    """Shares the runs' books hold on one paper account, per symbol."""
+    """Shares the runs' books (stock mixes and rules that buy) hold on one paper account, per symbol."""
     out: dict[str, Decimal] = {}
     for r in runs_on(session, key):
         for sym, q in book(session, r).shares.items():
@@ -354,7 +415,7 @@ def _settings_symbols(settings: Mapping[str, Any]) -> list[str]:
 
 def run_json(session: Session, run: StockSubscription, now: datetime, w: Window | None = None) -> dict[str, Any]:
     """The API's StockSubscription. A stopped run shows no book: its shares and cash became the customer's."""
-    name = name_of(run.mix)
+    name = run_name(run)
     targets: dict[str, float] = (run.state or {}).get("targets") or sm.targets_for(run.settings)
     b = book(session, run) if run.status != "stopped" else Book(Decimal(0), {})
     listed = _settings_symbols(run.settings)
@@ -390,8 +451,8 @@ def run_json(session: Session, run: StockSubscription, now: datetime, w: Window 
 
 
 def rebalance_json(session: Session, rb: StockRebalance) -> dict[str, Any]:
-    """The API's StockRebalance. A leg's status is its order's (the broker's), else "refused" or "skipped" (never
-    sent), else null (not sent yet)."""
+    """The API's StockRebalance (`kind` mix or rule; mixName is a rule's own name). A leg's status is its order's (the
+    broker's), else "refused" or "skipped" (never sent), else null (not sent yet)."""
     run = session.get(StockSubscription, rb.subscription_id)
     ids = [leg["orderId"] for leg in rb.legs]
     orders = {o.id: o for o in session.scalars(select(StockOrder).where(StockOrder.id.in_(ids)))} if ids else {}
@@ -401,25 +462,30 @@ def rebalance_json(session: Session, rb: StockRebalance) -> dict[str, Any]:
         legs.append({"symbol": leg["symbol"], "side": leg["side"], "usd": usd(leg["usdCents"]),
                      "qty": float(leg["qty"]) if leg.get("qty") is not None else None,
                      "status": o.status if o is not None else leg.get("status")})
-    return {"id": rb.id, "subscriptionId": rb.subscription_id, "mixName": name_of(run.mix) if run else "",
+    return {"id": rb.id, "subscriptionId": rb.subscription_id, "mixName": run_name(run) if run else "",
+            "kind": "rule" if run is not None and is_rule(run) else "mix",
             "createdAt": iso(rb.created_at), "expiresAt": iso(rb.expires_at), "why": rb.why, "mode": rb.mode,
             "status": rb.status, "statusReason": rb.status_reason, "legs": legs}
 
 
-def list_runs(session: Session, user_key: str) -> list[StockSubscription]:
-    """Active and paused runs (newest first), then the last 10 stopped."""
+def list_runs(session: Session, user_key: str, rules: bool = False) -> list[StockSubscription]:
+    """Active and paused stock mixes (newest first), then the last 10 stopped; with `rules`, the stock rules
+    instead."""
+    kind = StockSubscription.mix.startswith(RULE_PREFIX)
+    kind = kind if rules else ~kind
     live = session.scalars(select(StockSubscription).where(
-        StockSubscription.user_key == user_key, StockSubscription.status.in_(LIVE))
+        StockSubscription.user_key == user_key, StockSubscription.status.in_(LIVE), kind)
         .order_by(StockSubscription.created_at.desc()))
     stopped = session.scalars(select(StockSubscription).where(
-        StockSubscription.user_key == user_key, StockSubscription.status == "stopped")
+        StockSubscription.user_key == user_key, StockSubscription.status == "stopped", kind)
         .order_by(StockSubscription.stopped_at.desc()).limit(10))
     return [*live, *stopped]
 
 
 def get_run(session: Session, user_key: str, run_id: str) -> StockSubscription:
+    """One of your stock mixes (never a stock rule: stockrules.get_rule)."""
     run = session.get(StockSubscription, run_id)
-    if run is None or run.user_key != user_key:
+    if run is None or run.user_key != user_key or is_rule(run):
         raise not_found("We couldn't find that stock mix.")
     return run
 
@@ -555,12 +621,13 @@ def _live_value(session: Session, run: StockSubscription, now: datetime) -> Deci
 def update(session: Session, user: User, run: StockSubscription, now: datetime, *, paused: bool | None = None,
            mode: str | None = None, loss_limit_pct: float | None = None) -> None:
     """Pause (a waiting rebalance is skipped), resume (its high starts again from today's value), switch mode or
-    change the loss limit. Commits."""
-    name = name_of(run.mix)
+    change the loss limit. Commits. Stock rules use it too (pause and mode only)."""
+    name = run_name(run)
     with accounts.account_lock(lock_key(account_of(run))):
         session.refresh(run)
         if run.status == "stopped":
-            raise bad_request("stopped", f"{name} has stopped. Start it again from Strategies.")
+            raise bad_request("stopped", f"{name} has stopped. Start it again from Strategies." if not is_rule(run)
+                              else f"{name} has stopped. Make a new rule in Strategies.")
         changes = []
         if mode is not None and mode != run.mode:
             _check_mode(session, user.key, mode, now)
@@ -573,7 +640,7 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
                 changes.append(f"loss limit {pct}%")
         if paused is True and run.status == "active":
             run.status, run.paused_reason = "paused", "user"
-            _skip_open(session, run, now, "Skipped when you paused the mix.")
+            _skip_open(session, run, now, f"Skipped when you paused the {_word(run)}.")
             changes.append("paused")
         elif paused is False and run.status == "paused":
             value = _live_value(session, run, now)
@@ -589,17 +656,23 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
 
 
 def stop(session: Session, user: User, run: StockSubscription, now: datetime) -> None:
-    """Stops a run. Nothing is sold: its shares and cash become the customer's to trade by hand. Commits."""
-    name = name_of(run.mix)
+    """Stops a run (a stock rule too: Delete). Nothing is sold: its shares and cash become the customer's to trade by
+    hand. Commits."""
+    name = run_name(run)
     with accounts.account_lock(lock_key(account_of(run))):
         session.refresh(run)
         if run.status == "stopped":
             return
         run.status, run.stopped_at = "stopped", now
-        _skip_open(session, run, now, "Cancelled when you stopped the mix.")
+        _skip_open(session, run, now, f"Cancelled when you stopped the {_word(run)}.")
+        detail = ("Nothing was sold: its shares stay in your paper account and are yours to sell by hand, and its "
+                  "cash is free stock cash again.")
+        if run.mix in SELLS_YOURS:
+            detail = "Nothing was sold: your shares stay as they are."
+        elif is_rule(run):
+            detail += " Its stop-loss no longer watches them."
         ledger.add_entry(session, user_key=user.key, kind="subscription_stopped", now=now, title=f"Stopped {name}",
-                         detail="Nothing was sold: its shares stay in your paper account and are yours to sell by "
-                                "hand, and its cash is free stock cash again.", ref_id=run.id)
+                         detail=detail, ref_id=run.id)
         session.commit()
 
 
@@ -607,7 +680,7 @@ def stop_own(session: Session, user_key: str, now: datetime) -> None:
     """Your own paper account was disconnected: the runs in it stop (a new connection may be another account). Nothing
     is sold. Does not commit; hold the account's lock."""
     for run in runs_on(session, cache_key("own", user_key)):
-        name = name_of(run.mix)
+        name = run_name(run)
         run.status, run.paused_reason, run.stopped_at = "stopped", "disconnected", now
         _skip_open(session, run, now, "Cancelled when you disconnected your paper account.")
         ledger.add_entry(session, user_key=user_key, kind="subscription_stopped", now=now, title=f"Stopped {name}",
@@ -642,7 +715,7 @@ def _skip_open(session: Session, run: StockSubscription, now: datetime, reason: 
         rb.status, rb.decided_at, rb.status_reason = "skipped", now, reason
         ledger.close_approval_message(session, rb.id, "skipped")
         ledger.add_entry(session, user_key=run.user_key, kind="approval_skipped", now=now,
-                         title=f"Skipped: {name_of(run.mix)} rebalance", why=rb.why, ref_id=rb.id,
+                         title=f"Skipped: {run_name(run)} {_verb(run)}", why=rb.why, ref_id=rb.id,
                          detail=f"{reason} Nothing was traded.")
         n += 1
     return n
@@ -695,19 +768,44 @@ def _offered(session: Session, now: datetime) -> list[StockSubscription]:
     return [r for r in runs if r.mix not in halted and r.last_session != w.today and r.id not in busy]
 
 
+def _holdings_of(session: Session, run: StockSubscription, now: datetime) -> stocks.Holdings | None:
+    """The run's paper account (kept 10 s), or None when it can't be read (stocks off, a new sign-in needed, or
+    Alpaca can't be reached)."""
+    try:
+        return get_stocks().holdings(account_of(run), stocks.broker_at(session, run.owner, run.user_key), now)
+    except (ApiError, BrokerError):
+        return None
+
+
 def work(session: Session, now: datetime) -> list[dict[str, Any]]:
-    """GET /internal/strategies/stock-mix/work: the runs to decide for this session, each with its book at the last
-    close. Empty outside the trading window, with the kill switch on, and for a run that is paused (or its
-    customer), halted, already decided today, waiting on a rebalance, or missing a price, and when SPY's daily bars
-    (the last session) can't be read."""
+    """GET /internal/strategies/stock-mix/work: the runs to decide for this session. A stock mix comes with its book
+    at the last close; a stock rule (kind "rule") with its facts (stockrules.job). Empty outside the trading window,
+    with the kill switch on, and for a run that is paused (or its customer), halted, already decided today, or
+    waiting on a rebalance, and when SPY's daily bars (the last session) can't be read. A mix missing a price, and a
+    Take profit or Trailing stop rule whose paper account can't be read, wait for a later list."""
+    from . import stockrules
+
     runs = _offered(session, now)
     as_of = last_session(now) if runs else None
     if as_of is None:
         return []
-    books = {r.id: book(session, r) for r in runs}
-    quotes = _quotes(sorted({s for r in runs for s in _needed(r, books[r.id])}), now)
+    mixes = [r for r in runs if not is_rule(r)]
+    books = {r.id: book(session, r) for r in mixes}
+    quotes = _quotes(sorted({s for r in mixes for s in _needed(r, books[r.id])}), now)
+    held: dict[str, stocks.Holdings | None] = {}  # read once per paper account
     out = []
     for run in runs:
+        if is_rule(run):
+            h = None
+            if run.mix in SELLS_YOURS:
+                key = account_of(run)
+                if key not in held:
+                    held[key] = _holdings_of(session, run, now)
+                h = held[key]
+                if h is None:
+                    continue
+            out.append(stockrules.job(session, run, as_of, h))
+            continue
         snap = snapshot(run, books[run.id], quotes)
         if snap is None:
             continue
@@ -726,7 +824,11 @@ def run_ids(session: Session, ids: Sequence[str]) -> set[str]:
 
 
 def _taken_window(session: Session, run: StockSubscription, d: "DecisionIn", now: datetime) -> Window | None:
-    """The window, when the decision is for what the run is now; else None (dropped)."""
+    """The window, when the decision is for what the run is now; else None (dropped). A stock mix's decision has
+    targets (or none) and no actions; a stock rule's has actions (or none) and no targets."""
+    rule = is_rule(run)
+    if (rule and d.targets is not None) or (not rule and d.actions):
+        return None
     if run.status != "active" or now - d.at > timedelta(minutes=DECISION_MINUTES):
         return None
     user = session.get(User, run.user_key)
@@ -738,6 +840,14 @@ def _taken_window(session: Session, run: StockSubscription, d: "DecisionIn", now
     if session.scalars(select(StockRebalance.id).where(StockRebalance.subscription_id == run.id,
                                                        StockRebalance.status.in_(OPEN))).first() is not None:
         return None
+    if rule:
+        from . import stockrules
+
+        as_of = last_session(now)
+        h = _holdings_of(session, run, now) if run.mix in SELLS_YOURS else None
+        if as_of is None or (run.mix in SELLS_YOURS and h is None):
+            return None
+        return w if stockrules.rev(run, stockrules.facts(session, run, h), as_of) == d.rev else None
     b = book(session, run)
     snap = snapshot(run, b, _quotes(sorted(_needed(run, b)), now))
     as_of = last_session(now)
@@ -756,10 +866,13 @@ class NotPlanned(Exception):
 
 
 def take(session: Session, decisions: Sequence["DecisionIn"], now: datetime) -> tuple[int, int]:
-    """Keeps each decision's state (the run is then done for the session) and turns its targets into a rebalance.
-    Dropped: a decision for a run that isn't offered any more, made from another book or state, or older than 15
-    minutes, and one whose trades can't be planned now (nothing is kept: the run stays on the work list and the
-    engine decides it again, so a monthly rebalance isn't lost). Returns (applied, dropped). Commits."""
+    """Keeps each decision's state (the run is then done for the session) and turns a stock mix's targets, or a stock
+    rule's actions (stockrules.decided), into a rebalance. Dropped: a decision for a run that isn't offered any more,
+    made from another book, state or facts, or older than 15 minutes, and one whose trades can't be planned now
+    (nothing is kept: the run stays on the work list and the engine decides it again, so a monthly rebalance or a
+    stop-loss isn't lost). Returns (applied, dropped). Commits."""
+    from . import stockrules
+
     applied = dropped = 0
     for d in decisions:
         try:
@@ -776,17 +889,22 @@ def take(session: Session, decisions: Sequence["DecisionIn"], now: datetime) -> 
                     continue
                 run.state, run.last_session = dict(d.state), w.today
                 session.flush()
-                if d.targets is not None and d.reason:
-                    try:
+                why = None
+                try:
+                    if is_rule(run) and d.actions:
+                        why = rule_why(run_name(run), d.actions)
+                        stockrules.decided(session, run, d.actions, w, now)
+                    elif not is_rule(run) and d.targets is not None and d.reason:
+                        why = d.reason
                         _decided(session, run, d.targets, d.reason, w, now)
-                    except NotPlanned as e:
-                        log.warning("stock mix %s: decision not planned (%s), dropped", d.subscription_id, e)
-                        session.rollback()  # neither its state nor the session is kept
-                        dropped += 1
-                        if e.message:
-                            _not_planned_note(session, run, d.reason, e.message, w, now)
-                            session.commit()
-                        continue
+                except NotPlanned as e:
+                    log.warning("stock %s %s: decision not planned (%s), dropped", _word(run), d.subscription_id, e)
+                    session.rollback()  # neither its state nor the session is kept
+                    dropped += 1
+                    if e.message and why:
+                        _not_planned_note(session, run, why, e.message, w, now)
+                        session.commit()
+                    continue
                 session.commit()
             applied += 1
         except Exception:  # one run failing must not stop the others
@@ -842,8 +960,16 @@ def _decided(session: Session, run: StockSubscription, targets: Mapping[str, flo
         raise NotPlanned()
     if not legs:
         return None
+    return open_rebalance(session, run, legs, why, wanted, w, now)
+
+
+def open_rebalance(session: Session, run: StockSubscription, legs: list[dict[str, Any]], why: str,
+                   targets: Mapping[str, float], w: Window, now: datetime) -> StockRebalance:
+    """Raises a run's rebalance (a stock rule's trade): placed at once on Auto-trade with what it needs, else waiting
+    for the customer's OK until the window's end, with Activity and an inbox message. Does not commit (placing
+    does, as it sends); hold the account's lock."""
     rb = StockRebalance(id=new_id(), subscription_id=run.id, user_key=run.user_key, created_at=now, expires_at=w.end,
-                        why=why, targets=wanted, legs=legs, mode=run.mode, status="waiting")
+                        why=why, targets=dict(targets), legs=legs, mode=run.mode, status="waiting")
     session.add(rb)
     if run.mode == "auto":
         note = _auto_blocked(session, run.user_key, now)
@@ -853,26 +979,27 @@ def _decided(session: Session, run: StockSubscription, targets: Mapping[str, flo
             _advance(session, run, rb, now)
             return rb
         rb.mode, rb.status_reason = "approve", note
-    name = name_of(run.mix)
+    name, verb = run_name(run), _verb(run)
     ledger.add_entry(session, user_key=run.user_key, kind="approval_created", now=now,
-                     title=f"Asked for your OK: {name} wants to rebalance", why=why, ref_id=rb.id,
+                     title=f"Asked for your OK: {name} wants to {verb}", why=why, ref_id=rb.id,
                      detail=f"{_legs_text(legs)}. It can be approved until {_et(w.end)} ET today.")
     ledger.add_inbox(session, user_key=run.user_key, kind="approval_waiting", now=now,
-                     title=f"{name} wants to rebalance", body=f"{why} Approve by {_et(w.end)} ET today.",
+                     title=f"{name} wants to {verb}", body=f"{why} Approve by {_et(w.end)} ET today.",
                      dedupe_key=ledger.approval_message_key(rb.id))
     return rb
 
 
 def _not_planned_note(session: Session, run: StockSubscription, why: str, message: str, w: Window,
                       now: datetime) -> None:
-    """Tells the customer, once a session, that the run couldn't rebalance and why ("Sign in to Alpaca again in
-    Account."). Does not commit."""
-    name = name_of(run.mix)
-    if ledger.add_inbox(session, user_key=run.user_key, kind="blocked", now=now, title=f"{name} couldn't rebalance",
+    """Tells the customer, once a session, that the run couldn't rebalance (a rule: trade) and why ("Sign in to
+    Alpaca again in Account."). Does not commit."""
+    name = run_name(run)
+    verb = _verb(run)
+    if ledger.add_inbox(session, user_key=run.user_key, kind="blocked", now=now, title=f"{name} couldn't {verb}",
                         body=f"{why} {message} Nothing was traded; it tries again after that.",
                         dedupe_key=f"stockmix-not-planned:{run.id}:{w.today}") is None:
         return
-    ledger.add_entry(session, user_key=run.user_key, kind="blocked", now=now, title=f"Not traded: {name} rebalance",
+    ledger.add_entry(session, user_key=run.user_key, kind="blocked", now=now, title=f"Not traded: {name} {verb}",
                      detail=f"{message} Nothing was traded; {name} tries again after that.", why=why, ref_id=run.id)
 
 
@@ -880,13 +1007,21 @@ def _legs_text(legs: Sequence[Mapping[str, Any]]) -> str:
     return "; ".join(f"{leg['side'].capitalize()} about {_m(leg['usdCents'])} of {leg['symbol']}" for leg in legs)
 
 
+def _order_note(legs: Sequence[Mapping[str, Any]]) -> str:
+    """" Sells go first; buys follow when they fill." for a trade that both sells and buys; "" otherwise."""
+    sides = {leg["side"] for leg in legs}
+    return " Sells go first; buys follow when they fill." if sides == {"sell", "buy"} else ""
+
+
 # --- approving, skipping, expiring ---
 
-DONE_TEXT = {"placing": "Already approved.", "done": "Already approved.", "skipped": "This rebalance was skipped.",
-             "failed": "This rebalance couldn't be made."}
+DONE_TEXT = {"placing": "Already approved.", "done": "Already approved.", "skipped": "This {verb} was skipped.",
+             "failed": "This {verb} couldn't be made."}
 
 
-def _expired_text(rb: StockRebalance) -> str:
+def _expired_text(run: StockSubscription, rb: StockRebalance) -> str:
+    if is_rule(run):
+        return f"This trade expired at {_et(rb.expires_at)} ET. The rule {LOOKS_AGAIN}"
     return f"This rebalance expired at {_et(rb.expires_at)} ET. The mix {ASK_AGAIN}"
 
 
@@ -896,8 +1031,10 @@ def _own_waiting(session: Session, user_key: str, rb_id: str) -> tuple[StockReba
     if rb is None or run is None or rb.user_key != user_key:
         raise not_found("We couldn't find that rebalance.")
     if rb.status != "waiting":
-        said = _expired_text(rb) if rb.status == "expired" else rb.status_reason if rb.status == "skipped" else None
-        raise bad_request(f"already_{rb.status}", said or DONE_TEXT.get(rb.status, "This rebalance was handled."))
+        said = (_expired_text(run, rb) if rb.status == "expired" else rb.status_reason if rb.status == "skipped"
+                else None)
+        done = DONE_TEXT.get(rb.status, "This {verb} was handled.").format(verb=_verb(run))
+        raise bad_request(f"already_{rb.status}", said or done)
     return rb, run
 
 
@@ -915,30 +1052,34 @@ def approve(session: Session, user: User, rb_id: str, now: datetime) -> StockReb
         rb, run = _own_waiting(session, user.key, rb_id)
         session.refresh(run)
         session.refresh(user)
+        verb = _verb(run)
         if now >= rb.expires_at:
             _expire(session, run, rb, now)
             session.commit()
-            raise bad_request("expired", _expired_text(rb))
+            raise bad_request("expired", _expired_text(run, rb))
         if kill_switch_on(session):
             raise bad_request("kill_switch", f"{KILL} Nothing was traded.")
         if strategy_halted(session, run.mix):
-            raise bad_request("strategy_halted", HALTED)
+            raise bad_request("strategy_halted", _halted(run))
         if user.paused:
-            raise bad_request("paused", "Trading is paused. Resume in Account first, or skip this rebalance.")
+            raise bad_request("paused", f"Trading is paused. Resume in Account first, or skip this {verb}.")
         if run.status != "active":
-            raise bad_request("paused", f"{name_of(run.mix)} is paused. Resume it first, or skip this rebalance.")
-        legs = _plan(session, run, rb.targets, now)
+            raise bad_request("paused", f"{run_name(run)} is paused. Resume it first, or skip this {verb}.")
+        if is_rule(run):  # never planned again: each leg is sized when it is sent (_send_phase)
+            legs: list[dict[str, Any]] | None = [dict(leg) for leg in rb.legs]
+        else:
+            legs = _plan(session, run, rb.targets, now)
         if legs is None:
             raise ApiError(503, "broker_unavailable", "Prices or the paper account can't be reached right now. Try "
                                                       "again in a minute.")
         rb.legs, rb.status, rb.decided_at = legs, "placing", now
+        nothing = "Nothing to trade any more" + ("." if is_rule(run) else ": the mix is back on its mix.")
         ledger.close_approval_message(session, rb.id, "approved")
         ledger.add_entry(session, user_key=user.key, kind="approval_approved", now=now,
-                         title=f"You approved: {name_of(run.mix)} rebalance", why=rb.why, ref_id=rb.id,
-                         detail=f"{_legs_text(legs)}. Sells go first; buys follow when they fill." if legs else
-                         "Nothing to trade any more: the mix is back on its mix.")
+                         title=f"You approved: {run_name(run)} {verb}", why=rb.why, ref_id=rb.id,
+                         detail=f"{_legs_text(legs)}.{_order_note(legs)}" if legs else nothing)
         if not legs:
-            rb.status, rb.status_reason = "done", "Nothing to trade any more: the mix is back on its mix."
+            rb.status, rb.status_reason = "done", nothing
         session.commit()
         if legs:
             _advance(session, run, rb, now)
@@ -950,26 +1091,26 @@ def skip(session: Session, user: User, rb_id: str, now: datetime) -> StockRebala
     """Records that the customer skipped a waiting rebalance. Commits."""
     with accounts.account_lock(_lock_of(session, user.key, rb_id)):
         rb, run = _own_waiting(session, user.key, rb_id)
-        name = name_of(run.mix)
+        name = run_name(run)
         rb.status, rb.decided_at, rb.status_reason = "skipped", now, "You skipped it."
         ledger.close_approval_message(session, rb.id, "skipped")
         ledger.add_entry(session, user_key=user.key, kind="approval_skipped", now=now,
-                         title=f"You skipped: {name} rebalance", why=rb.why, ref_id=rb.id,
-                         detail=f"Nothing was traded. {name} {ASK_AGAIN}")
+                         title=f"You skipped: {name} {_verb(run)}", why=rb.why, ref_id=rb.id,
+                         detail=f"Nothing was traded. {_again(run, name)}")
         session.commit()
     return rb
 
 
 def _expire(session: Session, run: StockSubscription, rb: StockRebalance, now: datetime) -> None:
-    name = name_of(run.mix)
-    rb.status, rb.decided_at, rb.status_reason = "expired", now, _expired_text(rb)
+    name, verb = run_name(run), _verb(run)
+    rb.status, rb.decided_at, rb.status_reason = "expired", now, _expired_text(run, rb)
     ledger.close_approval_message(session, rb.id, "expired")
     ledger.add_entry(session, user_key=run.user_key, kind="approval_expired", now=now,
-                     title=f"Expired: {name} rebalance", why=rb.why, ref_id=rb.id,
+                     title=f"Expired: {name} {verb}", why=rb.why, ref_id=rb.id,
                      detail=f"It wasn't approved by {_et(rb.expires_at)} ET, so nothing was traded.")
     ledger.add_inbox(session, user_key=run.user_key, kind="approval_expired", now=now,
-                     title=f"{name}'s rebalance expired",
-                     body=f"It wasn't approved by {_et(rb.expires_at)} ET, so nothing was traded. {name} {ASK_AGAIN}")
+                     title=f"{name}'s {verb} expired",
+                     body=f"It wasn't approved by {_et(rb.expires_at)} ET, so nothing was traded. {_again(run, name)}")
 
 
 # --- placing the legs ---
@@ -1028,10 +1169,19 @@ def _send_phase(session: Session, run: StockSubscription, rb: StockRebalance, le
     b = book(session, run)
     quotes = _quotes([leg["symbol"] for leg in todo], now)
     if phase == "sell":
-        shares = _capped(b, _held_on(key, h))
+        if run.mix in SELLS_YOURS:  # Take profit and Trailing stop: their percent of your own free shares now
+            from . import stockrules
+
+            shares = stockrules.your_qty(session, run, h)
+        else:  # the book's shares, never more than the account holds (a rule's: the lots it named, at most)
+            shares = _capped(b, _held_on(key, h))
         for leg in todo:
             have = shares.get(leg["symbol"], Decimal(0))
-            qty = have if leg.get("all") else min(Decimal(leg["qty"]), have)
+            if leg.get("pct") is not None:
+                pct = Decimal(str(leg["pct"]))
+                qty = have if pct >= 100 else (have * pct / 100).quantize(BILLIONTH, ROUND_DOWN)
+            else:
+                qty = have if leg.get("all") else min(Decimal(leg["qty"]), have)
             q = quotes.get(leg["symbol"])
             planned = Decimal(leg["qty"])
             price = q.price if q is not None else (Decimal(leg["usdCents"]) / 100 / planned if planned else 0)
@@ -1085,12 +1235,12 @@ def _refusal(session: Session, run: StockSubscription, rb: StockRebalance, leg: 
     if kill_switch_on(session):
         return f"{KILL}"
     if strategy_halted(session, run.mix):
-        return HALTED
+        return _halted(run)
     user = session.get(User, run.user_key)
     if user is None or user.paused:
         return "You paused everything."
     if run.status != "active":
-        return "The mix was paused." if run.status == "paused" else "The mix was stopped."
+        return f"The {_word(run)} was {'paused' if run.status == 'paused' else 'stopped'}."
     try:
         asset = get_stocks().asset(leg["symbol"], now)
     except BrokerError:
@@ -1120,14 +1270,22 @@ def _refusal(session: Session, run: StockSubscription, rb: StockRebalance, leg: 
     return None
 
 
+def _leg_note(run: StockSubscription, rb: StockRebalance, leg: Mapping[str, Any] | None) -> tuple[str, str]:
+    """A leg's Activity line and why: "Steady mix: monthly rebalance." and the decision's why; for a stock rule's,
+    "Buy the SPY dip: stop-loss." and that action's own why."""
+    name = run_name(run)
+    if is_rule(run) and leg is not None and leg.get("label"):
+        return f"{name}: {leg['label']}.", rule_why(name, [leg])
+    return f"{name}: {short_why(rb.why) if not is_rule(run) else 'trade'}.", rb.why
+
+
 def _refuse(session: Session, run: StockSubscription, rb: StockRebalance, leg: dict[str, Any], reason: str,
             now: datetime) -> None:
     leg["status"], leg["reason"] = "refused", reason
-    name = name_of(run.mix)
+    line, why = _leg_note(run, rb, leg)
     ledger.add_entry(session, user_key=run.user_key, kind="blocked", now=now,
                      title=f"Not traded: {leg['side']} about {_m(leg['usdCents'])} of {leg['symbol']}",
-                     detail=f"{reason} {name}: {short_why(rb.why)}.", why=rb.why, ref_id=rb.id,
-                     amount_cents=int(leg["usdCents"]))
+                     detail=f"{reason} {line}", why=why, ref_id=rb.id, amount_cents=int(leg["usdCents"]))
 
 
 def _finish(session: Session, run: StockSubscription, rb: StockRebalance, legs: list[dict[str, Any]],
@@ -1150,7 +1308,8 @@ def _finish(session: Session, run: StockSubscription, rb: StockRebalance, legs: 
 
 
 def order_note(session: Session, order_id: str) -> tuple[str, str] | None:
-    """For a stock mix's order: its Activity line ("Steady mix: monthly rebalance.") and the decision's why."""
+    """For a stock mix's order: its Activity line ("Steady mix: monthly rebalance.") and the decision's why; for a
+    stock rule's, its leg's ("Buy the SPY dip: dip buy.")."""
     link = session.get(StockMixOrder, order_id)
     if link is None:
         return None
@@ -1158,7 +1317,7 @@ def order_note(session: Session, order_id: str) -> tuple[str, str] | None:
     run = session.get(StockSubscription, link.subscription_id)
     if rb is None or run is None:
         return None
-    return f"{name_of(run.mix)}: {short_why(rb.why)}.", rb.why
+    return _leg_note(run, rb, next((leg for leg in rb.legs if leg.get("orderId") == order_id), None))
 
 
 # --- the jobs ---
@@ -1235,16 +1394,16 @@ def _reconcile(session: Session, key: str, now: datetime) -> None:
             adjust = dict(run.adjust or {})
             adjust[sym] = str(Decimal(str(adjust.get(sym, "0"))) - cut)
             run.adjust = adjust
-            name = name_of(run.mix)
+            name = run_name(run)
             ledger.add_entry(session, user_key=run.user_key, kind="subscription_changed", now=now,
                              title=f"{name}: book trimmed", ref_id=run.id,
-                             detail=f"The paper account held {stocks.shares_text(short)} {sym} fewer than its stock "
-                                    f"mixes' books (traded outside Osprey), so {name}'s book now holds "
+                             detail=f"The paper account held {stocks.shares_text(short)} {sym} fewer than the books "
+                                    f"of its stock mixes and rules (traded outside Osprey), so {name}'s book now holds "
                                     f"{stocks.shares_text(cut)} {sym} less.")
 
 
 def _loss_limits(session: Session, key: str, now: datetime) -> None:
-    runs = [r for r in runs_on(session, key) if r.status == "active"]
+    runs = [r for r in runs_on(session, key) if r.status == "active" and not is_rule(r)]  # a rule has stop-losses
     books = {r.id: book(session, r) for r in runs}
     quotes = _quotes(sorted({s for b in books.values() for s, q in b.shares.items() if q > 0}), now)
     prices = {s: q.price for s, q in quotes.items()}
@@ -1257,7 +1416,7 @@ def _loss_limits(session: Session, key: str, now: datetime) -> None:
         fell = Decimal(peak - value) / peak * 100 if peak > 0 else Decimal(0)
         if fell < Decimal(str(run.loss_limit_pct)):
             continue
-        name = name_of(run.mix)
+        name = run_name(run)
         run.status, run.paused_reason = "paused", "loss_limit"
         _skip_open(session, run, now, "Skipped: the mix paused at its loss limit.")
         text = (f"It fell {_pct(fell)} from its high ({_m(peak)} to {_m(value)}), past its loss limit of "

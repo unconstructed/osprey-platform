@@ -1,30 +1,25 @@
-import type { StockLevels, StockMix, StockProfile, StockQuote, StockTest } from '@osprey/shared';
+import type { StockLevels, StockMix, StockProfile, StockQuote } from '@osprey/shared';
 import { useEffect, useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRun, useStockLevels, useStockMixes, useStockProfile } from '../../api/hooks';
-import { Field, SearchField } from '../../components/Field';
+import { Field } from '../../components/Field';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { TwoLineChart } from '../../components/TwoLineChart';
-import { Button, Card, Choice, Empty, Led, Loaded, Row, Section, Tap } from '../../components/ui';
-import { formatPrice } from '../../lib/format';
+import { Button, Card, Choice, Loaded, Section, Tap } from '../../components/ui';
 import { useNav } from '../../nav/nav';
-import { color, radius, shadow, text } from '../../theme';
-import { RowsSkeleton } from '../home/skeletons';
-import { accessNote, splitPopular, unlocksAt } from '../trade/access';
-import { stocksAreOff } from '../trade/stocks';
-import { StocksOff } from '../trade/StocksPanel';
-import { MeasureTable, MixBar, NumberSetting, shared } from './parts';
+import { color, radius, text } from '../../theme';
+import { unlocksAt } from '../trade/access';
+import { MixBar, NumberSetting, shared } from './parts';
 import { FormSkeleton } from './skeletons';
+import { StockSearch, TestCard, TEST_POLL_MS, TESTING } from './stockParts';
 import {
   addProblem,
   BAND_PICKS,
   BAND_RANGE,
   cashLeftText,
-  chartLabel,
   draftOf,
   GUARD_PICKS,
   GUARD_RANGE,
@@ -39,19 +34,13 @@ import {
   PROTECT_PICKS,
   protectionText,
   settingsOf,
-  shortSpanText,
   stepPct,
-  testCostText,
   testState,
-  testText,
   wholeOf,
   type DraftHolding,
   type MixDraft,
 } from './stockMixes';
 
-/** How often a test still waiting or running is asked about again. */
-const TEST_POLL_MS = 2_500;
-const TESTING = 'Testing on real past prices… about a minute.';
 
 /**
  * Your own stock mix's builder, empty or a "Make it mine" copy of an Osprey mix (`from`): holdings found with the
@@ -143,7 +132,14 @@ function Builder({ source }: { source?: StockMix }) {
       </Section>
 
       <Section n="02" title="Add holdings">
-        <AddHoldings holdings={draft.holdings} profile={profile} guide={guide} onAdd={add} />
+        <StockSearch
+          whyNot={(symbol) => addProblem(draft.holdings, symbol)}
+          locks
+          profile={profile}
+          guide={guide}
+          onAdd={add}
+          footnote="Funds and stocks Alpaca can trade in parts of a share. At most 30 holdings."
+        />
       </Section>
 
       <Section n="03" title="Gain protection" hint={<Hint id="gainProtection" />}>
@@ -189,7 +185,7 @@ function Builder({ source }: { source?: StockMix }) {
       </Section>
 
       <Section n="05" title="Test it first" hint={<Hint id="stockTestFirst" />}>
-        <TestCard test={test.data} state={state} loadError={test.error?.message} onRetry={() => void testIt()} retryProblem={problem} busy={busy} />
+        <TestCard test={test.data} state={state} subject="mix" loadError={test.error?.message} onRetry={() => void testIt()} retryProblem={problem} busy={busy} />
       </Section>
     </ScreenFrame>
   );
@@ -265,158 +261,9 @@ function HoldingRow({
   );
 }
 
-/** The stock search (funds first before anything is typed): tap one to add it. One your access doesn't allow yet says
- * where it unlocks, in step 3's words, and can't be added. */
-function AddHoldings({
-  holdings,
-  profile,
-  guide,
-  onAdd,
-}: {
-  holdings: readonly DraftHolding[];
-  profile?: StockProfile;
-  guide?: StockLevels;
-  onAdd: (q: StockQuote) => void;
-}) {
-  const searchId = useId();
-  const [query, setQuery] = useState('');
-  const trimmed = query.trim();
-  const found = useApi(`stockSearch:${trimmed.toUpperCase()}`, () => api.searchStocks(trimmed));
-  if (stocksAreOff(found.error)) return <StocksOff />;
-  return (
-    <>
-      <SearchField label="Find a fund or stock" nativeID={`build${searchId}`} value={query} onChangeText={setQuery} placeholder="Name or symbol, like BND or Apple" />
-      <View style={shared.gap8}>
-        <Loaded q={found} skeleton={<RowsSkeleton label="Searching" rows={3} />}>
-          {(list) => {
-            if (!list.length) {
-              return <Empty title={`No matches for “${trimmed}”`} body="Try a symbol like BND or a name like Vanguard." action={{ label: 'Clear search', onPress: () => setQuery(''), variant: 'ghost' }} />;
-            }
-            const groups = trimmed
-              ? [{ heading: null, list }]
-              : [
-                  { heading: 'Funds', list: splitPopular(list).funds },
-                  { heading: 'Stocks', list: splitPopular(list).stocks },
-                ].filter((g) => g.list.length > 0);
-            const note = profile && guide ? accessNote(profile, guide, list.map((q) => q.kind)) : null;
-            return (
-              <>
-                <Card style={styles.clip}>
-                  {groups.map((g, gi) => (
-                    <View key={g.heading ?? 'found'} style={gi > 0 ? styles.group : null}>
-                      {g.heading ? <Text style={[text.label, styles.listHead]}>{g.heading}</Text> : null}
-                      {g.list.map((q, i) => {
-                        const why = (profile && guide ? unlocksAt(q.kind, profile, guide) : null) ?? addProblem(holdings, q.symbol);
-                        return (
-                          <Row
-                            key={q.symbol}
-                            first={!g.heading && i === 0}
-                            label={q.name}
-                            detail={why ? `${q.symbol} · ${why}` : `${q.symbol} · Tap to add`}
-                            value={q.price !== null ? formatPrice(q.price) : '—'}
-                            onPress={why ? undefined : () => onAdd(q)}
-                            chevron={false}
-                            right={why ? undefined : <Icon name="plus" color={color.ink} size={20} />}
-                          />
-                        );
-                      })}
-                    </View>
-                  ))}
-                </Card>
-                {note ? (
-                  <View style={styles.lockNote}>
-                    <Text style={[text.fine, shared.ink]}>{note}</Text>
-                  </View>
-                ) : null}
-              </>
-            );
-          }}
-        </Loaded>
-      </View>
-      <Text style={[text.fine, shared.gap8]}>Funds and stocks Alpaca can trade in parts of a share. At most 30 holdings.</Text>
-    </>
-  );
-}
-
-/**
- * Test it first: what it does before it runs, the wait, then the result (hypothetical, on past prices) against the
- * S&P 500, or why it couldn't run. A test of other settings is marked out of date.
- */
-function TestCard({
-  test,
-  state,
-  loadError,
-  onRetry,
-  retryProblem,
-  busy,
-}: {
-  test: StockTest | undefined;
-  state: ReturnType<typeof testState>;
-  loadError?: string;
-  onRetry: () => void;
-  retryProblem: string | null;
-  busy: boolean;
-}) {
-  if (state === 'none' || !test) {
-    return (
-      <Card padded>
-        <Text style={text.body}>
-          {loadError
-            ? `Can’t load the test: ${loadError}`
-            : 'Runs your mix on real past prices from about 10 years back, trading costs included, against the S&P 500. It takes about a minute. Your mix starts only after a test of exactly these settings.'}
-        </Text>
-      </Card>
-    );
-  }
-  if (state === 'testing') {
-    return (
-      <Card padded>
-        <View style={shared.head} accessibilityLiveRegion="polite">
-          <Led on blink tint={color.ink} />
-          <Text style={[text.body, shared.ink, shared.grow]}>{TESTING}</Text>
-        </View>
-        <Text style={[text.fine, shared.gap8]}>Changing your mix now makes this test out of date.</Text>
-      </Card>
-    );
-  }
-  const r = test.status === 'done' ? test.result : null;
-  const words = r ? testText(r) : null;
-  return (
-    <Card padded>
-      {state === 'stale' ? (
-        <View style={[shared.head, styles.bottom8]}>
-          <Led on still tint={color.mustard} />
-          <Text style={[text.body, shared.ink, shared.grow]}>Out of date: test again</Text>
-        </View>
-      ) : null}
-      <View style={state === 'stale' ? styles.faded : undefined}>
-        {r && words ? (
-          <>
-            <Text style={text.fine}>{words.caption}</Text>
-            <TwoLineChart points={r.points} startUsd={r.startUsd} label={chartLabel(r)} style={shared.gap16} />
-            <MeasureTable rows={words.rows} style={shared.gap16} />
-            {words.short ? <Text style={[text.fine, shared.gap8]}>{words.short}</Text> : null}
-            {shortSpanText(r.years) ? <Text style={[text.body, shared.gap8, shared.ink]}>{shortSpanText(r.years)}</Text> : null}
-            <Text style={[text.fine, shared.gap8]}>{testCostText(r)}</Text>
-          </>
-        ) : test.status === 'failed' ? (
-          <>
-            <Text style={[text.body, shared.ink]}>{test.error ?? 'The test didn’t finish. Try again.'}</Text>
-            {state === 'failed' ? <Text style={[text.fine, shared.gap8]}>You can still start this mix, or change it and test again.</Text> : null}
-          </>
-        ) : (
-          <Text style={text.body}>{TESTING}</Text>
-        )}
-      </View>
-      {state === 'failed' ? <Button label="Test it again" variant="ghost" onPress={onRetry} loading={busy} disabledReason={retryProblem} style={shared.gap8} /> : null}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   bottom8: { marginBottom: 8 },
-  faded: { opacity: 0.5 },
   holding: { paddingHorizontal: 16, paddingVertical: 12 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   holdingHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
@@ -426,7 +273,4 @@ const styles = StyleSheet.create({
   pctField: { width: 72 },
   pctUnit: { lineHeight: 48 },
   cashLeft: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: color.line },
-  listHead: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  group: { borderTopWidth: 1, borderTopColor: color.line },
-  lockNote: { marginTop: 8, padding: 12, borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset },
 });

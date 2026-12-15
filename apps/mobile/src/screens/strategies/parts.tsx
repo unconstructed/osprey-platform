@@ -223,14 +223,17 @@ export function ReadoutStrip({ cells, style }: { cells: readonly { label: string
 }
 
 /**
- * Test it first's measures as a small table on a sunk strip: a row per measure, your mix against the S&P 500, each
- * row read out whole. Values never shrink to fit: a note (the month of a worst drop) goes on its own line.
+ * Test it first's measures as a small table on a sunk strip: a row per measure, your mix (or the rule: `name`) against
+ * the S&P 500, each row read out whole. Values never shrink to fit: a note (the month of a worst drop) goes on its own
+ * line.
  */
 export function MeasureTable({
   rows,
+  name = 'Your mix',
   style,
 }: {
   rows: readonly { label: string; mix: string; sp500: string; mixNote?: string; sp500Note?: string }[];
+  name?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const value = (v: string, note: string | undefined, dim: boolean) => (
@@ -243,7 +246,7 @@ export function MeasureTable({
     <View style={[styles.table, style]}>
       <View style={styles.tableRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <View style={styles.tableLabel} />
-        <Text style={[text.small, styles.tableCell, shared.ink]}>Your mix</Text>
+        <Text style={[text.small, styles.tableCell, shared.ink]}>{name}</Text>
         <Text style={[text.small, styles.tableCell]}>{'S&P 500'}</Text>
       </View>
       {rows.map((r) => (
@@ -251,7 +254,7 @@ export function MeasureTable({
           key={r.label}
           style={[styles.tableRow, styles.tableRule]}
           accessible
-          accessibilityLabel={`${r.label}: your mix ${r.mix}${r.mixNote ? ` (${r.mixNote})` : ''}, S&P 500 ${r.sp500}${r.sp500Note ? ` (${r.sp500Note})` : ''}.`}
+          accessibilityLabel={`${r.label}: ${name.toLowerCase()} ${r.mix}${r.mixNote ? ` (${r.mixNote})` : ''}, S&P 500 ${r.sp500}${r.sp500Note ? ` (${r.sp500Note})` : ''}.`}
         >
           <Text style={[text.small, styles.tableLabel]}>{r.label}</Text>
           {value(r.mix, r.mixNote, false)}
@@ -401,26 +404,32 @@ export function NumberSetting({
 }
 
 /**
- * A price to buy one coin at: picks a set % below its live price, or your own price typed. Says how far below the live
- * price it is, and that one at or above it buys at the next check.
+ * A price to buy at: picks a set % below the live price (`now`, of `symbol`), or your own price typed. Says how far
+ * below the live price it is, and when one at or above it buys (`whenAbove`: "the next check (about a minute)" for a
+ * coin, "the next look (the next trading day)" for a stock). `pickFirst`: what to say before anything is picked.
  */
 export function PriceSetting({
   label,
-  coin,
+  symbol,
+  now,
+  whenAbove,
+  pickFirst,
   range,
   value,
   onChange,
 }: {
   label: string;
-  coin: TradeCoin | undefined;
+  symbol: string | undefined;
+  /** Its live price, when known. */
+  now: number | undefined;
+  whenAbove: string;
+  pickFirst: string;
   range: NumberRange;
   /** The field's text. */
   value: string;
   onChange: (text: string) => void;
 }) {
   const id = useId();
-  const { quotes } = usePrices();
-  const now = coin ? quotes[coin]?.price : undefined;
   const n = parseNumber(value, range);
   const picked = now && n !== null ? PRICE_PICKS.find((pct) => pricePick(now, pct) === n) : undefined;
   const where =
@@ -428,7 +437,7 @@ export function PriceSetting({
       ? ''
       : n < now
         ? ` That’s ${formatPct(((now - n) / now) * 100, 1)} below.`
-        : ' That’s at or above it, so it buys at the next check (about a minute).';
+        : ` That’s at or above it, so it buys at ${whenAbove}.`;
   return (
     <View>
       {now ? (
@@ -445,7 +454,7 @@ export function PriceSetting({
         value={value}
         onChangeText={onChange}
         error={value.trim() === '' ? null : numberProblem(value, range, 'price')}
-        hint={now ? `${coin} is ${formatPrice(now)} now.${where}` : coin ? `No live price for ${coin} right now.` : 'Pick a coin first.'}
+        hint={now ? `${symbol} is ${formatPrice(now)} now.${where}` : symbol ? `No live price for ${symbol} right now.` : pickFirst}
         keyboardType="decimal-pad"
         inputMode="decimal"
         placeholder="Your own price"

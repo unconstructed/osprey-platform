@@ -144,7 +144,7 @@ GROUPS = [
         I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals and stock rebalances, '
           'automations', BUILT),
         I('scr_strategies', 'Strategies', 'Crypto / Stocks: strategy cards, your own mix, rules; the quiz, '
-          'stock mixes, Test it first', BUILT),
+          'stock mixes and rules, Test it first', BUILT),
         I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell, recurring buys, the bank; stocks by access', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
         I('scr_account', 'Account', 'limits, pause, permission, stock broker and level, God mode; wallet (web)', BUILT),
@@ -229,7 +229,7 @@ GROUPS = [
           I('api_prices', 'Live prices', "in the API's memory: every 15 s, 5-minute candles, chart history", BUILT),
           I('api_sched', 'Scheduler', 'a thread: rules, recurring buys, stock mixes, expiries, retries', BUILT),
           I('api_web', 'Web app', 'serves the web build at /; the API is under /api', BUILT),
-          I('api_stockmix', 'Stock mixes', "each run's book from its fills; rebalances: Approve or Auto", BUILT),
+          I('api_stockmix', 'Stock mixes, rules', "each run's book from its fills; trades: Approve or Auto", BUILT),
           I('api_stocktests', 'Test it first', 'keeps each test; engine-stocks runs it and posts the result', BUILT),
           I('api_daily', 'Daily bars', "Alpaca's, for engine-stocks; kept in memory for the New York day", BUILT),
       ]),
@@ -263,8 +263,8 @@ GROUPS = [
             'past the band', BUILT),
           I('nt_market', 'Market data', 'Coinbase candles: a REST warm-up, then the live WebSocket. engine-stocks: '
             'daily bars from the API', BUILT),
-          I('nt_stocks', 'engine-stocks', "Osprey's five stock mixes and each own stock mix, once a session; Test it "
-            'first in a backtest', BUILT),
+          I('nt_stocks', 'engine-stocks', 'each stock mix and each stock rule, once a session; Test it first for '
+            'both', BUILT),
           I('nt_code', 'Strategy code', 'services/strategies: the placeholders, your own mix and the stock mixes; '
             'only the engines run it', BUILT),
           I('nt_parity', 'Parity test', 'a Nautilus backtest makes the same decisions as decide(), for crypto and '
@@ -347,13 +347,13 @@ GROUPS = [
     ]),
     G('pg_stocks', 'postgres', 'Stock mixes', 'each run keeps its own book of shares and cash on a paper account',
       (1.25, 28.25, 11.0, 1.55), 4, [
-          I('db_stock_subs', 'stock_subscriptions', 'each run: mix, money, mode, settings, state, loss limit', BUILT,
+          I('db_stock_subs', 'stock_subscriptions', 'each run, a mix or a rule: money, mode, settings, state', BUILT,
             store=True),
           I('db_stock_mix_orders', 'stock_mix_orders', "a run's own stock orders; its book is their fills", BUILT,
             store=True),
           I('db_stock_rebalances', 'stock_rebalances', "a run's trades: waiting for an OK or placed; they expire",
             BUILT, store=True),
-          I('db_stock_tests', 'stock_tests', 'Test it first: the settings, then the result or why not', BUILT,
+          I('db_stock_tests', 'stock_tests', 'Test it first of a mix or rule: the result or why not', BUILT,
             store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 runs on the dev box; nothing uses it yet', (13.5, 22.0, 8.0, 6.6), 2, [

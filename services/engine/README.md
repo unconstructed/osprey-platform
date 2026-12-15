@@ -2,8 +2,8 @@
 
 The Osprey testnet alpha engine: one NautilusTrader `LiveNode` per **placeholder** strategy (not tested by the lab),
 trading a **pretend** model account, one for Your own mix (`own-mix`, no model account), and **engine-stocks**
-(`stock-mix`) for every stock mix (below). The engine is the only place a strategy decides: for its model account,
-and for every customer on their own settings. No real money, no keys.
+(`stock-mix`) for every stock mix and stock rule (below). The engine is the only place a strategy decides: for its
+model account, and for every customer on their own settings. No real money, no keys.
 
 Each crypto process:
 
@@ -75,9 +75,9 @@ token or body). The engine never stops because of the API.
 
 ## engine-stocks (`--strategy stock-mix`)
 
-One process for the five Osprey stock mixes and Your own stock mix (`stocks.py`), on daily bars. Placeholder
-mixes; pretend money on Alpaca paper accounts. It never holds a broker key: the API owns the books, the trading
-window, the risk checks and the orders, and reads Alpaca's daily bars for it.
+One process for the five Osprey stock mixes, Your own stock mix and the stock rules (`stocks.py`), on daily bars.
+Placeholder mixes and rules; pretend money on Alpaca paper accounts. It never holds a broker key: the API owns the
+books, the trading window, the risk checks and the orders, and reads Alpaca's daily bars for it.
 
 - A bare Nautilus `LiveNode` (no data or execution client) runs `StockHost`, a strategy with a 5-second timer. Each
   tick it takes the outbox's newest work list (`GET /internal/strategies/stock-mix/work`: each running mix with its
@@ -85,11 +85,18 @@ window, the risk checks and the orders, and reads Alpaca's daily bars for it.
   (run, rev) with SPY's closes up to `asOf`. Every decision goes to `POST /internal/decisions`; a quiet session is
   sent too, with `targets: null`, so its state (month, drop guard) is kept and the run is done for the session. A
   run still listed with the same rev 15 minutes on is decided again (same inputs, same decision).
+- Stock rules (step 5) come in the same work list with `kind: "rule"`: `{kind, id, rev, asOf, rule: {template,
+  symbols, params, since}, state, facts}`. The desk waits until every symbol's closes are here, calls
+  `stock_rules.decide()` and posts `{subscriptionId, rev, state, targets: null, reason: null, actions, at}`; no
+  actions is a state-only decision. Items without `kind` are mixes, as before.
 - `StockWorker`, a thread, does the network work so the timer never waits: SPY's last 240 closes for each new
-  `asOf` (`GET /internal/stocks/daily`; a run waits while it has fewer than 220), and Test it first: every 5 s
-  `POST /internal/stocks/tests/claim`, then the test's daily bars (its holdings, BIL with gain protection, SPY;
-  2,820 sessions), the run, and `POST /internal/stocks/tests/{id}` with the result or the reason it couldn't run.
-  One test at a time. A broker or network problem posts nothing: the API offers the test again.
+  `asOf` (`GET /internal/stocks/daily`; a run waits while it has fewer than 220), each rule symbol's last 240 closes
+  (up to 40 symbols a request; a symbol with no bars is kept as none, not asked again that session), and Test it
+  first: every 5 s `POST /internal/stocks/tests/claim`, then the test's daily bars (its holdings, BIL with gain
+  protection, SPY; or a rule's symbols and SPY; 2,820 sessions), the run, and `POST /internal/stocks/tests/{id}` with
+  the result or the reason it couldn't run. A claimed test is `{id, settings, end}` (a mix; `kind: "mix"` may be
+  given) or `{id, kind: "rule", rule, end}`. One test at a time. A broker or network problem posts nothing: the API
+  offers the test again.
 - **Test it first** (`stocktest.py`): a Nautilus `BacktestEngine` with the same `decide()`. Each stock is a
   synthetic currency pair (`S00X/USD`, ... by position: Nautilus's Equity holds whole shares only, and a ticker plus
   X can clash with a coin Nautilus knows, like AVAX). It decides after each session's close on the book at that
@@ -100,6 +107,13 @@ window, the risk checks and the orders, and reads Alpaca's daily bars for it.
   end value, yearly return and worst drop for the mix and for SPY bought and held (1 bp in), weekly points from
   10,000, the trades and the cost. It runs in the worker thread: rc9 can't run a backtest inside a LiveNode callback.
   The data goes in a year at a time and closed orders are purged, so memory stays flat over 10 years.
+- **Test it first for a stock rule** (`run_rule_test`, `RuleTestStrategy`): the same engine and costs, with
+  `stock_rules.decide()` after each close on facts built as the API builds them (the account's cash and shares and
+  the rule's own fills; for Take profit and Trailing stop your shares and what you paid). No S&P 500 warm-up: each
+  symbol's 240 closes before the first session come from the bars. A rule that buys starts with its money in cash;
+  Take profit and Trailing stop with 10,000 USD of the shares they watch, bought at the second session's open. The
+  S&P 500 line starts with the same money. A rule that trades over 10,000 times is stopped with a reason ("This rule
+  trades too often to test ...").
 - Nautilus's logger serves the whole process, so this node logs at WARNING (a test's orders would fill the log);
   the engine's own lines (each decision batch, each test) go through Python's logging at INFO.
 
@@ -114,7 +128,10 @@ nothing: the work list is a few hundred bytes per subscription and one decision 
 engine-stocks (measured here, RSS, against a stand-in API): about 105 MB idle. A Test it first of 30 holdings over
 10 years (about 6,700 trades) takes about 2 seconds and peaks at about 285 MB; afterwards the process stays near
 245 MB (Python and Nautilus keep the memory for the next test), and repeated tests stay at that level. A 5-holding
-test takes about 0.5 s. Its compose limit is 384 MB.
+test takes about 0.5 s. Its compose limit is 384 MB. A stock rule's test (at most 10 symbols and SPY) peaks lower
+than the 30-holding mix test: measured in a bare Python process (no LiveNode), 120 to 180 MB against 205 MB for the
+30-holding mix test. A rule on 10 volatile stocks that trades about 1,000 times in 10 years takes 5 to 8 s; one that
+trades 10,000 times (where a rule test stops) about 50 s.
 
 ## Checks
 
@@ -129,8 +146,14 @@ uv run ruff check . && uv run mypy . && uv run pytest
 - `tests/test_stock_desk.py`: engine-stocks' desk (each run and rev once, state-only decisions, a run waiting for
   SPY), the host deciding from memory only, the worker (SPY once per session, one test at a time, results, errors,
   retries, no token in logs), the outbox carrying it all, and `--strategy stock-mix`.
+- `tests/test_stock_desk.py` also covers rule items (decided on their symbols' closes, actions posted, waiting for
+  closes, a bad rule not stopping the others), the batched rule closes and rule test claims.
 - `tests/test_stock_test.py`: Test it first's measures on a known 30% fall, SPY bought and held, weekly points, a
-  young holding, the under-a-year refusal, and a test run from a thread while a LiveNode ticks.
+  young holding, the under-a-year refusal, and a test run from a thread while a LiveNode ticks; for rules, the start
+  money of both kinds, the S&P 500 with the same money and sessions, the refusals and the trade limit.
+- `tests/test_stock_rule_parity.py`: for each stock rule template, the backtest's decisions equal a plain loop that
+  calls `stock_rules.decide()` directly, and the frozen `tests/fixtures/stock-rule-decisions.json` (on the same
+  synthetic prices). Remake them on purpose with `uv run python tests/test_stock_rule_parity.py`.
 - `tests/test_stock_parity.py`: for each Osprey stock mix and an own mix with the drop guard, the backtest's
   decisions equal a plain simulator's that calls `decide()` directly, and the frozen
   `tests/fixtures/stock-mix-decisions.json`. The prices (`tests/fixtures/stock-daily.json`) are seeded synthetic

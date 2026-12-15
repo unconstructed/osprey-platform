@@ -153,15 +153,19 @@ class FakeAlpaca:
         return self.orders.get(order_id)
 
     # Test helpers
-    def fill(self, order_id: str) -> None:
+    def fill(self, order_id: str, qty: Decimal | str | None = None, status: str = "filled") -> None:
+        """Fills an order at the price now: in full, or `qty` shares of it (a part fill; status "canceled" for the
+        rest cancelled at the close, "partially_filled" while it stays open)."""
         o = self.orders[order_id]
         price = self.prices[o.symbol]
         q = o.qty if o.qty is not None else ((o.notional or Decimal(0)) / price).quantize(Decimal("0.000000001"))
+        if qty is not None:
+            q = Decimal(str(qty))
         sign = 1 if o.side == "buy" else -1
         self.cash -= sign * q * price
         self.held[o.symbol] = self.held.get(o.symbol, Decimal(0)) + sign * q
         self.cost[o.symbol] = self.cost.get(o.symbol, Decimal(0)) + sign * q * price
-        self.orders[order_id] = Order(o.order_id, o.symbol, o.side, "filled", o.notional, o.qty, q, price)
+        self.orders[order_id] = Order(o.order_id, o.symbol, o.side, status, o.notional, o.qty, q, price)
 
     def open_market(self) -> None:
         self.is_open = True

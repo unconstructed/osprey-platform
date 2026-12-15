@@ -2,15 +2,17 @@
 subscriptions it decides for with their own settings (the list out, its decisions in). The stock mixes' engine
 (engine-stocks) uses the same two: its work list is "stock-mix" (stockmix.work), and its decisions are told apart by
 their ids. engine-stocks also reads daily bars through the API (it never holds a broker key) and runs Test it first
-(stocktests.py): it claims a test, then posts its result or the reason it couldn't run."""
+(stocktests.py), a stock mix's or a stock rule's: it claims a test, then posts its result or the reason it couldn't
+run."""
 
 import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
 from osprey_strategies import by_slug
+from osprey_strategies import stock_rules as sr
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import stockmix, stocktests
@@ -50,12 +52,41 @@ class ModelAccountBody(BaseModel):
     at: datetime
 
 
+class ActionBody(BaseModel):
+    """A stock rule's trade (osprey_strategies.stock_rules.RuleAction.to_json(); unused keys are null): a buy {usd,
+    ref}, a sell by a rule that buys {qty, lots}, or a sell by Take profit or Trailing stop {pct}."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    symbol: str = Field(min_length=1, max_length=12)
+    side: Literal["buy", "sell"]
+    usd: float | None = Field(default=None, ge=1, le=sr.MAX_USD)
+    qty: float | None = Field(default=None, gt=0)
+    lots: list[Annotated[str, Field(min_length=1, max_length=64)]] | None = Field(default=None, max_length=sr.MAX_LOTS)
+    pct: float | None = Field(default=None, ge=1, le=100)
+    label: str = Field(min_length=1, max_length=40)
+    why: str = Field(min_length=1, max_length=300)
+    ref: tuple[date, Annotated[float, Field(gt=0)]] | None = None  # the session and close a buy was decided on
+
+    def problem(self) -> str | None:
+        if self.side == "buy":
+            dollars = self.usd is not None and self.ref is not None
+            return None if dollars and self.qty is None and not self.lots and self.pct is None else (
+                "A buy has usd and ref only.")
+        if self.usd is not None or self.ref is not None or (self.pct is None) == (self.qty is None):
+            return "A sell has qty and lots, or pct."
+        if (self.qty is None) != (not self.lots):
+            return "A sell by shares names its lots."
+        return None
+
+
 class DecisionBody(BaseModel):
     subscriptionId: str = Field(min_length=1, max_length=64)
     rev: str = Field(min_length=1, max_length=64)  # from the work list: the settings and state it was decided from
     state: dict[str, Any]
     targets: dict[str, float] | None = None  # none: only the state moved on
     reason: str | None = Field(default=None, max_length=500)
+    actions: list[ActionBody] | None = Field(default=None, max_length=sr.MAX_SYMBOLS)  # a stock rule's; [] or none:
+    # only the state moved on
     at: datetime
 
 
@@ -104,7 +135,8 @@ def post_model_account(slug: str, body: ModelAccountBody, db: Db) -> dict[str, b
 def get_work(slug: str, db: Db) -> dict[str, list[dict[str, Any]]]:
     """Every running subscription of this strategy on its own settings (Your own mix: all of them), with the
     decide() state kept for it. The engine decides for each and posts what changed to /internal/decisions.
-    "stock-mix": the stock mixes to decide for this session (stockmix.work), each with asOf and its book."""
+    "stock-mix": the stock mixes and rules to decide for this session (stockmix.work), each with asOf, and its book
+    (a mix) or kind "rule", the rule and its facts (a stock rule)."""
     if slug == stockmix.ENGINE_SLUG:
         return {"subscriptions": stockmix.work(db, get_clock().now())}
     try:
@@ -122,11 +154,21 @@ def post_decisions(body: DecisionsBody, db: Db) -> dict[str, int]:
             raise bad_request("bad_targets", "Target shares must be from 0 to 1 and add up to at most 1.")
         if d.targets is not None and not d.reason:
             raise bad_request("no_reason", "A decision with targets needs its reason.")
+        if d.actions is not None and d.targets is not None:
+            raise bad_request("bad_actions", "A decision has targets (a stock mix's) or actions (a stock rule's), not "
+                                             "both.")
+        for a in d.actions or ():
+            if (said := a.problem()) is not None:
+                raise bad_request("bad_actions", said)
     now = get_clock().now()
     taken = [decisions.DecisionIn(subscription_id=d.subscriptionId, rev=d.rev, state=d.state, targets=d.targets,
-                                  reason=d.reason, at=utc(d.at)) for d in body.decisions]
+                                  reason=d.reason, at=utc(d.at),
+                                  actions=[a.model_dump(mode="json") for a in d.actions] if d.actions is not None
+                                  else None) for d in body.decisions]
     stock = stockmix.run_ids(db, [d.subscription_id for d in taken])
-    applied, dropped = decisions.take(db, [d for d in taken if d.subscription_id not in stock], now)
+    crypto = [d for d in taken if d.subscription_id not in stock]
+    applied, dropped = decisions.take(db, [d for d in crypto if not d.actions], now)
+    dropped += sum(1 for d in crypto if d.actions)  # actions are a stock rule's only
     if stock:
         more = stockmix.take(db, [d for d in taken if d.subscription_id in stock], now)
         applied, dropped = applied + more[0], dropped + more[1]
@@ -204,7 +246,8 @@ class StockTestAnswer(_Strict):
 
 @router.post("/internal/stocks/tests/claim")
 def claim_test(db: Db) -> dict[str, Any]:
-    """The next Test it first to run, held for 3 minutes: {test: {id, settings, end} | null}."""
+    """The next Test it first to run, held for 3 minutes: {test: {id, kind: "mix", settings, end} | {id, kind: "rule",
+    rule: {template, symbols, params, allocationUsd}, end} | null}."""
     t = stocktests.claim(db, get_clock().now())
     return {"test": stocktests.claim_json(t) if t is not None else None}
 

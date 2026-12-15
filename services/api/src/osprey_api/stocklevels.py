@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .broker import FINAL, Asset
 from .errors import bad_request
-from .models import StockMixOrder, StockOrder, StockProfile, iso
+from .models import StockMixOrder, StockOrder, StockProfile, StockSubscription, iso
 from .money import to_cents
 from .risklevels import get_level, level_ids
 
@@ -238,9 +238,13 @@ def check_locked(profile: StockProfile | None, asset: Asset, side: str, now: dat
 
 
 def hand_orders() -> Any:
-    """A filter for stock orders sent by hand: an order a stock mix sent (stock_mix_orders) doesn't count toward the
-    hand-order checks below."""
-    return StockOrder.id.not_in(select(StockMixOrder.order_id))
+    """A filter for stock orders that are yours: sent by hand, or by a Take profit or Trailing stop rule (it sells
+    your own shares). An order a run with a book sent (a stock mix's or a rule's that buys: stock_mix_orders)
+    doesn't count toward the hand-order checks below."""
+    from .stockmix import SELLS_YOURS
+
+    yours = select(StockSubscription.id).where(StockSubscription.mix.in_(SELLS_YOURS))
+    return StockOrder.id.not_in(select(StockMixOrder.order_id).where(StockMixOrder.subscription_id.not_in(yours)))
 
 
 def check_kind(session: Session, profile: StockProfile | None, user_key: str, asset: Asset, side: str,

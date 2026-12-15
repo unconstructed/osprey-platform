@@ -95,6 +95,14 @@ export const HINTS = {
     title: 'Test it first',
     body: 'Runs your mix on real past prices, with trading costs, against the S&P 500. It is hypothetical: past results don’t promise future ones. Your own mix starts only after a test of exactly these holdings.',
   },
+  stockRules: {
+    title: 'Stock rules',
+    body: 'Rules you set on funds and stocks, checked once a day on closing prices. A rule that buys uses money kept for it, and each buy has a stop-loss. Take profit and Trailing stop sell only your own shares.',
+  },
+  stockRuleCheck: {
+    title: 'Checked once a day',
+    body: 'A rule looks at each trading day’s close and trades the next trading day, from 10:00 AM New York time. A fast fall, or a lower open after news, can go past a stop-loss before it sells.',
+  },
   stockLevel: {
     title: 'Your stock level',
     body: 'One of the five levels, from Cash-first to Explorer. It sets what you can buy in stocks: Cash-first and Steady hold funds on Osprey’s list only; Balanced and up add single stocks and other funds.',

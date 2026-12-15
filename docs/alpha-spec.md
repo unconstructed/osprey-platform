@@ -311,6 +311,52 @@ the runs and places their orders through the same `stocks.send` as hand orders.
 - **Placeholders live in data** (`placeholder: true` on each Osprey mix), never in the app's wording, and the app
   shows no history figure for an Osprey mix.
 
+### Stock rules
+
+Buy the dip, Price drop, Buy at a price, Take profit and Trailing stop for stocks, checked once a day on daily closes
+(`docs/stocks-plan.md` section 7, Built in step 5; the flows in `docs/architecture.md`). The decisions are
+`services/strategies/.../stock_rules.py`, run by engine-stocks live and in Test it first; `services/api/.../stockrules.py`
+keeps the rules and reuses the stock mixes' work list, rebalances, window, approvals and sending in `stockmix.py`.
+
+- **Rules are runs:** a rule is a `stock_subscriptions` row with mix `"rule:<template>"` and settings `{template,
+  symbols, params, name, since}`. No new table or column. `/stocks/subscriptions` never shows or changes a rule, and
+  `/stocks/rules` never a mix. At most 20 live rules a customer, 1 to 10 symbols a rule.
+- **Books:** a rule that buys keeps a book like a mix (at least 100 USD of free stock cash, kept under the account's
+  lock); it buys only with its book's cash and sells only its book's shares. Take profit and Trailing stop keep no
+  money (`allocation_cents` 0, an empty book): they sell only **yours**, the free shares (held less every book's and
+  every waiting hand sell), and on Osprey's shared Demo account never more than your net shares from your own orders
+  outside running books, less your own waiting sells. What you paid is first in, first out over those orders (on your
+  own account, only orders since you connected it, and never below Alpaca's average price; on Demo, none once the
+  rule has seen a split there). Their sales count as your own orders
+  (`hand_orders()`), so a hand trade in that holding the same day meets Training wheels' one trade a day; no rule
+  trade is itself held to Training wheels' 50% cap or one trade a day, like a mix's (owner, 2026-12-15).
+- **Work and decisions:** the same work list, once a session, adds rule items `{kind: "rule", id, rev, asOf, rule,
+  state, facts}`: for a rule that buys, its book's cash and shares and its own fills; for a sell-only rule, its fills
+  and yours (the paper account read once per account; a rule whose account can't be read waits). A rule made while
+  the market is open is first listed the next session (its `last_session` is set to today when it is made), so it
+  never decides on a close from before it was made. engine-stocks
+  fetches each symbol's last 240 daily closes up to asOf and posts `actions` instead of `targets`: a buy `{symbol,
+  usd, ref}`, a book sell `{symbol, qty, lots}`, a sell-only sale `{symbol, pct}`, each with a label and a why. The API
+  drops a decision with the wrong rev and leaves out an action that doesn't fit (a symbol the rule doesn't watch, a
+  second action for one symbol, lots that aren't open). The actions become one rebalance, sells first; approving
+  never plans it again, and each leg is sized when it is sent: a book sell at most the shares of its lots and of the
+  book, a buy at most the rule's cash, a sell-only sale its percent of yours then.
+- **Lots:** never stored. Each filled buy is a lot (shares, fill price, New York day of its order); a sell closes the
+  lots it names, oldest first, and a part fill leaves the rest open. A lot is sold after a close its stop-loss (2 to
+  50%, required) below its price, or its optional take-profit (2 to 100%) above it.
+- **Splits:** each look keeps the close it saw; a close 20% or more away from it the next time is a split, recorded in
+  the rule's state. Lots bought before it, and Buy at a price's price, are multiplied by its ratio. Books' share
+  counts don't follow, and Take profit stops selling that symbol (what you paid is in the old prices).
+- **Test it first:** `POST /stocks/rules/tests` with the rule's settings and money (`stock_tests`, kind rule; the same
+  claim and result endpoints as the mixes, one test in flight a customer). The same `decide()` runs once a day in a
+  Nautilus backtest, with the rule's money (sell-only: 10,000 USD of its shares bought at the start), fills at the
+  next open and placeholder costs, against SPY. A rule starts only with a finished test (done or failed) of exactly
+  its settings and money.
+- **Controls:** Pause, Resume, Auto-trade or Approve each trade (`PATCH /stocks/rules/{id}`) and Delete (nothing is
+  sold). Pause everything, the kill switch and `halted:rule:<template>` stop its looks and its stop-loss sales.
+- **Placeholders live in data** (`placeholder: true` on each template: every range and default, the window, the 20%
+  split move), never in the app's wording.
+
 ## 8. Rules and recurring buys (the free pool)
 
 - **Recurring buys:** coin, usd, every `hour | day | week | month` (week: weekday; day/week/month: hour UTC).

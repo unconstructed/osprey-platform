@@ -31,6 +31,11 @@ import type {
   StockProfile,
   StockQuote,
   StockRebalance,
+  StockRule,
+  StockRuleChange,
+  StockRuleRequest,
+  StockRuleSettings,
+  StockRuleTest,
   StockSubscription,
   StockSubscriptionChange,
   StockSubscriptionRequest,
@@ -291,6 +296,23 @@ export const skipRebalance = (id: string) => request<StockRebalance>('POST', `/s
 /** Test it first: these settings on real past prices, in about a minute. Ask again for the result with getStockTest. */
 export const requestStockTest = (settings: StockMixSettings) => request<StockTest>('POST', '/stocks/tests', { settings });
 export const getStockTest = (id: string) => request<StockTest>('GET', `/stocks/tests/${seg(id)}`);
+
+// Stock rules (docs/stocks-plan.md section 7): five templates checked once a day on closing prices. A rule that buys
+// keeps its own money and book; Take profit and Trailing stop sell only your own shares. Settings never change.
+/** The five templates (every range a placeholder), in the RuleTemplate shape. Units: '%', 'days' (trading days),
+ * 'usd', 'price' (a share's price) and ''. */
+export const getStockRuleTemplates = () => request<RuleTemplate[]>('GET', '/stocks/rules/templates');
+/** Your stock rules: active and paused ones, newest first, then the last few deleted. */
+export const getStockRules = () => request<{ rules: StockRule[] }>('GET', '/stocks/rules').then((r) => r.rules);
+/** Makes a rule after a finished Test it first (done or failed) of exactly these settings and money. */
+export const createStockRule = (body: StockRuleRequest) => request<StockRule>('POST', '/stocks/rules', body);
+/** Pause (a trade waiting for your OK is skipped), resume, or switch how it trades. */
+export const updateStockRule = (id: string, change: StockRuleChange) => request<StockRule>('PATCH', `/stocks/rules/${seg(id)}`, change);
+/** Deletes it for good. Nothing is sold: a rule's book becomes yours. */
+export const deleteStockRule = (id: string) => request<StockRule>('DELETE', `/stocks/rules/${seg(id)}`);
+/** Test it first for a rule: its settings and money on real past prices, in about a minute. */
+export const requestStockRuleTest = (rule: StockRuleSettings) => request<StockRuleTest>('POST', '/stocks/rules/tests', { rule });
+export const getStockRuleTest = (id: string) => request<StockRuleTest>('GET', `/stocks/rules/tests/${seg(id)}`);
 
 export const getActivity = (page: Paging = {}) => request<ActivityEntry[]>('GET', `/activity${q(page)}`);
 
