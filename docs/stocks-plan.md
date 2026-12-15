@@ -27,7 +27,7 @@ real money.
 | 8 | God mode leaves out **margin, options and shorting** at first. |
 | 9 | **Osprey stock mixes**: one ready-made mix for each of the five risk levels. |
 | 10 | **Every strategy goes through the lab** (`unconstructed/osprey`) before customers can use it. The app only receives finished, approved, versioned strategies. |
-| 11 | **Ongoing research** is part of the product: an Osprey Lab screen, and a promotion ladder every idea climbs. |
+| 11 | **Ongoing research** runs in the lab: a promotion ladder every idea climbs. **No Lab screen in the app** (2026-12-15, owner: "that's a no no"). |
 | 12 | When Osprey improves a mix, the customer **approves each new version**; automatic updates are opt-in. |
 | 13 | A **staging copy** of the stack runs on the same dev box. |
 | 14 | No crypto slice inside Osprey stock mixes at first (crypto sits in the wallet, stocks at the broker). |
@@ -38,6 +38,8 @@ real money.
 | 19 | **One lab** for crypto and stocks (2026-12-12); the lab's stock rules are in its `docs/stocks/phase-0.md`. |
 | 20 | **Demo stocks run on an Alpaca paper account** (2026-12-14): Alpaca's pretend money, real prices, market hours and fills. No Osprey pretend stock bank: orders go to Alpaca, and cash, holdings and fills come back from it (the broker's records win). First Osprey's own paper account for every Demo user; then each customer can connect their own (Alpaca's sign-in, paper only). |
 | 21 | **Free prices:** Alpaca's market data, IEX feed, with Osprey's own key for every price (one feed), also for customers who connect their own account (2026-12-14). Past daily bars ask the SIP feed, still free when over 15 minutes old, because IEX's start in mid-2020 (2026-12-15, owner: "5 years isn't really enough"). |
+| 22 | **SnapTrade is a paid feature**, behind the customer subscription (2026-12-15, owner). It waits until the subscription is set up (its price and checkout are open questions in the lab repo, `docs/app/business.md`). |
+| 23 | **Test it first covers about 10 years** (from late 2016, Alpaca's free daily bars) for now (2026-12-15, owner). Older years would need a paid data plan and stand-ins for funds younger than the test; the lab's own studies cover 2000 and 2008. |
 
 ## 2. Where stocks go in the app
 
@@ -84,7 +86,7 @@ Strategies, rules and Approve each trade never know which broker is behind the p
 | Adapter | Covers | Notes |
 |---|---|---|
 | **Alpaca** (first) | Customers with an Alpaca account, paper or real | Free paper accounts; sign-in for outside apps; fractional shares. Later, Alpaca's partner setup (the broker inside our app, with sign-up and bank transfers in Osprey) uses largely the same order code. |
-| **SnapTrade** (later) | About 20 brokers through one API | Charged per connected customer: **owner's OK first**. Trading support differs by broker; the plug's capabilities tell the app what each one can do. |
+| **SnapTrade** (later) | About 20 brokers through one API | Charged per connected customer, so a **paid feature behind the subscription** (decision 22). Trading support differs by broker; the plug's capabilities tell the app what each one can do. |
 
 ### Managing connections
 
@@ -378,11 +380,6 @@ The owner, research papers, the rules customers build (counted anonymously, for 
 rules"), and later, within a monthly token budget the owner sets, Claude proposing and coding a test each month. Every
 test is logged; the more ideas tried, the higher the bar a winner must clear.
 
-### The Osprey Lab screen
-
-What is being tested, how candidates are doing on paper against the S&P 500, and short research notes. Customers can
-try candidate strategies in Demo, with pretend money only.
-
 ## 10. Shipping without breaking the app
 
 1. **Versioned strategies, never edited in place.** v2 runs beside v1; customers move when they approve.
@@ -413,8 +410,8 @@ rough.
 | 4 | **Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first** (built, PR 4): the five Osprey mixes and Your own stock mix in Strategies, decided once a session by a seventh engine, engine-stocks; Approve each trade on Home, or Auto-trade; a loss limit per mix; Test it first as a Nautilus backtest (section 6) | 400–700k |
 | 5 | The five rules for stocks, in Nautilus | 400–600k |
 | 6 | Rule builder | 500–800k |
-| 7 | Osprey Lab screen | 200–300k |
-| 8 | SnapTrade adapter (owner's OK for its cost) | 300–500k |
+| 7 | ~~Osprey Lab screen~~: dropped, no Lab screen in the app (decision 11) | - |
+| 8 | SnapTrade adapter, behind the paid subscription: waits until the subscription is set up (decision 22) | 300–500k |
 
 About **2.9–4.7M tokens** in all.
 
@@ -445,20 +442,19 @@ an account-wide fall and moving money gradually after a level change are still t
 - **A level change** does not touch running mixes; moving money gradually is not built.
 - **Running mixes inside Home's holdings** (and the stock part of Home's chart).
 - **Training wheels' account-wide fall pause** for hand orders (the mixes have their own loss limit).
-- **Test it first's data:** on the dev box (2026-12-15) a 30-fund test ran on Alpaca's real daily bars
-  (`adjustment=all` and paging work), but the free IEX feed's daily bars start only in mid-2020, so the test began in
-  June 2021, about 5 years. Past daily bars now ask the SIP feed first (free for bars over 15 minutes old, from 2016;
-  IEX if Alpaca refuses it): check on the box that a test starts around late 2016. Still to check: how an unknown
-  symbol is answered, and `docker stats` while a 30-holding test runs (about 285 MB measured locally, against
-  engine-stocks' 384 MB limit).
+- **Test it first's data:** checked on the dev box (2026-12-15). On the free IEX feed a 30-fund test began only in
+  June 2021 (its daily bars start in mid-2020); past daily bars now come from the SIP feed (free for bars over 15
+  minutes old; IEX if Alpaca refuses it), and the same test begins on 12 December 2016 (decision 23).
+  `adjustment=all` and paging work. Still to check: how an unknown symbol is answered, and `docker stats` while a
+  30-holding test runs (about 285 MB measured locally, against engine-stocks' 384 MB limit).
 - **Smaller gaps in the app:** the run page changes only Pause and Resume (the API also takes the mode and the loss
   limit); the builder's draft is lost when you leave it; Home's "Get started" card counts crypto only.
 - **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw).
 
 ## 12. Things that need the owner's OK (money or risk)
 
-- SnapTrade (charged per connected customer).
+- SnapTrade (charged per connected customer): a paid feature, once the subscription is set up (decision 22).
 - A survivorship-free stock dataset.
-- Alpaca's paid market data, if the free feed is not enough.
+- A paid data plan for stock prices before 2016, if Test it first should reach further back (decision 23).
 - Any extra compute for research jobs beyond the dev box.
 - Real money of any kind: only after the lawyer's review (decision 15).
