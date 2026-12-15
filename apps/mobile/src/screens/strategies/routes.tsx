@@ -8,6 +8,8 @@ import { RuleScreen } from './RuleScreen';
 import { RulesScreen } from './RulesScreen';
 import { StockBuildScreen } from './StockBuildScreen';
 import { StockMixScreen } from './StockMixScreen';
+import { StockRuleNewScreen } from './StockRuleNewScreen';
+import { StockRuleScreen } from './StockRuleScreen';
 import { StockRunScreen } from './StockRunScreen';
 import { StockStartScreen } from './StockStartScreen';
 import { StrategiesScreen } from './StrategiesScreen';
@@ -28,12 +30,14 @@ export type StrategiesRoute =
   | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string }
   | { name: 'stockBuild'; from?: string }
   | { name: 'stockRun'; id: string }
+  | { name: 'stockRuleNew' }
+  | { name: 'stockRule'; id: string }
   | { name: 'rules' }
   | { name: 'ruleNew'; template: Rule['template'] }
   | { name: 'rule'; id: string };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
+export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, stockRuleNew: true, stockRule: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
 
 export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
   switch (route.name) {
@@ -57,6 +61,10 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
       return <StockBuildScreen from={route.from} />;
     case 'stockRun':
       return <StockRunScreen id={route.id} />;
+    case 'stockRuleNew':
+      return <StockRuleNewScreen />;
+    case 'stockRule':
+      return <StockRuleScreen id={route.id} />;
     case 'rules':
       return <RulesScreen />;
     case 'ruleNew':

@@ -302,33 +302,39 @@ class StockSubscription(Base):
     """A running stock mix (docs/stocks-plan.md section 5): an Osprey mix (`mix` is its slug) or Your own stock mix
     ("own-stocks"), on one paper account for its whole life (`owner`: "osprey", the shared Demo account, or "own").
     Its book (cash and shares) is never stored: it comes from the fills of its own orders (StockMixOrder) and
-    `adjust`, the trims the reconcile made (stockmix.book)."""
+    `adjust`, the trims the reconcile made (stockmix.book).
+
+    A stock rule (stockrules.py, section 7) is a run too: `mix` is "rule:<template>", `settings` {template, symbols,
+    params, name, since (the New York date it was made)}, `state` stock_rules.decide()'s, `allocation_cents` its money
+    (0 for Take profit and Trailing stop, which keep no book), `test_id` its Test it first. `loss_limit_pct` (100) and
+    `peak_cents` are unused for rules."""
 
     __tablename__ = "stock_subscriptions"
     __table_args__ = (Index("ix_stock_subs_user_status", "user_key", "status"),)
     id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
     user_key: Mapped[str] = mapped_column(String(200))
-    mix: Mapped[str] = mapped_column(String(40))  # an Osprey mix's slug, or "own-stocks"
+    mix: Mapped[str] = mapped_column(String(40))  # an Osprey mix's slug, "own-stocks", or "rule:<template>"
     version: Mapped[int] = mapped_column(default=1)
     owner: Mapped[str] = mapped_column(String(10))  # osprey | own: pinned at start, never changes
     mode: Mapped[str] = mapped_column(String(10))  # approve | auto
     allocation_cents: Mapped[int] = mapped_column(Cents)
-    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # StockMixSettings
-    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # stock_mix.decide() state
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # StockMixSettings, or a rule's
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # stock_mix.decide()'s or stock_rules.decide()'s
     adjust: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # symbol -> shares trimmed (decimal string)
     status: Mapped[str] = mapped_column(String(10), default="active")  # active | paused | stopped
     paused_reason: Mapped[str | None] = mapped_column(String(40))  # user | loss_limit | disconnected
     last_session: Mapped[str | None] = mapped_column(String(10))  # New York date of the last decision taken
     loss_limit_pct: Mapped[float]
     peak_cents: Mapped[int] = mapped_column(Cents)
-    test_id: Mapped[str | None] = mapped_column(String(36))  # Test it first (own mixes)
+    test_id: Mapped[str | None] = mapped_column(String(36))  # Test it first (own mixes and rules)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
     stopped_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class StockMixOrder(Base):
-    """Links a stock order to the stock mix and rebalance it was sent for (its own table: stock_orders gets no new
-    column). An order with no row here is a hand order."""
+    """Links a stock order to the stock mix or rule and the rebalance it was sent for (its own table: stock_orders
+    gets no new column). An order with no row here is a hand order (stocklevels.hand_orders also counts a Take profit
+    or Trailing stop rule's orders as yours)."""
 
     __tablename__ = "stock_mix_orders"
     order_id: Mapped[str] = mapped_column(Id, primary_key=True)  # = stock_orders.id
@@ -337,9 +343,11 @@ class StockMixOrder(Base):
 
 
 class StockRebalance(Base):
-    """One decision of a stock mix that trades: its legs (sells first, then buys), waiting for the customer's OK
-    (Approve each trade) or being placed. `legs`: [{symbol, side, usdCents, qty (string or null), orderId, phase,
-    status (null until sent, "refused" when a check stopped it), reason}]."""
+    """One decision of a stock mix (or a stock rule) that trades: its legs (sells first, then buys), waiting for the
+    customer's OK (Approve each trade) or being placed. `legs`: [{symbol, side, usdCents, qty (string or null),
+    orderId, phase, status (null until sent, "refused" when a check stopped it), reason}]. A stock rule's (`targets`
+    {}) legs also keep their action's `label` and `why`, and `ref` ([day, close], a buy), `lots` (the buy order ids a
+    sell by a rule that buys closes) or `pct` (of your shares, a Take profit or Trailing stop sale)."""
 
     __tablename__ = "stock_rebalances"
     __table_args__ = (Index("ix_stock_rebalances_user_status", "user_key", "status"),)
@@ -358,8 +366,9 @@ class StockRebalance(Base):
 
 
 class StockTest(Base):
-    """Test it first: one run of an own stock mix's settings on real past prices, done by the engine
-    (docs/stocks-plan.md section 6). `key` names the settings and the day asked, so the same test is reused."""
+    """Test it first: one run of an own stock mix's settings, or a stock rule's ({rule: StockRuleSettings}), on real
+    past prices, done by the engine (docs/stocks-plan.md section 6). `key` names the settings and the day asked, so
+    the same test is reused."""
 
     __tablename__ = "stock_tests"
     __table_args__ = (Index("ix_stock_tests_user_key", "user_key", "key"),)

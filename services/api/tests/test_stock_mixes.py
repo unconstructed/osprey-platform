@@ -18,7 +18,9 @@ from conftest import (
     QUIZ_EXPERIENCED,
     SPY_DOWN,
     Env,
+    add_rule_test,
     engine_round,
+    run_fill,
     save_fixture,
     sign_in,
     take_quiz,
@@ -206,6 +208,7 @@ def test_engine_round_makes_one_rebalance_to_approve(env: Env, user: TestClient)
     assert len(rbs) == 1
     rb = rbs[0]
     assert rb["mixName"] == "Steady mix" and rb["status"] == "waiting" and rb["expiresAt"] == "2026-11-30T20:45:00Z"
+    assert rb["kind"] == "mix"
     assert [(leg["symbol"], leg["side"], leg["usd"], leg["status"]) for leg in rb["legs"]] == [
         ("SPY", "buy", 350, None), ("VXUS", "buy", 150, None), ("BND", "buy", 400, None), ("BIL", "buy", 100, None)]
     save_fixture("stock-rebalances", {"rebalances": rbs})
@@ -464,7 +467,7 @@ def test_the_shared_demo_account_keeps_each_book_apart(env: Env, user: TestClien
     mine, theirs = started(user), started(other)
     r = user.post("/api/stocks/orders", json={"symbol": "BND", "side": "buy", "usd": 600})
     assert error(r) == ("not_enough_cash", "You have $500.00 of stock cash free, so this buy wasn't sent. "
-                                           "($2,000.00 is kept for stock mixes.)")
+                                           "($2,000.00 is kept for stock mixes and rules.)")
     assert error(start(env.device_client(), usd=600)) == (
         "not_enough_cash", "You have $500.00 of stock cash free, so this mix wasn't started.")
     at(env, 30, 10, month=11)
@@ -483,12 +486,12 @@ def test_the_shared_demo_account_keeps_each_book_apart(env: Env, user: TestClien
     save_fixture("stock-account-mixes", acc)
     sell = {"symbol": "BND", "side": "sell", "usd": 10}
     assert error(user.post("/api/stocks/orders", json=sell)) == (
-        "in_mixes", "You hold 11.111111 BND; 11.111111 of it is in stock mixes on the shared Demo account, so "
-                    "there's none to sell by hand.")
+        "in_mixes", "You hold 11.111111 BND; 11.111111 of it is in stock mixes and rules on the shared Demo account, "
+                    "so there's none to sell by hand.")
     assert user.post("/api/stocks/orders", json={"symbol": "BND", "side": "buy", "usd": 72}).status_code == 200
     assert error(user.post("/api/stocks/orders", json=sell | {"usd": 100})) == (
-        "over_holding", "You hold 12.111111 BND; 11.111111 of it is in stock mixes on the shared Demo account. You "
-                        "can sell up to 1.0 (about $72.00).")
+        "over_holding", "You hold 12.111111 BND; 11.111111 of it is in stock mixes and rules on the shared Demo "
+                        "account. You can sell up to 1.0 (about $72.00).")
     assert user.post("/api/stocks/orders", json=sell | {"all": True}).json()["usd"] == 72
     assert env.alpaca.placed[-1][4] == Decimal("1.000000000")  # only the free share
 
@@ -498,8 +501,8 @@ def test_the_shared_demo_account_keeps_each_book_apart(env: Env, user: TestClien
         h = {x["symbol"]: x for x in run_of(client, run["id"])["holdings"]}
         assert h["BND"]["qty"] == pytest.approx(float(bnd) - 0.4)
         note = next(e for e in activity(client) if e["title"] == "Steady mix: book trimmed")
-        assert note["detail"] == ("The paper account held 0.8 BND fewer than its stock mixes' books (traded outside "
-                                  "Osprey), so Steady mix's book now holds 0.4 BND less.")
+        assert note["detail"] == ("The paper account held 0.8 BND fewer than the books of its stock mixes and rules "
+                                  "(traded outside Osprey), so Steady mix's book now holds 0.4 BND less.")
     jobs(env, "stock_mix_checks")
     assert len([e for e in activity(user) if e["title"] == "Steady mix: book trimmed"]) == 1  # once
 
@@ -737,3 +740,49 @@ def test_after_a_holiday_the_mix_decides_on_the_last_real_session(env: Env, user
     got = engine_round(env)
     assert got["work"][0]["asOf"] == "2027-01-04"
     assert got["decisions"][0]["reason"] == "Monthly rebalance: back to 35% SPY, 15% VXUS, 40% BND, 10% BIL."
+
+
+# --- stock rules beside the mixes (stockrules.py: runs in the same table, with books of their own) ---
+
+DIP: dict[str, Any] = {"template": "buy_the_dip", "symbols": ["BND"], "params": {"stopLossPct": 10},
+                       "allocationUsd": 500}
+
+
+def a_rule(env: Env, user: TestClient) -> dict[str, Any]:
+    r = user.post("/api/stocks/rules", json={**DIP, "testId": add_rule_test(env, key_of(user), DIP)})
+    assert r.status_code == 200, r.text
+    out: dict[str, Any] = r.json()
+    return out
+
+
+def test_the_stock_mix_routes_never_see_a_rule(env: Env, user: TestClient) -> None:
+    rule = a_rule(env, user)
+    mix = started(user)
+    assert [s["id"] for s in user.get("/api/stocks/subscriptions").json()["subscriptions"]] == [mix["id"]]
+    for r in (user.patch(f"/api/stocks/subscriptions/{rule['id']}", json={"paused": True}),
+              user.delete(f"/api/stocks/subscriptions/{rule['id']}")):
+        assert r.status_code == 404 and error(r) == ("not_found", "We couldn't find that stock mix.")
+    assert [r["status"] for r in user.get("/api/stocks/rules").json()["rules"]] == ["active"]
+    assert error(start(user, "rule:buy_the_dip")) == ("unknown_mix", "We don't have that stock mix.")
+    with env.session() as db:  # a rule's Test it first never unlocks Your own stock mix
+        row = db.get(StockSubscription, rule["id"])
+        assert row is not None and row.test_id is not None
+        test_id = row.test_id
+    r = start(user, "own-stocks", settings=OWN_SETTINGS, testId=test_id)
+    assert error(r) == ("test_needed", "Test it first: run the test for these exact holdings before you start.")
+
+
+def test_hand_sells_and_mixes_never_take_a_rules_book(env: Env, user: TestClient) -> None:
+    at(env, 30, 11, month=11)
+    rule = a_rule(env, user)
+    run_fill(env, rule["id"], "BND", "buy", "5", "72")  # the rule's book: 5 BND and $140 cash
+    sell = {"symbol": "BND", "side": "sell", "usd": 10}
+    assert error(user.post("/api/stocks/orders", json=sell)) == (
+        "in_mixes", "You hold 5.0 BND; 5.0 of it is in stock mixes and rules on the shared Demo account, so there's "
+                    "none to sell by hand.")
+    acc = user.get("/api/stocks/account").json()
+    assert acc["freeCash"] == 99500 and acc["positions"][0]["inMixesQty"] == 5  # $140 of the rule's cash kept too
+    user.delete(f"/api/stocks/rules/{rule['id']}")  # deleted: its shares and cash are yours
+    assert user.get("/api/stocks/account").json()["freeCash"] == 99640
+    assert user.post("/api/stocks/orders", json=sell).status_code == 200
+

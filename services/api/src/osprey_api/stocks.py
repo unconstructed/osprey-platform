@@ -264,7 +264,8 @@ def quote_json(symbol: str, name: str, q: StockQuote | None) -> dict[str, Any]:
 
 def account_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
     """The paper account, as the broker has it. `freeCash` is what a hand buy may spend (stockmix.free_cash), and each
-    position's `inMixesQty` the shares stock mixes hold in it (on the shared Demo account, everyone's mixes)."""
+    position's `inMixesQty` the shares the books of stock mixes and rules hold in it (on the shared Demo account,
+    everyone's)."""
     from . import stockmix
 
     svc = get_stocks()
@@ -402,8 +403,9 @@ def _place(session: Session, user: User, owner: str, broker: Broker, symbol: str
 
 def _free_shares_text(symbol: str, owner: str, held: Decimal, mixed: Decimal, waiting: Decimal, free: Decimal,
                       free_cents: int) -> str:
-    """Like "You hold 3.2 BND; 2.0 of it is in your stock mixes. You can sell up to 1.2 (about $86.40)."."""
-    where = "in stock mixes on the shared Demo account" if owner == "osprey" else "in your stock mixes"
+    """Like "You hold 3.2 BND; 2.0 of it is in your stock mixes and rules. You can sell up to 1.2 (about $86.40)."."""
+    where = ("in stock mixes and rules on the shared Demo account" if owner == "osprey" else
+             "in your stock mixes and rules")
     parts = [f"{shares_text(mixed)} of it is {where}"] if mixed > 0 else []
     if waiting > 0:
         parts.append(f"{shares_text(waiting)} is in sells still waiting to fill")

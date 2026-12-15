@@ -103,7 +103,7 @@ export function TwoLineChart({
         <View style={styles.read} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Text style={text.small}>{marker === null ? `${sessionDay(readAt.at)} · end` : sessionDay(readAt.at)}</Text>
           <Text style={[text.readout, styles.readValues]} numberOfLines={1}>
-            {pointText(readAt)}
+            {pointText(readAt, mixName)}
           </Text>
         </View>
       ) : null}

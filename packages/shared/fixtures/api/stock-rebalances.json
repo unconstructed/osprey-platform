@@ -4,6 +4,7 @@
       "id": "00000000-0000-4000-8000-000000000001",
       "subscriptionId": "00000000-0000-4000-8000-000000000002",
       "mixName": "Steady mix",
+      "kind": "mix",
       "createdAt": "2026-11-30T15:05:00Z",
       "expiresAt": "2026-11-30T20:45:00Z",
       "why": "Starting position: 35% SPY, 15% VXUS, 40% BND, 10% BIL.",

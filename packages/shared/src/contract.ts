@@ -7,7 +7,7 @@ import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRebalance,
-  StockSubscription, StockTest, MarketHours, Subscription, TradeResponse,
+  StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -45,6 +45,10 @@ import stockRebalances from '../fixtures/api/stock-rebalances.json';
 import stockSubscription from '../fixtures/api/stock-subscription.json';
 import stockSubscriptions from '../fixtures/api/stock-subscriptions.json';
 import stockTest from '../fixtures/api/stock-test.json';
+import stockRuleTemplates from '../fixtures/api/stock-rule-templates.json';
+import stockRules from '../fixtures/api/stock-rules.json';
+import stockRule from '../fixtures/api/stock-rule.json';
+import stockRuleTest from '../fixtures/api/stock-rule-test.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
 type Wide<T> = T extends string ? string
@@ -132,3 +136,11 @@ stockRebalances satisfies Wide<{ rebalances: StockRebalance[] }>;
 true satisfies NoExtra<typeof stockRebalances, { rebalances: StockRebalance[] }>;
 stockTest satisfies Wide<StockTest>;
 true satisfies NoExtra<typeof stockTest, StockTest>;
+stockRuleTemplates satisfies Wide<RuleTemplate[]>;
+true satisfies NoExtra<typeof stockRuleTemplates, RuleTemplate[]>;
+stockRules satisfies Wide<{ rules: StockRule[] }>;
+true satisfies NoExtra<typeof stockRules, { rules: StockRule[] }>;
+stockRule satisfies Wide<StockRule>;
+true satisfies NoExtra<typeof stockRule, StockRule>;
+stockRuleTest satisfies Wide<StockRuleTest>;
+true satisfies NoExtra<typeof stockRuleTest, StockRuleTest>;

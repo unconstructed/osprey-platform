@@ -3,12 +3,15 @@
 Use the `env` fixture: env.client (no auth), env.device_client(), env.privy.token(), env.set_price(),
 env.session(), env.user_key(client), env.clock.advance(seconds=...), scheduler.run_job(name, env.clock.now()).
 Stock mixes: engine_round(env) plays engine-stocks once (work list, the real stock_mix.decide, decisions).
+Stock rules: add_rule_test(env, user_key, rule) adds a finished Test it first; run_fill(env, run_id, ...) records a
+filled order of a run, as if it had traded; rule_round(env, closes) plays engine-stocks once for the rules (the real
+stock_rules.decide).
 """
 
 import json
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -23,13 +26,14 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fakes import FakeAlpaca, FakeOAuth
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from osprey_strategies import stock_mix
+from osprey_strategies import stock_mix, stock_rules
 from sqlalchemy.orm import Session
 
-from osprey_api import db
+from osprey_api import db, stocks
 from osprey_api.clock import FixedClock
 from osprey_api.config import Settings
 from osprey_api.main import create_app
+from osprey_api.models import StockMixOrder, StockOrder, StockRebalance, StockSubscription, StockTest
 from osprey_api.prices import Candle, PriceService, get_prices
 
 T0 = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
@@ -167,12 +171,13 @@ SPY_DOWN = [640.0 - i for i in range(240)]  # falling: below its average (gain p
 
 
 def engine_round(env: Env, closes: list[float] | None = None) -> dict[str, Any]:
-    """engine-stocks, once: GET the stock-mix work list, decide each run with the real stock_mix.decide on `closes`
-    (SPY_UP by default), POST the decisions. Returns {"work", "decisions", "result"}."""
+    """engine-stocks, once, for the stock mixes: GET the stock-mix work list, decide each mix with the real
+    stock_mix.decide on `closes` (SPY_UP by default), POST the decisions. Stock rules on the list are left for
+    rule_round. Returns {"work" (the mixes'), "decisions", "result"}."""
     eng = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
     r = env.client.get("/api/internal/strategies/stock-mix/work", headers=eng)
     assert r.status_code == 200, r.text
-    work: list[dict[str, Any]] = r.json()["subscriptions"]
+    work: list[dict[str, Any]] = [j for j in r.json()["subscriptions"] if j.get("kind", "mix") == "mix"]
     out = []
     for job in work:
         d = stock_mix.decide(closes or SPY_UP, job["settings"], job["state"], job["book"]["weights"],
@@ -181,6 +186,85 @@ def engine_round(env: Env, closes: list[float] | None = None) -> dict[str, Any]:
                     "reason": d.reason, "at": env.clock.now().isoformat()})
     result = env.client.post("/api/internal/decisions", headers=eng, json={"decisions": out}).json() if out else {}
     return {"work": work, "decisions": out, "result": result}
+
+
+def weekdays(end: date, n: int) -> list[str]:
+    """The `n` weekdays up to `end`, oldest first (ISO): the sessions of rule_round's closes."""
+    out: list[str] = []
+    d = end
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d -= timedelta(days=1)
+    return out[::-1]
+
+
+def rule_round(env: Env, closes: Mapping[str, Sequence[float]]) -> dict[str, Any]:
+    """engine-stocks, once, for the stock rules: GET the stock-mix work list, decide each rule with the real
+    stock_rules.decide on `closes` (each symbol's daily closes, oldest first, the last on the item's asOf, one a
+    weekday), POST the decisions as engine-stocks does (actions; [] for a state-only one). Returns {"work" (the
+    rules'), "decisions", "result"}."""
+    eng = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
+    r = env.client.get("/api/internal/strategies/stock-mix/work", headers=eng)
+    assert r.status_code == 200, r.text
+    work: list[dict[str, Any]] = [j for j in r.json()["subscriptions"] if j.get("kind") == "rule"]
+    out = []
+    for job in work:
+        end = date.fromisoformat(job["asOf"])
+        bars = {s: list(zip(weekdays(end, len(c)), c, strict=True)) for s, c in closes.items()}
+        d = stock_rules.decide(job["rule"], bars, job["state"], job["facts"], job["asOf"])
+        out.append({"subscriptionId": job["id"], "rev": job["rev"], "state": d.state, "targets": None,
+                    "reason": None, "actions": [a.to_json() for a in d.actions], "at": env.clock.now().isoformat()})
+    result = env.client.post("/api/internal/decisions", headers=eng, json={"decisions": out}).json() if out else {}
+    return {"work": work, "decisions": out, "result": result}
+
+
+def add_rule_test(env: Env, user_key: str, rule: dict[str, Any], status: str = "done") -> str:
+    """A finished Test it first of a stock rule's settings (the engine's part, done by hand here)."""
+    with env.session() as s:
+        t = StockTest(user_key=user_key, key="k", settings={"rule": stock_rules.validate(rule)}, as_of="2026-11-27",
+                      status=status, created_at=env.clock.now())
+        s.add(t)
+        s.commit()
+        return t.id
+
+
+def run_fill(env: Env, run_id: str, symbol: str, side: str, qty: str, price: str, *, lots: list[str] | None = None,
+             ref: list[Any] | None = None, filled: str | None = None) -> str:
+    """A filled market order of a run (a stock mix's or rule's), recorded as the API records one it sent (its order,
+    its stock_mix_orders link and a done rebalance whose leg names `lots` and `ref`), with the paper account
+    (FakeAlpaca, Osprey's or the customer's own) moved to match. `filled`: a part fill of `qty` (the rest cancelled).
+    Returns the order's id."""
+    q, p = Decimal(qty), Decimal(price)
+    got = Decimal(filled) if filled is not None else q
+    now = env.clock.now()
+    oid = str(uuid.uuid4())
+    with env.session() as s:
+        run = s.get(StockSubscription, run_id)
+        assert run is not None
+        owner, user_key = run.owner, run.user_key
+        leg: dict[str, Any] = {"symbol": symbol, "side": side, "usdCents": int(q * p * 100),
+                               "qty": qty if side == "sell" else None, "orderId": oid, "phase": side,
+                               "status": None, "reason": None}
+        if lots is not None:
+            leg["lots"] = lots
+        if ref is not None:
+            leg["ref"] = ref
+        rb = StockRebalance(id=str(uuid.uuid4()), subscription_id=run_id, user_key=user_key, created_at=now,
+                            expires_at=now, why="A test trade.", targets={}, legs=[leg], mode="approve", status="done")
+        s.add_all([rb, StockOrder(id=oid, user_key=user_key, owner=owner, broker="alpaca", at=now, symbol=symbol,
+                                  side=side, usd_cents=int(q * p * 100), qty=q if side == "sell" else None,
+                                  status="filled" if got == q else "canceled", market_open=True,
+                                  filled_qty=got, filled_price=p, updated_at=now),
+                   StockMixOrder(order_id=oid, subscription_id=run_id, rebalance_id=rb.id)])
+        s.commit()
+    acct = env.alpaca if owner == "osprey" else env.oauth.accounts[next(iter(env.oauth.accounts))]
+    sign = 1 if side == "buy" else -1
+    acct.cash -= sign * got * p
+    acct.held[symbol] = acct.held.get(symbol, Decimal(0)) + sign * got
+    acct.cost[symbol] = acct.cost.get(symbol, Decimal(0)) + sign * got * p
+    stocks.get_stocks().forget_holdings(stocks.cache_key(owner, user_key))
+    return oid
 
 
 def sign_in(env: Env, user: TestClient, code: str = "abc") -> httpx.Response:

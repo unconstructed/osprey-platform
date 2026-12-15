@@ -1,0 +1,67 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "status": "done",
+  "rule": {
+    "template": "buy_the_dip",
+    "symbols": [
+      "SPY",
+      "VXUS"
+    ],
+    "params": {
+      "dropPct": 5,
+      "lookbackDays": 20,
+      "buyPctOfCash": 25,
+      "furtherDropPct": 5,
+      "maxPctOfCash": 100,
+      "stopLossPct": 10
+    },
+    "allocationUsd": 1000
+  },
+  "createdAt": "2026-11-30T12:00:00Z",
+  "result": {
+    "from": "2019-03-01",
+    "to": "2026-11-27",
+    "years": 7.74,
+    "startUsd": 1000.0,
+    "mix": {
+      "endUsd": 17321.4,
+      "yearlyPct": 7.36,
+      "worstDropPct": 17.9,
+      "worstDropFrom": "2020-02-19",
+      "worstDropTo": "2020-03-23"
+    },
+    "sp500": {
+      "endUsd": 26350.1,
+      "yearlyPct": 13.32,
+      "worstDropPct": 33.7,
+      "worstDropFrom": "2020-02-19",
+      "worstDropTo": "2020-03-23"
+    },
+    "points": [
+      {
+        "at": "2019-03-01",
+        "mix": 10000.0,
+        "sp500": 10000.0
+      },
+      {
+        "at": "2019-03-08",
+        "mix": 9951.2,
+        "sp500": 9790.4
+      },
+      {
+        "at": "2026-11-27",
+        "mix": 17321.4,
+        "sp500": 26350.1
+      }
+    ],
+    "shortHistory": [
+      {
+        "symbol": "VXUS",
+        "since": "2019-03-01"
+      }
+    ],
+    "trades": 141,
+    "costBps": 5.0
+  },
+  "error": null
+}

@@ -1,0 +1,257 @@
+[
+  {
+    "template": "buy_the_dip",
+    "name": "Buy the dip",
+    "summary": "Buys when the price closes well below its recent high, and again at each further fall, up to a cap.",
+    "placeholder": true,
+    "buys": true,
+    "oneCoin": false,
+    "note": "Checked once a day, on closing prices. The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "dropPct",
+        "label": "Fall from the high",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "lookbackDays",
+        "label": "Look back",
+        "min": 5,
+        "max": 60,
+        "unit": "days",
+        "default": 20,
+        "whole": true,
+        "optional": false
+      },
+      {
+        "key": "buyPctOfCash",
+        "label": "Each buy",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 25,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "furtherDropPct",
+        "label": "Buy again every further",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "maxPctOfCash",
+        "label": "Use at most",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 100,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 2,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "whole": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "template": "price_drop",
+    "name": "Price drop",
+    "summary": "Buys a set amount when the price falls fast, a limited number of times a month.",
+    "placeholder": true,
+    "buys": true,
+    "oneCoin": false,
+    "note": "Checked once a day, on closing prices. The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "usd",
+        "label": "Amount",
+        "min": 1,
+        "max": 10000000,
+        "unit": "usd",
+        "default": 100,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "dropPct",
+        "label": "Fall",
+        "min": 1,
+        "max": 50,
+        "unit": "%",
+        "default": 5,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "windowDays",
+        "label": "Within",
+        "min": 1,
+        "max": 20,
+        "unit": "days",
+        "default": 5,
+        "whole": true,
+        "optional": false
+      },
+      {
+        "key": "maxRunsPer30d",
+        "label": "At most, per 30 days",
+        "min": 1,
+        "max": 20,
+        "unit": "",
+        "default": 4,
+        "whole": true,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 2,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "whole": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "template": "buy_at_price",
+    "name": "Buy at a price",
+    "summary": "Buys a set amount once, when the price closes at or below the price you pick.",
+    "placeholder": true,
+    "buys": true,
+    "oneCoin": true,
+    "note": "Checked once a day, on closing prices. The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "usd",
+        "label": "Amount",
+        "min": 1,
+        "max": 10000000,
+        "unit": "usd",
+        "default": 100,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "price",
+        "label": "Buy at or below",
+        "min": 0.01,
+        "max": 1000000,
+        "unit": "price",
+        "default": null,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "stopLossPct",
+        "label": "Stop-loss",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "takeProfitPct",
+        "label": "Take-profit (optional)",
+        "min": 2,
+        "max": 100,
+        "unit": "%",
+        "default": null,
+        "whole": false,
+        "optional": true
+      }
+    ]
+  },
+  {
+    "template": "take_profit",
+    "name": "Take profit",
+    "summary": "Sells part of your shares when they close a set % above what you paid, and again each time they rise that much more.",
+    "placeholder": true,
+    "buys": false,
+    "oneCoin": false,
+    "note": "Checked once a day, on closing prices. The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "risePct",
+        "label": "Up from what you paid",
+        "min": 2,
+        "max": 500,
+        "unit": "%",
+        "default": 20,
+        "whole": false,
+        "optional": false
+      },
+      {
+        "key": "sellPct",
+        "label": "Sell each time",
+        "min": 1,
+        "max": 100,
+        "unit": "%",
+        "default": 25,
+        "whole": false,
+        "optional": false
+      }
+    ]
+  },
+  {
+    "template": "trailing_stop",
+    "name": "Trailing stop",
+    "summary": "Sells all your shares when they close a set % below their highest close since you've held them.",
+    "placeholder": true,
+    "buys": false,
+    "oneCoin": false,
+    "note": "Checked once a day, on closing prices. The values shown are our starting points; change any of them.",
+    "params": [
+      {
+        "key": "trailPct",
+        "label": "Fall from its highest",
+        "min": 2,
+        "max": 50,
+        "unit": "%",
+        "default": 10,
+        "whole": false,
+        "optional": false
+      }
+    ]
+  }
+]

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useToast } from '../state/toast';
-import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockSubscriptions, toApiError } from './client';
+import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockRules, getStockRuleTemplates, getStockSubscriptions, toApiError } from './client';
 
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
@@ -38,6 +38,9 @@ export type ApiKey =
   | 'stockSubscriptions'
   | 'stockRebalances'
   | 'stockTest'
+  | 'stockRules'
+  | 'stockRuleTemplates'
+  | 'stockRuleTest'
   | 'broker';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
@@ -224,10 +227,14 @@ export function useStockProfile() {
 export const useStockMixes = () => useApi('stockMixes', getStockMixes);
 /** Your stock mixes (running, paused, the last few stopped), refreshed every 30 seconds while shown. */
 export const useStockSubscriptions = () => useApi('stockSubscriptions', getStockSubscriptions, { pollMs: POLL.account });
-/** Your stock mixes' rebalances, newest first (waiting, placing and the last few over), refreshed every 20 seconds:
+/** The five stock rule templates. Fetched once: they don't change while the app is open. */
+export const useStockRuleTemplates = () => useApi('stockRuleTemplates', getStockRuleTemplates);
+/** Your stock rules (active, paused, the last few deleted), refreshed every 30 seconds while shown. */
+export const useStockRules = () => useApi('stockRules', getStockRules, { pollMs: POLL.account });
+/** Your stock mixes' and rules' rebalances, newest first (waiting, placing and the last few over), refreshed every 20 seconds:
  * a run is "Trading now" while one of its rebalances is placing. */
 export const useStockRebalances = () => useApi('stockRebalances', () => getStockRebalances(), { pollMs: POLL.stockRebalances });
-/** Stock mix rebalances waiting for your OK, refreshed every 20 seconds. */
+/** Stock mix and rule trades waiting for your OK, refreshed every 20 seconds. */
 export const useWaitingRebalances = () => useApi('stockRebalances:waiting', () => getStockRebalances('waiting'), { pollMs: POLL.stockRebalances });
 /** Approvals waiting for a yes or no, refreshed every 20 seconds. */
 export const usePendingApprovals = () => useApi('approvals:pending', () => getApprovals('pending'), { pollMs: POLL.approvals });
@@ -238,7 +245,13 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
   'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
-  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions',
+  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
+];
+
+/** What connecting or disconnecting your own paper account changes: the stock account shown, and every stock mix and
+ * rule in it (disconnecting stops them and skips their waiting trades). */
+export const AFTER_BROKER_CHANGE: ApiKey[] = [
+  'broker', 'stocks', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
 ];
 
 /** True when the newest inbox message is one not seen before (not on the first load). */

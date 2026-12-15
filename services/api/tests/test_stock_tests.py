@@ -91,7 +91,7 @@ def test_a_test_runs_on_the_engine_and_unlocks_the_start(env: Env, user: TestCli
     assert error(start_own(user, t["id"]))[1] == "test_needed"  # not finished yet
 
     got = claim(env)
-    assert got == {"id": t["id"], "settings": SETTINGS, "end": "2026-11-27"}
+    assert got == {"id": t["id"], "kind": "mix", "settings": SETTINGS, "end": "2026-11-27"}
     assert claim(env) is None  # one claim at a time: it is leased
     assert look(user, t["id"])["status"] == "running"
 
@@ -136,7 +136,7 @@ def test_a_test_not_back_in_time_is_offered_again_then_fails(env: Env, user: Tes
     env.advance(minutes=2)
     assert claim(env) is None  # the lease holds for 3 minutes
     env.advance(minutes=2)
-    assert claim(env) == {"id": t["id"], "settings": SETTINGS, "end": "2026-11-27"}  # the second try
+    assert claim(env) == {"id": t["id"], "kind": "mix", "settings": SETTINGS, "end": "2026-11-27"}  # the second try
     env.advance(minutes=3)
     assert claim(env) is None  # no third try
     failed = look(user, t["id"])
@@ -195,6 +195,65 @@ def test_asking_for_a_test_is_checked(env: Env, user: TestClient) -> None:
 
 
 # --- daily bars for engine-stocks ---
+
+# --- Test it first for a stock rule ---
+
+RULE = {"template": "buy_the_dip", "symbols": ["SPY", "VXUS"], "params": {"stopLossPct": 10}, "allocationUsd": 1000}
+RULE_FULL = {"template": "buy_the_dip", "symbols": ["SPY", "VXUS"],
+             "params": {"dropPct": 5, "lookbackDays": 20, "buyPctOfCash": 25, "furtherDropPct": 5, "maxPctOfCash": 100,
+                        "stopLossPct": 10}, "allocationUsd": 1000}
+
+
+def ask_rule(user: TestClient, rule: dict[str, Any]) -> httpx.Response:
+    return user.post("/api/stocks/rules/tests", json={"rule": rule})
+
+
+def start_rule(user: TestClient, test_id: str | None, rule: dict[str, Any] | None = None) -> httpx.Response:
+    return user.post("/api/stocks/rules", json={**(rule or RULE), "testId": test_id})
+
+
+def test_a_rule_test_runs_on_the_engine_and_unlocks_the_rule(env: Env, user: TestClient) -> None:
+    r = ask_rule(user, RULE)
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert t["status"] == "waiting" and t["rule"] == RULE_FULL and t["result"] is None and t["error"] is None
+    assert ask_rule(user, {**RULE, "symbols": ["spy", "vxus"]}).json()["id"] == t["id"]  # the same settings
+    assert error(ask(user)) == (400, "test_running", stocktests.STILL_RUNNING)  # one test at a time, mix or rule
+    assert error(ask_rule(user, {**RULE, "allocationUsd": 2000})) == (400, "test_running", stocktests.STILL_RUNNING)
+    assert user.get(f"/api/stocks/tests/{t['id']}").status_code == 404  # not a stock mix's test
+    assert error(start_rule(user, t["id"]))[1] == "test_needed"  # not finished yet
+
+    assert claim(env) == {"id": t["id"], "kind": "rule", "rule": RULE_FULL, "end": "2026-11-27"}
+    assert answer(env, t["id"], result=RESULT | {"startUsd": 1000.0}).json() == {"ok": True}
+    done = user.get(f"/api/stocks/rules/tests/{t['id']}").json()
+    assert done["status"] == "done" and done["result"]["startUsd"] == 1000 and done["rule"] == RULE_FULL
+    save_fixture("stock-rule-test", done)
+    assert ask_rule(user, RULE).json()["id"] == t["id"]  # reused for a day
+
+    assert error(start_own(user, t["id"]))[1] == "test_needed"  # never Your own stock mix's test
+    assert error(start_rule(user, t["id"], {**RULE, "allocationUsd": 2000}))[1] == "test_needed"  # other money
+    r = start_rule(user, t["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "Buy the SPY and VXUS dip"
+
+
+def test_asking_for_a_rule_test_is_checked(env: Env, user: TestClient) -> None:
+    assert error(ask_rule(user, {**RULE, "params": {}})) == (
+        400, "bad_settings", "Every rule needs a stop-loss: pick how far below the buy price to sell (2% to 50%).")
+    assert error(ask_rule(user, {**RULE, "symbols": ["SPY", "NOPE"]})) == (
+        400, "bad_settings", "NOPE can't be traded here.")
+    assert error(ask_rule(user, {**RULE, "template": "nope"}))[1] == "bad_settings"
+    t = asked(user)  # a mix's test
+    assert user.get(f"/api/stocks/rules/tests/{t['id']}").status_code == 404  # not a rule's
+    take = ask_rule(user, {"template": "take_profit", "symbols": ["AAPL"]})
+    assert error(take) == (400, "test_running", stocktests.STILL_RUNNING)
+    claim(env)
+    answer(env, t["id"], error="Not enough history.")
+    got = ask_rule(user, {"template": "take_profit", "symbols": ["AAPL"]}).json()
+    assert got["rule"] == {"template": "take_profit", "symbols": ["AAPL"], "params": {"risePct": 20, "sellPct": 25},
+                           "allocationUsd": 0}
+    assert claim(env) == {"id": got["id"], "kind": "rule", "rule": got["rule"], "end": "2026-11-27"}
+
 
 def daily(env: Env, symbols: str, end: str, sessions: int, auth: bool = True) -> httpx.Response:
     return env.client.get("/api/internal/stocks/daily", params={"symbols": symbols, "end": end, "sessions": sessions},

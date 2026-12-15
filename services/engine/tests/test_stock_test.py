@@ -1,5 +1,6 @@
-"""Test it first (stocktest.py): the measures on hand-built prices, the span and its limits, and a run from a worker
-thread while a bare LiveNode ticks (rc9 can't run a backtest inside a LiveNode callback)."""
+"""Test it first (stocktest.py): the measures on hand-built prices, the span and its limits, a run from a worker
+thread while a bare LiveNode ticks (rc9 can't run a backtest inside a LiveNode callback), and stock rules' tests: their
+start money, the S&P 500 with the same money and sessions, and their limits."""
 
 from __future__ import annotations
 
@@ -11,10 +12,19 @@ from typing import Any
 
 import pytest
 from nautilus_trader.common import LogLevel
+from osprey_strategies.stock_rules import RuleAction
 
 from osprey_engine import stocktest
 from osprey_engine.stocks import StockHost, build_node
-from osprey_engine.stocktest import Day, TestError, prepare, run_test
+from osprey_engine.stocktest import (
+    Day,
+    TestError,
+    prepare,
+    prepare_rule,
+    rule_sell_qty,
+    run_rule_test,
+    run_test,
+)
 
 END = date(2026, 12, 11)
 HOSTS: list[Any] = []  # a LiveNode may let go of its strategy on one of its own threads; held here instead
@@ -167,6 +177,9 @@ def test_runs_in_a_worker_thread_while_a_live_node_ticks() -> None:
         def closes(self, as_of: str) -> list[float] | None:
             return None
 
+        def rule_closes(self, symbols: Any, as_of: str) -> None:
+            return None
+
     host = StockHost(Idle(), Idle(), tick_s=0.2)
     HOSTS.append(host)
     node = build_node(host, level=LogLevel.ERROR, quick_stop=True)
@@ -201,3 +214,110 @@ def test_runs_in_a_worker_thread_while_a_live_node_ticks() -> None:
     assert "error" not in got, got.get("error")
     assert got["result"]["years"] == 10.0
     assert got["before"] >= 2 and got["after"] > got["before"]  # the node kept ticking through the test
+
+
+# ------------------------------------------------------------------------------------------- stock rules
+
+KEYS = {"from", "to", "years", "startUsd", "mix", "sp500", "points", "shortHistory", "trades", "costBps"}
+RISING = weekdays(date(2023, 1, 2), END)  # about four years: under 10, so the test starts at the first price
+
+
+def rule(template: str, symbols: list[str], params: dict[str, Any], money: float = 0) -> dict[str, Any]:
+    return {"template": template, "symbols": symbols, "params": params, "allocationUsd": money}
+
+
+def test_a_rule_that_never_trades_keeps_its_money_against_the_sp500_with_the_same_money() -> None:
+    spy = series(RISING, lambda i: 100 + i * 0.05)
+    never = rule("buy_at_price", ["SPY"], {"usd": 500, "price": 50, "stopLossPct": 10}, 1000)
+    result = run_rule_test(never, {"SPY": spy}, END)
+    plan = prepare_rule(never, {"SPY": spy}, END)
+    assert set(result) == KEYS and result["trades"] == 0 and result["startUsd"] == 1000
+    # No warm-up for a rule: it starts at SPY's first price, and the line is its money, kept in cash.
+    assert result["from"] == RISING[0].isoformat() == plan.sessions[0].isoformat() and result["to"] == END.isoformat()
+    assert result["mix"]["endUsd"] == 1000 and result["mix"]["yearlyPct"] == 0 and result["mix"]["worstDropPct"] == 0
+    # The S&P 500 line: the same 1,000 USD in SPY at the second session's open (1 bp in), over the same sessions.
+    open1, last = plan.opens["SPY"][1], spy[-1].close
+    assert result["sp500"]["endUsd"] == pytest.approx(1000 * 0.9999 / open1 * last, abs=0.01)
+    assert result["points"][0] == {"at": RISING[0].isoformat(), "mix": 1000.0, "sp500": 1000.0}
+    assert result["points"][-1]["at"] == END.isoformat()
+    assert result["shortHistory"] == [{"symbol": "SPY", "since": RISING[0].isoformat()}]
+
+
+def test_a_rule_that_buys_spends_only_its_money_at_the_next_open() -> None:
+    spy = series(RISING, lambda i: 100 + i * 0.05)
+    at_once = rule("buy_at_price", ["SPY"], {"usd": 400, "price": 1000, "stopLossPct": 10}, 1000)
+    result = run_rule_test(at_once, {"SPY": spy}, END)
+    plan = prepare_rule(at_once, {"SPY": spy}, END)
+    # Decided at the first close, bought at the second session's open with 1 bp, once.
+    open1, last = plan.opens["SPY"][1], spy[-1].close
+    qty = math.floor(400 / open1 * 1e9) / 1e9
+    cash = 1000 - qty * open1 - round(qty * open1 * 0.0001, 2)
+    assert result["trades"] == 1 and result["startUsd"] == 1000
+    assert result["mix"]["endUsd"] == pytest.approx(cash + qty * last, abs=0.01)
+
+
+def test_take_profit_and_trailing_stop_start_with_10000_usd_of_the_shares_they_watch() -> None:
+    spy = series(RISING, lambda i: 100 + i * 0.05)
+    bnd = series(RISING, lambda i: 80.0)
+    held = rule("trailing_stop", ["SPY"], {"trailPct": 10})
+    result = run_rule_test(held, {"SPY": spy}, END)
+    plan = prepare_rule(held, {"SPY": spy}, END)
+    # SPY only rises, so it never sells: the line is 10,000 USD of SPY bought at the second open (a cent kept back),
+    # within a basis point of the S&P 500's.
+    open1, last = plan.opens["SPY"][1], spy[-1].close
+    qty = math.floor((10_000 * (9_999.99 / 10_001)) / open1 * 1e9) / 1e9
+    end = 10_000 - qty * open1 - round(qty * open1 * 0.0001, 2) + qty * last
+    assert result["startUsd"] == 10_000 and result["trades"] == 0  # your shares' buys aren't the rule's trades
+    assert result["mix"]["endUsd"] == pytest.approx(end, abs=0.01)
+    assert abs(result["mix"]["endUsd"] / result["sp500"]["endUsd"] - 1) < 0.0001
+    assert result["points"][0] == {"at": RISING[0].isoformat(), "mix": 10_000.0, "sp500": 10_000.0}
+    # Two symbols: 5,000 USD each. BND stays flat, so half the money stays near 5,000.
+    two = run_rule_test(rule("take_profit", ["SPY", "BND"], {"risePct": 500}), {"SPY": spy, "BND": bnd}, END)
+    bnd_qty = math.floor(5_000 * (9_999.98 / 10_001.5) / 80 * 1e9) / 1e9
+    assert two["startUsd"] == 10_000 and two["trades"] == 0
+    assert two["mix"]["endUsd"] > 5_000 + bnd_qty * 80 > 4_990
+
+
+def test_a_rule_sells_and_its_trades_count() -> None:
+    def zigzag(i: int) -> float:  # falls 20% and climbs back, again and again
+        return 100 - 20 * abs((i % 40) - 20) / 20
+
+    spy = series(RISING, zigzag)
+    dip = rule("buy_the_dip", ["SPY"], {"dropPct": 5, "stopLossPct": 2}, 1000)
+    result = run_rule_test(dip, {"SPY": spy}, END)
+    # Without sales its money would be gone after 4 buys of 25%: it buys the falls and sells at its stop-losses.
+    assert result["trades"] > 20 and result["mix"]["endUsd"] != 1000
+    sell_all = RuleAction("SPY", "sell", pct=100)
+    assert rule_sell_qty(sell_all, 1.234567891) == 1.234567891
+    assert rule_sell_qty(RuleAction("SPY", "sell", pct=25), 1.0) == 0.25
+    assert rule_sell_qty(RuleAction("SPY", "sell", pct=30), 0.1) == 0.03  # whole billionths
+    assert rule_sell_qty(RuleAction("SPY", "sell", qty=2.0, lots=("a",)), 1.5) == 1.5  # at most what it holds
+
+
+def test_a_rule_test_is_refused_under_a_year_with_the_reason() -> None:
+    young = weekdays(date(2026, 4, 6), END)
+    bars = {"SPY": series(RISING, lambda i: 100.0), "VXUS": series(young, lambda i: 50.0)}
+    trail = rule("trailing_stop", ["VXUS"], {})
+    with pytest.raises(TestError, match=r"^Not enough history: VXUS has only 8 months of prices here\.$"):
+        run_rule_test(trail, bars, END)
+    with pytest.raises(TestError, match=r"^Not enough history: XYZ has no prices here\.$"):
+        run_rule_test(rule("trailing_stop", ["XYZ"], {}), bars, END)
+    # The S&P 500 needs no warm-up for a rule: 18 months of SPY is enough.
+    short_spy = [b for b in ten_years()["SPY"] if b.day >= date(2025, 6, 2)]
+    assert run_rule_test(rule("trailing_stop", ["SPY"], {}), {"SPY": short_spy}, END)["from"] == "2025-06-02"
+    with pytest.raises(ValueError, match="Every rule needs a stop-loss"):
+        run_rule_test(rule("price_drop", ["SPY"], {}, 1000), bars, END)
+
+
+def test_ten_years_with_the_closes_before_the_first_session() -> None:
+    plan = prepare_rule(rule("trailing_stop", ["SPY", "BND"], {}), ten_years(), END)
+    assert plan.sessions[0] == date(2016, 12, 12) and plan.short == [] and plan.warm_up
+    assert {sym: len(h) for sym, h in plan.history.items()} == {"SPY": 240, "BND": 240}
+    assert plan.history["SPY"][-1][0] < plan.sessions[0].isoformat()
+
+
+def test_a_rule_that_trades_too_often_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stocktest, "MAX_RULE_TRADES", 5)
+    spy = series(RISING, lambda i: 100 - 20 * abs((i % 40) - 20) / 20)
+    with pytest.raises(TestError, match="^This rule trades too often to test"):
+        run_rule_test(rule("buy_the_dip", ["SPY"], {"stopLossPct": 2}, 1000), {"SPY": spy}, END)

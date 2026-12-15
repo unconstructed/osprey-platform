@@ -2,8 +2,9 @@
 
 How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
 Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2), the risk quiz with the five
-levels for stocks and the three access tiers (step 3), and the stock mixes in Demo: the five Osprey stock mixes and
-Your own stock mix with Test it first (step 4; section 6). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+levels for stocks and the three access tiers (step 3), the stock mixes in Demo: the five Osprey stock mixes and
+Your own stock mix with Test it first (step 4; section 6), and the five rules for stocks, checked once a day, with
+Test it first (step 5; section 7). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
 real money.
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
@@ -299,6 +300,61 @@ above / is below / crosses] [value], then [buy X USD / sell Y% / move to cash]".
 Every rule gets **Test it first** against the S&P 500. Stock rules run in Nautilus (decision 6), so the test and the
 live rule are the same code.
 
+### Built in step 5 (placeholders marked)
+
+- **Owner's choices (2026-12-15):** rules are **checked once a day**, after the close, and decided at the 10:00 New
+  York window like the mixes (not every minute, as in crypto). The three recommended defaults were accepted: (1) on
+  Training wheels every rule trade, stop-loss sales included, waits for Approve each trade; Auto-trade only on
+  Standard and God mode, with the auto-trading permission; (2) rule trades are left out of Training wheels' 50% cap
+  and one trade a day, like mix trades; (3) the mixes' window, 10:00 New York to 15 minutes before the close, is kept.
+- **The five rules on daily closes** (every number a placeholder, `placeholder: true` in the data, never said in the
+  app; Alpaca's daily closes adjusted for splits and dividends, up to 240 sessions back):
+  - **Buy the dip:** buys 25% of the cash it had when the dip began after a close 5% below the highest close of the
+    last 20 trading days, and again after each further 5% fall, using at most 100% of that cash.
+  - **Price drop:** buys 100 USD after a close 5% below the highest close of the last 5 trading days, at most 4
+    times in 30 days.
+  - **Buy at a price:** one stock or fund; buys 100 USD once, after a close at or below your price.
+  - **Take profit:** sells 25% of your shares after a close 20% above what you paid (or above its last sale).
+  - **Trailing stop:** sells all your shares after a close 10% below their highest close since you held them.
+  - A rule watches 1 to 10 stocks or funds, each on its own, with one trade per symbol a day; a day's trades go
+    together, sells first, then buys. A rule made while the market is open first looks the next trading day, on
+    that day's close, never on a close from before it was made.
+- **Money per rule against your own shares:** a rule that buys keeps its own money (at least 100 USD of free stock
+  cash) as its **book**, like a mix: it buys only with that cash and sells only the shares it bought. Take profit
+  and Trailing stop keep no money: they sell only **your own** shares, the free ones that no mix or rule holds (on
+  Osprey's shared Demo account, never more than your own orders bought), sized when the order is sent, and the money
+  from a sale is your free stock cash. What you paid is first in, first out over your orders; on your own paper
+  account only orders since you connected it count, and it is never below Alpaca's average price, so a wrong figure
+  can only make Take profit wait. At most 20 live rules per customer.
+- **Lots and the stop-loss:** every rule that buys needs a stop-loss (2 to 50%, 10% suggested), with an optional
+  take-profit (2 to 100%). Each filled buy is a lot; a lot is sold after a close that far below (or above) its
+  price, and a part fill leaves the rest open. **Splits:** a close 20% or more away from the one the rule last saw
+  counts as a split, and moves its lots' prices (and Buy at a price's price) to match.
+- **The once-a-day warning**, in the app beside the stop-loss: "Checked once a day, after the close". A stop-loss
+  sells the next trading day, so a fast fall, or a lower open after news, can go past it. Your per-trade and per-day
+  limits apply to its sales too, and a sale you don't approve is asked again the next trading day.
+- **Access:** Training wheels: a rule that buys holds only the funds on Osprey's list, and Approve each trade only
+  (Take profit and Trailing stop can watch any of your shares; their sales count as your trade in that holding that
+  day). Standard adds single stocks, other funds and Auto-trade; God mode adds leveraged and inverse funds.
+- **Test it first** comes before the start, for exactly the settings you start: the same rule on real past prices
+  (about 10 years, from late 2016), checked once a day, with the rule's money (or 10,000 USD of the shares a Take
+  profit or Trailing stop rule watches, bought at the start), trading costs, against the S&P 500 with the same money.
+- **Controls:** Pause and Resume, and Delete (nothing is sold: a rule's cash and shares become free). To change a
+  rule's settings, delete it and make a new one. Pause everything, the kill switch and halting a kind of rule
+  (`halted:rule:<template>`) stop its looks and its stop-loss sales.
+- **In the app:** Strategies, Stocks, **Your stock rules**: each rule's row, Make a stock rule (pick the kind, its
+  stocks, settings, stop-loss, money and how it trades, then Test it first and Start this rule), and its page (its
+  money, open buys with their stop-loss prices, a trade waiting for you, Pause or Delete). Its trades wait on Home
+  like a mix's.
+- **Endpoints** (under `/api`): `GET /stocks/rules/templates`; `GET` and `POST /stocks/rules`; `PATCH` and
+  `DELETE /stocks/rules/{id}`; `POST /stocks/rules/tests` and `GET /stocks/rules/tests/{id}`; its trades come through
+  `GET /stocks/rebalances` (`kind: "rule"`) and the mixes' approve and skip. Code:
+  `services/strategies/.../stock_rules.py`, `services/api/src/osprey_api/stockrules.py` (with `stockmix.py`,
+  `stocktests.py` and `routes/stockrules.py`), `services/engine/src/osprey_engine/stocks.py` and `stocktest.py`, and
+  the app's `apps/mobile/src/screens/strategies/StockRuleNewScreen.tsx`, `StockRuleScreen.tsx` and `stockRules.ts`.
+  How it flows: `docs/architecture.md`. Rules are stored as runs (`stock_subscriptions`, mix `"rule:<template>"`):
+  no new table.
+
 ## 8. Strategies and the lab
 
 Every strategy, every Osprey mix and both gain protection switches go through the lab (decision 10). The lab ships
@@ -408,7 +464,7 @@ rough.
 | 2 | **Each customer connects their own Alpaca paper account** (built, PR 2): Alpaca's sign-in (paper), connect, status, disconnect in Account; the token encrypted on the server | (with step 1) |
 | 3 | **Risk quiz, the five levels and the three access tiers** (built, PR 3): the quiz, your stock level and God mode in Strategies and Account; access checked on every hand stock order (section 4) | 200–300k |
 | 4 | **Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first** (built, PR 4): the five Osprey mixes and Your own stock mix in Strategies, decided once a session by a seventh engine, engine-stocks; Approve each trade on Home, or Auto-trade; a loss limit per mix; Test it first as a Nautilus backtest (section 6) | 400–700k |
-| 5 | The five rules for stocks, in Nautilus | 400–600k |
+| 5 | **The five rules for stocks, in Nautilus, checked once a day** (built, PR 5): Buy the dip, Price drop, Buy at a price, Take profit and Trailing stop in Strategies, decided once a session on daily closes by engine-stocks; a stop-loss on every buy; Approve each trade on Home, or Auto-trade; Test it first (section 7) | 400–600k |
 | 6 | Rule builder | 500–800k |
 | 7 | ~~Osprey Lab screen~~: dropped, no Lab screen in the app (decision 11) | - |
 | 8 | SnapTrade adapter, behind the paid subscription: waits until the subscription is set up (decision 22) | 300–500k |
@@ -420,7 +476,7 @@ About **2.9–4.7M tokens** in all.
 plus the data subscription.
 
 **Where things stand (2026-12-14):** the lab's Phase 0 brief is approved and merged; the lab is widening its
-multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 to 4 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 5, the five rules for stocks, is next on the owner's OK.
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 to 5 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 6, the rule builder, is next on the owner's OK.
 
 **A change for Demo users since step 3:** anyone who hasn't taken the quiz has Training wheels, so a buy of a single
 stock (AAPL, say) that worked before is refused until they take the quiz and pick Balanced or higher, or turn on
@@ -450,6 +506,22 @@ an account-wide fall and moving money gradually after a level change are still t
 - **Smaller gaps in the app:** the run page changes only Pause and Resume (the API also takes the mode and the loss
   limit); the builder's draft is lost when you leave it; Home's "Get started" card counts crypto only.
 - **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw).
+
+**Follow-ups from step 5:**
+- **Splits:** a book's share count still doesn't follow a split (step 4's gap), so after a split a stop-loss sells
+  only the book's shares and the rest stay yours; Take profit stops selling a stock once it sees a split while you
+  hold it (what you paid is in the old prices). On your own paper account it sells again once you have sold all of
+  it and hold it again; on Demo it keeps waiting.
+- **Changes in the app:** a rule's page changes only Pause and Resume (the API also takes the mode); to change its
+  settings, delete it and make a new one.
+- **Approvals the evening before:** a rule decides at 10:00 New York on the last close, so a stop-loss sale waits for
+  the morning; asking the evening before, right after the close, is not built.
+- **Test it first** has no "held without the rule" line to compare a Take profit or Trailing stop rule with simply
+  keeping the shares.
+- **The API's daily bars** are kept in memory per symbol for a New York day; many customers watching many symbols
+  will need a shared store (price history, planned).
+- **$1 legs:** Alpaca's smallest order is 1 USD, so a Price drop or Buy at a price amount near 1 USD may never trade
+  (owner question: raise their smallest amount to 2 USD).
 
 ## 12. Things that need the owner's OK (money or risk)
 

@@ -12,7 +12,7 @@ import { DECIDED_MS } from './useApprovalActions';
 // the crypto approvals (useApprovalActions). The result or the error stays on the card until the person dismisses
 // it, for at most 5 minutes, and never past a Demo reset.
 
-const AFTER_DECISION: ApiKey[] = ['stockRebalances', 'stockSubscriptions', 'stocks', 'stockOrders', 'activity', 'inbox'];
+const AFTER_DECISION: ApiKey[] = ['stockRebalances', 'stockSubscriptions', 'stockRules', 'stocks', 'stockOrders', 'activity', 'inbox'];
 
 export type RebalanceActions = {
   cards: RebalanceCardData[];

@@ -9,16 +9,17 @@ import { color, font, text } from '../theme';
 import { SuccessMark } from './Celebrate';
 import { Appear, Button, Card, TextButton } from './ui';
 
-// A stock mix's rebalance waiting for the person's OK: several trades at once, sells first, then buys when the sells
-// have filled. Shown with the crypto approvals (SignalCard) on Home and in Approvals, with a STOCKS tag. After a
-// decision it shows what happened. It waits until 15 minutes before the close (expiresAt).
+// A stock mix's rebalance, or a stock rule's trades (kind 'rule'), waiting for the person's OK: several trades at once,
+// sells first, then buys when the sells have filled. Shown with the crypto approvals (SignalCard) on Home and in
+// Approvals, with a STOCKS tag. After a decision it shows what happened. It waits until 15 minutes before the close
+// (expiresAt).
 
 type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string; haptic: boolean };
 
 function closedView(rb: StockRebalance, outcome: RebalanceOutcome | null): Closed {
   if (outcome?.kind === 'approved') return { ...approvedView(outcome.rebalance), meta: `${rb.mixName} · Alpaca paper` };
   const meta = rb.mixName;
-  if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: `Nothing was traded. ${askAgainText(rb.mixName)}`, meta, haptic: false };
+  if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: `Nothing was traded. ${askAgainText(rb)}`, meta, haptic: false };
   if (outcome?.kind === 'failed') return { glyph: 'dash', title: 'Not traded', body: outcome.message, meta, haptic: false };
   return { glyph: 'dash', title: 'Expired', body: `Nothing was traded. ${expiredText(rb)}`, meta, haptic: false };
 }
@@ -112,7 +113,7 @@ export function RebalanceCard({
         ))}
       </View>
       {rb.statusReason ? <Text style={[text.body, styles.fine, styles.ink]}>{rb.statusReason}</Text> : null}
-      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now))} Pretend money at real prices, in Alpaca paper.`}</Text>
+      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now), rb.legs)} Pretend money at real prices, in Alpaca paper.`}</Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
         <Button label="Skip" accessibilityLabel={`Skip: ${rebalanceTitle(rb)}`} variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />

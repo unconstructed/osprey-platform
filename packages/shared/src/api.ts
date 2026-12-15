@@ -415,11 +415,13 @@ export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'au
 /** One trade of a rebalance. Sells are by qty (usd is an estimate), buys by usd (qty null). status is its order's
  * (as StockOrder.status), or refused or skipped (never sent), or null (not sent yet). */
 export type StockLeg = { symbol: string; side: Side; usd: Usd; qty: number | null; status: string | null };
-/** A rebalance a mix wants (GET /stocks/rebalances). It waits for your OK until expiresAt (15 minutes before the
- * close), unless the mix trades on its own. statusReason says why it ended as it did. */
+/** A rebalance a mix wants (GET /stocks/rebalances), or a stock rule's trades (kind 'rule': subscriptionId is the
+ * rule's id and mixName its name). It waits for your OK until expiresAt (15 minutes before the close), unless the mix
+ * or rule trades on its own. statusReason says why it ended as it did. */
 export type StockRebalance = {
   id: string;
   subscriptionId: string;
+  kind: 'mix' | 'rule';
   mixName: string;
   createdAt: Iso;
   expiresAt: Iso;
@@ -454,6 +456,57 @@ export type StockTest = {
   id: string;
   status: 'waiting' | 'running' | 'done' | 'failed';
   settings: StockMixSettings;
+  createdAt: Iso;
+  result: StockTestResult | null;
+  error: string | null;
+};
+/** A stock rule's settings (StockRuleRequest without its name, mode and test). symbols: 1 to 10 (one for
+ * buy_at_price), upper case. params: by RuleTemplate['params'] key (GET /stocks/rules/templates); an optional one
+ * turned off is left out. allocationUsd: the money for a rule that buys (at least 100); 0 for take_profit and
+ * trailing_stop, which sell only your own shares. */
+export type StockRuleSettings = { template: Rule['template']; symbols: string[]; params: Record<string, number>; allocationUsd: Usd };
+/** One open buy of a stock rule: buyPrice is its real fill price, boughtOn its New York date. stopPrice and
+ * takeProfitPrice (null when off) are the closes that sell it, in today's prices (splits applied). */
+export type StockRuleLot = { symbol: string; qty: number; buyPrice: number; boughtOn: Iso; stopPrice: number; takeProfitPrice: number | null };
+/** A stock rule you made (GET /stocks/rules), checked once a day on closing prices. A rule that buys keeps its own
+ * book: valueUsd (null when a price is missing, or stopped), cashUsd, holdings and its open buys (lots). Take profit
+ * and Trailing stop keep none (allocationUsd 0): yourShares are your own free shares they watch. pausedReason: user
+ * or disconnected. A stopped rule shows no book and no shares: its shares and cash became yours. */
+export type StockRule = {
+  id: string;
+  template: Rule['template'];
+  name: string;
+  symbols: string[];
+  params: Record<string, number>;
+  mode: 'approve' | 'auto';
+  status: 'active' | 'paused' | 'stopped';
+  pausedReason: string | null;
+  owner: 'osprey' | 'own';
+  ownerName: string;
+  allocationUsd: Usd;
+  valueUsd: Usd | null;
+  cashUsd: Usd;
+  holdings: { symbol: string; qty: number; valueUsd: Usd | null }[];
+  lots: StockRuleLot[];
+  yourShares: { symbol: string; qty: number }[];
+  createdAt: Iso;
+  lastTradeAt: Iso | null;
+  waitingRebalanceId: string | null;
+  nextCheckAt: Iso | null;
+};
+/** POST /stocks/rules: testId is a finished Test it first (done or failed) of exactly these settings. name: the
+ * default name when left out. */
+export type StockRuleRequest = StockRuleSettings & { name?: string; mode?: 'approve' | 'auto'; testId: string };
+/** PATCH /stocks/rules/{id}: pause (a trade waiting for your OK is skipped), resume, or switch mode. Settings never
+ * change: DELETE /stocks/rules/{id} stops the rule (nothing is sold) and a new one can be made. */
+export type StockRuleChange = { mode?: 'approve' | 'auto'; paused?: boolean };
+/** Test it first for a stock rule (POST /stocks/rules/tests {rule}, GET /stocks/rules/tests/{id}), as StockTest. The
+ * result's "mix" line is the rule's; it starts with allocationUsd, or 10,000 USD of the watched shares for a rule that
+ * only sells. */
+export type StockRuleTest = {
+  id: string;
+  status: 'waiting' | 'running' | 'done' | 'failed';
+  rule: StockRuleSettings;
   createdAt: Iso;
   result: StockTestResult | null;
   error: string | null;

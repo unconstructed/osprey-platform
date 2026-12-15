@@ -1,6 +1,6 @@
 """Placeholder strategies for the Osprey testnet alpha (not lab strategies). Pure Python, no I/O."""
 
-from . import stock_mix
+from . import stock_mix, stock_rules
 from .base import (
     LEVELS,
     Bar,
@@ -31,5 +31,6 @@ __all__ = [
     "by_slug",
     "stock_mix",
     "stock_mix_by_slug",
+    "stock_rules",
     "validate_settings",
 ]
