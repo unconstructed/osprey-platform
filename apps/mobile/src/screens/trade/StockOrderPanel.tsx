@@ -13,7 +13,9 @@ import { heldValue, MIN_STOCK_ORDER_USD, orderStatus, stockOrderProblem, whenItF
 
 // Buy or sell a stock in dollars (fractions of a share allowed) in the paper account: Review, then Confirm in a
 // sheet, then POST /stocks/orders. A market order: placed while the market is closed it waits for the open, and the
-// form says so before you confirm. Like the coin order (OrderPanel), the form and its one action come apart.
+// form says so before you confirm. A buy your stock access doesn't allow is off, with why (`locked`); the API's own
+// refusals (one trade a day, the holding cap) show in the result line. Like the coin order (OrderPanel), the form and
+// its one action come apart.
 
 const PRESETS = [10, 50, 100];
 const SIDES = [
@@ -21,8 +23,9 @@ const SIDES = [
   { value: 'sell', label: 'Sell' },
 ] as const;
 
-/** What a stock order changes, so other screens refresh. */
-export const STOCK_ORDER_CHANGES = ['stocks', 'stockOrders', 'activity', 'account'] as const;
+/** What a stock order changes, so other screens refresh. The profile too: a refusal (locked, one a day, the cap) may
+ * mean your level or God mode changed elsewhere, and it isn't polled. */
+export const STOCK_ORDER_CHANGES = ['stocks', 'stockOrders', 'activity', 'account', 'stockProfile'] as const;
 
 export function useStockOrder({
   symbol,
@@ -31,6 +34,7 @@ export function useStockOrder({
   account,
   market,
   maxPerTradeUsd,
+  locked,
 }: {
   symbol: string;
   name: string;
@@ -39,6 +43,8 @@ export function useStockOrder({
   account: StockAccount | undefined;
   market: MarketHours | undefined;
   maxPerTradeUsd?: number | null;
+  /** Why your stock access doesn't let you buy this (access.ts lockedReason), or null. Selling is never locked. */
+  locked?: string | null;
 }): { form: ReactNode; action: ReactNode } {
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('50');
@@ -52,7 +58,7 @@ export function useStockOrder({
   const sellAll = !buying && all;
   const usd = sellAll ? held.usd : checkAmount(amount, { min: MIN_STOCK_ORDER_USD }).usd;
   const cash = account?.cash ?? 0;
-  const problem = account ? stockOrderProblem({ side, usd, all: sellAll, cash, heldUsd: held.usd, maxPerTradeUsd }) : null;
+  const problem = account ? stockOrderProblem({ side, usd, all: sellAll, cash, heldUsd: held.usd, maxPerTradeUsd, locked }) : null;
   const order = result && 'order' in result ? result.order : null;
 
   const set = (next: string) => {

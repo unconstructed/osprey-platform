@@ -2,6 +2,7 @@
   {
     "symbol": "SPY",
     "name": "SPDR S&P 500 ETF Trust",
+    "kind": "fund",
     "price": 600.0,
     "prevClose": 599.0,
     "at": "2026-11-30T12:00:00Z"
@@ -9,6 +10,7 @@
   {
     "symbol": "VOO",
     "name": "Vanguard S&P 500 ETF",
+    "kind": "fund",
     "price": 550.0,
     "prevClose": 549.0,
     "at": "2026-11-30T12:00:00Z"
@@ -16,6 +18,7 @@
   {
     "symbol": "AAPL",
     "name": "Apple Inc. Common Stock",
+    "kind": "stock",
     "price": 200.0,
     "prevClose": 199.0,
     "at": "2026-11-30T12:00:00Z"
@@ -23,6 +26,7 @@
   {
     "symbol": "MSFT",
     "name": "Microsoft Corporation Common Stock",
+    "kind": "stock",
     "price": 400.0,
     "prevClose": 399.0,
     "at": "2026-11-30T12:00:00Z"

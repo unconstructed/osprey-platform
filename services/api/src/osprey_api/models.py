@@ -1,6 +1,6 @@
 """Every table of the alpha. Money is integers: USD in cents (`*_cents`), coins in 1e-12 units (`*_e12`).
 
-Other agents may append tables or columns. The ledger is append-only (see ledger.py).
+Other agents may append tables (never columns: no migrations, db.py). The ledger is append-only (see ledger.py).
 """
 
 from datetime import datetime
@@ -30,7 +30,7 @@ class User(Base):
     kind: Mapped[str] = mapped_column(String(10))  # privy | device
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
-    # Unused since 2026-12-05 (customers have no risk level); kept because tables are never migrated.
+    # Unused since 2026-12-05; the stock level from the quiz lives in stock_profiles. Kept: tables are never migrated.
     risk_level: Mapped[str] = mapped_column(String(20), default="steady")
     max_per_trade_cents: Mapped[int | None] = mapped_column(Cents, default=None)  # None: no limit (the default)
     max_per_day_cents: Mapped[int | None] = mapped_column(Cents, default=None)
@@ -278,6 +278,23 @@ class FeeBudget(Base):
     __tablename__ = "fee_budgets"
     subscription_id: Mapped[str] = mapped_column(ForeignKey("subscriptions.id"), primary_key=True)
     pct: Mapped[float]  # of the strategy's money, in any 30 days
+
+
+class StockProfile(Base):
+    """A customer's stock risk level from the quiz, and God mode (docs/stocks-plan.md section 4; stocks only, decision
+    18). No row: quiz not taken, God mode never asked: Training wheels. Its own table: the alpha has no migrations, and
+    users.risk_level's default ('steady') can't say 'not taken'. God mode's state is worked out on read
+    (stocklevels.god_status)."""
+
+    __tablename__ = "stock_profiles"
+    user_key: Mapped[str] = mapped_column(ForeignKey("users.key"), primary_key=True)
+    answers: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # question id -> answer id
+    suggested: Mapped[str | None] = mapped_column(String(20))  # the quiz's level id
+    why: Mapped[str | None] = mapped_column(Text)  # the quiz's reason, as shown then
+    quiz_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    level: Mapped[str | None] = mapped_column(String(20))  # chosen level id; None: no quiz yet
+    level_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    god_asked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # None: off (never asked, cancelled, turned off)
 
 
 class ModelAccount(Base):

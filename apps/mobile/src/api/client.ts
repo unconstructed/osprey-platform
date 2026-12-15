@@ -17,13 +17,16 @@ import type {
   Prices,
   RecurringBuy,
   RiskLevel,
+  RiskLevelId,
   Rule,
   RuleTemplate,
   MarketHours,
   StockAccount,
   StockHistory,
+  StockLevels,
   StockOrder,
   StockOrderRequest,
+  StockProfile,
   StockQuote,
   Strategy,
   Subscription,
@@ -245,6 +248,20 @@ export const getBrokerStatus = () => request<BrokerStatus>('GET', '/brokers/alpa
 /** Where to send you: Alpaca's own sign-in page (paper accounts). Alpaca brings you back to the server. */
 export const startAlpacaConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/connect');
 export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/alpaca');
+
+// Your stock level and access (docs/stocks-plan.md section 4). Stocks only; these work without the Alpaca key.
+/** The quiz, the five levels for stocks and the three access tiers: the same for everyone. */
+export const getStockLevels = () => request<StockLevels>('GET', '/stocks/levels');
+/** Your stock level (null until the quiz is taken), your access and God mode. */
+export const getStockProfile = () => request<StockProfile>('GET', '/stocks/profile');
+/** Every question's answer id, by question id. Sets your stock level to what the quiz suggests (a retake too). */
+export const takeStockQuiz = (answers: Record<string, string>) => request<StockProfile>('POST', '/stocks/quiz', { answers });
+/** Any of the five levels, once the quiz is taken. */
+export const setStockLevel = (level: RiskLevelId) => request<StockProfile>('PUT', '/stocks/profile/level', { level });
+/** `typed` must read "I understand". God mode turns on 24 hours later. */
+export const askForGodMode = (typed: string) => request<StockProfile>('POST', '/stocks/profile/god-mode', { typed });
+/** Cancels God mode while it waits, or turns it off at once. */
+export const cancelGodMode = () => request<StockProfile>('DELETE', '/stocks/profile/god-mode');
 
 export const getActivity = (page: Paging = {}) => request<ActivityEntry[]>('GET', `/activity${q(page)}`);
 

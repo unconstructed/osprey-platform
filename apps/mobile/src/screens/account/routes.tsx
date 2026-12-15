@@ -6,10 +6,11 @@ import { DevToolsScreen } from './DevToolsScreen';
 import { LimitsScreen } from './LimitsScreen';
 import { LossLimitsScreen } from './LossLimitsScreen';
 import { PermissionScreen } from './PermissionScreen';
+import { StockLevelScreen } from './StockLevelScreen';
 import { TaxExportScreen } from './TaxExportScreen';
 import { WalletScreen } from './WalletScreen';
 
-// The Account tab's screens: its routes and their params. Push one from any tab with useNav().push(route).
+// The Account tab's screens: its routes and their params. Push one from any tab with useNav().push(route). Strategies pushes 'stockLevel' too.
 
 export type AccountRoute =
   | { name: 'account' }
@@ -19,6 +20,7 @@ export type AccountRoute =
   | { name: 'permission' }
   | { name: 'taxExport' }
   | { name: 'broker' }
+  | { name: 'stockLevel' }
   | { name: 'devTools' };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
@@ -30,6 +32,7 @@ export const ACCOUNT_ROUTES = {
   permission: true,
   taxExport: true,
   broker: true,
+  stockLevel: true,
   devTools: true,
 } satisfies Record<AccountRoute['name'], true>;
 
@@ -49,6 +52,8 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
       return <TaxExportScreen />;
     case 'broker':
       return <BrokerScreen />;
+    case 'stockLevel':
+      return <StockLevelScreen />;
     case 'devTools':
       return <DevToolsScreen />;
   }

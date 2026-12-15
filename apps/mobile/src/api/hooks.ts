@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useToast } from '../state/toast';
-import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, toApiError } from './client';
+import { ApiError, getAccount, getApprovals, getInbox, getStockAccount, getStockLevels, getStockProfile, toApiError } from './client';
 
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
@@ -32,6 +32,8 @@ export type ApiKey =
   | 'stockSearch'
   | 'stockQuotes'
   | 'stockHistory'
+  | 'stockLevels'
+  | 'stockProfile'
   | 'broker';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
@@ -193,6 +195,27 @@ export const useAccount = () => useApi('account', getAccount, { pollMs: POLL.acc
 /** The stock paper account (cash, holdings, market hours), refreshed every 30 seconds. Its error is 503
  * stocks_off while the server has no Alpaca key: stocks are then simply not shown. */
 export const useStockAccount = () => useApi('stocks', getStockAccount, { pollMs: POLL.account });
+/** The stocks quiz, the five levels for stocks and the three access tiers. Fetched once: they don't change. */
+export const useStockLevels = () => useApi('stockLevels', getStockLevels);
+/** setTimeout's longest wait (about 24.8 days). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+/**
+ * Your stock level and access. Not polled: God mode's status is worked out from its onAt (trade/access.ts), and
+ * while it waits, the profile is fetched once more just after it turns on, so the server's access shows too.
+ */
+export function useStockProfile() {
+  const q = useApi('stockProfile', getStockProfile);
+  const { refresh } = q;
+  const onAt = q.data?.godMode.status === 'waiting' ? q.data.godMode.onAt : null;
+  useEffect(() => {
+    if (!onAt) return;
+    const wait = Date.parse(onAt) - Date.now() + 1_000;
+    if (wait > MAX_TIMEOUT_MS) return;
+    const id = setTimeout(() => void refresh(), Math.max(0, wait));
+    return () => clearTimeout(id);
+  }, [onAt, refresh]);
+  return q;
+}
 /** Approvals waiting for a yes or no, refreshed every 20 seconds. */
 export const usePendingApprovals = () => useApi('approvals:pending', () => getApprovals('pending'), { pollMs: POLL.approvals });
 /** The inbox (newest 50), refreshed every 20 seconds. */

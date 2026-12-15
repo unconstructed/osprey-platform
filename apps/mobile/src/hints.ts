@@ -71,6 +71,14 @@ export const HINTS = {
     title: 'Open lots',
     body: 'Each buy the rule makes is a lot. A lot stays open until its stop-loss (or take-profit, if set) sells it. A rule only ever sells its own lots.',
   },
+  stockQuiz: {
+    title: 'The risk quiz',
+    body: 'Six questions about your time, savings, experience and how you’d take a fall. Osprey suggests a level for stocks; you can pick another any time. Crypto isn’t affected.',
+  },
+  stockLevel: {
+    title: 'Your stock level',
+    body: 'One of the five levels, from Cash-first to Explorer. It sets what you can buy in stocks: Cash-first and Steady hold funds on Osprey’s list only; Balanced and up add single stocks and other funds.',
+  },
 
   // Trade
   pretendMoney: {
@@ -102,6 +110,14 @@ export const HINTS = {
   permission: {
     title: 'Auto-trading permission',
     body: 'Lets Auto-trade strategies and rules swap coins for you without asking each time. Swaps only: money can never leave your wallet. It lasts 90 days, and you can turn it off any time.',
+  },
+  accessTiers: {
+    title: 'Access',
+    body: 'Training wheels keeps you to the funds on Osprey’s list, caps each holding and allows one trade a day in each. Standard adds single stocks and other funds. God mode removes Osprey’s caps, after a 24-hour wait.',
+  },
+  godMode: {
+    title: 'God mode',
+    body: 'For people who want full access: any stock or fund, leveraged ones too, with no caps. You type “I understand”, then wait 24 hours. The kill switch and your limits stay on.',
   },
   demo: {
     title: 'Demo account',

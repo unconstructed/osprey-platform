@@ -87,6 +87,8 @@ export function kindTag(e: Pick<ActivityEntry, 'kind' | 'fill'>): string {
     case 'broker_connected':
     case 'broker_disconnected':
       return 'Broker';
+    case 'god_mode':
+      return 'God mode';
     default:
       return 'Approval';
   }

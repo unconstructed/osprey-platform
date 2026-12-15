@@ -97,9 +97,10 @@ compose.yaml            postgres + api + engine-<strategy> x5, for any Linux box
 ## 5. Accounts, pools and sleeves
 
 - A **user** is a Privy user (`privy:<did>`) or, without login, a device (`device:<uuid>`). Users hold settings:
-  limits, pause state, permission. Customers have no risk level of their own (owner, 2026-12-05: the slider confused
-  more than it helped); every strategy has one. (The `users.risk_level` column stays, unused: tables are never
-  migrated.) A user has one **open account**; Reset closes it
+  limits, pause state, permission. Customers have no risk level of their own for crypto (owner, 2026-12-05: the
+  slider confused more than it helped); every crypto strategy has one. For stocks only, a short quiz sets one
+  (decisions 7 and 18; `docs/stocks-plan.md` section 4), kept in its own table, `stock_profiles`. (The
+  `users.risk_level` column stays, unused: tables are never migrated.) A user has one **open account**; Reset closes it
   and opens a new one (old rows stay; the ledger is append-only).
 - An account starts with 10,000 USD of pretend cash. Its money is split into:
   - the **free pool**: cash and coins the user trades by hand; recurring buys and rules also use it;
@@ -352,7 +353,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   `dropped`, `approval_created`, `approval_approved`, `approval_skipped`, `approval_expired`, `cash_in`, `cash_out`,
   `subscription_started`, `subscription_changed`, `subscription_stopped`, `rule_changed`,
   `permission_granted`, `permission_revoked`, `permission_expired`, `paused`, `resumed`, `limits_changed`,
-  `level_changed` (older entries only), `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
+  `level_changed` (crypto: older entries only; stocks: the quiz, retakes and stock level picks), `stock_order`,
+  `stock_buy`, `stock_sell`, `broker_connected`, `broker_disconnected`, `god_mode` (asked for, cancelled, turned off;
+  stocks; see `docs/stocks-plan.md`), `account_reset`. Every entry has a title, a detail line and, for trades, the `why`.
 - **Inbox:** in-app messages (no push in the alpha) for Auto fills, approvals waiting and expired, blocks, limit
   hits, pauses, permission expiry, completed transfers, halted strategies.
 - **Tax export:** `GET /api/tax-export.csv`: every fill with date, coin, side, quantity, price, gross, fee,
@@ -464,6 +467,9 @@ the last item you have):
 | `POST /dev/test-signal` | `{ strategy, coin, targetShare, reason? }` | `{ accepted }` (as if from the engine, for the caller's own subscriptions only) |
 | `POST /dev/finish-transfers` | | `Bank` |
 
+The stock endpoints (`/stocks/*`, `/brokers/*`) are not listed here. The risk quiz, stock level and God mode ones are
+in `docs/stocks-plan.md` section 4; the rest are in `services/api/src/osprey_api/routes/stocks.py` and `brokers.py`.
+
 ## 13. The app (phase 2)
 
 Five tabs, each with a simple in-tab stack (push and back) built on the existing shell; Demo uses the API, Live
@@ -474,7 +480,8 @@ shows the Privy wallet (web).
   bubble that switches too), approvals waiting (real `SignalCard`s: approve or
   skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
+- **Strategies:** a Crypto / Stocks switch (stocks: the quiz and your stock level; `docs/stocks-plan.md`). For
+  crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
   subscription (settings, mode, allocation, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
@@ -486,7 +493,9 @@ shows the Privy wallet (web).
   trades say "Pretend trade, no blockchain record".
 - **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,
   limits, loss limits, Pause everything / Resume, auto-trading permission (grant, revoke, expiry),
-  linked bank, tax export (web: download; phone: share), inbox, reset Demo, developer tools when `devTools`.
+  linked bank, tax export (web: download; phone: share), inbox, reset Demo, developer tools when `devTools`. For
+  stocks: the stock broker, and the stock risk level with the three access tiers and God mode (`docs/stocks-plan.md`
+  section 4).
 - API base URL: `EXPO_PUBLIC_API_URL`, else on web the same origin's `/api` (or `http://localhost:8000/api` from
   the Expo dev server on port 8081). Device id: a UUID kept in AsyncStorage. On web when logged in, send the Privy
   access token too. If the API can't be reached, say so plainly and offer Retry.

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useAccount, useApi, useInbox, useRun, useStockAccount } from '../../api/hooks';
+import { invalidateAll, useAccount, useApi, useInbox, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section, Toggle } from '../../components/ui';
@@ -13,6 +13,7 @@ import { setHintsOn, useHintsOn } from '../../state/hints';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
+import { levelLine } from '../trade/access';
 import { Readout } from '../trade/parts';
 import { stocksAreOff } from '../trade/stocks';
 import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus, resetFacts } from './logic';
@@ -31,6 +32,8 @@ export function AccountScreen() {
   const inbox = useInbox();
   const account = useAccount();
   const stocks = useStockAccount();
+  const stockProfile = useStockProfile();
+  const stockGuide = useStockLevels();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const hintsOn = useHintsOn();
@@ -47,6 +50,11 @@ export function AccountScreen() {
       : stocks.error
         ? stocks.error.message
         : 'Loading';
+
+  const stockLevelDetail =
+    stockProfile.data && stockGuide.data
+      ? levelLine(stockProfile.data, stockGuide.data)
+      : (stockProfile.error ?? stockGuide.error)?.message ?? 'Loading';
 
   const loginDetail =
     Platform.OS !== 'web'
@@ -109,6 +117,7 @@ export function AccountScreen() {
         <Card>
           <Row first label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />
           <Row label="Loss limits" detail={lossLimitsSummary(me.limits)} onPress={() => nav.push({ name: 'lossLimits' })} />
+          <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => nav.push({ name: 'stockLevel' })} />
           <Row
             label="Auto-trading permission"
             detail={perm ? perm.detail : permission.error ? permission.error.message : 'Loading'}

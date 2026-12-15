@@ -85,7 +85,7 @@ export type ActivityKind =
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
   | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset'
   | 'stock_order' | 'stock_buy' | 'stock_sell'
-  | 'broker_connected' | 'broker_disconnected';
+  | 'broker_connected' | 'broker_disconnected' | 'god_mode';
 export type ActivityEntry = {
   id: string;
   at: Iso;
@@ -290,8 +290,8 @@ export type Asset = { type: AssetType; symbol: string; name: string };
 
 /** The US stock market's hours (Alpaca's clock). An order placed while closed waits for the open. */
 export type MarketHours = { isOpen: boolean; nextOpen: Iso; nextClose: Iso };
-/** price, prevClose and at are null when the feed has no trade for it yet. */
-export type StockQuote = { symbol: string; name: string; price: number | null; prevClose: number | null; at: Iso | null };
+/** price, prevClose and at are null when the feed has no trade for it yet. `kind` decides which access tier can buy it. */
+export type StockQuote = { symbol: string; name: string; kind: StockKind; price: number | null; prevClose: number | null; at: Iso | null };
 export type StockPosition = { symbol: string; name: string; qty: number; valueUsd: Usd; avgPrice: number; price: number; gainUsd: Usd };
 /** The paper account stock orders go to: Osprey's shared Demo account ("osprey") or your own connected one ("own"). */
 export type StockAccount = {
@@ -322,3 +322,23 @@ export type StockHistory = { symbol: string; range: PriceRange; points: PricePoi
 /** Your own Alpaca paper account, connected with Alpaca's sign-in. `available` is false while the server isn't set
  * up for it. The token stays on the server. */
 export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null };
+
+// The stocks risk quiz, your stock level and the access tiers (docs/stocks-plan.md section 4). Stocks only: crypto
+// has no customer level (decision 18). These work without the Alpaca key.
+
+/** What a stock or fund is, for the access tiers: an index fund or ETF, a single stock (or any other fund), or a leveraged or inverse fund. */
+export type StockKind = 'fund' | 'stock' | 'leveraged';
+/** Access for stocks: Training wheels or Standard from your level, or God mode. */
+export type StockAccess = 'training' | 'standard' | 'god';
+/** One quiz question and its three answers, least risky first. */
+export type QuizQuestion = { id: string; text: string; answers: { id: string; text: string }[] };
+/** One of the five levels as it applies to stocks: the same names as RiskLevel, with a stocks "for who" line. */
+export type StockLevel = { id: RiskLevelId; name: string; forWho: string; access: 'training' | 'standard' };
+/** An access tier. null: no cap on a holding, or no daily count. `placeholderFields` wait for the owner's OK. */
+export type StockTier = { id: StockAccess; name: string; summary: string; kinds: StockKind[]; holdingCapPct: number | null; tradesPerDayPerHolding: number | null; placeholderFields: string[] };
+/** GET /stocks/levels: the quiz, the five levels for stocks and the three tiers. `placeholder`: the quiz and these numbers wait for the owner's OK. */
+export type StockLevels = { placeholder: boolean; quiz: QuizQuestion[]; levels: StockLevel[]; tiers: StockTier[] };
+/** God mode: off, waiting (it turns on at onAt, 24 hours after askedAt) or on. */
+export type GodMode = { status: 'off' | 'waiting' | 'on'; askedAt: Iso | null; onAt: Iso | null };
+/** GET /stocks/profile. level null: the quiz isn't taken yet (Training wheels). Stocks only: crypto has no customer level. */
+export type StockProfile = { level: RiskLevelId | null; suggested: RiskLevelId | null; why: string | null; quizAt: Iso | null; levelAt: Iso | null; access: StockAccess; godMode: GodMode };

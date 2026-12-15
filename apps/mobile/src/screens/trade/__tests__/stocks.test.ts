@@ -35,6 +35,13 @@ describe('stockOrderProblem', () => {
     expect(stockOrderProblem({ ...base, side: 'sell', usd: 150 })).toContain('You hold about $100.00');
     expect(stockOrderProblem({ ...base, side: 'sell', heldUsd: 0 })).toBe("You don't hold any yet.");
   });
+  it('refuses a locked buy first, but never a sell', () => {
+    const locked = 'Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.';
+    expect(stockOrderProblem({ ...base, usd: 0.5, locked })).toBe(locked);
+    expect(stockOrderProblem({ ...base, side: 'sell', locked })).toBeNull();
+    expect(stockOrderProblem({ ...base, side: 'sell', all: true, usd: null, locked })).toBeNull();
+    expect(stockOrderProblem({ ...base, locked: null })).toBeNull();
+  });
 });
 
 describe('balances and orders', () => {

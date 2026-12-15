@@ -1,12 +1,13 @@
 import { COIN_NAMES, type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type Strategy, type TradeCoin } from '@osprey/shared';
-import { useId, useState } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Field } from '../../components/Field';
-import { Card, Choice, Choices, PRETEND_TRADE, Row } from '../../components/ui';
+import { Card, Choice, Choices, PRETEND_TRADE, Row, Tap } from '../../components/ui';
+import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
-import { color, font, radius, shadow, text } from '../../theme';
+import { color, duration, ease, font, radius, shadow, text } from '../../theme';
 import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
@@ -36,7 +37,7 @@ export function permissionText(need: PermissionNeed): string | null {
 }
 
 /** Five bars rising left to right, lit in ink up to this level: where it sits among the five. */
-function LevelBars({ level }: { level: RiskLevelId }) {
+export function LevelBars({ level }: { level: RiskLevelId }) {
   const rank = levelRank(level);
   return (
     <View style={styles.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -53,6 +54,170 @@ export function LevelTag({ level }: { level: RiskLevelId }) {
     <View style={styles.tag} accessibilityLabel={`${LEVEL_NAMES[level]} level, ${levelRank(level) + 1} of 5`}>
       <LevelBars level={level} />
       <Text style={styles.tagText}>{LEVEL_NAMES[level]}</Text>
+    </View>
+  );
+}
+
+const GAUGE = {
+  md: { bar: 4, gap: 3, base: 6, step: 4 },
+  lg: { bar: 6, gap: 4, base: 10, step: 6 },
+} as const;
+/** The gauge's bars rise one after another, this far apart. */
+const RISE_STEP = duration.staggerStep * 2;
+
+/**
+ * The five-bar gauge, bigger than LevelBars: bars rising left to right, lit in ink up to this level. `play`: once, on
+ * mount, the bars rise into place one after another, like a reading coming up (a quick fade under reduced motion).
+ */
+export function LevelGauge({ level, size = 'md', play = false }: { level: RiskLevelId; size?: keyof typeof GAUGE; play?: boolean }) {
+  const reduced = useReducedMotion();
+  const g = GAUGE[size];
+  const rank = levelRank(level);
+  // Decided once, on mount: a later re-render never replays it.
+  const [plan] = useState(() => ({ rise: play && !reduced, fade: play && reduced }));
+  const [values] = useState(() => LEVEL_ORDER.map(() => new Animated.Value(plan.rise || plan.fade ? 0 : 1)));
+  useEffect(() => {
+    if (!plan.rise && !plan.fade) return;
+    const a = plan.fade
+      ? Animated.parallel(values.map((v) => Animated.timing(v, { toValue: 1, duration: duration.reduced, useNativeDriver: NATIVE_DRIVER })))
+      : Animated.stagger(
+          RISE_STEP,
+          values.map((v) => Animated.timing(v, { toValue: 1, duration: duration.in, easing: ease.outExpo, useNativeDriver: NATIVE_DRIVER })),
+        );
+    a.start();
+    return () => a.stop();
+  }, [plan, values]);
+  return (
+    <View
+      style={[styles.gauge, { gap: g.gap, height: g.base + 4 * g.step }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+    >
+      {LEVEL_ORDER.map((id, i) => (
+        <Animated.View key={id} style={plan.fade ? { opacity: values[i] } : [styles.gaugeRise, { transform: [{ scaleY: values[i] }] }]}>
+          <View style={[styles.bar, styles.gaugeBar, { width: g.bar, height: g.base + i * g.step }, i <= rank && styles.barOn]} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A level as a printed reading: its name, and the gauge with "Level 2 of 5". `label` goes above the name ("We
+ * suggest"). `hero`: the quiz's result, with the name big and the bars rising into place.
+ */
+export function LevelReading({ level, name, label, hero = false }: { level: RiskLevelId; name: string; label?: string; hero?: boolean }) {
+  const where = `Level ${levelRank(level) + 1} of 5`;
+  return (
+    <View style={[styles.reading, hero && styles.readingHero]}>
+      <View style={styles.grow}>
+        {label ? <Text style={text.label}>{label}</Text> : null}
+        <Text style={[hero ? [text.hero, styles.heroName] : text.heading, label ? styles.gap4 : null]} accessibilityRole="header">
+          {name}
+        </Text>
+      </View>
+      <View style={[styles.readingGauge, hero && styles.readingGaugeHero]}>
+        <LevelGauge level={level} size={hero ? 'lg' : 'md'} play={hero} />
+        <Text style={text.small}>{where}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** A small printed tag: mono capitals in a hairline box ("Standard"), or filled in ink (`inverse`) for what's yours. */
+export function PrintedTag({ label, inverse = false }: { label: string; inverse?: boolean }) {
+  return (
+    <View style={[styles.tag, inverse && styles.tagInverse]}>
+      <Text style={[styles.tagText, inverse && styles.tagTextInverse]}>{label}</Text>
+    </View>
+  );
+}
+
+/** The radio mark: a ring, and an ink dot that pops in (a little overshoot) once it's picked. */
+function RadioMark({ checked }: { checked: boolean }) {
+  const reduced = useReducedMotion();
+  const [pop] = useState(() => new Animated.Value(checked ? 1 : 0));
+  useEffect(() => {
+    if (reduced) {
+      pop.setValue(checked ? 1 : 0);
+      return;
+    }
+    const a = Animated.timing(pop, {
+      toValue: checked ? 1 : 0,
+      duration: checked ? duration.toggle : duration.press,
+      easing: checked ? ease.overshoot : ease.inSnappy,
+      useNativeDriver: NATIVE_DRIVER,
+    });
+    a.start();
+    return () => a.stop();
+  }, [checked, reduced, pop]);
+  return (
+    <View style={[styles.radio, checked && styles.radioOn]}>
+      <Animated.View style={[styles.radioDot, { opacity: pop, transform: [{ scale: pop }] }]} />
+    </View>
+  );
+}
+
+/**
+ * One of a few choices, as a full-width row with a radio mark: a quiz answer, a level. Stack them in a Card inside a
+ * View with accessibilityRole "radiogroup". The picked one gets an ink rule down its left edge and a faint ink wash.
+ * `tag`: a short printed tag on the right ("Standard"); `lead`: a small mark before the label (a level's bars).
+ */
+export function OptionRow({
+  label,
+  detail,
+  tag,
+  lead,
+  checked,
+  onPress,
+  disabled = false,
+  first = false,
+}: {
+  label: string;
+  detail?: string;
+  tag?: string;
+  lead?: ReactNode;
+  checked: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+  /** The first row in its card has no rule above it. */
+  first?: boolean;
+}) {
+  return (
+    <Tap
+      onPress={onPress}
+      disabled={disabled}
+      feedback="highlight"
+      haptic="select"
+      insetRing
+      accessibilityRole="radio"
+      accessibilityState={{ checked, selected: checked }}
+      aria-checked={checked}
+      accessibilityLabel={[label, detail, tag].filter(Boolean).join('. ')}
+      style={[styles.option, !!detail && styles.optionTall, !first && styles.optionRule, disabled && styles.optionOff]}
+    >
+      {checked ? <View pointerEvents="none" style={styles.optionOn} /> : null}
+      <RadioMark checked={checked} />
+      <View style={styles.grow}>
+        <View style={styles.optionHead}>
+          {lead}
+          <Text style={[text.name, styles.grow]}>{label}</Text>
+          {tag ? <PrintedTag label={tag} /> : null}
+        </View>
+        {detail ? <Text style={[text.fine, styles.gap4]}>{detail}</Text> : null}
+      </View>
+    </Tap>
+  );
+}
+
+/** A printed readout on a sunk strip: a few short labels, each over its value ("Questions" over "6"). */
+export function ReadoutStrip({ cells, style }: { cells: readonly { label: string; value: string }[]; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.strip, style]}>
+      {cells.map((c, i) => (
+        <Cell key={c.label} first={i === 0} label={c.label} value={c.value} />
+      ))}
     </View>
   );
 }
@@ -463,9 +628,20 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   tagText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
+  tagInverse: { backgroundColor: color.ink, borderColor: color.ink },
+  tagTextInverse: { color: color.onDisplay },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 },
   bar: { width: 2, backgroundColor: color.chartDim, opacity: 0.5 },
   barOn: { backgroundColor: color.ink, opacity: 1 },
+  gauge: { flexDirection: 'row', alignItems: 'flex-end' },
+  // Each bar grows up from the baseline.
+  gaugeRise: { transformOrigin: 'bottom' },
+  gaugeBar: { borderRadius: 1 },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  readingHero: { alignItems: 'flex-end' },
+  readingGauge: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  readingGaugeHero: { flexDirection: 'column', alignItems: 'flex-end', gap: 8, paddingBottom: 8 },
+  heroName: { color: color.ink },
   // A 44 pt target around the ruler, without moving it.
   mixBar: { height: 12, marginTop: 6, borderRadius: 6, flexDirection: 'row', overflow: 'hidden', backgroundColor: color.sunk, boxShadow: shadow.inset },
   mixPart: { flexBasis: 0, borderRightWidth: 1, borderRightColor: color.surface },
@@ -478,5 +654,17 @@ const styles = StyleSheet.create({
   cellRule: { borderLeftWidth: 1, borderLeftColor: color.line },
   lines: { gap: 8 },
   line: { flexDirection: 'row', gap: 12 },
+  // 52 pt or taller: a big, easy target for a quiz answer.
+  option: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // With a detail under the label, the mark lines up with the label's line, not the middle of the row.
+  optionTall: { alignItems: 'flex-start' },
+  optionRule: { borderTopWidth: 1, borderTopColor: color.line },
+  optionOff: { opacity: 0.45 },
+  // The picked row: an ink rule down the left edge over a faint ink wash (a tint of ink, not a new colour).
+  optionOn: { ...StyleSheet.absoluteFill, backgroundColor: color.inkWash, borderLeftWidth: 3, borderLeftColor: color.ink },
+  optionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  radio: { width: 20, height: 20, marginVertical: 2, borderRadius: 10, borderWidth: 1.5, borderColor: color.ink2, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: color.ink, borderWidth: 2 },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.ink },
   bullet: { width: 20, paddingTop: 4 },
 });

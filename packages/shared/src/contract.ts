@@ -6,7 +6,8 @@
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  BrokerStatus, StockAccount, StockOrder, StockQuote, MarketHours, Subscription, TradeResponse,
+  BrokerStatus, StockAccount, StockLevels, StockOrder, StockProfile, StockQuote, MarketHours, Subscription,
+  TradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -33,8 +34,10 @@ import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
 import broker from '../fixtures/api/broker.json';
 import stockAccount from '../fixtures/api/stock-account.json';
+import stockLevels from '../fixtures/api/stock-levels.json';
 import stockMarket from '../fixtures/api/stock-market.json';
 import stockOrders from '../fixtures/api/stock-orders.json';
+import stockProfile from '../fixtures/api/stock-profile.json';
 import stockSearch from '../fixtures/api/stock-search.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
@@ -107,3 +110,7 @@ stockSearch satisfies Wide<StockQuote[]>;
 true satisfies NoExtra<typeof stockSearch, StockQuote[]>;
 broker satisfies Wide<BrokerStatus>;
 true satisfies NoExtra<typeof broker, BrokerStatus>;
+stockLevels satisfies Wide<StockLevels>;
+true satisfies NoExtra<typeof stockLevels, StockLevels>;
+stockProfile satisfies Wide<StockProfile>;
+true satisfies NoExtra<typeof stockProfile, StockProfile>;

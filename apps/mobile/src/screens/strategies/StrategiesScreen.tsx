@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi } from '../../api/hooks';
+import { invalidate, useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Segmented, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
@@ -19,15 +19,20 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
+import { MARKETS, type Market } from '../trade/stocks';
 import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
 import { LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { StrategyCardsSkeleton } from './skeletons';
+import { StockStrategiesPanel } from './StockStrategiesPanel';
 
 type Filter = 'all' | RiskLevelId;
 
 const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
 
-/** Your running strategies, the strategy cards (with a level filter), your own mix and your rules. */
+/**
+ * Your running strategies, the strategy cards (with a level filter), your own mix and your rules. A Crypto / Stocks
+ * switch on top shows stocks instead (StockStrategiesPanel): your stock level from the quiz, and later stock mixes.
+ */
 export function StrategiesScreen() {
   const { me, refreshMe } = useSession();
   const nav = useNav();
@@ -38,16 +43,25 @@ export function StrategiesScreen() {
   const permission = useApi('permission', api.getPermission);
   const paused = me.pause.paused;
   const [filter, setFilter] = useState<Filter>('all');
+  const [market, setMarket] = useState<Market>('crypto');
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
-  // Pull to refresh (phones): everything on the page asks again.
+  // Pull to refresh (phones): everything on the side shown asks again. The Stocks side's own reads (shared by key).
+  const stockQueries = [
+    useApi(market === 'stocks' ? 'stockProfile' : null, api.getStockProfile),
+    useApi(market === 'stocks' ? 'stockLevels' : null, api.getStockLevels),
+  ];
   const queries = [levels, strategies, subs, rules, permission];
   const refresh = usePullToRefresh(
     () => {
+      if (market === 'stocks') {
+        void invalidate('stockProfile', 'stockLevels', 'stocks');
+        return;
+      }
       for (const q of queries) void q.refresh();
       void refreshMe();
     },
-    queries.some((q) => q.refreshing),
+    (market === 'stocks' ? stockQueries : queries).some((q) => q.refreshing),
   );
   // Osprey unreachable, or several lists failed: one message with one Try again (the shell's pill, or the banner
   // below) and each section a quiet "Not loaded." instead of its own box.
@@ -57,6 +71,10 @@ export function StrategiesScreen() {
 
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
+      <Segmented options={MARKETS} value={market} onChange={setMarket} accessibilityLabel="Crypto or stocks" style={styles.switch} />
+      {market === 'stocks' ? <StockStrategiesPanel /> : null}
+      {market === 'crypto' ? (
+      <>
       {quiet && !offline ? (
         <View style={styles.banner}>
           <ErrorBox
@@ -177,6 +195,8 @@ export function StrategiesScreen() {
           }}
         </Loaded>
       </Section>
+      </>
+      ) : null}
     </ScreenFrame>
   );
 }
@@ -266,6 +286,7 @@ function StrategyCard({ strategy: s, level, onOpen }: { strategy: Strategy; leve
 }
 
 const styles = StyleSheet.create({
+  switch: { marginBottom: 8 },
   banner: { marginBottom: 16 },
   chips: { marginBottom: 8 },
   filter: { marginBottom: 16 },

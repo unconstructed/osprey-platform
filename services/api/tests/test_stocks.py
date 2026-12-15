@@ -5,11 +5,18 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import httpx
-from conftest import ADMIN_TOKEN, Env, save_fixture
+import pytest
+from conftest import ADMIN_TOKEN, QUIZ_EXPERIENCED, Env, save_fixture, take_quiz
 from fastapi.testclient import TestClient
 
 from osprey_api import scheduler, stocks
 from osprey_api.alpaca import PAPER_URL, AlpacaBroker, AlpacaMarket, key_headers
+
+
+@pytest.fixture(autouse=True)
+def _standard_access(user: TestClient) -> None:
+    """Standard access (the quiz's Explorer), so these tests can buy a single stock (test_stock_levels.py)."""
+    take_quiz(user, QUIZ_EXPERIENCED)
 
 
 def buy(user: TestClient, symbol: str = "AAPL", usd: float = 50, **kw: object) -> httpx.Response:
@@ -32,6 +39,7 @@ def test_off_without_a_key(env: Env, user: TestClient) -> None:
 def test_search_quotes_and_market(env: Env, user: TestClient) -> None:
     popular = user.get("/api/stocks/search").json()
     assert [s["symbol"] for s in popular] == ["SPY", "VOO", "AAPL", "MSFT"]  # funds first
+    assert [s["kind"] for s in popular] == ["fund", "fund", "stock", "stock"]  # for the access tiers
     save_fixture("stock-search", popular)
     assert [s["symbol"] for s in user.get("/api/stocks/search", params={"q": "aa"}).json()] == ["AA", "AAPL"]
     assert [s["symbol"] for s in user.get("/api/stocks/search", params={"q": "vanguard"}).json()] == ["VOO"]

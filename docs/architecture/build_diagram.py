@@ -22,7 +22,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-CHECKED = '2026-12-04'
+CHECKED = '2026-12-14'
 
 BUILT, PARTLY, PLANNED = 'built', 'partly', 'planned'
 
@@ -142,10 +142,10 @@ GROUPS = [
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
     G('screens', 'device', 'Screens', 'the five tabs, all on the API', (1.25, 3.55, 11.0, 1.75), 5, [
         I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals, automations', BUILT),
-        I('scr_strategies', 'Strategies', 'strategy cards by level, subscribe, your own mix, rules', BUILT),
-        I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell at live prices, recurring buys, the bank', BUILT),
+        I('scr_strategies', 'Strategies', 'Crypto / Stocks: strategy cards, your own mix, rules; the stocks quiz', BUILT),
+        I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell, recurring buys, the bank; stocks by access', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
-        I('scr_account', 'Account', 'limits, pause, permission, stock broker, tax export; the wallet (web)', BUILT),
+        I('scr_account', 'Account', 'limits, pause, permission, stock broker and level, God mode; wallet (web)', BUILT),
     ]),
     G('appstate', 'device', 'App state', 'what the app keeps while it runs', (1.25, 5.5, 11.0, 1.75), 4, [
         I('st_api', 'API client', 'every request carries the device ID; on the web, also the Privy token', BUILT),
@@ -218,7 +218,7 @@ GROUPS = [
     G('api', 'customer', 'App API', "services/api: Python (FastAPI); the app's only way in",
       (1.25, 12.95, 7.0, 3.75), 3, [
           I('api_auth', 'Login check', 'the Privy token, checked on every request; or a device ID for Demo', BUILT),
-          I('api_portfolio', 'Portfolio and trades', 'account, coins, stocks (broker plug), Activity', BUILT),
+          I('api_portfolio', 'Portfolio and trades', 'coins, stocks (broker plug, access), Activity', BUILT),
           I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
           I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
           I('api_approvals', 'Approvals', 'approve or skip; every check runs again first', BUILT),
@@ -324,7 +324,7 @@ GROUPS = [
         I('db_snapshots', 'value_snapshots', 'account value every 5 minutes and after each trade', BUILT,
           store=True),
         I('db_platform', 'platform_settings', 'kill switch, halted strategies', BUILT, store=True),
-        I('db_stock_orders', 'stock_orders', 'and broker_connections (tokens, encrypted)',
+        I('db_stock_orders', 'stock_orders', 'broker_connections (encrypted), stock_profiles (quiz, level)',
           BUILT, store=True),
     ]),
     G('pg_trading', 'postgres', 'Trading', '', (8.35, 22.75, 3.9, 5.6), 2, [

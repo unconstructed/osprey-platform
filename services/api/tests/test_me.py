@@ -17,8 +17,10 @@ def test_me_defaults(user: TestClient) -> None:
     save_fixture("me", me)
 
 
-def test_there_is_no_customer_risk_level_to_set(user: TestClient) -> None:  # owner, 2026-12-05
+def test_crypto_has_no_customer_risk_level(user: TestClient) -> None:
+    # (owner, 2026-12-05; stocks have one from the quiz since decisions 7 and 18: test_stock_levels.py)
     assert user.put("/api/me/risk-level", json={"level": "bold"}).status_code in (404, 405)
+    assert "riskLevel" not in user.get("/api/me").json()
 
 
 def test_limits(user: TestClient) -> None:

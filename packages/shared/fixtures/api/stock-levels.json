@@ -1,0 +1,189 @@
+{
+  "placeholder": true,
+  "quiz": [
+    {
+      "id": "drop",
+      "text": "If your stocks fell 20% in a month, what would you do?",
+      "answers": [
+        {
+          "id": "sell",
+          "text": "Sell, so it can\u2019t fall further"
+        },
+        {
+          "id": "wait",
+          "text": "Wait for it to come back"
+        },
+        {
+          "id": "buy_more",
+          "text": "Buy more while it\u2019s cheaper"
+        }
+      ]
+    },
+    {
+      "id": "when",
+      "text": "When might you need this money?",
+      "answers": [
+        {
+          "id": "year",
+          "text": "Within a year"
+        },
+        {
+          "id": "few_years",
+          "text": "In 1 to 5 years"
+        },
+        {
+          "id": "later",
+          "text": "Not for 5 years or more"
+        }
+      ]
+    },
+    {
+      "id": "experience",
+      "text": "Have you put money in stocks or funds before?",
+      "answers": [
+        {
+          "id": "none",
+          "text": "No, this is my first time"
+        },
+        {
+          "id": "funds",
+          "text": "Yes, in funds or a retirement plan"
+        },
+        {
+          "id": "stocks",
+          "text": "Yes, and I\u2019ve picked single stocks myself"
+        }
+      ]
+    },
+    {
+      "id": "income",
+      "text": "How steady is your income?",
+      "answers": [
+        {
+          "id": "unsteady",
+          "text": "Not steady right now"
+        },
+        {
+          "id": "mostly",
+          "text": "Mostly steady"
+        },
+        {
+          "id": "steady",
+          "text": "Steady, with some left over each month"
+        }
+      ]
+    },
+    {
+      "id": "savings",
+      "text": "How much of your savings would this be?",
+      "answers": [
+        {
+          "id": "most",
+          "text": "More than half"
+        },
+        {
+          "id": "some",
+          "text": "A quarter to a half"
+        },
+        {
+          "id": "little",
+          "text": "Less than a quarter"
+        }
+      ]
+    },
+    {
+      "id": "goal",
+      "text": "What matters most to you with this money?",
+      "answers": [
+        {
+          "id": "keep",
+          "text": "Not losing what I put in"
+        },
+        {
+          "id": "grow",
+          "text": "Growing it, with some ups and downs"
+        },
+        {
+          "id": "most",
+          "text": "The most growth, even with big falls"
+        }
+      ]
+    }
+  ],
+  "levels": [
+    {
+      "id": "cash-first",
+      "name": "Cash-first",
+      "forWho": "For people who may need this money soon and want to keep most of it safe.",
+      "access": "training"
+    },
+    {
+      "id": "steady",
+      "name": "Steady",
+      "forWho": "For people starting out who want steady growth and can accept moderate falls.",
+      "access": "training"
+    },
+    {
+      "id": "balanced",
+      "name": "Balanced",
+      "forWho": "For people with some experience who accept bigger swings for more growth.",
+      "access": "standard"
+    },
+    {
+      "id": "bold",
+      "name": "Bold",
+      "forWho": "For people who can wait years and ride out large falls.",
+      "access": "standard"
+    },
+    {
+      "id": "explorer",
+      "name": "Explorer",
+      "forWho": "For experienced people who want the most growth, even with big falls.",
+      "access": "standard"
+    }
+  ],
+  "tiers": [
+    {
+      "id": "training",
+      "name": "Training wheels",
+      "summary": "Only the index funds on Osprey\u2019s list (like SPY, VOO and BND), at most 50% of your stock money in any one, and one trade a day in each.",
+      "kinds": [
+        "fund"
+      ],
+      "holdingCapPct": 50,
+      "tradesPerDayPerHolding": 1,
+      "placeholderFields": [
+        "holdingCapPct",
+        "tradesPerDayPerHolding",
+        "kinds"
+      ]
+    },
+    {
+      "id": "standard",
+      "name": "Standard",
+      "summary": "Single stocks and other funds too, with no cap on a holding and no daily count. Not leveraged or inverse funds.",
+      "kinds": [
+        "fund",
+        "stock"
+      ],
+      "holdingCapPct": null,
+      "tradesPerDayPerHolding": null,
+      "placeholderFields": [
+        "kinds"
+      ]
+    },
+    {
+      "id": "god",
+      "name": "God mode",
+      "summary": "Any stock or fund the broker offers, leveraged and inverse funds too, with no caps. Never margin, options or shorting.",
+      "kinds": [
+        "fund",
+        "stock",
+        "leveraged"
+      ],
+      "holdingCapPct": null,
+      "tradesPerDayPerHolding": null,
+      "placeholderFields": []
+    }
+  ]
+}

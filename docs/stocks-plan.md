@@ -1,7 +1,8 @@
 # Stocks plan
 
 How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
-Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
+Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2), and the risk quiz with the five
+levels for stocks and the three access tiers (step 3). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
 real money.
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
@@ -45,11 +46,11 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 | Tab | What changes |
 |---|---|
 | **Home** | One total across crypto, stocks and cash. Built for Demo: crypto Demo plus the stock paper account, split on tap; a Crypto / Stocks switch on Holdings. A Crypto / Stocks / Cash switch shows that part's holdings. Stocks show market open or closed. Stock approvals ("Steady mix wants to rebalance") sit with the crypto ones. |
-| **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. |
-| **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. |
+| **Strategies** | A Crypto / Stocks switch. Stocks lists: the quiz banner (until taken), the suggested Osprey mix for the customer's level with Test it first, the five Osprey mixes, Your own stock mix, Your stock rules, and In the lab. Built (step 3): the switch, the quiz banner and your stock level; the mixes wait for step 4. |
+| **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. Built (steps 1 and 3). |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
 | **Activity** | Stock trades listed with crypto ones, marked by market. |
-| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then a 24-hour wait), limits, and the tax export with stock trades. |
+| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then a 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the stock broker card, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
 
 **First time in Stocks:** a short quiz (about 6 questions) → "We suggest Steady" → the suggested mix with Test it
 first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper
@@ -125,7 +126,7 @@ Nautilus never talks to a broker. Every trade passes the API's one safety gate, 
 A short quiz (time horizon, how the customer would react to a large drop, experience, how much of their savings this
 is) suggests one of five levels. The customer can choose a different level; Osprey only suggests. The quiz can be
 retaken once a year or at any time; a change of level moves money gradually over a few weeks, never in one jump.
-(The unused `users.risk_level` column can hold it.)
+(Kept in its own table, `stock_profiles`: `users.risk_level`'s default can't say "not taken".)
 
 The five levels reuse the crypto strategies' names, so customers see one scale: **Cash-first, Steady, Balanced, Bold,
 Explorer**.
@@ -141,6 +142,51 @@ Explorer**.
 **Unlocking God mode:** a plain-English warning, the customer types "I understand", then a 24-hour wait. Always on,
 even in God mode: the kill switch, fee-guard warnings and the broker's own limits. Never at first: margin, options,
 shorting.
+
+### Built in step 3 (placeholders marked)
+
+- **Endpoints** (under `/api`; they describe the customer, so they work without the Alpaca key):
+  `GET /stocks/levels` (the quiz, the five levels for stocks and the three tiers; no login needed),
+  `GET /stocks/profile` (your level, the quiz's suggestion and why, your access, God mode),
+  `POST /stocks/quiz` (`{ answers }`: scores them and sets your level to the suggestion, a retake too),
+  `PUT /stocks/profile/level` (`{ level }`: any of the five, once the quiz is taken),
+  `POST /stocks/profile/god-mode` (`{ typed }`: "I understand", then 24 hours) and
+  `DELETE /stocks/profile/god-mode` (cancels it while it waits, or turns it off at once). Code:
+  `services/api/src/osprey_api/stocklevels.py` and `routes/stock_levels.py`.
+- **Access from the level:** no quiz yet, Cash-first and Steady are Training wheels; Balanced, Bold and Explorer are
+  Standard. God mode needs no quiz and overrides both once it is on (worked out on each read, no job). Search and
+  quotes say whether each symbol is a fund, a single stock or a leveraged fund.
+- **Enforced today, on hand stock orders** (`stocks.place`, after the kill switch):
+  - Training wheels buys only the index funds on Osprey's list (any other fund counts as a single stock), and a buy
+    may not take one holding past 50% of the stock account's value; buys still waiting for the broker count. It
+    allows one trade a day in each holding: buys and sells, counted over the New York day (orders Alpaca refused or
+    never got don't count). An order still waiting for the market to open counts until it fills, whatever its day,
+    so orders queued on different nights can't stack up for one open; one whose answer was lost counts until the
+    broker confirms it, and the customer is told it is still being checked. Before counting, the API brings the
+    customer's orders up to date with the broker.
+  - Standard adds single stocks and every other fund, with no cap on a holding and no daily count.
+  - Leveraged and inverse funds need God mode. God mode removes only Osprey's caps.
+  - Sells are never locked, so nobody is trapped in a holding when their access drops.
+  - Kept in every tier, God mode too: the kill switch, the customer's own limits, cash only and no shorting.
+  - An order these checks refuse never reaches Alpaca and is not in Activity.
+- **Activity:** the quiz and level changes show as Level; God mode asked for, cancelled and turned off show as God
+  mode. Crypto is unchanged (decision 18), and Reset Demo leaves the stock level alone.
+- **Not yet (step 4):** Approve each trade, Auto-trade, the pause on a fall, and moving money gradually after a level
+  change. Nothing trades stocks on its own before the stock mixes.
+- **Placeholders** for the owner's OK, marked in the data (`placeholder`, `placeholderFields`), never in the app:
+  - the six questions and their points;
+  - the score bands (0–3 Cash-first, 4–6 Steady, 7–8 Balanced, 9–10 Bold, 11–12 Explorer);
+  - the safety caps (need the money within a year: at most Cash-first; would sell after a 20% fall, first time, or
+    more than half your savings: at most Steady);
+  - the why and for-who lines;
+  - the 50% cap and one trade a day;
+  - the hand-made lists of 35 index funds and 38 leveraged or inverse funds, plus names that say so: a word such as
+    "Inverse", "Leveraged" or "Bear", a multiple from 1X to 5X ("1.5X", "-1X"), or a name starting "ProShares
+    Ultra" or "ProShares Short". Any fund not on the fund list counts as a single stock.
+- **In Demo** Osprey's one shared paper account holds every Demo customer's shares, so the 50% cap counts only your
+  own orders' shares (and your buys still waiting), against the shared account's value. On a customer's own
+  connected account it counts that account's holding. (Sells on the shared account still check only the shared
+  holding: per-customer books are a step 4 question.)
 
 ## 5. Osprey stock mixes
 
@@ -314,7 +360,7 @@ rough.
 |---|---|---|
 | 1 | **Stocks in Demo on Osprey's Alpaca paper account** (built, PR 1; owner's plan of 2026-12-14): coins become assets; the broker plug with an Alpaca adapter; stock prices, search and market hours from Alpaca; a stock's page with Buy / Sell in dollars; holdings and cash from Alpaca; stock trades in Activity; a stock broker card in Account | 700k–1.2M for steps 1 and 2 |
 | 2 | **Each customer connects their own Alpaca paper account** (built, PR 2): Alpaca's sign-in (paper), connect, status, disconnect in Account; the token encrypted on the server | (with step 1) |
-| 3 | Risk quiz, the five levels and the three access tiers | 200–300k |
+| 3 | **Risk quiz, the five levels and the three access tiers** (built, PR 3): the quiz, your stock level and God mode in Strategies and Account; access checked on every hand stock order (section 4) | 200–300k |
 | 4 | Osprey stock mixes (placeholder numbers) and Your own stock mix, in Nautilus, with Test it first | 400–700k |
 | 5 | The five rules for stocks, in Nautilus | 400–600k |
 | 6 | Rule builder | 500–800k |
@@ -328,13 +374,20 @@ About **2.9–4.7M tokens** in all.
 plus the data subscription.
 
 **Where things stand (2026-12-14):** the lab's Phase 0 brief is approved and merged; the lab is widening its
-multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 and 2 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 3, the risk quiz, is next on the owner's OK.
+multi-asset runner to any assets (`docs/stocks/runner-plan.md` in the lab). App steps 1 to 3 are built (step 2's sign-in needs the owner's Alpaca OAuth app: `deploy/devbox/README.md`); step 4, the stock mixes, is next on the owner's OK.
+
+**A change for Demo users since step 3:** anyone who hasn't taken the quiz has Training wheels, so a buy of a single
+stock (AAPL, say) that worked before is refused until they take the quiz and pick Balanced or higher, or turn on
+God mode. Stocks they already hold stay, and they can still sell them.
 
 **Follow-ups from step 1:** the **staging copy** (decision 13) is left out: a second copy of the stack, with its six
 engines, does not fit the dev box's 2 GB of memory next to the first, so it needs a bigger box (a cost: owner's OK)
-or a staging copy without engines. Not yet in the app: Strategies' Stocks section (waits for step 4), stock trades
+or a staging copy without engines. Not yet in the app: Strategies' stock mixes (wait for step 4), stock trades
 in the tax export, the chart's stock part on Home (the chart and its change are crypto only), cancelling an order
 that waits for the open, and loss limits counting stocks.
+
+**Follow-ups from step 3:** Training wheels' Approve each trade and its pause on a fall arrive with step 4 (nothing
+trades stocks on its own before it); so does moving money gradually after a level change.
 
 ## 12. Things that need the owner's OK (money or risk)
 
