@@ -1,4 +1,6 @@
-"""Coins and the five risk levels (packages/shared/risk-levels.json), ordered by how much risk."""
+"""The featured coins (packages/shared/coins.json) and the five risk levels (packages/shared/risk-levels.json), ordered
+by how much risk. Demo trades every coin Coinbase prices in dollars (prices.py learns that list at runtime); the
+featured coins are what strategies and risk levels offer, and the fallback when Coinbase's list can't be read."""
 
 import json
 from collections.abc import Mapping
@@ -8,12 +10,15 @@ from typing import Any
 
 from osprey_strategies import StrategySpec, own_mix
 
-# Same as COINS in packages/shared/src/index.ts (a test keeps them equal).
-COINS = ("BTC", "ETH", "USDC", "SOL", "XRP", "DOGE", "ADA", "LINK", "AVAX", "LTC", "AAVE", "UNI", "AERO")
-CASH = "USDC"
-TRADE_COINS = tuple(c for c in COINS if c != CASH)
+SHARED = Path(__file__).resolve().parents[4] / "packages" / "shared"
+LEVELS_FILE = SHARED / "risk-levels.json"
+_COINS_FILE = json.loads((SHARED / "coins.json").read_text())
 
-LEVELS_FILE = Path(__file__).resolve().parents[4] / "packages" / "shared" / "risk-levels.json"
+# The featured coins, read from the same file as COINS in packages/shared/src/index.ts.
+COINS: tuple[str, ...] = tuple(c["coin"] for c in _COINS_FILE["coins"])
+COIN_NAMES: dict[str, str] = {c["coin"]: c["name"] for c in _COINS_FILE["coins"]}
+CASH: str = _COINS_FILE["cash"]
+TRADE_COINS = tuple(c for c in COINS if c != CASH)
 
 
 @cache

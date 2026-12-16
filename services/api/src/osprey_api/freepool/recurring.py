@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, risklevels, scheduler
+from .. import accounts, ledger, prices, scheduler
 from ..errors import bad_request, not_found
 from ..models import Account, CatchUp, RecurringBuy, User, iso
 from ..money import MAX_AMOUNT_CENTS, MIN_ORDER_CENTS, usd
@@ -80,7 +80,7 @@ def get_own(session: Session, user: User, rb_id: str) -> RecurringBuy:
 def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None, hour_utc: int | None,
               mode: str, new_coin: bool = True) -> tuple[int | None, int | None]:
     """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None). Any coin we trade."""
-    if coin not in risklevels.TRADE_COINS:
+    if not prices.tradable(coin):
         raise bad_request("unknown_coin", "That coin can't be bought here.")
     if accounts.is_real(user.key) and not real_coins.is_tradable(coin):
         raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now.")

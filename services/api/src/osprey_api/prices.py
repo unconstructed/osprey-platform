@@ -1,29 +1,41 @@
-"""Live prices: quotes every 15 s and 5-minute candles from Coinbase's free public feed, behind an injectable feed.
-Also each coin's price history over a day, week, month or year for the app's charts, fetched when asked and kept a
-while.
+"""Live prices from Coinbase's free public data, behind an injectable feed.
 
-Everything is in memory; candles are backfilled from Coinbase at start. Tests inject a fake feed.
+- Every 15 s one call lists every spot product on Coinbase (Advanced Trade's public products endpoint: no key) with
+  its last price. The online <COIN>-USD markets are the coins Demo trades (with Coinbase's name for each), and their
+  prices are the quotes. A failed call keeps the last list and quotes; until the first list arrives the featured
+  coins (packages/shared/coins.json) stand in.
+- 5-minute candles (Coinbase Exchange, one coin a call) only for the coins that need them: the featured coins and any
+  coin a rule reads. A coin's history over a day, week, month or year for the app's charts is fetched when asked
+  and kept a while.
+
+Everything is in memory. Tests inject a fake feed.
 """
 
 import logging
+import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
-from typing import Protocol
+from decimal import Decimal, InvalidOperation
+from typing import Any, Protocol
 
 import httpx
 
 from . import scheduler
-from .risklevels import CASH, TRADE_COINS
+from .risklevels import CASH, COIN_NAMES, TRADE_COINS
 
 log = logging.getLogger(__name__)
 
-COINBASE = "https://api.exchange.coinbase.com"
+COINBASE = "https://api.exchange.coinbase.com"  # candles, one coin a call
+PRODUCTS = "https://api.coinbase.com/api/v3/brokerage/market/products"  # every product and its price, one call
+PAGE = 250  # products asked per page; pages are read until one comes back short
+MAX_PAGES = 20
 STALE_SECONDS = 90
 BAR_SECONDS = 300
 OFFLINE = "Live prices are offline, so nothing was traded."
+_SYMBOL = re.compile(r"^[A-Z0-9]{1,15}$")
 # A chart's ranges: how far back, the seconds between points (Coinbase allows 60, 300, 900, 3600, 21600 and 86400)
 # and how long a fetched history is kept before Coinbase is asked again.
 HISTORY_RANGES: dict[str, tuple[int, int, int]] = {
@@ -41,6 +53,15 @@ class Quote:
 
 
 @dataclass(frozen=True)
+class Listing:
+    """One coin Coinbase trades against US dollars, with its last price."""
+
+    coin: str
+    name: str
+    price: Decimal
+
+
+@dataclass(frozen=True)
 class Candle:
     """One bar (5 minutes unless asked otherwise); `t` is its start in unix seconds (same fields as
     osprey_strategies.base.Bar)."""
@@ -53,66 +74,141 @@ class Candle:
 
 
 class PriceFeed(Protocol):
-    def quote(self, coin: str) -> Decimal: ...
+    def listings(self) -> list[Listing]: ...
 
     def candles(self, coin: str, start: datetime, end: datetime, granularity: int = BAR_SECONDS) -> list[Candle]: ...
 
 
+def usd_listings(products: list[dict[str, Any]]) -> list[Listing]:
+    """The online spot <COIN>-USD products that trade, from Coinbase's product list (the cash and any product without
+    a positive price left out)."""
+    out: dict[str, Listing] = {}
+    for p in products:
+        if not isinstance(p, dict) or str(p.get("quote_currency_id", "")).upper() != "USD":
+            continue
+        if str(p.get("product_type", "SPOT")).upper() != "SPOT" or str(p.get("status", "")).lower() != "online":
+            continue
+        if p.get("is_disabled") or p.get("trading_disabled") or p.get("cancel_only"):
+            continue
+        coin = str(p.get("base_currency_id", "")).upper()
+        if not _SYMBOL.match(coin) or coin == CASH or p.get("product_id") != f"{coin}-USD":
+            continue
+        try:
+            price = Decimal(str(p.get("price", "")))
+        except InvalidOperation:
+            continue
+        if not price.is_finite() or price <= 0:
+            continue
+        out[coin] = Listing(coin, str(p.get("base_name") or coin).strip() or coin, price)
+    return list(out.values())
+
+
 class CoinbaseFeed:
     def __init__(self, client: httpx.Client | None = None) -> None:
-        self.client = client or httpx.Client(base_url=COINBASE, timeout=10, headers={"User-Agent": "osprey-alpha"})
+        self.client = client or httpx.Client(timeout=10, headers={"User-Agent": "osprey-alpha"})
 
-    def quote(self, coin: str) -> Decimal:
-        r = self.client.get(f"/products/{coin}-USD/ticker")
-        r.raise_for_status()
-        return Decimal(str(r.json()["price"]))
+    def listings(self) -> list[Listing]:
+        """Every online <COIN>-USD spot market and its price: one call a page (Coinbase caches these for a second)."""
+        products: dict[str, dict[str, Any]] = {}
+        for page in range(MAX_PAGES):
+            r = self.client.get(PRODUCTS, params={"product_type": "SPOT", "limit": PAGE, "offset": page * PAGE})
+            r.raise_for_status()
+            got = [p for p in r.json().get("products") or [] if isinstance(p, dict)]
+            new = {str(p.get("product_id")): p for p in got if str(p.get("product_id")) not in products}
+            products |= new
+            if len(got) < PAGE or not new:  # the last page, or a page that repeats (offset not honoured)
+                break
+        return usd_listings(list(products.values()))
 
     def candles(self, coin: str, start: datetime, end: datetime, granularity: int = BAR_SECONDS) -> list[Candle]:
         time.sleep(0.15)  # stay well under Coinbase's public rate limit
-        r = self.client.get(f"/products/{coin}-USD/candles", params={
+        r = self.client.get(f"{COINBASE}/products/{coin}-USD/candles", params={
             "granularity": granularity, "start": start.isoformat(), "end": end.isoformat()})
         r.raise_for_status()
         # rows: [time, low, high, open, close, volume], newest first
         return sorted((Candle(int(t), float(o), float(h), float(lo), float(c)) for t, lo, h, o, c, _v in r.json()),
                       key=lambda b: b.t)
 
+    def quoter(self) -> Callable[[str], Decimal]:
+        """A coin's price on Coinbase, for the owner's command-line checks: the list is read once, on the first ask;
+        a coin it doesn't hold raises KeyError."""
+        got: dict[str, Decimal] = {}
+
+        def quote(coin: str) -> Decimal:
+            if not got:
+                got.update({li.coin: li.price for li in self.listings()})
+            return got[coin]
+        return quote
+
 
 class PriceService:
-    def __init__(self, feed: PriceFeed, coins: tuple[str, ...] = TRADE_COINS,
+    """`featured`: the coins shown first and always given candles; until Coinbase's list arrives, the coins traded."""
+
+    def __init__(self, feed: PriceFeed, featured: tuple[str, ...] = TRADE_COINS,
                  keep_bars: int = 2100, backfill_hours: int = 170) -> None:
-        self.feed, self.coins = feed, coins
+        self.feed, self.featured = feed, featured
         self.keep_bars, self.backfill_hours = keep_bars, backfill_hours
+        self._names: dict[str, str] = {c: COIN_NAMES.get(c, c) for c in featured}  # the coins traded, in order
         self._quotes: dict[str, Quote] = {}
         self._bars: dict[str, list[Candle]] = {}
+        self._candle_coins: dict[str, None] = dict.fromkeys(featured)  # coins given candles, in order
         self._history: dict[tuple[str, str], tuple[datetime, list[tuple[int, float]]]] = {}
         self._lock = threading.Lock()
+
+    # --- the coins ---
+
+    @property
+    def coins(self) -> tuple[str, ...]:
+        """The coins Demo trades (not the cash): the featured ones Coinbase lists, then the rest by symbol."""
+        return tuple(self._names)
+
+    def names(self) -> dict[str, str]:
+        """Each coin traded and its name, in the order of `coins`."""
+        return dict(self._names)
+
+    def listed(self, coin: str) -> bool:
+        """A coin Demo can trade now (the cash isn't one)."""
+        return coin in self._names
 
     # --- updating (scheduler jobs) ---
 
     def refresh_quotes(self, now: datetime) -> None:
-        for coin in self.coins:
-            try:
-                self.set_quote(coin, self.feed.quote(coin), now)
-            except Exception as e:  # one coin failing must not stop the others
-                log.warning("quote %s failed: %s", coin, e)
+        """One call to Coinbase: the coins listed and every one's price. A failed or empty answer changes nothing."""
+        try:
+            got = self.feed.listings()
+        except Exception as e:
+            log.warning("listing failed: %s", e)
+            return
+        if not got:
+            log.warning("listing came back empty; kept the last one")
+            return
+        by_coin = {li.coin: li for li in got}
+        order = [c for c in self.featured if c in by_coin] + sorted(c for c in by_coin if c not in self.featured)
+        with self._lock:
+            for li in got:
+                self._quotes[li.coin] = Quote(Decimal(li.price), now)
+            self._names = {c: by_coin[c].name for c in order}
 
     def refresh_candles(self, now: datetime) -> None:
-        """Adds closed 5-minute bars; the first call backfills `backfill_hours`."""
+        """Adds closed 5-minute bars for the coins given candles; a coin's first call backfills `backfill_hours`."""
+        for coin in list(self._candle_coins):
+            self._refresh_candles(coin, now)
+
+    def _refresh_candles(self, coin: str, now: datetime) -> None:
         end_t = int(now.timestamp()) // BAR_SECONDS * BAR_SECONDS  # bars starting before this are closed
-        for coin in self.coins:
-            have = self._bars.get(coin, [])
-            start_t = have[-1].t + BAR_SECONDS if have else end_t - self.backfill_hours * 3600
-            new: list[Candle] = []
-            try:
-                while start_t < end_t:  # Coinbase returns at most 300 bars per call
-                    chunk_end = min(end_t, start_t + 299 * BAR_SECONDS)
-                    got = self.feed.candles(coin, _utc(start_t), _utc(chunk_end))
-                    new += [b for b in got if start_t <= b.t < end_t]
-                    start_t = chunk_end + BAR_SECONDS
-            except Exception as e:
-                log.warning("candles %s failed: %s", coin, e)
-            if new:
-                self.add_candles(coin, new)
+        have = self._bars.get(coin, [])
+        start_t = have[-1].t + BAR_SECONDS if have else end_t - self.backfill_hours * 3600
+        new: list[Candle] = []
+        try:
+            while start_t < end_t:  # Coinbase returns at most 300 bars per call
+                chunk_end = min(end_t, start_t + 299 * BAR_SECONDS)
+                got = self.feed.candles(coin, _utc(start_t), _utc(chunk_end))
+                new += [b for b in got if start_t <= b.t < end_t]
+                start_t = chunk_end + BAR_SECONDS
+        except Exception as e:
+            log.warning("candles %s failed: %s", coin, e)
+        if new:
+            self.add_candles(coin, new)
 
     def set_quote(self, coin: str, price: Decimal, at: datetime) -> None:
         with self._lock:
@@ -141,8 +237,13 @@ class PriceService:
         """Latest price of every coin we have one for, however old (for showing values)."""
         return {c: q.price for c, q in self._quotes.items()}
 
-    def candles(self, coin: str, since_t: int | None = None) -> list[Candle]:
-        """Closed 5-minute bars, oldest first."""
+    def candles(self, coin: str, since_t: int | None = None, now: datetime | None = None) -> list[Candle]:
+        """Closed 5-minute bars, oldest first. A coin not yet given candles is from now on; with `now`, its past bars
+        are fetched first (a rule reading a new coin's highs)."""
+        if coin != CASH and coin not in self._candle_coins:
+            self._candle_coins[coin] = None
+            if now is not None:
+                self._refresh_candles(coin, now)
         bars = self._bars.get(coin, [])
         return bars if since_t is None else [b for b in bars if b.t >= since_t]
 
@@ -182,7 +283,9 @@ class PriceService:
         return max((q.at for q in self._quotes.values()), default=None)
 
     def stale(self, now: datetime) -> bool:
-        return any(self.price(c, now) is None for c in self.coins)
+        """Prices are offline: a featured coin that is traded has no price at most 90 seconds old. Only the coins in
+        use count, never every coin listed."""
+        return any(self.price(c, now) is None for c in self.featured if self.listed(c))
 
 
 def _utc(t: int) -> datetime:
@@ -201,6 +304,11 @@ def get_prices() -> PriceService:
 def set_prices(p: PriceService) -> None:
     global _service
     _service = p
+
+
+def tradable(coin: str) -> bool:
+    """A coin Demo can buy and sell now: one Coinbase lists against dollars (never the cash)."""
+    return get_prices().listed(coin)
 
 
 scheduler.register("prices", 15, lambda session, now: get_prices().refresh_quotes(now))

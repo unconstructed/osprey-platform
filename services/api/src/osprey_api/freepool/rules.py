@@ -44,7 +44,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, risklevels, scheduler
+from .. import accounts, ledger, prices, scheduler
+from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Approval, Fill, Pool, RealSwap, Rule, RuleLot, User, iso
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, QTY_SCALE, qty, to_cents, value_cents_of
@@ -150,12 +151,12 @@ def validate(user: User, template: str, params: dict[str, Any], coins: Any) -> d
             raise bad_request("unknown_setting", f"This rule doesn't have a setting called {k}.")
     if not isinstance(coins, list) or not coins:
         raise bad_request("unknown_coin", "Pick at least one coin for this rule.")
-    if any(c not in risklevels.TRADE_COINS for c in coins):
+    if any(not prices.tradable(c) for c in coins):
         raise bad_request("unknown_coin", "Pick only coins we trade for this rule.")
     if accounts.is_real(user.key) and any(not real_coins.is_tradable(c) for c in coins):
         raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now. "
                                            "Pick only those for this rule.")
-    out: dict[str, Any] = {"coins": [c for c in risklevels.TRADE_COINS if c in coins]}
+    out: dict[str, Any] = {"coins": [c for c in prices.get_prices().coins if c in coins]}
     if TEMPLATES[template].get("one_coin") and len(out["coins"]) != 1:
         raise bad_request("one_coin", "Pick one coin: this rule buys that coin at the price you pick.")
     for k, p in spec.items():
@@ -563,7 +564,7 @@ def _sell_action(session: Session, rule: Rule, now: datetime, coin: str) -> Acti
 
 def _high(coin: str, since: datetime, price: Decimal) -> Decimal:
     """The highest price since `since`: 5-minute bars that started then or later, and the price now."""
-    bars = get_prices().candles(coin, since_t=math.ceil(since.timestamp()))
+    bars = get_prices().candles(coin, since_t=math.ceil(since.timestamp()), now=get_clock().now())
     return max([Decimal(str(b.high)) for b in bars] + [price])
 
 

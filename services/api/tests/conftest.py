@@ -34,7 +34,8 @@ from osprey_api.clock import FixedClock
 from osprey_api.config import Settings
 from osprey_api.main import create_app
 from osprey_api.models import StockMixOrder, StockOrder, StockRebalance, StockSubscription, StockTest
-from osprey_api.prices import Candle, PriceService, get_prices
+from osprey_api.prices import Candle, Listing, PriceService, get_prices
+from osprey_api.risklevels import COIN_NAMES
 
 T0 = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 APP_ID = "test-privy-app"
@@ -52,9 +53,16 @@ class FakeFeed:
         self.bars: dict[str, list[Candle]] = {}
         self.calls: list[tuple[str, int]] = []  # (coin, granularity) of each candles call
         self.fail = False  # candles raises, as when Coinbase is down
+        self.names: dict[str, str] = {}
+        self.listing_calls = 0
+        self.listing_fail = False  # listings raises
 
-    def quote(self, coin: str) -> Decimal:
-        return self.prices[coin]
+    def listings(self) -> list[Listing]:
+        """Coinbase's product list: every coin in `prices` (named from `names`, else the featured names)."""
+        self.listing_calls += 1
+        if self.listing_fail:
+            raise RuntimeError("listing down")
+        return [Listing(c, self.names.get(c) or COIN_NAMES.get(c, c), p) for c, p in self.prices.items()]
 
     def candles(self, coin: str, start: datetime, end: datetime, granularity: int = 300) -> list[Candle]:
         self.calls.append((coin, granularity))

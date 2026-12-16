@@ -11,8 +11,7 @@ from .. import bank
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..errors import bad_request
-from ..prices import OFFLINE, get_prices
-from ..risklevels import TRADE_COINS
+from ..prices import OFFLINE, get_prices, tradable
 from ..trading import signals
 from .internal import known
 
@@ -31,7 +30,7 @@ def test_signal(body: TestSignalBody, db: Db, user: CurrentUser) -> dict[str, in
     """As if from the engine, but only for the caller's own default-settings subscriptions of the strategy (the dev
     box can be reached through a public tunnel)."""
     known(body.strategy)
-    if body.coin not in TRADE_COINS:
+    if not tradable(body.coin):
         raise bad_request("unknown_coin", f"{body.coin} can't be traded.")
     now = get_clock().now()
     price = get_prices().price(body.coin, now)

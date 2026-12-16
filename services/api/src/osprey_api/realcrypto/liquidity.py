@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     if not key:
         print("ZEROX_API_KEY isn't set in /opt/osprey/.env.")
         return 2
-    return 0 if check(ZeroEx(key), CoinbaseFeed().quote) else 1
+    return 0 if check(ZeroEx(key), CoinbaseFeed().quoter()) else 1
 
 
 if __name__ == "__main__":

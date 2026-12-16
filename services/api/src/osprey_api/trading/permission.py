@@ -19,6 +19,7 @@ from ..config import get_settings
 from ..errors import bad_request
 from ..models import Permission, User, iso
 from ..money import MIN_ORDER_CENTS, usd
+from ..prices import get_prices
 from ..realcrypto import coins as real_coins
 from ..realcrypto import gate as real_gate
 from .execute import traded_today_cents
@@ -32,10 +33,15 @@ def _m(cents: int) -> str:
 
 
 def grant_coins(user_key: str = "") -> list[str]:
-    """What a grant covers: every coin we trade (it stays swaps only, with the caps, and money never leaves); on the
-    real book, the real coins."""
-    real = accounts.is_real(user_key)
-    return [c for c in risklevels.COINS if not real or real_coins.is_tradable(c)]
+    """What a grant covers: every coin we trade (the featured ones first, then every other coin Coinbase lists; it
+    stays swaps only, with the caps, and money never leaves); on the real book, the real coins traded."""
+    listed = get_prices().coins
+    every = ([c for c in risklevels.COINS if c == risklevels.CASH or c in listed]
+             + [c for c in listed if c not in risklevels.COINS])
+    if not accounts.is_real(user_key):
+        return every
+    real = real_coins.tradable()
+    return [c for c in every if c in real] + [c for c in real if c not in every]
 
 
 def permission_json(session: Session, user: User, now: datetime) -> dict[str, Any]:

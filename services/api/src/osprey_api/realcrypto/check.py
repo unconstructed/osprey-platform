@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     if reasons or did is None:
         return 2
     s = get_settings()
-    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), ZeroEx(s.zerox_api_key), CoinbaseFeed().quote, did)
+    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), ZeroEx(s.zerox_api_key), CoinbaseFeed().quoter(), did)
     print("All checks passed." if ok else "Something failed: real money for crypto must stay off until it passes.")
     return 0 if ok else 1
 

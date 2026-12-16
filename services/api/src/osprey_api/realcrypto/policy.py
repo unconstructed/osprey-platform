@@ -315,7 +315,7 @@ def main(argv: list[str] | None = None, privy: Privy | None = None,
     if stops:
         return 2
     s = get_settings()
-    quote = coinbase or CoinbaseFeed().quote
+    quote = coinbase or CoinbaseFeed().quoter()
     try:
         prices = reference({c: Decimal(quote(c)) for c in tradable()})
     except Exception:  # any failure of the price feed: nothing is made

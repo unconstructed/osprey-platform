@@ -20,7 +20,7 @@ from ..auth import Db
 from ..broker import BrokerError
 from ..clock import get_clock
 from ..errors import ApiError, bad_request, not_found
-from ..risklevels import TRADE_COINS
+from ..prices import tradable
 from ..stocks import DAILY_MAX_SESSIONS, NEW_YORK, get_stocks
 from ..trading import decisions, signals
 
@@ -111,7 +111,7 @@ def known(slug: str) -> None:
 def post_signals(body: SignalsBody, db: Db) -> dict[str, int]:
     for s in body.signals:
         known(s.strategy)
-        if s.coin not in TRADE_COINS:
+        if not tradable(s.coin):
             raise bad_request("unknown_coin", f"{s.coin} can't be traded.")
     accepted, duplicates = signals.take(db, [signals.SignalIn(
         id=s.id, strategy=s.strategy, coin=s.coin, direction=s.direction, target_share=s.targetShare,
@@ -125,7 +125,7 @@ def post_model_account(slug: str, body: ModelAccountBody, db: Db) -> dict[str, b
     known(slug)
     signals.record_model_account(db, slug, started_at=utc(body.startedAt), start_usd=body.startUsd,
                                  value_usd=body.valueUsd, max_drawdown_pct=body.maxDrawdownPct,
-                                 targets={c: t for c, t in body.targets.items() if c in TRADE_COINS},
+                                 targets={c: t for c, t in body.targets.items() if tradable(c)},
                                  at=utc(body.at))
     db.commit()
     return {"ok": True}

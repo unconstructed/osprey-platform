@@ -10,13 +10,12 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import accounts
+from .. import accounts, prices
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..errors import bad_request
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, to_cents
 from ..realcrypto import book as real_book
-from ..risklevels import TRADE_COINS
 from ..trading.intent import TradeIntent
 from ..trading.router import submit
 
@@ -34,7 +33,7 @@ class TradeBody(BaseModel):
 @router.post("/trades")
 def trade(body: TradeBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     now = get_clock().now()
-    if body.coin not in TRADE_COINS:
+    if not prices.tradable(body.coin):
         raise bad_request("unknown_coin", "That coin can't be traded here.")
     if body.all and body.side != "sell":
         raise bad_request("bad_order", "Only a sell can be for everything you hold.")
