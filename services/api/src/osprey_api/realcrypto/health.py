@@ -87,7 +87,7 @@ def _reference(session: Session, privy: Privy, user_key: str, now: datetime) -> 
         info = privy.policy(get_settings().privy_policy_id)
     except PrivyError:
         return
-    reference = policy.prices_in(info.name) or {}
+    reference = policy.prices_in(info) or {}
     coins = policy.fallen(get_prices().latest_prices(), reference)
     if coins:
         gate.alert(session, user_key, kind="real_policy_prices", now=now,

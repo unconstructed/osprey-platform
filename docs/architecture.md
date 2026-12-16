@@ -514,7 +514,7 @@ sequenceDiagram
   participant P as Privy
   participant API as App API
   participant B as Base mainnet (RPC provider)
-  Note over P: Once, on the box: privy-policy.sh makes Osprey's policy and its 24-hour limits with the app secret only, owned by the osprey-policy-owner key (never on the box)
+  Note over P: Once, on the box: privy-policy.sh makes Osprey's policy and its 24-hour limits (one Privy aggregation, a bucket per token) with the app secret only, owned by the osprey-policy-owner key (never on the box)
   O->>A: Real money, crypto: on, types REAL MONEY
   A->>P: addSigners: Osprey's key (osprey-signer) on the owner's wallet, with exactly Osprey's policy (Privy asks the owner to allow it)
   A->>API: POST /api/real-money/crypto, X-Osprey-Book: real
@@ -592,7 +592,7 @@ sequenceDiagram
   participant P as Privy
   participant B as Base mainnet (RPC provider)
   Note over W: Every 5 minutes, only while no swap is on its way or ended in the last 10 minutes, on or off
-  W->>B: USDC, WETH, cbBTC and ETH at one block, and a swap the worker couldn't find is looked for again (a day)
+  W->>B: USDC, each traded coin's token (WETH, cbBTC...), any other listed coin it holds and ETH at one block, and a swap the worker couldn't find is looked for again (a day)
   W->>DB: each coin against the books (all pools). More on chain: received into free cash or coins (a transfers row, "Received on Base"). Less: taken from free cash or coins ("Sent from Base")
   W->>DB: real_wallets: the balances, ok, drift or short, and the difference
   W-->>O: short (less than the books even after free cash): automatic trading paused, every real trade refused, one inbox note. Little ETH for fees: one note a day
@@ -618,7 +618,8 @@ money; the API refuses real money through the tunnel). Everyone else's app is un
   never shows under the red bar.
 - **Stocks** show under the mode their money is in: with real money on for stocks, under Real money; otherwise under
   Demo. The other mode's stock screens say where they are and offer the switch.
-- **Trade:** BTC and ETH only (as cbBTC and WETH). Review shows the caps, the price guard and a sell's legs, and makes
+- **Trade:** the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 checked Base coins of `packages/shared/real-coins.json`
+  (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
 - **Your wallet on Base** (Account): the address, the balances and ETH for fees as reconciliation last read them,

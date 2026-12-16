@@ -39,7 +39,7 @@ from ..prices import get_prices
 from . import book, gate, swaps
 from . import calldata as cd
 from .chain import Chain, ChainError, Receipt
-from .coins import CASH, REAL_COINS, RealCoin
+from .coins import CASH, RealCoin, by_coin, watched
 
 log = logging.getLogger(__name__)
 EVERY = timedelta(minutes=5)
@@ -74,7 +74,8 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
     address = row.address
     try:
         unfound, booked = _look_again(session, chain, user_key, address, now)
-        snap = chain.snapshot(address, [c.address for c in REAL_COINS])
+        read = watched(row.balances)
+        snap = chain.snapshot(address, [c.address for c in read])
     except ChainError as e:  # never the user key in logs: it carries the owner's DID
         log.warning("reconcile of the owner's wallet: chain read failed (%s)", e.code)
         return None
@@ -84,7 +85,7 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
         if row is None or busy(session, user_key, now, recent=not booked):  # booked here: read after it
             session.commit()
             return None
-        on_chain = {c.coin: snap.balances.get(cd.address(c.address), 0) for c in REAL_COINS}
+        on_chain = {c.coin: snap.balances.get(cd.address(c.address), 0) for c in read}
         was = row.reconcile_status
         status, diff = _compare(session, acc.id, user_key, on_chain, now, book_it=not unfound)
         if unfound and status == "ok" and diff:
@@ -103,7 +104,7 @@ def _compare(session: Session, account_id: str, user_key: str, on_chain: dict[st
     """Each coin's chain balance against the books; what came in or left outside Osprey is booked (when `book_it`).
     Returns the status and what still differs ({coin: {chain, books, usd}}). Hold the account lock."""
     status, diff = "ok", dict[str, Any]()
-    for coin in REAL_COINS:
+    for coin in (c for c in map(by_coin, on_chain) if c is not None):
         books = _book_units(session, account_id, coin)
         gap = on_chain[coin.coin] - books
         price = get_prices().price(coin.coin, now)

@@ -35,7 +35,7 @@ export const COIN_NAMES: Readonly<Record<Coin, string>> = Object.fromEntries(fea
 export type AccountMode = 'live' | 'demo' | 'real';
 
 /** One coin of real money for crypto (the owner only): its token on Base mainnet. USDC is the cash; ETH is held as
- * WETH and BTC as cbBTC. From real-coins.json, which the API's realcrypto/coins.py matches (a test checks). */
+ * WETH, BTC as cbBTC, XRP as cbXRP... From real-coins.json (36 coins checked on 2026-12-16), which the API reads too. */
 export type RealCoin = { coin: Coin; token: string; address: string; decimals: number };
 /** Base mainnet. */
 export const REAL_CHAIN_ID: number = realCoins.chainId;

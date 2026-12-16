@@ -1,40 +1,43 @@
-"""The real coins on Base mainnet (chain 8453): the Python copy of packages/shared/real-coins.json (test_real_gate keeps
-them the same). Checked first-hand on 2026-12-16 from Optimism's Superchain token list and Coinbase's AgentKit.
+"""The real coins on Base mainnet (chain 8453), read from packages/shared/real-coins.json: each checked first-hand on
+2026-12-16 against the sources the file lists (the research is coins-research/verified.json).
 
-USDC is the cash; BTC is held as cbBTC and ETH as WETH, so every swap is token for token and no transaction carries
-ETH. Nothing else trades on real money for now. REAL_MONEY_CRYPTO_COINS (e.g. "BTC") can only narrow the coins traded;
-a name not listed here is ignored. cbBTC's decimals come from research: the chain check reads decimals() and symbol()
-before a coin is used.
+USDC is the cash; every other coin is held as its token on Base (BTC as cbBTC, ETH as WETH, XRP as cbXRP...), so
+every swap is token for token and no transaction carries ETH. Osprey's name for a coin is Coinbase's symbol (the price
+feed's).
+
+Which coins trade: REAL_MONEY_CRYPTO_COINS (e.g. "BTC,ETH,AERO"), the line the liquidity check prints for the coins
+that passed it. Unset, only BTC and ETH trade, never the whole list. A name not listed here is ignored. Decimals marked
+unconfirmed come from research alone; for every coin the chain check reads decimals() and symbol() before it is used,
+and a coin whose contract says otherwise is refused (check.chain_reasons, liquidity).
 """
 
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..config import get_settings
+from ..risklevels import SHARED
 
-CHAIN_ID = 8453
-CASH = "USDC"
+FILE = SHARED / "real-coins.json"
+_DATA = json.loads(FILE.read_text())
+CHAIN_ID: int = _DATA["chainId"]
+CASH: str = _DATA["cash"]
+DEFAULT = ("BTC", "ETH")  # traded when REAL_MONEY_CRYPTO_COINS is unset
 
 
 @dataclass(frozen=True)
 class RealCoin:
-    coin: str  # Osprey's name for it (the price feed's)
-    token: str  # the token on Base
+    coin: str  # Osprey's name for it (Coinbase's symbol, the price feed's)
+    token: str  # the token on Base (its symbol() on chain)
     address: str
     decimals: int
-    source: str
+    decimals_confirmed: bool  # False: no source showed the decimals; the chain check decides
+    sources: tuple[str, ...]
     verified_at: str
 
 
-_LIST = ("https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/"
-         "optimism.tokenlist.json")
-_AGENTKIT = ("https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/"
-             "action_providers/erc20/constants.py")
-
-REAL_COINS = (
-    RealCoin("USDC", "USDC", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, f"{_LIST} and {_AGENTKIT}", "2026-12-16"),
-    RealCoin("ETH", "WETH", "0x4200000000000000000000000000000000000006", 18, f"{_LIST} and {_AGENTKIT}", "2026-12-16"),
-    RealCoin("BTC", "cbBTC", "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", 8, _AGENTKIT, "2026-12-16"),
-)
+REAL_COINS = tuple(RealCoin(c["coin"], c["token"], c["address"], c["decimals"], c["decimalsConfirmed"],
+                            tuple(c["sources"]), c["verifiedAt"]) for c in _DATA["coins"])
 _BY_COIN = {c.coin: c for c in REAL_COINS}
 
 
@@ -43,13 +46,24 @@ def by_coin(coin: str) -> RealCoin | None:
 
 
 def tradable() -> tuple[str, ...]:
-    """The coins real money buys and sells (not the cash), narrowed by REAL_MONEY_CRYPTO_COINS when it is set."""
+    """The coins real money buys and sells (not the cash): those REAL_MONEY_CRYPTO_COINS lists, or BTC and ETH when it
+    is unset. In the list's order."""
     wanted = {c.strip().upper() for c in get_settings().real_money_crypto_coins.split(",") if c.strip()}
-    return tuple(c.coin for c in REAL_COINS if c.coin != CASH and (not wanted or c.coin in wanted))
+    wanted = wanted or set(DEFAULT)
+    return tuple(c.coin for c in REAL_COINS if c.coin != CASH and c.coin in wanted)
 
 
 def is_tradable(coin: str) -> bool:
     return coin in tradable()
+
+
+def watched(balances: Mapping[str, str] | None = None) -> list[RealCoin]:
+    """The coins the wallet is read for: the cash, the coins traded, and any coin the last read found in it (so a coin
+    taken out of REAL_MONEY_CRYPTO_COINS while held is still reconciled). Not all 36: that would be 72 chain reads
+    every 5 minutes."""
+    held = {c for c, units in (balances or {}).items() if units not in ("0", "")}
+    keep = {CASH, *tradable(), *held}
+    return [c for c in REAL_COINS if c.coin in keep]
 
 
 def json_list() -> list[dict[str, str]]:

@@ -155,3 +155,16 @@ def test_a_grant_covers_every_coin_coinbase_lists(env: Env, user: TestClient) ->
     env.prices.refresh_quotes(env.clock.now())
     allowed = user.post("/api/permission/grant").json()["allowedCoins"]
     assert allowed == [*COINS, "PEPE"]  # the featured coins (cash included) first
+
+
+def test_the_bulk_prices_cover_every_real_money_coin(env: Env) -> None:
+    """The real-money check compares 0x with Coinbase's price: every Base coin's symbol comes through the listing."""
+    from osprey_api.realcrypto.coins import CASH, REAL_COINS
+
+    real = [c.coin for c in REAL_COINS if c.coin != CASH]
+    got = usd_listings([product(c, "1.5") for c in real])
+    assert [li.coin for li in got] == real
+    for c in real:
+        env.feed.prices[c] = Decimal("1.5")
+    env.prices.refresh_quotes(env.clock.now())
+    assert all(env.prices.price(c, env.clock.now()) == Decimal("1.5") for c in real)

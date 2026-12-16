@@ -121,30 +121,56 @@ def test_the_config_must_be_complete_and_sane(env: Env) -> None:
         configure(**{k: getattr(Settings(), k) for k in bad})
     configure(privy_policy_owner_id=get_settings().privy_app_id)
     assert [r.code for r in gate.config_reasons()] == ["bad_policy_owner"]
-    configure(real_money_crypto_coins="XRP")
+    configure(real_money_crypto_coins="PEPE")  # not a real coin
     assert [r.code for r in gate.config_reasons()] == ["no_coins"]
 
 
 def test_the_real_coins_match_the_shared_file() -> None:
     shared = json.loads(REAL_COINS_JSON.read_text())
     assert shared["chainId"] == coins.CHAIN_ID == 8453 and shared["cash"] == coins.CASH == "USDC"
-    assert [(c["coin"], c["token"], c["address"], c["decimals"], c["source"], c["verifiedAt"]) for c in
-            shared["coins"]] == [(c.coin, c.token, c.address, c.decimals, c.source, c.verified_at)
-                                 for c in coins.REAL_COINS]
-    assert [(c.coin, c.token, c.decimals) for c in coins.REAL_COINS] == [
+    assert [(c["coin"], c["token"], c["address"], c["decimals"], c["decimalsConfirmed"], tuple(c["sources"]),
+             c["verifiedAt"]) for c in shared["coins"]] == [
+        (c.coin, c.token, c.address, c.decimals, c.decimals_confirmed, c.sources, c.verified_at)
+        for c in coins.REAL_COINS]
+    assert [(c.coin, c.token, c.decimals) for c in coins.REAL_COINS[:3]] == [
         ("USDC", "USDC", 6), ("ETH", "WETH", 18), ("BTC", "cbBTC", 8)]
-    assert {c.address for c in coins.REAL_COINS} == {"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-                                                      "0x4200000000000000000000000000000000000006",
-                                                      "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf"}
+    # 36 coins from the research of 2026-12-16 (IOTX left out); the addresses pinned exactly.
+    assert len(coins.REAL_COINS) == 36 and "IOTX" not in {c.coin for c in coins.REAL_COINS}
+    pinned = {c.coin: c.address for c in coins.REAL_COINS}
+    assert pinned["USDC"] == "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    assert pinned["ETH"] == "0x4200000000000000000000000000000000000006"
+    assert pinned["BTC"] == "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf"
+    assert pinned["XRP"] == "0xcb585250f852C6c6bf90434AB21A00f02833a4af"
+    assert pinned["SOL"] == "0x311935Cd80B76769bF2ecC9D8Ab7635b2139cf82"
+    assert pinned["AERO"] == "0x940181a94A35A4569E4529A3CDfB74e38FD98631"
+    assert {c.coin: c.token for c in coins.REAL_COINS if c.token != c.coin} == {
+        "ETH": "WETH", "BTC": "cbBTC", "XRP": "cbXRP", "DOGE": "cbDOGE", "LTC": "cbLTC", "ADA": "cbADA"}
+    assert [c.coin for c in coins.REAL_COINS if not c.decimals_confirmed] == ["XRP", "DOGE", "SOL", "ENA"]
     assert all(re.fullmatch(r"0x[0-9a-fA-F]{40}", c.address) for c in coins.REAL_COINS)
+    assert len({c.address.lower() for c in coins.REAL_COINS}) == len({c.coin for c in coins.REAL_COINS}) == 36
+    assert all(c.sources and c.verified_at == "2026-12-16" for c in coins.REAL_COINS)
 
 
 def test_the_coins_traded_can_only_be_narrowed(env: Env) -> None:
     assert coins.tradable() == ("ETH", "BTC") and coins.is_tradable("BTC") and not coins.is_tradable("USDC")
     assert not coins.is_tradable("SOL")
-    configure(real_money_crypto_coins="btc, SOL")  # a coin that isn't a real coin is ignored
+    configure(real_money_crypto_coins="btc, PEPE")  # a coin that isn't a real coin is ignored
     assert coins.tradable() == ("BTC",)
     assert [c["coin"] for c in coins.json_list()] == ["USDC", "BTC"]
+    configure(real_money_crypto_coins="AERO,sol, BTC")  # the liquidity check's line; the list's order
+    assert coins.tradable() == ("BTC", "AERO", "SOL") and not coins.is_tradable("ETH")
+
+
+def test_unset_coins_trade_btc_and_eth_only_never_the_whole_list(env: Env) -> None:
+    configure(real_money_crypto_coins="")
+    assert coins.tradable() == ("ETH", "BTC")  # the old code gave every listed coin
+    assert [c["coin"] for c in coins.json_list()] == ["USDC", "ETH", "BTC"]
+
+
+def test_the_wallet_is_read_for_the_coins_traded_and_any_coin_it_holds(env: Env) -> None:
+    configure(real_money_crypto_coins="")
+    assert [c.coin for c in coins.watched()] == ["USDC", "ETH", "BTC"]
+    assert [c.coin for c in coins.watched({"USDC": "5", "AERO": "7", "SOL": "0"})] == ["USDC", "ETH", "BTC", "AERO"]
 
 
 def test_the_real_book_is_the_owners_alone(env: Env) -> None:

@@ -438,8 +438,10 @@ GROUPS = [
           I('ch_usdc', 'USDC', "cash, shown as dollars: test USDC on Sepolia; the owner's real cash on mainnet", BUILT,
             store=True),
           I('ch_eth', 'ETH', "test ETH; on mainnet, the owner's network fees", BUILT, store=True),
-          I('ch_cbbtc', 'cbBTC', "bitcoin on Base, 1:1 by Coinbase: the owner's real BTC", BUILT, store=True),
-          I('ch_weth', 'WETH', "wrapped ETH: the owner's real ETH", BUILT, store=True),
+          I('ch_cbbtc', 'cbBTC and WETH', "the owner's real BTC and ETH (the default coins), 1:1 on Base", BUILT,
+            store=True),
+          I('ch_weth', 'Other Base coins', "35 checked in real-coins.json (cbXRP, AERO, SOL...): traded once the "
+            "liquidity check passes them", BUILT, store=True),
       ]),
     G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 31.65, 8.75, 3.3), 1, [
         I('ch_0x', '0x swap contracts', "AllowanceHolder and Settler: the owner's swaps, through Uniswap and others",

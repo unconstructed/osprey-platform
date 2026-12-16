@@ -230,7 +230,8 @@ def _wallet_json(row: RealWallet) -> dict[str, Any]:
     price now)."""
     balances = None
     if row.balances is not None:
-        balances = {c.coin: float(Decimal(row.balances.get(c.coin, "0")) / 10**c.decimals) for c in coins.REAL_COINS}
+        balances = {c.coin: float(Decimal(row.balances.get(c.coin, "0")) / 10**c.decimals)
+                    for c in coins.watched(row.balances)}
     eth = None if row.eth_wei is None else float(Decimal(row.eth_wei) / 10**18)
     reserve = get_settings().real_money_crypto_min_gas_eth
     return {"address": row.address, "balances": balances, "ethForFees": eth,
