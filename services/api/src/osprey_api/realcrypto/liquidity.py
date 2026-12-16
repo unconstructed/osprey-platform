@@ -6,7 +6,8 @@ For each real coin (every coin in packages/shared/real-coins.json but the cash) 
 Base: a coin whose decimals() or symbol() differ from the list is refused, with nothing asked of 0x. Then it asks 0x
 for a price (the /price endpoint: no transaction, nothing signed, no wallet needed) to buy with $100 and $500 of USDC
 and to sell the same worth of the coin, and compares each with Coinbase's price. A line passes when 0x's price is
-within 0.5% of Coinbase's; a coin passes when its contract checks out and all four of its lines pass. It also shows any
+within 0.5% of Coinbase's; a coin passes when its contract checks out, Osprey's Privy policy can carry its price
+(policy.representable: limits that don't round to nothing), and all four of its lines pass. It also shows any
 0x fee: if there is one, the owner decides before going live.
 
 The last line is the setting to copy into /opt/osprey/.env: REAL_MONEY_CRYPTO_COINS= and the coins that passed, in
@@ -21,6 +22,7 @@ from decimal import Decimal
 from ..config import from_env
 from ..prices import CoinbaseFeed
 from . import calldata as cd
+from . import policy
 from .chain import Chain, ChainError
 from .coins import CASH, REAL_COINS, RealCoin, by_coin
 from .zeroex import ZeroEx, ZeroExError
@@ -72,6 +74,10 @@ def passing(zx: ZeroEx, coinbase: Callable[[str], Decimal], chain: Chain, say: C
             price = Decimal(coinbase(coin.coin))
         except Exception:  # any failure of the price feed: no price
             say(f"FAIL {coin.coin}: no Coinbase price")
+            continue
+        why = policy.representable(coin.coin, price)
+        if why is not None:  # its price is too small for the policy's limits: it can't be on the line
+            say(f"FAIL {coin.coin} ({coin.token}): {why} Osprey won't trade it.")
             continue
         if _coin_lines(zx, coin, price, say):
             out.append(coin.coin)

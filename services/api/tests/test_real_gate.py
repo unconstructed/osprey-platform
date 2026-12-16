@@ -171,6 +171,7 @@ def test_the_wallet_is_read_for_the_coins_traded_and_any_coin_it_holds(env: Env)
     configure(real_money_crypto_coins="")
     assert [c.coin for c in coins.watched()] == ["USDC", "ETH", "BTC"]
     assert [c.coin for c in coins.watched({"USDC": "5", "AERO": "7", "SOL": "0"})] == ["USDC", "ETH", "BTC", "AERO"]
+    assert [c.coin for c in coins.watched({"USDC": "5"}, booked={"SOL"})] == ["USDC", "ETH", "BTC", "SOL"]
 
 
 def test_the_real_book_is_the_owners_alone(env: Env) -> None:

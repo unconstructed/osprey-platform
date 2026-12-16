@@ -4,6 +4,7 @@ is booked as a transfer; a shortfall pauses everything; a swap whose transaction
 a failed health check turns crypto off and says why.
 """
 
+import dataclasses
 import uuid
 from collections.abc import Iterator
 
@@ -14,6 +15,7 @@ from real_world import REAL_KEY, World, make, teardown
 from sqlalchemy import select
 
 from osprey_api import accounts, scheduler
+from osprey_api.config import get_settings, set_settings
 from osprey_api.models import InboxMessage, LedgerEntry, RealSignLog, RealWallet, Transfer, User
 from osprey_api.realcrypto import reconcile
 from osprey_api.realcrypto.coins import by_coin
@@ -172,6 +174,29 @@ def test_a_shortfall_pauses_everything_and_refuses_real_trades(w: World) -> None
         assert u2 is not None
         controls.resume(s, u2, w.env.clock.now())
     assert user(w).paused is False
+
+
+def test_a_coin_in_the_books_is_read_after_it_leaves_the_coins_traded(w: World) -> None:
+    """ETH bought, then taken out of REAL_MONEY_CRYPTO_COINS before the next read: the books still hold it, so it is
+    still read, and WETH that left the wallet is booked."""
+    w.tick()
+    assert wallet(w).balances is not None and "ETH" in (wallet(w).balances or {})
+    w.hold("ETH", 10**11)  # 0.1 ETH bought (books and wallet) after that read
+    before = get_settings()
+    set_settings(dataclasses.replace(before, real_money_crypto_coins="BTC"))
+    try:
+        with w.env.session() as s:
+            row = s.get(RealWallet, REAL_KEY)
+            assert row is not None
+            row.balances = {c: v for c, v in (row.balances or {}).items() if c != "ETH"}  # the last read: no ETH
+            s.commit()
+        w.chain.fund(WALLET, "ETH", -WETH // 10)  # and the WETH left the wallet outside Osprey
+        later(w)
+        row = wallet(w)
+        assert (row.balances or {}).get("ETH") == "0" and row.reconcile_status == "ok"
+        assert w.held("ETH") == 0 and len(entries(w, "chain_out")) == 1  # booked as sent, as any coin that leaves
+    finally:
+        set_settings(before)
 
 
 def test_dust_is_left_alone(w: World) -> None:

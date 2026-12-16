@@ -131,3 +131,40 @@ def test_prices_health_and_risk_levels(env: Env, user: TestClient) -> None:
     levels = env.client.get("/api/risk-levels").json()
     assert [lv["id"] for lv in levels] == ["cash-first", "steady", "balanced", "bold", "explorer"]
     save_fixture("risk-levels", levels)
+
+
+def test_a_coin_coinbase_stops_listing_can_still_be_sold_paused_and_deleted(env: Env, user: TestClient) -> None:
+    assert user.post("/api/trades", json={"coin": "AERO", "side": "buy", "usd": 50}).status_code == 200
+    rb = user.post("/api/recurring", json={"coin": "AERO", "usd": 25, "every": "day", "hourUtc": 9}).json()
+    rule = user.post("/api/rules", json={"template": "price_drop", "coins": ["AERO", "ETH"], "mode": "auto",
+                                         "params": {"usd": 100, "dropPct": 5, "windowHours": 6, "maxRunsPer30d": 2,
+                                                    "stopLossPct": 30}}).json()
+    del env.feed.prices["AERO"]  # Coinbase no longer lists AERO-USD
+    env.prices.refresh_quotes(env.clock.now())
+    assert not env.prices.listed("AERO")
+    r = user.post("/api/trades", json={"coin": "AERO", "side": "buy", "usd": 10})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "unknown_coin"  # never bought
+    r = user.post("/api/trades", json={"coin": "AERO", "side": "sell", "usd": 10})  # its last price is still fresh
+    assert r.status_code == 200, r.text
+    r = user.post("/api/trades", json={"coin": "SOL", "side": "sell", "usd": 10})  # listed, not held: as before
+    assert r.status_code == 400 and r.json()["error"]["code"] != "unknown_coin"
+    del env.feed.prices["SOL"]
+    env.prices.refresh_quotes(env.clock.now())
+    r = user.post("/api/trades", json={"coin": "SOL", "side": "sell", "usd": 10})  # unlisted and not held
+    assert r.status_code == 400 and r.json()["error"]["code"] == "unknown_coin"
+    env.clock.advance(seconds=91)
+    r = user.post("/api/trades", json={"coin": "AERO", "side": "sell", "usd": 10, "all": True})
+    assert r.status_code == 400 and r.json()["error"] == {
+        "code": "no_price", "message": "Coinbase no longer prices AERO, so it can't be sold right now."}
+    # A recurring buy and a rule of it can still be paused, changed and deleted.
+    paused = user.patch(f"/api/recurring/{rb['id']}", json={"status": "paused"})
+    assert paused.status_code == 200 and paused.json()["status"] == "paused"
+    resumed = user.patch(f"/api/recurring/{rb['id']}", json={"status": "active"})
+    assert resumed.status_code == 400 and resumed.json()["error"]["code"] == "unknown_coin"
+    assert user.delete(f"/api/recurring/{rb['id']}").json() == {"ok": True}
+    changed = user.patch(f"/api/rules/{rule['id']}", json={"params": {"dropPct": 8}, "status": "paused"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["coins"] == ["ETH", "AERO"] and changed.json()["status"] == "paused"
+    added = user.patch(f"/api/rules/{rule['id']}", json={"coins": ["ETH", "AERO", "SOL"]})
+    assert added.json()["error"]["code"] == "unknown_coin"  # a coin no longer listed can't be added
+    assert user.delete(f"/api/rules/{rule['id']}").json() == {"ok": True}

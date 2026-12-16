@@ -62,8 +62,10 @@ Plainly, because this is what a break-in could reach:
 - **Can:** approve an exact amount of USDC or a traded coin's token (WETH, cbBTC...) to 0x's AllowanceHolder, and
   run 0x swaps through it, on Base, with no ETH sent. Privy's policy caps each approve (110 USD of USDC; each coin 4 times the swap cap at the
   policy's price) and each 24 hours (1,100 USD of USDC; each coin 4 times the coin cap). Osprey's own caps sit inside
-  those: before it signs an approve, Osprey adds up what it approved of that token in the last 24 hours (every try)
-  and stays under 95% of Privy's limit (a buy is refused, a sell waits). The hourly check warns once a day when a
+  those: before it signs an approve, Osprey adds up what it approved of that token in the last 24 hours (every try,
+  from its own sign log; USDC and every coin alike) and stays under 95% of that token's day limit (a buy is refused,
+  a sell waits). That check doesn't depend on Privy's 24-hour sum, so each token's day cap holds even if Privy
+  counted its grouped sum differently from what its docs imply ([below](#the-day-limit-per-token)). The hourly check warns once a day when a
   coin's price is under half the policy's price: then make [a new policy](#a-new-policy).
 - **Can't:** send a plain transfer, move ETH, sign messages, export the wallet's key, change the policy (its owner key
   is not on the box) or add or remove signers. Privy denies everything the policy doesn't allow.
@@ -130,8 +132,25 @@ REAL_MONEY_CRYPTO_COINS=ETH,BTC,AERO,LINK
    that didn't pass.
 3. Make [a new policy](#a-new-policy) (the policy lists exactly the coins traded), turn crypto on and run the check.
 
+A coin whose price is too small or too large for the policy's limits fails here too ("Osprey's Privy policy can't
+limit ..."), so it never reaches the line. Reference prices keep 6 significant figures (0.000412345 for a coin under a
+cent), never fewer than the cents.
+
+<a id="the-day-limit-per-token"></a>**Before trading coins beyond BTC and ETH: the day limit per token.** Privy's policy
+holds each token's 24-hour approvals in one shared sum grouped by token; Privy's docs imply, but don't say, that a rule
+reads its own token's bucket. A live test that Privy refuses one more approve of a token past its day limit while
+another token is still allowed **can't be done from the app**: Osprey's own check stops every approve at 95% of the
+day limit, before Privy's limit is reached, and a test-only way for Osprey's key to sign past that would itself be a
+new way to sign. So Osprey's own check, not Privy's, is what holds the day cap per token (tested with a Privy that
+puts each request in a bucket of its own). Privy's sum stays as a second line that can only refuse sooner if Privy
+reads it differently: a swap Privy refuses turns crypto off ([Privy refused a swap](#privy-refused-a-swap-or-another-coin-left-the-wallet)),
+and then tell the session.
+
 Run it again before adding coins later: liquidity on Base moves. A coin taken out stays readable in the wallet (its
-balance is still reconciled while it holds any), but Osprey no longer trades it.
+balance is still reconciled while the wallet or Osprey's books hold any), but Osprey no longer trades it, not even to
+sell: the policy no longer lists it, so a sell is refused with "To sell it, add <coin> back to
+REAL_MONEY_CRYPTO_COINS and make a new Privy policy". **Sell a coin before taking it out**, or to sell it later, add it
+back (it must still pass the check), make [a new policy](#a-new-policy), sell, then take it out again.
 
 ## The dry run
 

@@ -190,7 +190,12 @@ class PriceService:
             self._names = {c: by_coin[c].name for c in order}
 
     def refresh_candles(self, now: datetime) -> None:
-        """Adds closed 5-minute bars for the coins given candles; a coin's first call backfills `backfill_hours`."""
+        """Adds closed 5-minute bars for the coins given candles; a coin's first call backfills `backfill_hours`. A coin
+        Coinbase no longer lists leaves the set (and its bars go)."""
+        with self._lock:
+            for coin in [c for c in self._candle_coins if c not in self._names]:
+                del self._candle_coins[coin]
+                self._bars.pop(coin, None)
         for coin in list(self._candle_coins):
             self._refresh_candles(coin, now)
 
@@ -237,13 +242,12 @@ class PriceService:
         """Latest price of every coin we have one for, however old (for showing values)."""
         return {c: q.price for c, q in self._quotes.items()}
 
-    def candles(self, coin: str, since_t: int | None = None, now: datetime | None = None) -> list[Candle]:
-        """Closed 5-minute bars, oldest first. A coin not yet given candles is from now on; with `now`, its past bars
-        are fetched first (a rule reading a new coin's highs)."""
-        if coin != CASH and coin not in self._candle_coins:
-            self._candle_coins[coin] = None
-            if now is not None:
-                self._refresh_candles(coin, now)
+    def candles(self, coin: str, since_t: int | None = None) -> list[Candle]:
+        """Closed 5-minute bars, oldest first. A listed coin not yet given candles is from now on: the next candles job
+        (every 5 minutes) backfills its past, never this call (a rule's run makes no call to Coinbase)."""
+        if coin != CASH and coin not in self._candle_coins and coin in self._names:
+            with self._lock:
+                self._candle_coins[coin] = None
         bars = self._bars.get(coin, [])
         return bars if since_t is None else [b for b in bars if b.t >= since_t]
 

@@ -36,6 +36,7 @@ Rules made before coin lists (2026-12-06) stored one `coin` and one `dip`; they 
 import logging
 import math
 from collections import defaultdict, deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -45,7 +46,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, prices, scheduler
-from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Approval, Fill, Pool, RealSwap, Rule, RuleLot, User, iso
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, QTY_SCALE, qty, to_cents, value_cents_of
@@ -139,9 +139,11 @@ def templates_json() -> list[dict[str, Any]]:
             for key, t in TEMPLATES.items()]
 
 
-def validate(user: User, template: str, params: dict[str, Any], coins: Any) -> dict[str, Any]:
-    """The rule's params (its coins under "coins", in the order we list coins), checked; raises a 400 with a
-    message for the customer."""
+def validate(user: User, template: str, params: dict[str, Any], coins: Any, kept: Sequence[str] = ()) -> dict[str, Any]:
+    """The rule's params (its coins under "coins", in the order we list coins, then any `kept` coin no longer listed),
+    checked; raises a 400 with a message for the customer. `kept`: the rule's coins already, which may stay after
+    Coinbase stops listing them (or real money stops trading them): it does nothing for such a coin while it has no
+    price, and can still be changed, paused or deleted."""
     if template not in TEMPLATES:
         raise bad_request("unknown_template", "Pick a rule: Buy the dip, Price drop, Buy at a price, Take profit or "
                                               "Trailing stop.")
@@ -151,12 +153,15 @@ def validate(user: User, template: str, params: dict[str, Any], coins: Any) -> d
             raise bad_request("unknown_setting", f"This rule doesn't have a setting called {k}.")
     if not isinstance(coins, list) or not coins:
         raise bad_request("unknown_coin", "Pick at least one coin for this rule.")
-    if any(not prices.tradable(c) for c in coins):
+    added = [c for c in coins if c not in kept]
+    if any(not isinstance(c, str) or not prices.tradable(c) for c in added):
         raise bad_request("unknown_coin", "Pick only coins we trade for this rule.")
-    if accounts.is_real(user.key) and any(not real_coins.is_tradable(c) for c in coins):
+    if accounts.is_real(user.key) and any(not real_coins.is_tradable(c) for c in added):
         raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now. "
                                            "Pick only those for this rule.")
-    out: dict[str, Any] = {"coins": [c for c in prices.get_prices().coins if c in coins]}
+    listed = prices.get_prices().coins
+    out: dict[str, Any] = {"coins": [c for c in listed if c in coins]
+                           + [c for c in kept if c in coins and c not in listed]}
     if TEMPLATES[template].get("one_coin") and len(out["coins"]) != 1:
         raise bad_request("one_coin", "Pick one coin: this rule buys that coin at the price you pick.")
     for k, p in spec.items():
@@ -299,7 +304,7 @@ def update(session: Session, user: User, rule: Rule, now: datetime, *, template:
             old = normal(rule.params)
             settings = {k: v for k, v in old.items() if k != "coins"}
             merged = {k: v for k, v in (settings | (params or {})).items() if v is not None}
-            clean = validate(user, rule.template, merged, old["coins"] if coins is None else coins)
+            clean = validate(user, rule.template, merged, old["coins"] if coins is None else coins, old["coins"])
             if clean != old:
                 same = {k: v for k, v in clean.items() if k != "coins"} == settings
                 dips = {c: d for c, d in _dips(rule).items() if c in clean["coins"]} if same else {}
@@ -563,8 +568,9 @@ def _sell_action(session: Session, rule: Rule, now: datetime, coin: str) -> Acti
 
 
 def _high(coin: str, since: datetime, price: Decimal) -> Decimal:
-    """The highest price since `since`: 5-minute bars that started then or later, and the price now."""
-    bars = get_prices().candles(coin, since_t=math.ceil(since.timestamp()), now=get_clock().now())
+    """The highest price since `since`: 5-minute bars that started then or later, and the price now. A coin read for
+    the first time has no bars until the next candles job backfills them: the price now alone until then."""
+    bars = get_prices().candles(coin, since_t=math.ceil(since.timestamp()))
     return max([Decimal(str(b.high)) for b in bars] + [price])
 
 

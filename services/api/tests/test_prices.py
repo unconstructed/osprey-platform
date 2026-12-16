@@ -144,10 +144,20 @@ def test_candles_only_for_the_coins_that_need_them(env: Env) -> None:
     assert {c for c, _ in env.feed.calls} == set(TRADE_COINS)  # the featured coins, not every coin listed
     t0 = int(T0.timestamp())
     env.feed.bars["PEPE"] = [Candle(t0 - 600, 1, 2, 0.5, 1.5)]
-    assert [b.t for b in env.prices.candles("PEPE", now=T0)] == [t0 - 600]  # a rule's first read fetches its past
+    env.feed.calls.clear()
+    assert env.prices.candles("PEPE") == [] and env.feed.calls == []  # a rule's first read calls nothing
+    env.prices.refresh_candles(T0)  # the next candles job backfills it
+    assert "PEPE" in {c for c, _ in env.feed.calls} and [b.t for b in env.prices.candles("PEPE")] == [t0 - 600]
     env.feed.calls.clear()
     env.prices.refresh_candles(env.clock.advance(minutes=5))
     assert "PEPE" in {c for c, _ in env.feed.calls}  # and it keeps its candles from then on
+    del env.feed.prices["PEPE"]  # Coinbase stops listing it: no more candles, its bars go
+    env.prices.refresh_quotes(env.clock.now())
+    env.feed.calls.clear()
+    env.prices.refresh_candles(env.clock.advance(minutes=5))
+    assert "PEPE" not in {c for c, _ in env.feed.calls} and env.prices.candles("PEPE") == []
+    env.prices.refresh_candles(env.clock.advance(minutes=5))
+    assert "PEPE" not in {c for c, _ in env.feed.calls}  # reading it doesn't add it back while it isn't listed
 
 
 def test_a_grant_covers_every_coin_coinbase_lists(env: Env, user: TestClient) -> None:

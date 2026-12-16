@@ -343,6 +343,38 @@ def test_every_real_coin_fits_one_grouped_aggregation_with_its_own_day_limit() -
         policy.token_spellings([aero] * 51)
 
 
+def test_a_coin_under_a_cent_keeps_six_figures_of_its_price_and_its_limits() -> None:
+    """Cents alone made $0.0012 a price of 0.00 (limits() raised) and $0.0199 a price of 0.01 (limits ~2x loose)."""
+    fake = FakePrivyApi()
+    prices = {"BTC": Decimal(50_000), "ETH": Decimal(2_000), "TOSHI": Decimal("0.000412345678"),
+              "DEGEN": Decimal("0.0199"), "B3": Decimal("0.00123")}
+    configure(fake, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
+    assert policy.reference(prices) == {"ETH": Decimal("2000.00"), "BTC": Decimal("50000.00"),
+                                        "DEGEN": Decimal("0.0199"), "TOSHI": Decimal("0.000412345"),
+                                        "B3": Decimal("0.00123")}
+    lims = {lim.coin: lim for lim in policy.limits(prices)}
+    for coin in ("TOSHI", "DEGEN", "B3"):  # within 0.001% of the limits at the exact price, never looser
+        exact = Decimal(4 * 100) / prices[coin] * 10**18
+        assert exact * Decimal("0.99999") <= lims[coin].per_approve <= exact * Decimal("1.00001")
+    assert policy.approve_name(lims["TOSHI"]) == "Approve TOSHI for 0x AllowanceHolder (TOSHI=0.000412345)"
+    assert all(len(policy.approve_name(lim)) <= policy.MAX_RULE_NAME for lim in lims.values())
+    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
+    info = fake.privy().policy(policy_id)
+    assert policy.problems(info) == [] and policy.prices_in(info) == policy.reference(prices)
+    out: list[str] = []
+    assert policy.main(["plan"], fake.privy(auth_key=""), prices.__getitem__, out.append) == 0
+    assert any("(at $0.000412345 a TOSHI)" in line for line in out)
+    assert policy.rounded(Decimal("123456.789")) == Decimal("123456.78")  # never fewer than the cents
+    for bad in (Decimal(0), Decimal(-1), Decimal("NaN")):
+        with pytest.raises(ValueError):
+            policy.rounded(bad)
+    assert policy.representable("TOSHI", Decimal("0.0000001")) is None
+    assert "round to nothing" in str(policy.representable("AERO", Decimal("1E+25")))
+    assert policy.representable("AERO", Decimal(0)) is not None
+    assert policy.representable("AERO", Decimal("1E-90")) is not None  # its rule's name would be too long
+
+
 def test_the_policy_must_be_exactly_osprey_s_for_the_caps_now() -> None:
     fake = FakePrivyApi()
     policy_id = with_policy(fake)

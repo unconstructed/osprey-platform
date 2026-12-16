@@ -249,9 +249,11 @@ def _real(session: Session, intent: TradeIntent, now: datetime, price: Decimal, 
         raise Stop("blocked", "real_money_off", "Real money for crypto is off, so nothing was swapped.")
     if intent.source == "dev":
         raise Stop("blocked", "not_on_real_money", "This can't be done with real money, so nothing was swapped.")
-    if not real_coins.is_tradable(intent.coin):
+    if not real_coins.is_tradable(intent.coin):  # a sell too: Osprey's Privy policy lists only the coins traded
+        fix = (f" To sell it, add {intent.coin} back to REAL_MONEY_CRYPTO_COINS and make a new Privy policy."
+               if intent.side == "sell" else "")
         raise Stop("blocked", "coin_not_real", f"{intent.coin} isn't one of the coins traded with real money, so "
-                                                "nothing was swapped.")
+                                                f"nothing was swapped.{fix}")
     wallet = session.get(RealWallet, user.key, populate_existing=True)
     if wallet is None or not wallet.wallet_id or not wallet.address:
         raise Stop("blocked", "no_wallet", "Your wallet on Base wasn't found, so nothing was swapped.")

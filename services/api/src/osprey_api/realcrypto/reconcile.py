@@ -74,7 +74,7 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
     address = row.address
     try:
         unfound, booked = _look_again(session, chain, user_key, address, now)
-        read = watched(row.balances)
+        read = watched(row.balances, _booked_coins(session, user_key, now))
         snap = chain.snapshot(address, [c.address for c in read])
     except ChainError as e:  # never the user key in logs: it carries the owner's DID
         log.warning("reconcile of the owner's wallet: chain read failed (%s)", e.code)
@@ -97,6 +97,13 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
         _gas(session, user_key, snap.eth_wei, now)
         session.commit()
     return status
+
+
+def _booked_coins(session: Session, user_key: str, now: datetime) -> set[str]:
+    """The coins Osprey's books hold (any open pool, units above 0) for the real account."""
+    acc = accounts.current_account(session, user_key, now)
+    return {coin for p in accounts.open_pools(session, acc.id)
+            for coin, q in accounts.holdings(session, p.id).items() if q > 0}
 
 
 def _compare(session: Session, account_id: str, user_key: str, on_chain: dict[str, int], now: datetime,

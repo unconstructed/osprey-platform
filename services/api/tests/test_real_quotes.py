@@ -317,6 +317,19 @@ def test_the_liquidity_check_prints_the_setting_with_the_passing_coins_only() ->
     assert lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH,BTC,AERO"  # the list's order, failing coins left out
 
 
+def test_the_liquidity_check_fails_a_coin_the_policy_cant_carry() -> None:
+    aero = by_coin("AERO")
+    assert aero is not None
+    prices = {**PRICES, "AERO": "1E+25"}  # its limits (4x $100 at this price) round to 0 AERO
+    fake, lines = FakeZeroEx(prices), list[str]()
+    coinbase = {c: Decimal(v) for c, v in prices.items()}
+    assert not liquidity.check(fake.client(), coinbase.__getitem__, FakeChain().client(), lines.append,
+                               [ETH_COIN, aero])
+    assert any(line.startswith("FAIL AERO (AERO): ") and "round to nothing" in line for line in lines)
+    assert not any(aero.address.lower() in str(params).lower() for _, params, _ in fake.requests)
+    assert lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH"
+
+
 def test_the_liquidity_check_fails_on_a_gap_or_no_liquidity() -> None:
     fake, lines = FakeZeroEx(), list[str]()
     fake.worse_pct = Decimal("0.6")

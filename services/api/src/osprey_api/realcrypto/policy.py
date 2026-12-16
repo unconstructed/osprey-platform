@@ -9,7 +9,8 @@ It allows only eth_sendTransaction on Base mainnet (chain_id 8453) with value 0,
 Everything else is denied: transfer, transferFrom, permit, other contracts, ETH, typed data, messages, export, other
 chains and methods.
 
-Limits (base units), from the caps and Coinbase's price of each coin when the policy is made (the reference price):
+Limits (base units), from the caps and Coinbase's price of each coin when the policy is made (the reference price,
+kept to 6 significant figures and at least the cents: rounded()):
 - USDC: REAL_MONEY_CRYPTO_MAX_TRADE_USD + 10% an approve ($110), REAL_MONEY_CRYPTO_MAX_DAY_USD + 10% a day ($1,100);
 - each coin: 4x the trade cap an approve, so a $100 sell still fits after a 75% fall, and 4x the total cap a day.
 Osprey's own caps sit inside these. Addresses are listed in both spellings (EIP-55 and lower case), so Privy's
@@ -36,7 +37,8 @@ aggregations' method ('eth_signTransaction' is all Privy's types list) and wheth
 whether a sum includes the request being checked, the POST /v1/aggregations path, and that a rule's reference to a
 grouped aggregation reads the bucket of the request's own group (Privy's docs imply it but don't say it; if Privy
 compared the sum over every token instead, approvals would be refused sooner, never allowed more) and how it spells
-the `to` it groups by (Osprey always sends a token's address the same way).
+the `to` it groups by (Osprey always sends a token's address the same way). Osprey doesn't rely on it: the worker
+holds every token's approvals under 95% of its day limit from its own sign log (worker._plan).
 """
 
 import hashlib
@@ -64,7 +66,10 @@ DAY_SECONDS = 86_400
 CASH_MARGIN = Decimal("1.1")
 COIN_MARGIN = Decimal(4)
 _NAME = re.compile(r"^Osprey real crypto \d{4}-\d{2}-\d{2}$")
-_PRICED = re.compile(r"^Approve \S+ for 0x AllowanceHolder \(([A-Z0-9]{1,15})=(\d+\.\d{2})\)$")
+_PRICED = re.compile(r"^Approve \S+ for 0x AllowanceHolder \(([A-Z0-9]{1,15})=(\d+\.\d{2,})\)$")
+SIG_FIGS = 6  # a reference price keeps at least 6 significant figures (and at least the cents)
+MAX_ROUNDING = Decimal("0.01")  # a reference more than 1% under the price is refused
+MAX_RULE_NAME = 100  # Privy's limit on a policy's name; rule names are held to it too (Privy's docs give none)
 
 APPROVE_ABI: list[dict[str, Any]] = [{
     "type": "function", "name": "approve", "stateMutability": "nonpayable",
@@ -101,7 +106,8 @@ def _units(usd_or_qty: Decimal, decimals: int) -> int:
 
 
 def limits(prices: Mapping[str, Decimal]) -> list[Limit]:
-    """USDC's limits, then each traded coin's at its reference price (prices[coin], dollars)."""
+    """USDC's limits, then each traded coin's at its reference price (prices[coin], dollars, as rounded() keeps
+    it)."""
     s = get_settings()
     trade, total, day = (Decimal(str(v)) for v in (s.real_money_crypto_max_trade_usd,
                                                     s.real_money_crypto_max_total_usd, s.real_money_crypto_max_day_usd))
@@ -110,20 +116,59 @@ def limits(prices: Mapping[str, Decimal]) -> list[Limit]:
     out = [Limit(CASH, cash.token, cash.address, cash.decimals, _units(trade * CASH_MARGIN, cash.decimals),
                  _units(day * CASH_MARGIN, cash.decimals))]
     for name in tradable():
-        coin, price = by_coin(name), Decimal(prices[name])
-        assert coin is not None
+        price = Decimal(prices[name])
         if price <= 0:
             raise ValueError(f"no price for {name}")
-        out.append(Limit(name, coin.token, coin.address, coin.decimals,
-                         _units(COIN_MARGIN * trade / price, coin.decimals),
-                         _units(COIN_MARGIN * total / price, coin.decimals),
-                         price.quantize(Decimal("0.01"), ROUND_DOWN)))
+        out.append(_coin_limit(name, price, trade, total))
     return out
 
 
+def _coin_limit(name: str, price: Decimal, trade: Decimal, total: Decimal) -> Limit:
+    """A coin's limits at its reference price; ValueError when the policy can't carry them."""
+    coin, ref = by_coin(name), rounded(price)
+    assert coin is not None
+    lim = Limit(name, coin.token, coin.address, coin.decimals, _units(COIN_MARGIN * trade / ref, coin.decimals),
+                _units(COIN_MARGIN * total / ref, coin.decimals), ref)
+    if lim.per_approve <= 0 or lim.per_day <= 0:
+        raise ValueError(f"Osprey's Privy policy can't limit {name} at ${ref:f}: its limits round to nothing.")
+    if len(approve_name(lim)) > MAX_RULE_NAME:
+        raise ValueError(f"Osprey's Privy policy can't name {name}'s approve rule at ${ref:f}.")
+    return lim
+
+
+def rounded(price: Decimal) -> Decimal:
+    """A reference price as an approve rule's name keeps it: rounded down to SIG_FIGS significant figures, never
+    fewer than the cents (2000.00, 0.00123456). Refuses a price that isn't positive, or one the rounding would move
+    by more than 1% (it can't at 6 figures; the check keeps it so)."""
+    price = Decimal(price)
+    if not price.is_finite() or price <= 0:
+        raise ValueError(f"no reference price for ${price}.")
+    exp = min(-2, price.adjusted() - (SIG_FIGS - 1))
+    ref = price.quantize(Decimal(1).scaleb(exp), ROUND_DOWN)
+    if ref <= 0 or (price - ref) / price > MAX_ROUNDING:
+        raise ValueError(f"${price} can't be kept as a reference price.")
+    return ref
+
+
 def reference(prices: Mapping[str, Decimal]) -> dict[str, Decimal]:
-    """The reference prices: each traded coin's, to the cent (as its approve rule's name keeps them)."""
-    return {c: Decimal(prices[c]).quantize(Decimal("0.01"), ROUND_DOWN) for c in tradable()}
+    """The reference prices: each traded coin's, rounded() (as its approve rule's name keeps them)."""
+    return {c: rounded(Decimal(prices[c])) for c in tradable()}
+
+
+def representable(coin: str, price: Decimal) -> str | None:
+    """Why the policy can't carry `coin` at `price` (None when it can): its reference price or its limits. The
+    liquidity check fails such a coin, so it never reaches REAL_MONEY_CRYPTO_COINS."""
+    if by_coin(coin) is None:
+        return f"{coin} isn't a real coin."
+    s = get_settings()
+    try:
+        _coin_limit(coin, Decimal(price), Decimal(str(s.real_money_crypto_max_trade_usd)),
+                    Decimal(str(s.real_money_crypto_max_total_usd)))
+    except ValueError as e:
+        return str(e)
+    except ArithmeticError:
+        return f"Osprey's Privy policy can't keep {coin}'s price (${price})."
+    return None
 
 
 def name(day: date) -> str:
@@ -133,7 +178,7 @@ def name(day: date) -> str:
 
 
 def approve_name(lim: Limit) -> str:
-    price = "" if lim.reference is None else f" ({lim.coin}={lim.reference})"
+    price = "" if lim.reference is None else f" ({lim.coin}={lim.reference:f})"
     return f"Approve {lim.token} for 0x AllowanceHolder{price}"
 
 
@@ -316,7 +361,7 @@ def create(privy: Privy, prices: Mapping[str, Decimal], owner_id: str, day: date
 def plan_lines(prices: Mapping[str, Decimal]) -> list[str]:
     out = []
     for lim in limits(prices):
-        at = "" if lim.coin == CASH else f" (at ${Decimal(prices[lim.coin]):,.2f} a {lim.coin})"
+        at = "" if lim.coin == CASH or lim.reference is None else f" (at ${lim.reference:,f} a {lim.coin})"
         out.append(f"{lim.token}: at most {Decimal(lim.per_approve) / 10**lim.decimals:f} an approve and "
                    f"{Decimal(lim.per_day) / 10**lim.decimals:f} approved in 24 hours{at}")
     return out

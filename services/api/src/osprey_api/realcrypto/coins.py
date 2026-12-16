@@ -12,7 +12,7 @@ and a coin whose contract says otherwise is refused (check.chain_reasons, liquid
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from ..config import get_settings
@@ -57,12 +57,12 @@ def is_tradable(coin: str) -> bool:
     return coin in tradable()
 
 
-def watched(balances: Mapping[str, str] | None = None) -> list[RealCoin]:
-    """The coins the wallet is read for: the cash, the coins traded, and any coin the last read found in it (so a coin
-    taken out of REAL_MONEY_CRYPTO_COINS while held is still reconciled). Not all 36: that would be 72 chain reads
-    every 5 minutes."""
+def watched(balances: Mapping[str, str] | None = None, booked: Iterable[str] = ()) -> list[RealCoin]:
+    """The coins the wallet is read for: the cash, the coins traded, any coin the last read found in it, and any coin
+    Osprey's books hold (`booked`), so a coin taken out of REAL_MONEY_CRYPTO_COINS while held is still reconciled, even
+    one bought and taken out before the next read. Not all 36: that would be 72 chain reads every 5 minutes."""
     held = {c for c, units in (balances or {}).items() if units not in ("0", "")}
-    keep = {CASH, *tradable(), *held}
+    keep = {CASH, *tradable(), *held, *booked}
     return [c for c in REAL_COINS if c.coin in keep]
 
 
