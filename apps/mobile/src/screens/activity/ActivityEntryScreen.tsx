@@ -1,7 +1,8 @@
-import { COIN_NAMES, type ActivityEntry, type Fill } from '@osprey/shared';
+import { type ActivityEntry, type Fill } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
+import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -137,7 +138,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
   const real = useSession().mode === 'real';
   const cash = fillCash(fill, real);
   const figures: ReadoutLine[] = [
-    { label: 'Coin', value: `${COIN_NAMES[fill.coin]} (${fill.coin})` },
+    { label: 'Coin', value: `${coinName(fill.coin)} (${fill.coin})` },
     { label: 'Side', value: buy ? 'Bought' : 'Sold' },
     { label: 'Quantity', value: `${exactQty(fill.qty)} ${fill.coin}` },
     { label: 'Price', value: formatPrice(fill.price) },

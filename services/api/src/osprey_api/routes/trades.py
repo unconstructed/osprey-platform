@@ -1,4 +1,5 @@
-"""POST /trades: a hand trade in the free pool (any coin in COINS); `all: true` sells all of a coin.
+"""POST /trades: a hand trade in the free pool (any coin Coinbase lists; a coin the pool holds can still be sold while
+Coinbase prices it, after it is no longer listed); `all: true` sells all of a coin.
 
 On the owner's real book (X-Osprey-Book: real) it is a swap on Base: `idempotencyKey` (a UUID the app makes once per
 trade) is required, so a retried request never swaps twice, and the answer is {status: "sending", swap, account}:
@@ -10,13 +11,12 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import accounts
+from .. import accounts, prices
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..errors import bad_request
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, to_cents
 from ..realcrypto import book as real_book
-from ..risklevels import TRADE_COINS
 from ..trading.intent import TradeIntent
 from ..trading.router import submit
 
@@ -34,16 +34,21 @@ class TradeBody(BaseModel):
 @router.post("/trades")
 def trade(body: TradeBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     now = get_clock().now()
-    if body.coin not in TRADE_COINS:
-        raise bad_request("unknown_coin", "That coin can't be traded here.")
     if body.all and body.side != "sell":
         raise bad_request("bad_order", "Only a sell can be for everything you hold.")
     cents = to_cents(body.usd)
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest order is $1.")
     real = accounts.is_real(user.key)
-    key = _key(body.idempotencyKey) if real else None
     acc = accounts.current_account(db, user.key, now)
+    if not prices.tradable(body.coin):  # buying needs a coin Coinbase lists; a coin held can still be sold
+        free = accounts.get_pool(db, acc.id, "free")
+        held = 0 if free is None or body.coin == prices.CASH else accounts.holdings(db, free.id).get(body.coin, 0)
+        if body.side == "buy" or held <= 0:
+            raise bad_request("unknown_coin", "That coin can't be traded here.")
+        if prices.get_prices().price(body.coin, now) is None:
+            raise bad_request("no_price", f"Coinbase no longer prices {body.coin}, so it can't be sold right now.")
+    key = _key(body.idempotencyKey) if real else None
     verb = "Bought" if body.side == "buy" else "Sold"
     result = submit(db, TradeIntent(account_id=acc.id, pool="free", coin=body.coin, side=body.side, usd_cents=cents,
                                     source="manual", mode="now", why=f"{verb} by hand.", sell_all=body.all,

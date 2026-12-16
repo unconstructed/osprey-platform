@@ -49,7 +49,7 @@ from osprey_api.config import Settings, get_settings, set_settings
 from osprey_api.realcrypto import calldata as cd
 from osprey_api.realcrypto import check, gate, policy
 from osprey_api.realcrypto import privy as pv
-from osprey_api.realcrypto.coins import by_coin
+from osprey_api.realcrypto.coins import REAL_COINS, by_coin
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "osprey_api"
 USDC = by_coin("USDC").address  # type: ignore[union-attr]
@@ -267,7 +267,8 @@ def test_the_policy_limits_come_from_the_caps_and_sit_above_them() -> None:
     for lim in policy.limits(REF):
         price = REF.get(lim.coin, Decimal(1)) / (4 if lim.coin != "USDC" else 1)
         assert Decimal(lim.per_approve) / 10**lim.decimals * price >= Decimal(str(trade))
-    assert policy.prices_in(policy.name(REF, TODAY)) == {"BTC": Decimal("50000.00")}
+    assert policy.name(TODAY) == f"Osprey real crypto {TODAY.isoformat()}"
+    assert policy.approve_name(policy.limits(REF)[1]) == "Approve cbBTC for 0x AllowanceHolder (BTC=50000.00)"
 
 
 def test_the_policy_allows_only_the_exact_approve_and_exec() -> None:
@@ -317,6 +318,63 @@ def test_a_days_approvals_stop_at_the_policys_day_limit() -> None:
     send(privy, approve(USDC, 100_000_000), key="k-tomorrow")
 
 
+def test_every_real_coin_fits_one_grouped_aggregation_with_its_own_day_limit() -> None:
+    """35 coins: one aggregation per token (the old design) would pass Privy's 10 an app; one grouped sum fits."""
+    fake = FakePrivyApi()
+    every = [c.coin for c in REAL_COINS if c.coin != "USDC"]
+    prices = {c: Decimal(1) for c in every}
+    configure(fake, real_money_crypto_coins=",".join(every))
+    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins=",".join(every))
+    fake.add_signer(policy_ids=[policy_id])
+    assert len(fake.aggregations) == 1 and len(fake.policies[policy_id]["rules"]) == 2 * 36
+    (agg,) = fake.aggregations.values()
+    assert len(next(c for c in agg["conditions"] if c["field"] == "to")["value"]) == 72  # at most 100
+    info = fake.privy().policy(policy_id)
+    assert policy.problems(info) == [] and policy.prices_in(info) == {c: Decimal("1.00") for c in every}
+    assert len(policy.name(TODAY)) <= 100  # Privy's limit on a policy's name
+    aero = next(lim for lim in policy.limits(prices) if lim.coin == "AERO")
+    privy = fake.privy()
+    for i in range(6):  # 2,000 AERO a day (4x $500 at $1), the sum checked before the request
+        send(privy, approve(aero.address, aero.per_approve), key=f"aero-{i}")
+    assert refused(privy, approve(aero.address, 1), key="aero-more") == "policy_denied"
+    send(privy, approve(USDC, 100_000_000), key="usdc")  # its own bucket
+    with pytest.raises(ValueError, match="at most 100"):
+        policy.token_spellings([aero] * 51)
+
+
+def test_a_coin_under_a_cent_keeps_six_figures_of_its_price_and_its_limits() -> None:
+    """Cents alone made $0.0012 a price of 0.00 (limits() raised) and $0.0199 a price of 0.01 (limits ~2x loose)."""
+    fake = FakePrivyApi()
+    prices = {"BTC": Decimal(50_000), "ETH": Decimal(2_000), "TOSHI": Decimal("0.000412345678"),
+              "DEGEN": Decimal("0.0199"), "B3": Decimal("0.00123")}
+    configure(fake, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
+    assert policy.reference(prices) == {"ETH": Decimal("2000.00"), "BTC": Decimal("50000.00"),
+                                        "DEGEN": Decimal("0.0199"), "TOSHI": Decimal("0.000412345"),
+                                        "B3": Decimal("0.00123")}
+    lims = {lim.coin: lim for lim in policy.limits(prices)}
+    for coin in ("TOSHI", "DEGEN", "B3"):  # within 0.001% of the limits at the exact price, never looser
+        exact = Decimal(4 * 100) / prices[coin] * 10**18
+        assert exact * Decimal("0.99999") <= lims[coin].per_approve <= exact * Decimal("1.00001")
+    assert policy.approve_name(lims["TOSHI"]) == "Approve TOSHI for 0x AllowanceHolder (TOSHI=0.000412345)"
+    assert all(len(policy.approve_name(lim)) <= policy.MAX_RULE_NAME for lim in lims.values())
+    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
+    info = fake.privy().policy(policy_id)
+    assert policy.problems(info) == [] and policy.prices_in(info) == policy.reference(prices)
+    out: list[str] = []
+    assert policy.main(["plan"], fake.privy(auth_key=""), prices.__getitem__, out.append) == 0
+    assert any("(at $0.000412345 a TOSHI)" in line for line in out)
+    assert policy.rounded(Decimal("123456.789")) == Decimal("123456.78")  # never fewer than the cents
+    for bad in (Decimal(0), Decimal(-1), Decimal("NaN")):
+        with pytest.raises(ValueError):
+            policy.rounded(bad)
+    assert policy.representable("TOSHI", Decimal("0.0000001")) is None
+    assert "round to nothing" in str(policy.representable("AERO", Decimal("1E+25")))
+    assert policy.representable("AERO", Decimal(0)) is not None
+    assert policy.representable("AERO", Decimal("1E-90")) is not None  # its rule's name would be too long
+
+
 def test_the_policy_must_be_exactly_osprey_s_for_the_caps_now() -> None:
     fake = FakePrivyApi()
     policy_id = with_policy(fake)
@@ -356,14 +414,17 @@ def test_the_policy_cli_makes_it_with_the_app_secret_only() -> None:
     out.clear()
     assert policy.main(["show"], fake.privy(auth_key=""), quote, out.append) == 0
     shown = json.loads(out[0])
-    assert shown["owner_id"] == POLICY_OWNER_ID and len(shown["rules"]) == 6 and fake.requests == []
+    assert shown["policy"]["owner_id"] == POLICY_OWNER_ID and len(shown["policy"]["rules"]) == 6
+    assert shown["aggregation"]["group_by"] == [{"field_source": "ethereum_transaction", "field": "to"}]
+    assert fake.requests == []
     out.clear()
     assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 0
     policy_id = out[-1].removeprefix("PRIVY_POLICY_ID=")
     made = fake.policies[policy_id]
     assert made["owner_id"] == POLICY_OWNER_ID and made["name"].startswith("Osprey real crypto ")
-    assert [a["owner_id"] for a in fake.aggregations.values()] == [POLICY_OWNER_ID] * 3
-    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/aggregations")] * 3 + [("POST", "/v1/policies")]
+    # One 24-hour sum, grouped by token, whatever the number of coins (Privy: at most 10 an app).
+    assert [a["owner_id"] for a in fake.aggregations.values()] == [POLICY_OWNER_ID]
+    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/aggregations"), ("POST", "/v1/policies")]
     assert fake.rpc_requests() == []  # nothing signed
     for bad in ({"privy_policy_owner_id": ""}, {"privy_policy_owner_id": AUTH_KEY_ID},
                 {"privy_policy_owner_id": PRIVY_APP_ID}, {"real_money_crypto_max_trade_usd": 0.0}):
@@ -512,3 +573,18 @@ def test_only_privy_py_reads_osprey_s_signing_key() -> None:
     assert readers == ["config.py", "realcrypto/privy.py"]  # config.py reads .env and says whether it is set
     config = (SRC / "config.py").read_text()
     assert "privy_auth_key: str = field(default=\"\", repr=False)" in config
+
+
+def test_a_coin_whose_contract_differs_from_the_list_is_refused() -> None:
+    """The unconfirmed decimals (cbXRP, cbDOGE, SOL, ENA) are read on chain: a mismatch names the coin and stops it."""
+    fake, chain = FakePrivyApi(), FakeChain()
+    configure(fake, real_money_crypto_coins="BTC,SOL")
+    assert check.chain_reasons(chain.client()) == []
+    sol = by_coin("SOL")
+    assert sol is not None and not sol.decimals_confirmed
+    chain.decimals[sol.address.lower()] = 18
+    (reason,) = check.chain_reasons(chain.client())
+    assert reason.code == "coin_check" and reason.message.startswith("SOL's contract says SOL with 18 decimals, not 9.")
+    assert "REAL_MONEY_CRYPTO_COINS" in reason.message
+    configure(fake, real_money_crypto_coins="BTC")  # not traded: not read, not refused
+    assert check.chain_reasons(chain.client()) == []

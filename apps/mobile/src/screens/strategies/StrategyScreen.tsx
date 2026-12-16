@@ -1,7 +1,7 @@
-import { COIN_NAMES } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
@@ -90,7 +90,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
               <Section n="04" title="Coins">
                 <Card>
                   {s.coins.map((c, i) => (
-                    <Row key={c} first={i === 0} label={COIN_NAMES[c]} value={c} />
+                    <Row key={c} first={i === 0} label={coinName(c)} value={c} />
                   ))}
                   <Row label="Cash" detail="What isn't in coins stays as cash (USDC)" value="USDC" />
                 </Card>

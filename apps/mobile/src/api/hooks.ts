@@ -27,6 +27,7 @@ export type ApiKey =
   | 'bank'
   | 'inbox'
   | 'prices'
+  | 'coins'
   | 'priceHistory'
   | 'riskLevels'
   | 'health'
@@ -50,7 +51,7 @@ export type ApiKey =
   | 'realCrypto';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
-export const POLL = { prices: 15_000, approvals: 20_000, stockRebalances: 20_000, inbox: 20_000, account: 30_000, me: 30_000, swaps: 4_000 } as const;
+export const POLL = { coins: 600_000, prices: 15_000, approvals: 20_000, stockRebalances: 20_000, inbox: 20_000, account: 30_000, me: 30_000, swaps: 4_000 } as const;
 
 export type Snapshot = { data: unknown; error: ApiError | undefined; fetching: boolean };
 type Entry = {

@@ -6,6 +6,7 @@ import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
+import { CoinChoice } from '../../components/CoinPicker';
 import { AmountField, Button, Card, Choice, Empty, Loaded, RealMoneyNote, Section, Skeleton } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
@@ -113,7 +114,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
     <ScreenFrame title={title} pinned={pinned}>
       <Section n="01" title="What to buy">
         <Card padded>
-          <Choice label="Coin" options={coins} value={coin} onChange={(c) => set({ coin: c })} />
+          <CoinChoice label="Coin" coins={coins} value={coin} onChange={(c) => set({ coin: c })} />
           <View style={styles.gap16}>
             <AmountField
               label="Amount each time"

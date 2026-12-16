@@ -4,6 +4,7 @@ booked; Osprey's caps (a hand buy over one is refused, an automatic one cut; sel
 net of the swaps on their way; one swap per trade. All on fakes, no network.
 """
 
+import dataclasses
 from collections.abc import Iterator
 from decimal import Decimal
 
@@ -14,6 +15,7 @@ from real_world import REAL_KEY, REF, World, make, teardown
 from sqlalchemy import select
 
 from osprey_api import accounts
+from osprey_api.config import get_settings, set_settings
 from osprey_api.models import Fill, RealSwap, TradeIntentRecord, User, set_setting
 from osprey_api.realcrypto import book, gate, policy, swaps
 from osprey_api.trading import router
@@ -103,6 +105,16 @@ def test_the_day_cap_counts_fills_and_swaps(env: Env) -> None:
 
 def test_what_the_real_book_refuses(w: World) -> None:
     assert w.submit("SOL", "buy", 20).code == "coin_not_real"
+    w.hold("ETH", 10**11)  # ETH held, then taken out of the coins traded: a sell says how to sell it
+    before = get_settings()
+    set_settings(dataclasses.replace(before, real_money_crypto_coins="BTC"))
+    try:
+        r = w.submit("ETH", "sell", 20)
+        assert r.code == "coin_not_real" and r.reason is not None
+        assert "add ETH back to REAL_MONEY_CRYPTO_COINS" in r.reason
+        assert "REAL_MONEY" not in (w.submit("SOL", "buy", 20).reason or "")
+    finally:
+        set_settings(before)
     assert w.submit("BTC", "buy", 20, source="dev").code == "not_on_real_money"
     assert w.submit("BTC", "buy", 0.5).code == "too_small"
     assert w.submit("BTC", "sell", 20).code == "not_enough_coin"

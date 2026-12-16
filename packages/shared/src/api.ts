@@ -300,6 +300,10 @@ export type RiskLevel = {
 };
 
 export type Quote = { price: number; at: Iso };
+/** GET /coins: the coins Demo trades, every coin Coinbase prices in US dollars (the featured ones first), with
+ * Coinbase's names. Refreshed by the server from Coinbase now and then. */
+export type CoinInfo = { coin: TradeCoin; name: string; featured: boolean };
+export type Coins = { cash: Coin; coins: CoinInfo[] };
 export type Prices = { quotes: Partial<Record<TradeCoin, Quote>>; updatedAt: Iso | null; stale: boolean };
 /** A chart's range: a day, a week, a month or a year. */
 export type PriceRange = '1d' | '1w' | '1m' | '1y';
@@ -424,7 +428,8 @@ export type RealCryptoStatus = {
     ready: boolean;
     reasons: RealCryptoReason[];
     caps: { maxTradeUsd: Usd; maxTotalUsd: Usd; maxDayUsd: Usd; slippagePct: number; maxGapPct: number };
-    /** USDC (the cash), then the coins traded: ETH held as WETH, BTC as cbBTC. */
+    /** USDC (the cash), then the coins traded (REAL_MONEY_CRYPTO_COINS; BTC and ETH when unset): ETH held as WETH,
+     * BTC as cbBTC, XRP as cbXRP and so on. */
     coins: { coin: Coin; token: string; address: string }[];
     chainId: number;
     dryRun: boolean;

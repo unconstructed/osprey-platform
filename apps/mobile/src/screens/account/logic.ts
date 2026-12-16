@@ -167,9 +167,13 @@ export function reminderText(p: Permission, now = new Date()): string | null {
   return `Your inbox reminds you on ${formatDay(remind)}, 7 days before it ends.`;
 }
 
-/** "BTC, ETH and USDC". */
+/** How many coins listCoins() names before "and N more". */
+export const LIST_COINS = 8;
+
+/** "BTC, ETH and USDC"; a long list (Demo trades hundreds) names the first few: "BTC, ETH, ... and 412 more". */
 export function listCoins(coins: readonly string[]): string {
   if (coins.length <= 1) return coins.join('');
+  if (coins.length > LIST_COINS) return `${coins.slice(0, LIST_COINS - 2).join(', ')} and ${coins.length - (LIST_COINS - 2)} more`;
   return `${coins.slice(0, -1).join(', ')} and ${coins[coins.length - 1]}`;
 }
 

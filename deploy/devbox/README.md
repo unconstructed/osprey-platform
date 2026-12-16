@@ -232,7 +232,9 @@ check). Then, in this order:
    asks for MAKE, makes the policy (owned by `osprey-policy-owner`), saves `PRIVY_POLICY_ID` and restarts the API.
 7. **Check:** `cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.check`. Every line
    must say OK, except two SKIPs until crypto is on (Osprey's key isn't on the wallet yet). Then
-   `sudo docker compose exec api python -m osprey_api.realcrypto.liquidity`: every line OK, and it prints any 0x fee.
+   `sudo docker compose exec api python -m osprey_api.realcrypto.liquidity`: it checks all 35 Base coins and prints
+   any 0x fee; BTC and ETH must pass. Its last line is the `REAL_MONEY_CRYPTO_COINS=` setting of the coins that passed:
+   to trade more than BTC and ETH, copy it into `.env` and redo step 6 (the runbook, "Choosing the coins").
 8. **Fund the wallet on Base mainnet.** Its address is the owner's Privy wallet's (the same as the test wallet's);
    after step 9 the app shows it under Account, Your wallet on Base. Start with about **20 USD of USDC** and **5 USD
    of ETH** (for network fees). From Coinbase, withdraw on the **Base** network, never Ethereum. Later keep the wallet

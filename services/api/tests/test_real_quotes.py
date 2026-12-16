@@ -18,6 +18,7 @@ from fakes_real import (
     ALLOWANCE_HOLDER,
     ATTACKER,
     PREV_SETTLER,
+    PRICES,
     SETTLER,
     VARIANTS,
     WALLET,
@@ -32,7 +33,7 @@ from osprey_api.realcrypto import liquidity, zeroex
 from osprey_api.realcrypto.coins import REAL_COINS, by_coin
 from osprey_api.realcrypto.zeroex import Want, ZeroExError
 
-USDC_COIN, ETH_COIN, BTC_COIN = REAL_COINS
+USDC_COIN, ETH_COIN, BTC_COIN = REAL_COINS[:3]
 SETTLERS = (SETTLER, PREV_SETTLER)
 
 
@@ -291,27 +292,72 @@ COINBASE = {"BTC": Decimal(50_000), "ETH": Decimal(2_000)}
 
 def test_the_liquidity_check_passes_within_half_a_percent() -> None:
     fake, lines = FakeZeroEx(), list[str]()
-    assert liquidity.check(fake.client(), COINBASE.__getitem__, lines.append)
-    assert len(lines) == 8  # BTC and ETH, buy and sell, $100 and $500
-    assert all(line.startswith("OK") and "0.20% from Coinbase, no 0x fee" in line for line in lines)
+    assert liquidity.check(fake.client(), COINBASE.__getitem__, FakeChain().client(), lines.append,
+                           [ETH_COIN, BTC_COIN])
+    assert len(lines) == 8 + 2  # BTC and ETH, buy and sell, $100 and $500; then the setting
+    assert all(line.startswith("OK") and "0.20% from Coinbase, no 0x fee" in line for line in lines[:8])
+    assert lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH,BTC"
     assert {p for p, _, _ in fake.requests} == {"/swap/allowance-holder/price"}  # never a quote to sign
     assert "taker" not in fake.requests[0][1]
+
+
+def test_the_liquidity_check_prints_the_setting_with_the_passing_coins_only() -> None:
+    aero, xrp, sol = (by_coin(c) for c in ("AERO", "XRP", "SOL"))
+    assert aero is not None and xrp is not None and sol is not None
+    prices = {**PRICES, "AERO": "1.20", "XRP": "2.00"}
+    fake, chain, lines = FakeZeroEx(prices), FakeChain(), list[str]()
+    chain.decimals[xrp.address.lower()] = 18  # cbXRP's decimals weren't confirmed: the chain says otherwise
+    coinbase = {c: Decimal(v) for c, v in prices.items()}  # no Coinbase price for SOL
+    assert not liquidity.check(fake.client(), coinbase.__getitem__, chain.client(), lines.append,
+                               [ETH_COIN, BTC_COIN, xrp, sol, aero])
+    assert "FAIL XRP (cbXRP): cbXRP's contract says cbXRP with 18 decimals, not 6. Osprey won't trade it." in lines
+    assert "FAIL SOL: no Coinbase price" in lines
+    assert not any(xrp.address.lower() in str(params).lower() for _, params, _ in fake.requests)  # 0x never asked
+    assert lines[-2].startswith("3 of 5 coins passed.")
+    assert lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH,BTC,AERO"  # the list's order, failing coins left out
+
+
+def test_the_liquidity_check_fails_a_coin_the_policy_cant_carry() -> None:
+    aero = by_coin("AERO")
+    assert aero is not None
+    prices = {**PRICES, "AERO": "1E+25"}  # its limits (4x $100 at this price) round to 0 AERO
+    fake, lines = FakeZeroEx(prices), list[str]()
+    coinbase = {c: Decimal(v) for c, v in prices.items()}
+    assert not liquidity.check(fake.client(), coinbase.__getitem__, FakeChain().client(), lines.append,
+                               [ETH_COIN, aero])
+    assert any(line.startswith("FAIL AERO (AERO): ") and "round to nothing" in line for line in lines)
+    assert not any(aero.address.lower() in str(params).lower() for _, params, _ in fake.requests)
+    assert lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH"
 
 
 def test_the_liquidity_check_fails_on_a_gap_or_no_liquidity() -> None:
     fake, lines = FakeZeroEx(), list[str]()
     fake.worse_pct = Decimal("0.6")
     fake.fee = (10, USDC_COIN.address)
-    assert not liquidity.check(fake.client(), COINBASE.__getitem__, lines.append)
-    assert all(line.startswith("FAIL") and "0x fee 10 of" in line for line in lines)
+    chain = FakeChain().client()
+    assert not liquidity.check(fake.client(), COINBASE.__getitem__, chain, lines.append, [ETH_COIN, BTC_COIN])
+    assert all(line.startswith("FAIL") and "0x fee 10 of" in line for line in lines[:8])
+    assert lines[-1] == "No coin passed: keep real money for crypto off."  # never an empty setting (BTC and ETH)
+    assert not any(line.startswith("REAL_MONEY_CRYPTO_COINS") for line in lines)
     fake.variant, lines = "no_liquidity", []
-    assert not liquidity.check(fake.client(), COINBASE.__getitem__, lines.append)
+    assert not liquidity.check(fake.client(), COINBASE.__getitem__, chain, lines.append, [ETH_COIN, BTC_COIN])
     assert lines[0] == "FAIL ETH (WETH) buy $100: There isn't enough to trade on Base for this swap right now."
 
 
-def test_the_liquidity_check_needs_the_0x_key(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-                                             ) -> None:
+def test_the_liquidity_check_reads_every_listed_coin_by_default() -> None:
+    fake, chain, lines = FakeZeroEx(), FakeChain(), list[str]()
+    chain.offline = True
+    assert liquidity.passing(fake.client(), COINBASE.__getitem__, chain.client(), lines.append) == []
+    assert lines[0].startswith("FAIL Base mainnet")
+    lines.clear()
+    liquidity.check(fake.client(), COINBASE.__getitem__, FakeChain().client(), lines.append)
+    assert lines[-2].startswith("2 of 35 coins passed.") and lines[-1] == "REAL_MONEY_CRYPTO_COINS=ETH,BTC"
+
+
+def test_the_liquidity_check_needs_the_0x_key_and_the_rpc(monkeypatch: pytest.MonkeyPatch,
+                                                         capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.delenv("ZEROX_API_KEY", raising=False)
+    monkeypatch.delenv("BASE_MAINNET_RPC_URL", raising=False)
     assert liquidity.main([]) == 2
-    assert "ZEROX_API_KEY isn't set" in capsys.readouterr().out
+    assert "ZEROX_API_KEY and BASE_MAINNET_RPC_URL are not set" in capsys.readouterr().out
     assert by_coin("USDC") is USDC_COIN

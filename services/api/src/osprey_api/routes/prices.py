@@ -7,9 +7,17 @@ from ..clock import get_clock
 from ..errors import ApiError, not_found
 from ..models import iso
 from ..prices import get_prices
+from ..risklevels import CASH
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+
+@router.get("/coins")
+def coins() -> dict[str, Any]:
+    """The coins Demo trades: every coin Coinbase lists against US dollars (the featured ones first), with names."""
+    p = get_prices()
+    return {"cash": CASH, "coins": [{"coin": c, "name": n, "featured": c in p.featured} for c, n in p.names().items()]}
 
 
 @router.get("/prices")

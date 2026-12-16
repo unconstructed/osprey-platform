@@ -1,0 +1,70 @@
+{
+  "cash": "USDC",
+  "coins": [
+    {
+      "coin": "BTC",
+      "name": "Bitcoin",
+      "featured": true
+    },
+    {
+      "coin": "ETH",
+      "name": "Ethereum",
+      "featured": true
+    },
+    {
+      "coin": "SOL",
+      "name": "Solana",
+      "featured": true
+    },
+    {
+      "coin": "XRP",
+      "name": "XRP",
+      "featured": true
+    },
+    {
+      "coin": "DOGE",
+      "name": "Dogecoin",
+      "featured": true
+    },
+    {
+      "coin": "ADA",
+      "name": "Cardano",
+      "featured": true
+    },
+    {
+      "coin": "LINK",
+      "name": "Chainlink",
+      "featured": true
+    },
+    {
+      "coin": "AVAX",
+      "name": "Avalanche",
+      "featured": true
+    },
+    {
+      "coin": "LTC",
+      "name": "Litecoin",
+      "featured": true
+    },
+    {
+      "coin": "AAVE",
+      "name": "Aave",
+      "featured": true
+    },
+    {
+      "coin": "UNI",
+      "name": "Uniswap",
+      "featured": true
+    },
+    {
+      "coin": "AERO",
+      "name": "Aerodrome",
+      "featured": true
+    },
+    {
+      "coin": "PEPE",
+      "name": "Pepe",
+      "featured": false
+    }
+  ]
+}

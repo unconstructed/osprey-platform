@@ -1,17 +1,21 @@
-"""The Python copy of COINS matches packages/shared, and risk-levels.json follows spec section 4."""
+"""COINS is packages/shared's coins.json (the TS side reads the same file), and risk-levels.json follows spec
+section 4."""
 
-import re
+import json
 from pathlib import Path
 
-from osprey_api.risklevels import COINS, levels, lowest_fitting
+from osprey_api.risklevels import CASH, COIN_NAMES, COINS, TRADE_COINS, levels, lowest_fitting
 
-INDEX = Path(__file__).resolve().parents[3] / "packages" / "shared" / "src" / "index.ts"
+SHARED = Path(__file__).resolve().parents[3] / "packages" / "shared"
 
 
-def test_coins_match_the_shared_package() -> None:
-    m = re.search(r"export const COINS = \[(.*?)\] as const", INDEX.read_text())
-    assert m is not None
-    assert tuple(re.findall(r"'(\w+)'", m.group(1))) == COINS
+def test_coins_are_the_shared_package_s() -> None:
+    data = json.loads((SHARED / "coins.json").read_text())
+    assert COINS == tuple(c["coin"] for c in data["coins"]) and CASH == data["cash"] == "USDC"
+    assert COINS[:3] == ("BTC", "ETH", "USDC") and len(COINS) == 13 and CASH not in TRADE_COINS
+    assert COIN_NAMES["BTC"] == "Bitcoin" and all(COIN_NAMES[c] for c in COINS)
+    index = (SHARED / "src" / "index.ts").read_text()
+    assert "import featured from '../coins.json';" in index and "featured.coins.map((c) => c.coin)" in index
 
 
 def test_risk_levels() -> None:

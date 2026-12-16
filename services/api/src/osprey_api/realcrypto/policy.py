@@ -2,23 +2,31 @@
 request Osprey's key (PRIVY_AUTH_KEY_ID) makes on the owner's wallet, and denies anything it doesn't allow.
 
 It allows only eth_sendTransaction on Base mainnet (chain_id 8453) with value 0, and only:
-- approve(AllowanceHolder, amount) on a listed token (USDC and the real coins' WETH and cbBTC), the amount at most the
-  per-approve limit, and while the token's approvals in the last 24 hours are at most its day limit;
+- approve(AllowanceHolder, amount) on a listed token (USDC and the token of each coin traded: WETH, cbBTC...), the
+  amount at most the per-approve limit, and while the token's approvals in the last 24 hours are at most its day limit;
 - AllowanceHolder.exec(operator, token, amount, target, data) with a listed token and the amount at most the same
   limit. An ABI with exec alone means no other AllowanceHolder call (transferFrom above all) decodes, so none matches.
 Everything else is denied: transfer, transferFrom, permit, other contracts, ETH, typed data, messages, export, other
 chains and methods.
 
-Limits (base units), from the caps and Coinbase's price of each coin when the policy is made (the reference price):
+Limits (base units), from the caps and Coinbase's price of each coin when the policy is made (the reference price,
+kept to 6 significant figures and at least the cents: rounded()):
 - USDC: REAL_MONEY_CRYPTO_MAX_TRADE_USD + 10% an approve ($110), REAL_MONEY_CRYPTO_MAX_DAY_USD + 10% a day ($1,100);
 - each coin: 4x the trade cap an approve, so a $100 sell still fits after a 75% fall, and 4x the total cap a day.
 Osprey's own caps sit inside these. Addresses are listed in both spellings (EIP-55 and lower case), so Privy's
 comparison matches either way without allowing anything else.
 
-The policy's owner is PRIVY_POLICY_OWNER_ID, a key quorum whose private key never touches the box, and so are its
-24-hour sums (aggregations). Changing it means a new policy (deploy/devbox/privy-policy.sh), then crypto off and on.
-Its name carries the reference prices ("Osprey real crypto 2026-12-16 BTC=50000.00 ETH=2000.00"), so problems() can
-rebuild it and check, at every turn-on, that the policy on the signer is exactly this one for today's caps and coins.
+Privy allows at most 10 aggregations (24-hour sums) an app, and an 'in' list of at most 100 values, so the policy
+has ONE aggregation for every token: the sum of approve amounts, grouped by the transaction's `to` (the token), so
+each token has its own bucket. Each token's approve rule compares that aggregation with the token's own day limit.
+That keeps every per-token limit with any number of coins (up to 50 tokens: 2 spellings each in one 'in' list).
+Rules: two a token; Privy's docs state no limit on rules.
+
+The policy's owner is PRIVY_POLICY_OWNER_ID, a key quorum whose private key never touches the box, and so is its
+24-hour sum (aggregation). Changing it means a new policy (deploy/devbox/privy-policy.sh), then crypto off and on.
+Its name says when it was made ("Osprey real crypto 2026-12-16") and each coin's approve rule carries the coin's
+reference price ("Approve WETH for 0x AllowanceHolder (ETH=2000.00)"), so problems() can rebuild it and check, at
+every turn-on, that the policy on the signer is exactly this one for today's caps and coins.
 
   python -m osprey_api.realcrypto.policy plan     the limits it would set (Coinbase's prices now); nothing is made
   python -m osprey_api.realcrypto.policy show     the same as the JSON it would send
@@ -26,7 +34,11 @@ rebuild it and check, at every turn-on, that the policy on the signer is exactly
 
 Unverified (fail closed; the owner's check and first $5 swap prove them): the calldata field names ('approve.amount'),
 aggregations' method ('eth_signTransaction' is all Privy's types list) and whether they count eth_sendTransaction,
-whether a sum includes the request being checked, and the POST /v1/aggregations path.
+whether a sum includes the request being checked, the POST /v1/aggregations path, and that a rule's reference to a
+grouped aggregation reads the bucket of the request's own group (Privy's docs imply it but don't say it; if Privy
+compared the sum over every token instead, approvals would be refused sooner, never allowed more) and how it spells
+the `to` it groups by (Osprey always sends a token's address the same way). Osprey doesn't rely on it: the worker
+holds every token's approvals under 95% of its day limit from its own sign log (worker._plan).
 """
 
 import hashlib
@@ -53,7 +65,11 @@ AGGREGATION_METHOD = "eth_signTransaction"  # the only Ethereum method Privy's A
 DAY_SECONDS = 86_400
 CASH_MARGIN = Decimal("1.1")
 COIN_MARGIN = Decimal(4)
-_NAME = re.compile(r"^Osprey real crypto (\d{4}-\d{2}-\d{2})((?: [A-Z]{2,10}=\d+\.\d{2})+)$")
+_NAME = re.compile(r"^Osprey real crypto \d{4}-\d{2}-\d{2}$")
+_PRICED = re.compile(r"^Approve \S+ for 0x AllowanceHolder \(([A-Z0-9]{1,15})=(\d+\.\d{2,})\)$")
+SIG_FIGS = 6  # a reference price keeps at least 6 significant figures (and at least the cents)
+MAX_ROUNDING = Decimal("0.01")  # a reference more than 1% under the price is refused
+MAX_RULE_NAME = 100  # Privy's limit on a policy's name; rule names are held to it too (Privy's docs give none)
 
 APPROVE_ABI: list[dict[str, Any]] = [{
     "type": "function", "name": "approve", "stateMutability": "nonpayable",
@@ -77,6 +93,7 @@ class Limit:
     decimals: int
     per_approve: int
     per_day: int
+    reference: Decimal | None = None  # the coin's reference price, in its approve rule's name (None for the cash)
 
 
 def spellings(addr: str) -> list[str]:
@@ -89,7 +106,8 @@ def _units(usd_or_qty: Decimal, decimals: int) -> int:
 
 
 def limits(prices: Mapping[str, Decimal]) -> list[Limit]:
-    """USDC's limits, then each traded coin's at its reference price (prices[coin], dollars)."""
+    """USDC's limits, then each traded coin's at its reference price (prices[coin], dollars, as rounded() keeps
+    it)."""
     s = get_settings()
     trade, total, day = (Decimal(str(v)) for v in (s.real_money_crypto_max_trade_usd,
                                                     s.real_money_crypto_max_total_usd, s.real_money_crypto_max_day_usd))
@@ -98,33 +116,82 @@ def limits(prices: Mapping[str, Decimal]) -> list[Limit]:
     out = [Limit(CASH, cash.token, cash.address, cash.decimals, _units(trade * CASH_MARGIN, cash.decimals),
                  _units(day * CASH_MARGIN, cash.decimals))]
     for name in tradable():
-        coin, price = by_coin(name), Decimal(prices[name])
-        assert coin is not None
+        price = Decimal(prices[name])
         if price <= 0:
             raise ValueError(f"no price for {name}")
-        out.append(Limit(name, coin.token, coin.address, coin.decimals,
-                         _units(COIN_MARGIN * trade / price, coin.decimals),
-                         _units(COIN_MARGIN * total / price, coin.decimals)))
+        out.append(_coin_limit(name, price, trade, total))
     return out
 
 
+def _coin_limit(name: str, price: Decimal, trade: Decimal, total: Decimal) -> Limit:
+    """A coin's limits at its reference price; ValueError when the policy can't carry them."""
+    coin, ref = by_coin(name), rounded(price)
+    assert coin is not None
+    lim = Limit(name, coin.token, coin.address, coin.decimals, _units(COIN_MARGIN * trade / ref, coin.decimals),
+                _units(COIN_MARGIN * total / ref, coin.decimals), ref)
+    if lim.per_approve <= 0 or lim.per_day <= 0:
+        raise ValueError(f"Osprey's Privy policy can't limit {name} at ${ref:f}: its limits round to nothing.")
+    if len(approve_name(lim)) > MAX_RULE_NAME:
+        raise ValueError(f"Osprey's Privy policy can't name {name}'s approve rule at ${ref:f}.")
+    return lim
+
+
+def rounded(price: Decimal) -> Decimal:
+    """A reference price as an approve rule's name keeps it: rounded down to SIG_FIGS significant figures, never
+    fewer than the cents (2000.00, 0.00123456). Refuses a price that isn't positive, or one the rounding would move
+    by more than 1% (it can't at 6 figures; the check keeps it so)."""
+    price = Decimal(price)
+    if not price.is_finite() or price <= 0:
+        raise ValueError(f"no reference price for ${price}.")
+    exp = min(-2, price.adjusted() - (SIG_FIGS - 1))
+    ref = price.quantize(Decimal(1).scaleb(exp), ROUND_DOWN)
+    if ref <= 0 or (price - ref) / price > MAX_ROUNDING:
+        raise ValueError(f"${price} can't be kept as a reference price.")
+    return ref
+
+
 def reference(prices: Mapping[str, Decimal]) -> dict[str, Decimal]:
-    """The reference prices: each traded coin's, to the cent (as its name keeps them)."""
-    return {c: Decimal(prices[c]).quantize(Decimal("0.01"), ROUND_DOWN) for c in tradable()}
+    """The reference prices: each traded coin's, rounded() (as its approve rule's name keeps them)."""
+    return {c: rounded(Decimal(prices[c])) for c in tradable()}
 
 
-def name(prices: Mapping[str, Decimal], day: date) -> str:
-    """The policy's name: what it is, when it was made and its reference prices (traded coins only)."""
-    return f"{NAME} {day.isoformat()} " + " ".join(f"{c}={p}" for c, p in reference(prices).items())
+def representable(coin: str, price: Decimal) -> str | None:
+    """Why the policy can't carry `coin` at `price` (None when it can): its reference price or its limits. The
+    liquidity check fails such a coin, so it never reaches REAL_MONEY_CRYPTO_COINS."""
+    if by_coin(coin) is None:
+        return f"{coin} isn't a real coin."
+    s = get_settings()
+    try:
+        _coin_limit(coin, Decimal(price), Decimal(str(s.real_money_crypto_max_trade_usd)),
+                    Decimal(str(s.real_money_crypto_max_total_usd)))
+    except ValueError as e:
+        return str(e)
+    except ArithmeticError:
+        return f"Osprey's Privy policy can't keep {coin}'s price (${price})."
+    return None
 
 
-def prices_in(policy_name: str) -> dict[str, Decimal] | None:
-    """The reference prices a policy's name carries, or None when it isn't a name Osprey makes."""
-    m = _NAME.match(policy_name)
-    if not m:
+def name(day: date) -> str:
+    """The policy's name: what it is and when it was made. Privy takes at most 100 characters, too few for every
+    coin's reference price, so each coin's approve rule carries its own ("Approve WETH ... (ETH=2000.00)")."""
+    return f"{NAME} {day.isoformat()}"
+
+
+def approve_name(lim: Limit) -> str:
+    price = "" if lim.reference is None else f" ({lim.coin}={lim.reference:f})"
+    return f"Approve {lim.token} for 0x AllowanceHolder{price}"
+
+
+def prices_in(info: PolicyInfo) -> dict[str, Decimal] | None:
+    """The reference prices a policy's approve rules carry, or None when it isn't a policy Osprey makes."""
+    if not _NAME.match(info.name):
         return None
-    pairs = [p.split("=") for p in m.group(2).split()]
-    return {coin: Decimal(price) for coin, price in pairs}
+    out = {}
+    for r in info.rules:
+        m = _PRICED.match(str(r.get("name")))
+        if m:
+            out[m.group(1)] = Decimal(m.group(2))
+    return out
 
 
 FALLEN = Decimal("0.5")
@@ -150,28 +217,42 @@ def _base() -> list[dict[str, Any]]:
     return [_tx("chain_id", "eq", str(CHAIN_ID)), _tx("value", "lte", "0")]
 
 
-def aggregation(limit: Limit, owner_id: str) -> dict[str, Any]:
-    """The 24-hour sum of a token's approve amounts (AggregationInput), owned like the policy."""
-    return {"name": f"Osprey {limit.token} approvals in 24 hours", "method": AGGREGATION_METHOD,
+MAX_IN = 100  # Privy: at most 100 values in an 'in' condition
+
+
+def token_spellings(lims: Sequence[Limit]) -> list[str]:
+    """Every listed token's address, both spellings (the aggregation's 'in' list)."""
+    out = [a for lim in lims for a in spellings(lim.address)]
+    if len(out) > MAX_IN:
+        raise ValueError(f"{len(lims)} tokens: Privy's 'in' list takes at most {MAX_IN} addresses")
+    return out
+
+
+def aggregation(lims: Sequence[Limit], owner_id: str) -> dict[str, Any]:
+    """The 24-hour sum of approve amounts on the listed tokens, one bucket a token (grouped by the transaction's `to`;
+    AggregationInput), owned like the policy."""
+    return {"name": "Osprey approvals in 24 hours, per token", "method": AGGREGATION_METHOD,
             "metric": {"field_source": "ethereum_calldata", "field": "approve.amount", "function": "sum",
                        "abi": APPROVE_ABI},
             "window": {"type": "rolling", "seconds": DAY_SECONDS},
-            "conditions": [*_base(), _tx("to", "in", spellings(limit.address))],
+            "conditions": [*_base(), _tx("to", "in", token_spellings(lims))],
+            "group_by": [{"field_source": "ethereum_transaction", "field": "to"}],
             "owner_id": owner_id}
 
 
-def rules(lims: Sequence[Limit], aggregation_ids: Mapping[str, str]) -> list[dict[str, Any]]:
-    """Two ALLOW rules a token: its approve to AllowanceHolder, and AllowanceHolder.exec selling it.
-    `aggregation_ids`: the token's address (lower case) -> its 24-hour sum's ID."""
+def rules(lims: Sequence[Limit], aggregation_id: str) -> list[dict[str, Any]]:
+    """Two ALLOW rules a token: its approve to AllowanceHolder (its bucket of the 24-hour sum `aggregation_id` at most
+    its day limit), and AllowanceHolder.exec selling it."""
+    token_spellings(lims)  # refuses more tokens than Privy can list
     out = []
     holder = spellings(cd.ALLOWANCE_HOLDER)
     for lim in lims:
-        out.append({"name": f"Approve {lim.token} for 0x AllowanceHolder", "method": METHOD, "action": "ALLOW",
+        out.append({"name": approve_name(lim), "method": METHOD, "action": "ALLOW",
                     "conditions": [*_base(), _tx("to", "in", spellings(lim.address)),
                                    _call(APPROVE_ABI, "approve.spender", "in", holder),
                                    _call(APPROVE_ABI, "approve.amount", "lte", str(lim.per_approve)),
                                    {"field_source": "reference",
-                                    "field": f"aggregation.{aggregation_ids[cd.address(lim.address)]}",
+                                    "field": f"aggregation.{aggregation_id}",
                                     "operator": "lte", "value": str(lim.per_day)}]})
         out.append({"name": f"Swap {lim.token} through 0x AllowanceHolder", "method": METHOD, "action": "ALLOW",
                     "conditions": [*_base(), _tx("to", "in", holder),
@@ -221,24 +302,22 @@ def rules_hash(info: PolicyInfo) -> str:
     return hashlib.sha256(canonical_json({"owner_id": info.owner_id, "rules": _norm(info.rules)})).hexdigest()
 
 
-def _aggregation_ids(policy_rules: Sequence[Mapping[str, Any]]) -> dict[str, str]:
-    """Each token's 24-hour sum, from the approve rules: token address (lower case) -> aggregation ID."""
-    out: dict[str, str] = {}
+def _aggregation_id(policy_rules: Sequence[Mapping[str, Any]]) -> str:
+    """The 24-hour sum the approve rules refer to (the first one found; problems() rebuilds every rule with it, so
+    rules that refer to another don't match)."""
     for r in policy_rules:
-        conds = [c for c in r.get("conditions") or [] if isinstance(c, dict)]
-        to = next((c.get("value") for c in conds if c.get("field_source") == "ethereum_transaction"
-                   and c.get("field") == "to"), None)
-        ref = next((str(c.get("field")) for c in conds if c.get("field_source") == "reference"), "")
-        if isinstance(to, list) and ref.startswith("aggregation."):
-            for addr in to:
-                out[str(addr).lower()] = ref.removeprefix("aggregation.")
-    return out
+        for c in r.get("conditions") or []:
+            if isinstance(c, dict) and c.get("field_source") == "reference":
+                ref = str(c.get("field"))
+                if ref.startswith("aggregation."):
+                    return ref.removeprefix("aggregation.")
+    return ""
 
 
 def problems(info: PolicyInfo) -> list[gate.Reason]:
     """Why this policy isn't the one Osprey's key may use (empty when it is): its owner must be PRIVY_POLICY_OWNER_ID
     (never none, the app or Osprey's own key), and its rules exactly what rules() makes for the coins and caps now,
-    at the reference prices in its name."""
+    at the reference prices its approve rules carry."""
     s = get_settings()
     out = []
     if info.owner_id is None or info.owner_id in (s.privy_app_id, s.privy_auth_key_id):
@@ -247,21 +326,21 @@ def problems(info: PolicyInfo) -> list[gate.Reason]:
     elif info.owner_id != s.privy_policy_owner_id:
         out.append(gate.Reason("policy_owner", "Osprey's Privy policy isn't owned by PRIVY_POLICY_OWNER_ID."))
     remake = "Make a new one with privy-policy.sh, then turn crypto off and on."
-    prices = prices_in(info.name)
+    prices = prices_in(info)
     if prices is None or info.chain_type not in ("", "ethereum"):
         return [*out, gate.Reason("policy_rules", f"PRIVY_POLICY_ID isn't a policy Osprey made. {remake}")]
     if sorted(prices) != sorted(tradable()):
         return [*out, gate.Reason("policy_rules", f"Osprey's Privy policy is for other coins. {remake}")]
     lims = limits(prices)
-    ids = _aggregation_ids(info.rules)
-    if any(cd.address(lim.address) not in ids for lim in lims) or _norm(info.rules) != _norm(rules(lims, ids)):
+    agg = _aggregation_id(info.rules)
+    if not agg or _norm(info.rules) != _norm(rules(lims, agg)):
         out.append(gate.Reason("policy_rules", f"Osprey's Privy policy doesn't match the caps and coins now. {remake}"))
     return out
 
 
 def limits_of(info: PolicyInfo) -> list[Limit]:
     """The limits of a policy problems() passed (a sell leg must fit its per-approve limit)."""
-    prices = prices_in(info.name)
+    prices = prices_in(info)
     if prices is None:
         raise ValueError("not a policy Osprey made")
     return limits(prices)
@@ -271,20 +350,18 @@ def limits_of(info: PolicyInfo) -> list[Limit]:
 
 def create(privy: Privy, prices: Mapping[str, Decimal], owner_id: str, day: date,
            say: Callable[[str], None] = print) -> str:
-    """Makes each token's 24-hour sum, then the policy, owned by `owner_id`. Returns the policy's ID."""
+    """Makes the 24-hour sum (one bucket a token), then the policy, owned by `owner_id`. Returns the policy's ID."""
     prices = reference(prices)
     lims = limits(prices)
-    ids = {}
-    for lim in lims:
-        ids[cd.address(lim.address)] = privy.create_aggregation(aggregation(lim, owner_id))
-        say(f"Made the 24-hour limit for {lim.token}.")
-    return privy.create_policy(policy_body(name(prices, day), rules(lims, ids), owner_id))
+    agg = privy.create_aggregation(aggregation(lims, owner_id))
+    say(f"Made the 24-hour limits for {', '.join(lim.token for lim in lims)}.")
+    return privy.create_policy(policy_body(name(day), rules(lims, agg), owner_id))
 
 
 def plan_lines(prices: Mapping[str, Decimal]) -> list[str]:
     out = []
     for lim in limits(prices):
-        at = "" if lim.coin == CASH else f" (at ${Decimal(prices[lim.coin]):,.2f} a {lim.coin})"
+        at = "" if lim.coin == CASH or lim.reference is None else f" (at ${lim.reference:,f} a {lim.coin})"
         out.append(f"{lim.token}: at most {Decimal(lim.per_approve) / 10**lim.decimals:f} an approve and "
                    f"{Decimal(lim.per_day) / 10**lim.decimals:f} approved in 24 hours{at}")
     return out
@@ -315,17 +392,17 @@ def main(argv: list[str] | None = None, privy: Privy | None = None,
     if stops:
         return 2
     s = get_settings()
-    quote = coinbase or CoinbaseFeed().quote
+    quote = coinbase or CoinbaseFeed().quoter()
     try:
         prices = reference({c: Decimal(quote(c)) for c in tradable()})
     except Exception:  # any failure of the price feed: nothing is made
         say("Stopped: Coinbase's prices can't be read right now. Try again in a minute.")
         return 1
     if cmd == "show":
-        ids = {cd.address(lim.address): f"<{lim.token} 24-hour sum>" for lim in limits(prices)}
-        body = policy_body(name(prices, datetime.now(UTC).date()), rules(limits(prices), ids),
+        lims = limits(prices)
+        body = policy_body(name(datetime.now(UTC).date()), rules(lims, "<the 24-hour sum's ID>"),
                            s.privy_policy_owner_id)
-        say(json.dumps(body, indent=2))
+        say(json.dumps({"aggregation": aggregation(lims, s.privy_policy_owner_id), "policy": body}, indent=2))
         return 0
     for line in plan_lines(prices):
         say(line)

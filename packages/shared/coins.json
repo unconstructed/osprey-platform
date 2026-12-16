@@ -1,0 +1,19 @@
+{
+  "about": "The featured coins: shown first in Demo, offered by strategies and risk levels, and the built-in fallback when Coinbase's list can't be read (tests, an offline start). Demo trades every coin Coinbase prices in US dollars; the API learns that list at runtime (services/api prices.py, GET /api/coins). USDC is the cash. Python reads this file too (risklevels.py).",
+  "cash": "USDC",
+  "coins": [
+    { "coin": "BTC", "name": "Bitcoin" },
+    { "coin": "ETH", "name": "Ethereum" },
+    { "coin": "USDC", "name": "USD Coin" },
+    { "coin": "SOL", "name": "Solana" },
+    { "coin": "XRP", "name": "XRP" },
+    { "coin": "DOGE", "name": "Dogecoin" },
+    { "coin": "ADA", "name": "Cardano" },
+    { "coin": "LINK", "name": "Chainlink" },
+    { "coin": "AVAX", "name": "Avalanche" },
+    { "coin": "LTC", "name": "Litecoin" },
+    { "coin": "AAVE", "name": "Aave" },
+    { "coin": "UNI", "name": "Uniswap" },
+    { "coin": "AERO", "name": "Aerodrome" }
+  ]
+}

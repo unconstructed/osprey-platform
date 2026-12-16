@@ -7,13 +7,14 @@ here: lost answers, unknown outcomes, the same nonce signed again, a restart in 
 import dataclasses
 import logging
 from collections.abc import Iterator
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from conftest import Env
 from fakes_real import ALLOWANCE_HOLDER, PRICES, RPC_URL, WALLET, WALLET_ID, ZEROX_KEY, convert
-from real_world import REAL_KEY, World, make, teardown
+from real_world import REAL_KEY, REF, World, make, teardown
 from sqlalchemy import select
 
 from osprey_api import db
@@ -28,7 +29,7 @@ from osprey_api.models import (
     User,
     set_setting,
 )
-from osprey_api.realcrypto import book, calldata, worker
+from osprey_api.realcrypto import book, calldata, policy, worker
 from osprey_api.realcrypto.coins import RealCoin, by_coin
 from osprey_api.trading import catchup, subscriptions
 
@@ -607,3 +608,33 @@ def test_failures_log_no_secret(w: World, caplog: pytest.LogCaptureFixture) -> N
     text = caplog.text + " ".join(f"{r.title} {r.detail}" for r in entries(w, "blocked"))
     for secret in (RPC_URL, "RPCKEY", ZEROX_KEY, w.privy.secret, w.privy.auth_key.split(":")[-1][:40]):
         assert secret not in text
+
+
+def test_osprey_stops_a_coins_approvals_at_the_day_limit_even_if_privy_doesnt(w: World) -> None:
+    """Osprey counts each token's approvals over 24 hours itself (the sign log), coins as well as USDC, against the
+    policy's per-token day limit. So the day cap holds even if Privy's grouped 24-hour sum didn't (here: every request
+    in a bucket of its own, as if Privy spelled the token differently each time)."""
+    buckets = iter(range(10**6))
+    w.privy._group = lambda agg, tx: f"bucket-{next(buckets)}"  # type: ignore[method-assign]
+    w.hold("BTC", 4 * BTC // 1000)  # $200
+    lim = next(x for x in policy.limits(REF) if x.coin == "BTC")
+    now = w.env.clock.now()
+    with w.env.session() as s:  # approvals of cbBTC earlier today: 95% of the day limit, less half a leg
+        s.add(RealSignLog(at=now - timedelta(hours=23), user_key=REAL_KEY, swap_id="earlier", step="approve",
+                          nonce=0, chain_id=8453, to=calldata.address(token("BTC")), selector="0x095ea7b3",
+                          data_sha256="0" * 64, amount=str(lim.per_day * 19 // 20 - 100_000),
+                          idempotency_key="earlier", outcome="requested"))
+        s.commit()
+    r = w.submit("BTC", "sell", 100)
+    assert r.swap is not None
+    w.tick(5)
+    assert w.rpc() == []  # waits: nothing signed
+    w.env.advance(minutes=10)
+    w.tick()
+    swap = w.swap(r.swap.id)
+    assert (swap.status, swap.code) == ("expired", "swap_expired") and w.rpc() == [] and w.fills() == []
+    w.env.advance(hours=1)  # the earlier approvals have left the 24 hours
+    again = w.submit("BTC", "sell", 100)
+    assert again.swap is not None
+    w.drive()
+    assert w.swap(again.swap.id).status == "confirmed" and len(w.rpc()) == 2  # its approve, then its swap

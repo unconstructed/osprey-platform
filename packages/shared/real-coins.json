@@ -1,5 +1,5 @@
 {
-  "about": "Real money for crypto, the owner only: the coins on Base mainnet. Checked first-hand on 2026-12-16. Python's copy: services/api/src/osprey_api/realcrypto/coins.py (a test keeps them the same). cbBTC's decimals are checked on chain before it is used.",
+  "about": "Real money for crypto, the owner only: the coins on Base mainnet, each checked first-hand on 2026-12-16 against the sources listed (coins-research/verified.json; IOTX left out: Coinbase doesn't trade it). Python reads this file (services/api/src/osprey_api/realcrypto/coins.py). Before a coin is used, the API reads its decimals() and symbol() on chain and refuses it when they differ from here (decimalsConfirmed false: no source showed the decimals). A coin trades only when REAL_MONEY_CRYPTO_COINS lists it (BTC and ETH when unset), after it passes the liquidity check.",
   "chainId": 8453,
   "cash": "USDC",
   "coins": [
@@ -8,7 +8,18 @@
       "token": "USDC",
       "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "decimals": 6,
-      "source": "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json and https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+        "https://raw.githubusercontent.com/bgd-labs/aave-address-book/main/src/ts/AaveV3Base.ts",
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/DefiLlama/DefiLlama-Adapters/main/projects/helper/coreAssets.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/info.json"
+      ],
       "verifiedAt": "2026-12-16"
     },
     {
@@ -16,7 +27,18 @@
       "token": "WETH",
       "address": "0x4200000000000000000000000000000000000006",
       "decimals": 18,
-      "source": "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json and https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+        "https://raw.githubusercontent.com/bgd-labs/aave-address-book/main/src/ts/AaveV3Base.ts",
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/DefiLlama/DefiLlama-Adapters/main/projects/helper/coreAssets.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x4200000000000000000000000000000000000006/info.json"
+      ],
       "verifiedAt": "2026-12-16"
     },
     {
@@ -24,7 +46,442 @@
       "token": "cbBTC",
       "address": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
       "decimals": 8,
-      "source": "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+        "https://raw.githubusercontent.com/bgd-labs/aave-address-book/main/src/ts/AaveV3Base.ts",
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/DefiLlama/DefiLlama-Adapters/main/projects/helper/coreAssets.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "AERO",
+      "token": "AERO",
+      "address": "0x940181a94A35A4569E4529A3CDfB74e38FD98631",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/DefiLlama/DefiLlama-Adapters/main/projects/helper/coreAssets.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x940181a94A35A4569E4529A3CDfB74e38FD98631/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "XRP",
+      "token": "cbXRP",
+      "address": "0xcb585250f852C6c6bf90434AB21A00f02833a4af",
+      "decimals": 6,
+      "decimalsConfirmed": false,
+      "sources": [
+        "https://coinmarketcap.com/currencies/coinbase-wrapped-xrp/cbxrp/php",
+        "https://defillama.com/token/cbxrp",
+        "https://dexpaprika.com/base/token/0xcb585250f852c6c6bf90434ab21a00f02833a4af"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "DOGE",
+      "token": "cbDOGE",
+      "address": "0xcbD06E5A2B0C65597161de254AA074E489dEb510",
+      "decimals": 8,
+      "decimalsConfirmed": false,
+      "sources": [
+        "https://coinmarketcap.com/currencies/coinbase-wrapped-doge",
+        "https://defillama.com/token/cbdoge"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "LTC",
+      "token": "cbLTC",
+      "address": "0xcb17C9Db87B595717C857a08468793f5bAb6445F",
+      "decimals": 8,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://coinmarketcap.com/currencies/coinbase-wrapped-ltc",
+        "https://www.coingecko.com/en/coins/coinbase-wrapped-ltc"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ADA",
+      "token": "cbADA",
+      "address": "0xcbADA732173e39521CDBE8bf59a6Dc85A9fc7b8c",
+      "decimals": 6,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://coinmarketcap.com/currencies/coinbase-wrapped-ada"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "LINK",
+      "token": "LINK",
+      "address": "0x88Fb150BDc53A65fe94Dea0c9BA0a6dAf8C6e196",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://www.coinbase.com/en-gb/price/base-chainlink-token"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "AAVE",
+      "token": "AAVE",
+      "address": "0x63706e401c06ac8513145b7687A14804d17f814b",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/bgd-labs/aave-address-book/main/src/ts/AaveV3Base.ts",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "UNI",
+      "token": "UNI",
+      "address": "0xc3De830EA07524a0761646a6a4e4be0e114a3C83",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://www.coinbase.com/price/Uniswap"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "SOL",
+      "token": "SOL",
+      "address": "0x311935Cd80B76769bF2ecC9D8Ab7635b2139cf82",
+      "decimals": 9,
+      "decimalsConfirmed": false,
+      "sources": [
+        "https://docs.base.org/base-chain/network-information/base-solana-bridge.md",
+        "https://raw.githubusercontent.com/DefiLlama/DefiLlama-Adapters/main/projects/helper/coreAssets.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "VIRTUAL",
+      "token": "VIRTUAL",
+      "address": "0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/smartcontractkit/documentation/main/src/config/data/ccip/v1_2_0/mainnet/tokens.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x0b3e328455c4059EEb9e3f84b5543F74E24e7E1b/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "DEGEN",
+      "token": "DEGEN",
+      "address": "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed/info.json",
+        "https://www.coinbase.com/en-in/price/degen-base"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "TOSHI",
+      "token": "TOSHI",
+      "address": "0xAC1Bd2486aAf3B5C0fc3Fd868558b082a531B2B4",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xAC1Bd2486aAf3B5C0fc3Fd868558b082a531B2B4/info.json",
+        "https://www.coinbase.com/price/toshi"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ZORA",
+      "token": "ZORA",
+      "address": "0x1111111111166b7FE7bd91427724B487980aFc69",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://www.coinbase.com/price/zora-base"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "WELL",
+      "token": "WELL",
+      "address": "0xA88594D404727625A9437C3f886C7643872296AE",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xA88594D404727625A9437C3f886C7643872296AE/info.json",
+        "https://www.coinbase.com/price/moonwell",
+        "https://defillama.com/token/well"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "MORPHO",
+      "token": "MORPHO",
+      "address": "0xBAa5CC21fd487B8Fcc2F632f3F4E8D37262a0842",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xBAa5CC21fd487B8Fcc2F632f3F4E8D37262a0842/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x58D97B57BB95320F9a05dC918Aef65434969c2B2/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "KAITO",
+      "token": "KAITO",
+      "address": "0x98d0baa52b2D063E780DE12F615f963Fe8537553",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x98d0baa52b2D063E780DE12F615f963Fe8537553/info.json",
+        "https://www.coinbase.com/price/kaito-base"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "B3",
+      "token": "B3",
+      "address": "0xB3B32F9f8827D4634fE7d973Fa1034Ec9fdDB3B3",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xB3B32F9f8827D4634fE7d973Fa1034Ec9fdDB3B3/info.json",
+        "https://www.coinbase.com/price/b3-base"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ZRO",
+      "token": "ZRO",
+      "address": "0x6985884C4392D348587B19cb9eAAf157F13271cd",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/pancakeswap/token-list/main/lists/pancakeswap-base-default.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x6985884C4392D348587B19cb9eAAf157F13271cd/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ENA",
+      "token": "ENA",
+      "address": "0x58538e6A46E07434d7E7375Bc268D3cb839C0133",
+      "decimals": 18,
+      "decimalsConfirmed": false,
+      "sources": [
+        "https://docs.ethena.fi/solution-design/key-addresses",
+        "https://www.coinbase.com/price/base-ena-0133"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "SNX",
+      "token": "SNX",
+      "address": "0x22e6966B799c4D5B13BE962E1D117b56327FDa66",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://www.coinbase.com/price/synthetix-network-token"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "GRT",
+      "token": "GRT",
+      "address": "0x0F4d237B09Cb37d207BA60353Dc254d4530D4dF1",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://www.coinbase.com/price/the-graph"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "BAL",
+      "token": "BAL",
+      "address": "0x4158734D47Fc9692176B5085E0F52ee0Da5d47F1",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://www.coinbase.com/price/balancer",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xba100000625a3754423978a60c9317c58a424e3D/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "PENDLE",
+      "token": "PENDLE",
+      "address": "0xA99F6e6785Da0F5d6fB42495Fe424BCE029Eeb3E",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://www.coinbase.com/price/base-pendle-eb3e",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x808507121B80c02388fAd14726482e061B8da827/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "COMP",
+      "token": "COMP",
+      "address": "0x9e1028F5F1D5eDE59748FFceE5532509976840E0",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xc00e94Cb662C3520282E6f5717214004A7f26888/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "CRV",
+      "token": "CRV",
+      "address": "0x8Ee73c484A26e0A5df2Ee2a4960B789967dd0415",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x8Ee73c484A26e0A5df2Ee2a4960B789967dd0415/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xD533a949740bb3306d119CC777fa900bA034cd52/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "YFI",
+      "token": "YFI",
+      "address": "0x9EaF8C1E34F05a589EDa6BAfdF391Cf6Ad3CB239",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x9EaF8C1E34F05a589EDa6BAfdF391Cf6Ad3CB239/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x0bc529c00C6401aEF6D220BE8C6Ea1667F6Ad93e/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "SUSHI",
+      "token": "SUSHI",
+      "address": "0x7D49a065D17d6d4a55dc13649901fdBB98B2AFBA",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x6B3595068778DD592e39A122f4f5a5cF09C90fE2/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ZRX",
+      "token": "ZRX",
+      "address": "0x3bB4445D30AC020a84c1b5A8A2C6248ebC9779D0",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/sushiswap/list/master/lists/token-lists/default-token-list/tokens/base.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xE41d2489571d322189246DaFA5ebDe1F4699F498/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "PRIME",
+      "token": "PRIME",
+      "address": "0xfA980cEd6895AC314E7dE34Ef1bFAE90a5AdD21b",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xfA980cEd6895AC314E7dE34Ef1bFAE90a5AdD21b/info.json",
+        "https://raw.githubusercontent.com/balancer/tokenlists/main/generated/balancer.tokenlist.json",
+        "https://www.coinbase.com/en-it/price/prime",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xb23d80f5FefcDDaa212212F028021B41DEd428CF/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "RSR",
+      "token": "RSR",
+      "address": "0xaB36452DbAC151bE02b16Ca17d8919826072f64a",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xaB36452DbAC151bE02b16Ca17d8919826072f64a/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x320623b8E4fF03373931769A31Fc52A4E78B5d70/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "CTSI",
+      "token": "CTSI",
+      "address": "0x259Fac10c5CbFEFE3E710e1D9467f70a76138d45",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0x259Fac10c5CbFEFE3E710e1D9467f70a76138d45/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x491604c0FDF08347Dd1fa4Ee062a822A5DD06B5D/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "YGG",
+      "token": "YGG",
+      "address": "0xaAC78d1219c08AecC8e37e03858FE885f5EF1799",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xaAC78d1219c08AecC8e37e03858FE885f5EF1799/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x25f8087EAD173b73D6e8B84329989A8eEA16CF73/info.json"
+      ],
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "BTRST",
+      "token": "BTRST",
+      "address": "0xA7d68d155d17cB30e311367c2Ef1E82aB6022b67",
+      "decimals": 18,
+      "decimalsConfirmed": true,
+      "sources": [
+        "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xA7d68d155d17cB30e311367c2Ef1E82aB6022b67/info.json",
+        "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0x799ebfABE77a6E34311eeEe9825190B9ECe32824/info.json"
+      ],
       "verifiedAt": "2026-12-16"
     }
   ]

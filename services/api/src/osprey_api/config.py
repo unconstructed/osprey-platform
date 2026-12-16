@@ -51,7 +51,7 @@ class Settings:
     real_money_crypto_max_gap_pct: float = 1.0
     real_money_crypto_min_gas_eth: float = 0.0005
     real_money_crypto_dry_run: bool = False
-    real_money_crypto_coins: str = ""  # "BTC,ETH" narrows the real coins; empty: all of them
+    real_money_crypto_coins: str = ""  # the real coins traded, e.g. "BTC,ETH,AERO"; empty: BTC and ETH
 
 
 def from_env() -> Settings:

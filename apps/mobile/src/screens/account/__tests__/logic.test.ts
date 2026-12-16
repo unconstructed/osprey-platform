@@ -130,6 +130,9 @@ describe('auto-trading permission', () => {
   it('lists coins in words', () => {
     expect(listCoins(['BTC'])).toBe('BTC');
     expect(listCoins(['BTC', 'ETH', 'USDC'])).toBe('BTC, ETH and USDC');
+    const many = Array.from({ length: 400 }, (_, i) => `C${i}`);
+    expect(listCoins(many)).toBe('C0, C1, C2, C3, C4, C5 and 394 more');
+    expect(listCoins(many.slice(0, 8))).toBe('C0, C1, C2, C3, C4, C5, C6 and C7');
   });
 });
 

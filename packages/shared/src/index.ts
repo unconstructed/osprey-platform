@@ -1,48 +1,41 @@
 // Types shared by the app and, later, the services.
 
+import featured from '../coins.json';
 import realCoins from '../real-coins.json';
 
 /**
- * Coins the app can show and pretend-trade, priced from Coinbase's public feed.
- * USDC is cash. Real trading (later) is limited to the lab's allowlist of tokens
- * with deep trading on Base; add a coin here and in COIN_NAMES to offer it.
+ * A coin, by its symbol on Coinbase ('BTC'). Demo trades every coin Coinbase prices in US dollars: the API learns
+ * that list at runtime and serves it (GET /coins), so any symbol may come. USDC is cash.
  */
-export const COINS = ['BTC', 'ETH', 'USDC', 'SOL', 'XRP', 'DOGE', 'ADA', 'LINK', 'AVAX', 'LTC', 'AAVE', 'UNI', 'AERO'] as const;
-export type Coin = (typeof COINS)[number];
+export type Coin = string;
+
+/**
+ * The featured coins (coins.json): shown first, offered by strategies and risk levels, and the built-in list when
+ * the API's can't be read. The API's Python reads the same file.
+ */
+export const COINS: readonly Coin[] = featured.coins.map((c) => c.coin);
 
 /** The cash coin: always worth one US dollar. */
-export const CASH = 'USDC' satisfies Coin;
+export const CASH: Coin = featured.cash;
 
-/** Coins that can be bought and sold for cash. */
-export type TradeCoin = Exclude<Coin, typeof CASH>;
-export const TRADE_COINS = COINS.filter((c): c is TradeCoin => c !== CASH);
+/** A coin that can be bought and sold for cash (any coin but the cash). */
+export type TradeCoin = Coin;
+/** The featured coins that can be bought and sold. */
+export const TRADE_COINS: readonly TradeCoin[] = COINS.filter((c) => c !== CASH);
 
 /** The most any one amount can be, in dollars (trade, transfer, recurring buy, rule, limit): only catches typos,
  * never a limit on how much anyone trades. The API's bound too (services/api money.py). */
 export const MAX_AMOUNT_USD = 10_000_000;
 
-export const COIN_NAMES: Record<Coin, string> = {
-  BTC: 'Bitcoin',
-  ETH: 'Ethereum',
-  USDC: 'USD Coin',
-  SOL: 'Solana',
-  XRP: 'XRP',
-  DOGE: 'Dogecoin',
-  ADA: 'Cardano',
-  LINK: 'Chainlink',
-  AVAX: 'Avalanche',
-  LTC: 'Litecoin',
-  AAVE: 'Aave',
-  UNI: 'Uniswap',
-  AERO: 'Aerodrome',
-};
+/** The featured coins' names. Any other coin's name comes with the API's list (GET /coins). */
+export const COIN_NAMES: Readonly<Record<Coin, string>> = Object.fromEntries(featured.coins.map((c) => [c.coin, c.name]));
 
 /** Live: the user's own wallet. Demo: pretend money (paper trades at real prices). Real: the owner's real money (the
  * owner only, on the web): crypto on Base mainnet, and the owner's real-money stocks. */
 export type AccountMode = 'live' | 'demo' | 'real';
 
 /** One coin of real money for crypto (the owner only): its token on Base mainnet. USDC is the cash; ETH is held as
- * WETH and BTC as cbBTC. From real-coins.json, which the API's realcrypto/coins.py matches (a test checks). */
+ * WETH, BTC as cbBTC, XRP as cbXRP... From real-coins.json (36 coins checked on 2026-12-16), which the API reads too. */
 export type RealCoin = { coin: Coin; token: string; address: string; decimals: number };
 /** Base mainnet. */
 export const REAL_CHAIN_ID: number = realCoins.chainId;
@@ -52,8 +45,10 @@ export const REAL_COINS: readonly RealCoin[] = realCoins.coins.map((c) => ({
   address: c.address,
   decimals: c.decimals,
 }));
-/** The coins real money can trade (not the cash). Nothing else is offered on real money for now. */
-export const REAL_TRADE_COINS: readonly TradeCoin[] = TRADE_COINS.filter((c) => REAL_COINS.some((r) => r.coin === c));
+/** The coins real money trades when the server's REAL_MONEY_CRYPTO_COINS is unset: BTC and ETH. The owner turns on
+ * more of REAL_COINS once each passes the liquidity check; the server's list (GET /real-money, crypto.coins) is what
+ * counts, and the app uses it when it has it. */
+export const REAL_TRADE_COINS: readonly TradeCoin[] = ['BTC', 'ETH'];
 
 /** One decision from the engine. Fields follow docs/app/technical.md, "The signal". */
 export type Signal = {

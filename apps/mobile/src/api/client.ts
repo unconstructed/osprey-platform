@@ -15,6 +15,7 @@ import type {
   PriceHistory,
   PriceRange,
   Prices,
+  Coins,
   RealCryptoStatus,
   RealMoney,
   RealMoneyRequest,
@@ -290,6 +291,8 @@ export const resumeTrading = () => request<Me>('POST', '/me/resume');
 
 export const getRiskLevels = () => request<RiskLevel[]>('GET', '/risk-levels');
 export const getPrices = () => request<Prices>('GET', '/prices');
+/** The coins Demo trades: every coin Coinbase prices in US dollars, featured first, with names. */
+export const getCoins = () => request<Coins>('GET', '/coins');
 
 export const getAccount = () => request<Account>('GET', '/account');
 export const resetAccount = () => request<Account>('POST', '/account/reset');

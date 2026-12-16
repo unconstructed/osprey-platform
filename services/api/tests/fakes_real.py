@@ -568,7 +568,7 @@ class FakePrivyApi:
             "imported_at": None}}
         self.policies: dict[str, dict[str, Any]] = {}
         self.aggregations: dict[str, dict[str, Any]] = {}
-        self.counted: list[tuple[float, str, int]] = []  # (when, aggregation ID, amount)
+        self.counted: list[tuple[float, str, str, int]] = []  # (when, aggregation ID, group, amount)
         self.now = 1_000_000.0  # seconds; tests move it on
         self.replies: dict[str, tuple[int, dict[str, Any]]] = {}  # idempotency key -> the first answer
         self.requests: list[tuple[str, str, Any]] = []  # (method, path, JSON body) of each request
@@ -648,7 +648,8 @@ class FakePrivyApi:
         window = body.get("window") or {}
         if (body.get("method") not in ("eth_signTransaction", "eth_signUserOperation")
                 or (body.get("metric") or {}).get("function") != "sum"
-                or not 3_600 <= int(window.get("seconds", 0)) <= 72 * 3_600 or len(body.get("group_by") or []) > 2):
+                or not 3_600 <= int(window.get("seconds", 0)) <= 72 * 3_600 or len(body.get("group_by") or []) > 2
+                or len(body.get("conditions") or []) > 100 or not _short_lists(body.get("conditions") or [])):
             return 400, {"error": "Invalid aggregation.", "code": "invalid_data"}
         if len(self.aggregations) >= 10:
             return 400, {"error": "At most 10 aggregations.", "code": "invalid_data"}
@@ -661,6 +662,8 @@ class FakePrivyApi:
         if body.get("version") != "1.0" or body.get("chain_type") != "ethereum" or not body.get("name"):
             return 400, {"error": "Invalid policy.", "code": "invalid_policy_format"}
         for rule in body.get("rules", []):
+            if not _short_lists(rule.get("conditions", [])):
+                return 400, {"error": "At most 100 values in 'in'.", "code": "invalid_policy_format"}
             for c in rule.get("conditions", []):
                 ref = str(c.get("field", ""))
                 if c.get("field_source") == "reference" and ref.removeprefix("aggregation.") not in self.aggregations:
@@ -738,8 +741,9 @@ class FakePrivyApi:
             got = _decoded(c.get("abi") or [], name, str(tx.get("data", "0x")))
         elif source == "reference" and name.startswith("aggregation."):
             agg = name.removeprefix("aggregation.")
-            got = sum(a for t, i, a in self.counted
-                      if i == agg and t > self.now - self.aggregations[agg]["window"]["seconds"])
+            group = self._group(self.aggregations[agg], tx)
+            got = sum(a for t, i, g, a in self.counted
+                      if i == agg and g == group and t > self.now - self.aggregations[agg]["window"]["seconds"])
         else:
             return False
         if got is None:
@@ -759,7 +763,20 @@ class FakePrivyApi:
             if all(self._holds(c, tx) for c in agg.get("conditions", [])):
                 amount = _decoded(agg["metric"].get("abi") or [], agg["metric"]["field"], str(tx.get("data", "0x")))
                 if amount is not None:
-                    self.counted.append((self.now, agg_id, int(amount)))
+                    self.counted.append((self.now, agg_id, self._group(agg, tx), int(amount)))
+
+    @staticmethod
+    def _group(agg: Mapping[str, Any], tx: Mapping[str, Any]) -> str:
+        """The request's bucket in a grouped aggregation (the reading Osprey's policy assumes: a rule compares the
+        bucket of the request's own group; addresses in lower case). One bucket when it isn't grouped."""
+        fields = [g.get("field") for g in agg.get("group_by") or [] if g.get("field_source") == "ethereum_transaction"]
+        return "|".join(str(tx.get(f, "")).lower() for f in fields)
+
+
+def _short_lists(conditions: list[Any]) -> bool:
+    """Privy takes at most 100 values in an 'in' condition."""
+    return all(len(c.get("value") or []) <= 100
+               for c in conditions if isinstance(c, dict) and c.get("operator") == "in")
 
 
 def _decoded(abi: list[Mapping[str, Any]], field: str, data_hex: str) -> Any:

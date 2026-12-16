@@ -69,7 +69,7 @@ LAYERS = [
 # The right column: (number, name, what it is, items).
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
-    ('Coinbase Exchange', 'free live prices and candles', BUILT, 'box'),
+    ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
     ('Alpaca', "paper stock trading; the owner's own real-money stocks (capped); free prices (IEX), daily bars (SIP)", BUILT, 'box'),
     ('RPC provider', "the public Base Sepolia RPC (test balances); a free-tier Base mainnet one for the owner", BUILT,
      'box'),
@@ -308,9 +308,9 @@ GROUPS = [
             BUILT),
       ]),
     G('market', None, 'OUTSIDE SERVICES: MARKET AND CHAIN', '', (36.5, 12.2, 10.5, 8.6)),
-    G('coinbase', 'market', 'Coinbase Exchange', 'free public market data, no keys', (36.75, 12.95, 10.0, 2.95), 1, [
-        I('cb_stats', 'Prices', 'the latest price of each coin; the API asks every 15 seconds', BUILT),
-        I('cb_candles', 'Candles', "5-minute bars: the API's charts and rules, the engines' warm-up", BUILT),
+    G('coinbase', 'market', 'Coinbase (public data)', 'free public market data, no keys', (36.75, 12.95, 10.0, 2.95), 1, [
+        I('cb_stats', 'Prices and coins', 'every online USD coin and its price in one call; the API asks every 15 seconds', BUILT),
+        I('cb_candles', 'Candles', "5-minute bars, only for coins in use: the API's charts and rules, the engines' warm-up", BUILT),
         I('cb_feed', 'Live feed', 'WebSocket candles into each Nautilus node', BUILT),
     ]),
     G('rpc', 'market', 'RPC provider', 'the public Base Sepolia RPC; a free-tier Base mainnet provider',
@@ -438,8 +438,10 @@ GROUPS = [
           I('ch_usdc', 'USDC', "cash, shown as dollars: test USDC on Sepolia; the owner's real cash on mainnet", BUILT,
             store=True),
           I('ch_eth', 'ETH', "test ETH; on mainnet, the owner's network fees", BUILT, store=True),
-          I('ch_cbbtc', 'cbBTC', "bitcoin on Base, 1:1 by Coinbase: the owner's real BTC", BUILT, store=True),
-          I('ch_weth', 'WETH', "wrapped ETH: the owner's real ETH", BUILT, store=True),
+          I('ch_cbbtc', 'cbBTC and WETH', "the owner's real BTC and ETH (the default coins), 1:1 on Base", BUILT,
+            store=True),
+          I('ch_weth', 'Other Base coins', "35 checked in real-coins.json (cbXRP, AERO, SOL...): traded once the "
+            "liquidity check passes them", BUILT, store=True),
       ]),
     G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 31.65, 8.75, 3.3), 1, [
         I('ch_0x', '0x swap contracts', "AllowanceHolder and Settler: the owner's swaps, through Uniswap and others",
@@ -462,7 +464,7 @@ FLOWS = [
       at=(28.0, 10.5)),
     F('perm_policy:right:0.15', 'pv_policy:left:0.3', 'app', 'make the policy; remove our signer',
       via=(13.2, 10.8, 35.85), at=(31.0, 10.8)),
-    F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'prices every 15 seconds; 5-minute candles; chart history', BUILT,
+    F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'coins and prices every 15 seconds; candles of coins in use; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
     F('customer:bottom:0.97', 'alpaca:left', 'trade',
       "stock orders, holdings (paper; the owner's real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),

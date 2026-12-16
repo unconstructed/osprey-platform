@@ -1,4 +1,4 @@
-import { REAL_TRADE_COINS, TRADE_COINS, type AccountMode, type Me, type TradeCoin } from '@osprey/shared';
+import type { AccountMode, Me, TradeCoin } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { currentBook, getMe, inBook, setAccessTokenGetter, toApiError, type Book } from '../api/client';
 import { invalidate, POLL, resetApiCache, switchBook, useApi, useBook } from '../api/hooks';
 import { Button, ErrorBox, Loading } from '../components/ui';
+import { useCoins, useRealTradeCoins } from './coins';
 import { useToast } from './toast';
 import { color, font } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
@@ -143,9 +144,13 @@ export function useSession(): Session {
   return session;
 }
 
-/** The coins a form may offer: every coin we trade, or in REAL MONEY mode only the real coins (BTC and ETH). */
+/** The coins a form may offer: every coin Demo trades (Coinbase's dollar markets, featured first), or in REAL MONEY
+ * mode only the coins real money trades (the server's list; BTC and ETH by default). */
 export function useTradeCoins(): readonly TradeCoin[] {
-  return useSession().mode === 'real' ? REAL_TRADE_COINS : TRADE_COINS;
+  const real = useSession().mode === 'real';
+  const demo = useCoins();
+  const realCoins = useRealTradeCoins(real);
+  return real ? realCoins : demo;
 }
 
 const styles = StyleSheet.create({

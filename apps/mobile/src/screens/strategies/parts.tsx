@@ -1,7 +1,8 @@
-import { COIN_NAMES, type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type Strategy, type TradeCoin } from '@osprey/shared';
+import { type ActivityEntry, type ModelAccount, type Pool, type RiskLevelId, type Strategy, type TradeCoin } from '@osprey/shared';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { coinName } from '../../state/coins';
 import { Field } from '../../components/Field';
 import { Card, Choice, Choices, PRETEND_TRADE, Row, Tap } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
@@ -616,7 +617,7 @@ export function PoolRows({ pool }: { pool: Pool }) {
         return (
           <Row
             key={coin}
-            label={`${COIN_NAMES[coin]} (${coin})`}
+            label={`${coinName(coin)} (${coin})`}
             detail={price ? `${formatQty(q)} ${coin} at ${formatPrice(price)}` : `${formatQty(q)} ${coin}, no price right now`}
             value={price ? formatUsd(q * price) : '—'}
           />

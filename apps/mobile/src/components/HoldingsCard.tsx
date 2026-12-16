@@ -1,7 +1,8 @@
-import { COIN_NAMES, type Coin, type Holding } from '@osprey/shared';
+import { type Coin, type Holding } from '@osprey/shared';
 import { useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
+import { coinName } from '../state/coins';
 import { useFadeIn } from '../hooks/motion';
 import { formatUsd } from '../lib/format';
 import { haptics } from '../lib/haptics';
@@ -21,7 +22,7 @@ export const holdingsMeta = (holdings: Holding[]) => `${holdings.length} ${holdi
 const pct = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** Cash is called cash everywhere (it is held as USDC). */
-export const holdingName = (coin: Coin) => (coin === 'USDC' ? 'Cash' : COIN_NAMES[coin]);
+export const holdingName = (coin: Coin) => (coin === 'USDC' ? 'Cash' : coinName(coin));
 
 export type HoldingsView = 'crypto' | 'cash';
 const VIEWS: readonly { value: HoldingsView; label: string }[] = [
@@ -62,7 +63,7 @@ export function HoldingsCard({
 }) {
   const coins: Slice[] = holdings
     .filter((h) => h.coin !== 'USDC')
-    .map((h) => ({ key: h.coin, name: COIN_NAMES[h.coin], symbol: h.coin, valueUsd: h.valueUsd, tint: tints[h.coin] ?? color.ink2 }));
+    .map((h) => ({ key: h.coin, name: coinName(h.coin), symbol: h.coin, valueUsd: h.valueUsd, tint: tints[h.coin] ?? color.ink2 }));
   const pots: Slice[] = cash
     .map((p, i) => ({ key: p.key, name: p.label, valueUsd: p.valueUsd, tint: poolTint(i) }))
     .filter((p) => p.valueUsd >= 0.01);

@@ -27,9 +27,10 @@ their way: one swap per wallet at a time, first accepted first sent, hand and au
   (at another nonce than n it also turns crypto off; if Privy keeps the nonce, any later transaction at n runs
   instead of it, never beside it). Nothing retries a swap_unknown until then. So a turned-off switch or an outage
   never leaves a swap waiting to be signed days later, or blocks the wallet's queue.
-- Approvals are counted: before an approve is signed, what Osprey's key approved of that token in the last 24 hours
-  (every attempt) plus this one must stay under 95% of the policy's day limit. Otherwise a buy ends (real_day_cap)
-  and a sell leg waits.
+- Approvals are counted: before an approve is signed, what Osprey's key approved of that token (USDC or any coin) in
+  the last 24 hours (every attempt, from the sign log) plus this one must stay under 95% of that token's day limit in
+  the policy. Otherwise a buy ends (real_day_cap) and a sell leg waits. This is Osprey's own per-token day cap: it
+  holds whatever Privy's grouped 24-hour sum does.
 - 30 minutes with a transaction pending at n: the swap is stuck. The owner is told once, and that wallet's queue
   waits (it may still run).
 - Privy's policy refusing a swap, or another coin leaving the wallet in a swap, turns real money for crypto off.

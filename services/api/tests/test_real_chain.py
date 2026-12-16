@@ -17,7 +17,7 @@ from osprey_api.realcrypto import calldata as cd
 from osprey_api.realcrypto.chain import LOG_SPAN, SETTLER_TTL, TIMEOUT, ChainError
 from osprey_api.realcrypto.coins import REAL_COINS, by_coin
 
-USDC, WETH, CBBTC = (c.address.lower() for c in REAL_COINS)
+USDC, WETH, CBBTC = (c.address.lower() for c in REAL_COINS[:3])
 TOKENS = [USDC, WETH, CBBTC]
 ETH = 10**15  # 0.001 ETH for fees
 
@@ -60,7 +60,7 @@ def test_snapshot_reads_every_balance_at_one_block() -> None:
     before = fake.block
     fake.mine()
     fake.fund(WALLET, "BTC", 12_345)
-    snap = chain.snapshot(WALLET, [c.address for c in REAL_COINS])
+    snap = chain.snapshot(WALLET, [c.address for c in REAL_COINS[:3]])
     assert snap.block == before + 1
     assert snap.eth_wei == ETH
     assert snap.balances == {USDC: 200 * 10**6, WETH: 0, CBBTC: 12_345}

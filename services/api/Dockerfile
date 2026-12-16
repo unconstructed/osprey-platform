@@ -34,7 +34,7 @@ RUN uv sync --frozen --no-dev
 FROM python:3.13-slim
 RUN useradd --system --uid 10001 --no-create-home osprey
 COPY --from=build /app /app
-COPY packages/shared/risk-levels.json /app/packages/shared/risk-levels.json
+COPY packages/shared/risk-levels.json packages/shared/coins.json packages/shared/real-coins.json /app/packages/shared/
 COPY --from=web /web /app/web
 WORKDIR /app/services/api
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 WEB_DIST=/app/web

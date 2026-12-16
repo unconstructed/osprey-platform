@@ -52,7 +52,8 @@ def chain_reasons(chain: Chain) -> list[gate.Reason]:
     except ChainError as e:
         return [gate.Reason("settler_paused" if e.code == "settler_paused" else
                             "wrong_chain" if e.code == "wrong_chain" else "chain_offline", e.message)]
-    return [gate.Reason("coin_check", f"{text} Osprey won't trade it.") for text in bad.values()]
+    return [gate.Reason("coin_check", f"{text} Osprey won't trade it: take it out of "
+                                     "REAL_MONEY_CRYPTO_COINS (or fix the list).") for text in bad.values()]
 
 
 @dataclass(frozen=True)
@@ -169,8 +170,8 @@ def run(privy: Privy, chain: Chain, zx: ZeroEx, coinbase: Callable[[str], Decima
         line(True, "Your wallet", f"{found.wallet.address} (Privy wallet found)")
     if found.policy is not None and not any(r.code.startswith("policy") for r in found.reasons):
         line(True, "Osprey's Privy policy", "owned by PRIVY_POLICY_OWNER_ID; " +
-             "; ".join(policy.plan_lines(policy.prices_in(found.policy.name) or {})))
-        reference = policy.prices_in(found.policy.name) or {}
+             "; ".join(policy.plan_lines(policy.prices_in(found.policy) or {})))
+        reference = policy.prices_in(found.policy) or {}
         try:
             low = policy.fallen({c: Decimal(coinbase(c)) for c in reference}, reference)
             line(not low, "Policy prices", f"{', '.join(low)} under half the policy's price: make a new policy" if low
@@ -195,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     if reasons or did is None:
         return 2
     s = get_settings()
-    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), ZeroEx(s.zerox_api_key), CoinbaseFeed().quote, did)
+    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), ZeroEx(s.zerox_api_key), CoinbaseFeed().quoter(), did)
     print("All checks passed." if ok else "Something failed: real money for crypto must stay off until it passes.")
     return 0 if ok else 1
 

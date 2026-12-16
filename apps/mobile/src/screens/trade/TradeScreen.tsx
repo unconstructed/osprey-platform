@@ -1,7 +1,8 @@
-import { COIN_NAMES, REAL_TRADE_COINS, TRADE_COINS, type Account, type Bank, type Quote, type RecurringBuy, type TradeCoin } from '@osprey/shared';
+import { COINS, type Account, type Bank, type Quote, type RecurringBuy, type TradeCoin } from '@osprey/shared';
 import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { invalidate, useAccount, useApi, type ApiQuery } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
@@ -15,7 +16,7 @@ import { usePullToRefresh } from '../../hooks/refresh';
 import { formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { usePrices } from '../../state/prices';
-import { useSession } from '../../state/session';
+import { useSession, useTradeCoins } from '../../state/session';
 import { color, text } from '../../theme';
 import { visibleCoins } from './coinList';
 import { useOrder } from './OrderPanel';
@@ -38,6 +39,7 @@ export function TradeScreen() {
   const recurring = useApi('recurring', api.getRecurring);
   const { me, mode } = useSession();
   const real = mode === 'real';
+  const tradeCoins = useTradeCoins();
   const bank = useApi(real ? null : 'bank', api.getBank);
   const stocks = useStocksPlace();
   // Late or offline prices: the light above goes out and the shell's pill says why, with Try again.
@@ -64,7 +66,7 @@ export function TradeScreen() {
     account.refreshing || recurring.refreshing || bank.refreshing,
   );
 
-  const { shown, hidden } = visibleCoins(real ? REAL_TRADE_COINS : TRADE_COINS, query, expanded);
+  const { shown, hidden } = visibleCoins(tradeCoins, query, expanded);
   const a = account.data;
   const openCoin = (coin: TradeCoin) => {
     // Real money: the coin's own page, where Review opens its own sheet.
@@ -116,7 +118,7 @@ export function TradeScreen() {
                   onPress={() => openCoin(coin)}
                 />
               ))}
-              {hidden > 0 || (expanded && !query.trim()) ? (
+              {!query.trim() && (expanded || hidden > 0) ? (
                 <Tap
                   feedback="highlight"
                   insetRing
@@ -134,11 +136,14 @@ export function TradeScreen() {
               ) : null}
             </Card>
           )}
+          {hidden > 0 && (expanded || query.trim()) ? (
+            <Text style={[text.fine, styles.gap8]}>{`${hidden} more ${hidden === 1 ? 'coin' : 'coins'}: search by name or symbol to find them.`}</Text>
+          ) : null}
         </View>
         <Text style={[text.fine, styles.gap8]}>
           {real
-            ? "Live prices from Coinbase. Real money trades ETH (held as WETH) and BTC (as cbBTC): swaps on Base through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."
-            : `Live prices from Coinbase. Each trade pays a ${FEE_PCT} fee (a placeholder for swap costs). ${PRETEND_TRADE}.`}
+            ? "Live prices from Coinbase. Real money trades the coins listed here, each as its token on Base (BTC as cbBTC, ETH as WETH): swaps through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."
+            : `Live prices from Coinbase, for every coin it prices in dollars. Each trade pays a ${FEE_PCT} fee (a placeholder for swap costs). ${PRETEND_TRADE}.`}
         </Text>
       </Section>
 
@@ -182,7 +187,10 @@ export function TradeScreen() {
 
 /** Free cash (gliding to each new value), the total, and the coins held outside strategies. */
 function MoneyCard({ account, quotes, onOpenCoin }: { account: Account; quotes: Partial<Record<TradeCoin, Quote>>; onOpenCoin: (coin: TradeCoin) => void }) {
-  const held = TRADE_COINS.filter((c) => freeQty(account, c) > 0);
+  const featured = (c: TradeCoin) => (COINS.includes(c) ? COINS.indexOf(c) : COINS.length);
+  const held = Object.keys(account.free.qty)
+    .filter((c) => freeQty(account, c) > 0)
+    .sort((a, b) => featured(a) - featured(b) || a.localeCompare(b));
   const inStrategies = account.sleeves.reduce((sum, s) => sum + (s.valueUsd ?? 0), 0);
   return (
     <Card>
@@ -214,7 +222,7 @@ function MoneyCard({ account, quotes, onOpenCoin }: { account: Account; quotes: 
         const qty = freeQty(account, coin);
         const price = quotes[coin]?.price;
         return (
-          <Row key={coin} label={COIN_NAMES[coin]} detail={`${formatQty(qty)} ${coin}`} value={price ? formatUsd(qty * price) : '—'} onPress={() => onOpenCoin(coin)} />
+          <Row key={coin} label={coinName(coin)} detail={`${formatQty(qty)} ${coin}`} value={price ? formatUsd(qty * price) : '—'} onPress={() => onOpenCoin(coin)} />
         );
       })}
     </Card>
@@ -240,7 +248,7 @@ function CoinRow({
   onPress: () => void;
 }) {
   const heldUsd = quote && heldQty > 0 ? heldQty * quote.price : null;
-  const label = [COIN_NAMES[coin], quote ? formatPrice(quote.price) : null, heldUsd !== null ? `you hold ${formatUsd(heldUsd)}` : null].filter(Boolean).join(', ');
+  const label = [coinName(coin), quote ? formatPrice(quote.price) : null, heldUsd !== null ? `you hold ${formatUsd(heldUsd)}` : null].filter(Boolean).join(', ');
   return (
     <Appear index={index} style={!first && styles.rule}>
       <Tap
@@ -256,7 +264,7 @@ function CoinRow({
         <CoinMark coin={coin} size={32} ring={heldQty > 0 ? color.ink : undefined} />
         <View style={styles.grow}>
           <Text style={text.name} numberOfLines={1}>
-            {COIN_NAMES[coin]}
+            {coinName(coin)}
           </Text>
           <Text style={[text.small, styles.gap4]} numberOfLines={1}>
             {heldUsd !== null ? `${coin} · you hold ${formatUsd(heldUsd)}` : coin}
@@ -297,7 +305,7 @@ function OrderSheet({
     maxPerTradeUsd: me.limits.maxPerTradeUsd,
   });
   return (
-    <Sheet visible={visible} kind="panel" title={COIN_NAMES[coin]} onClose={onClose} onClosed={onClosed} footer={order.action}>
+    <Sheet visible={visible} kind="panel" title={coinName(coin)} onClose={onClose} onClosed={onClosed} footer={order.action}>
       <View style={styles.sheetPrice}>
         <CoinMark coin={coin} size={40} />
         <View style={styles.grow}>
@@ -308,7 +316,7 @@ function OrderSheet({
         </View>
       </View>
       <View style={styles.gap16}>{order.form}</View>
-      <TextButton label={`${COIN_NAMES[coin]} price chart`} onPress={onMore} style={styles.gap8} />
+      <TextButton label={`${coinName(coin)} price chart`} onPress={onMore} style={styles.gap8} />
     </Sheet>
   );
 }
