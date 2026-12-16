@@ -4,7 +4,7 @@
 // JSON imports widen string and number literals ('device' becomes string), so a fixture is checked against
 // Wide<T>: every field of T, with the right kind of value. NoExtra also refuses fields that T doesn't declare.
 import type {
-  Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
+  Account, ActivityEntry, Coins, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
@@ -22,6 +22,7 @@ import inbox from '../fixtures/api/inbox.json';
 import me from '../fixtures/api/me.json';
 import permission from '../fixtures/api/permission.json';
 import priceHistory from '../fixtures/api/price-history.json';
+import coins from '../fixtures/api/coins.json';
 import prices from '../fixtures/api/prices.json';
 import recurring from '../fixtures/api/recurring.json';
 import riskLevelsServed from '../fixtures/api/risk-levels.json';
@@ -97,6 +98,8 @@ me satisfies Wide<Me>;
 true satisfies NoExtra<typeof me, Me>;
 permission satisfies Wide<Permission>;
 true satisfies NoExtra<typeof permission, Permission>;
+coins satisfies Wide<Coins>;
+true satisfies NoExtra<typeof coins, Coins>;
 prices satisfies Wide<Prices>;
 true satisfies NoExtra<typeof prices, Prices>;
 priceHistory satisfies Wide<PriceHistory>;

@@ -1,4 +1,4 @@
-import { TRADE_COINS, type Rule, type RuleTemplate, type TradeCoin } from '@osprey/shared';
+import type { Rule, RuleTemplate, TradeCoin } from '@osprey/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Empty, ErrorBox, Led, Loaded, ModeBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
+import { useCoins } from '../../state/coins';
 import { color, text } from '../../theme';
 import { changedParams, deleteRuleFacts, fillsOf, formatDay, ruleSummary, stopPrice } from './logic';
 import { FillRows, shared } from './parts';
@@ -25,7 +26,7 @@ export function RuleScreen({ id }: { id: string }) {
   const templates = useApi('ruleTemplates', api.getRuleTemplates);
   const rule = rules.data?.find((r) => r.id === id);
   const template = templates.data?.find((t) => t.template === rule?.template);
-  const coins = [...TRADE_COINS]; // any coin we trade (customers have no risk level since 2026-12-05)
+  const coins = [...useCoins()]; // any coin we trade (customers have no risk level since 2026-12-05)
   const failed = templates.error;
 
   // Loaded: its own frame, so Save can be pinned.

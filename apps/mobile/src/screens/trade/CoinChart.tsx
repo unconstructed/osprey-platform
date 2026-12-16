@@ -1,7 +1,8 @@
-import { COIN_NAMES, type PricePoint, type PriceRange, type TradeCoin } from '@osprey/shared';
+import { type PricePoint, type PriceRange, type TradeCoin } from '@osprey/shared';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
+import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { useApi, type CacheKey } from '../../api/hooks';
 import { ChartZoom, useTap, useZoomHeight, ZoomButton } from '../../components/ChartZoom';
@@ -28,7 +29,7 @@ const ZOOM_AROUND = 320;
  * it to open it full screen.
  */
 export function CoinChart({ coin, live }: { coin: TradeCoin; live: number | undefined }) {
-  return <PriceChart name={COIN_NAMES[coin]} cacheKey={`priceHistory:${coin}`} load={(r) => api.getPriceHistory(coin, r)} live={live} />;
+  return <PriceChart name={coinName(coin)} cacheKey={`priceHistory:${coin}`} load={(r) => api.getPriceHistory(coin, r)} live={live} />;
 }
 
 type PriceChartProps = {

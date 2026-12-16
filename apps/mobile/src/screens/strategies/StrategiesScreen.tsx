@@ -1,4 +1,4 @@
-import { REAL_TRADE_COINS, type RiskLevel, type RiskLevelId, type Strategy, type Subscription } from '@osprey/shared';
+import type { RiskLevel, RiskLevelId, Strategy, Subscription } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -17,6 +17,7 @@ import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { anyNeedsPermission, runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
+import { useRealTradeCoins } from '../../state/coins';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
@@ -38,6 +39,7 @@ const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', a
 export function StrategiesScreen() {
   const { me, refreshMe, mode } = useSession();
   const real = mode === 'real';
+  const realCoins = useRealTradeCoins(real);
   const nav = useNav();
   const levels = useApi('riskLevels', api.getRiskLevels);
   const strategies = useApi('strategies', api.getStrategies);
@@ -149,7 +151,7 @@ export function StrategiesScreen() {
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
             // Real money: only strategies whose coins are all real coins can run on it.
-            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && (!real || s.coins.every((c) => REAL_TRADE_COINS.includes(c))));
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && (!real || s.coins.every((c) => realCoins.includes(c))));
             if (!shown.length) {
               return filter === 'all' ? (
                 <Empty title="No strategies yet" body="Strategies show up here once the lab offers them." />

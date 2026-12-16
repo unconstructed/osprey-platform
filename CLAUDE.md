@@ -61,8 +61,9 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
    (`docs/alpha-spec.md` section 7).
 4. **Placeholder strategy signals:** a fake feed of signals in the schema of `docs/app/technical.md`, shown in
    the app. No real strategy, no trading.
-5. **Pretend trading (Demo):** 10,000 USD of pretend money kept on the device; buy and sell any coin in
-   `COINS` (`packages/shared`) at live prices from Coinbase's free public feed, with a 0.3% placeholder fee;
+5. **Pretend trading (Demo):** 10,000 USD of pretend money kept on the device; buy and sell any coin
+   Coinbase prices in USD (the API reads the list from Coinbase; the featured coins and the offline fallback are
+   `packages/shared/coins.json`) at live prices from Coinbase's free public feed, with a 0.3% placeholder fee;
    the sample signal's Approve fills at the live price; Activity lists every trade. Done (owner, 2026-11-29:
    "both", "we want access to more coin"). Built before step 2. Since the alpha (2026-11-30) Demo runs on
    the API (`services/api`), not on the device; see `docs/alpha-spec.md`.

@@ -1,4 +1,4 @@
-import { COINS, REAL_TRADE_COINS, type Me, type Permission } from '@osprey/shared';
+import type { Me, Permission } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, PlaceholderBadge, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
+import { useCoins, useRealTradeCoins } from '../../state/coins';
 import { REAL_PERMISSION_WARNING, realPermissionCaps, type RealCrypto } from '../../lib/realMoney';
 import { useSession } from '../../state/session';
 import { FormSkeleton } from '../strategies/skeletons';
@@ -89,6 +90,8 @@ function Body({
 }) {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'grant' | 'revoke' | null>(null);
+  const demoCoins = useCoins();
+  const realCoins = useRealTradeCoins(real);
   const status = permissionStatus(p);
   const reminder = reminderText(p);
   const active = p.status === 'active';
@@ -178,13 +181,13 @@ function Body({
           <Text style={text.name}>What it allows</Text>
           {real ? (
             <>
-              <Bullet>{`Swaps only, on Base, in these coins: ${listCoins(REAL_TRADE_COINS)}.`}</Bullet>
+              <Bullet>{`Swaps only, on Base, in these coins: ${listCoins(realCoins)}.`}</Bullet>
               <Bullet>{crypto ? realPermissionCaps(crypto) : 'Within the server’s caps, or less if you set caps below.'}</Bullet>
               <Bullet>Osprey&apos;s key signs each swap, within its Privy policy.</Bullet>
             </>
           ) : (
             <>
-              <Bullet>{`Swaps only, in every coin we trade: ${listCoins(COINS)}.`}</Bullet>
+              <Bullet>{`Swaps only, in every coin we trade (${demoCoins.length} coins Coinbase prices in dollars): ${listCoins(demoCoins)}.`}</Bullet>
               <Bullet>Any amount, unless you set caps below.</Bullet>
               <Bullet>Money can never leave your wallet.</Bullet>
             </>
@@ -192,7 +195,7 @@ function Body({
           <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
           {real ? <Text style={[text.body, styles.gap8]}>{REAL_PERMISSION_WARNING}</Text> : null}
-          {active && (real ? REAL_TRADE_COINS : COINS).some((c) => !p.allowedCoins.includes(c)) ? (
+          {active && (real ? realCoins : demoCoins).some((c) => !p.allowedCoins.includes(c)) ? (
             <Text style={[text.fine, styles.gap8]}>
               Granted before it covered every coin? Grant again to cover them all; trades it blocked are made then. Granting again starts a new 90
               days.
@@ -240,7 +243,7 @@ function Body({
         title={active ? 'Grant it again?' : 'Allow auto-trading?'}
         body={
           real
-            ? `Real money: Osprey's key may swap ${listCoins(REAL_TRADE_COINS)} for you on Base, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within the server's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
+            ? `Real money: Osprey's key may swap ${listCoins(realCoins)} for you on Base, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within the server's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
             : `Osprey may swap ${listCoins(p.allowedCoins)} for you, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days. Money can never leave your wallet. Simulated for the alpha.`
         }
         confirmLabel={active ? 'Grant again' : 'Allow auto-trading'}

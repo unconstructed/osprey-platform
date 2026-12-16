@@ -5,7 +5,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
-import { AmountField, Button, Card, Choice, Choices, Led, Section, TextField } from '../../components/ui';
+import { CoinChoice, CoinChoices } from '../../components/CoinPicker';
+import { AmountField, Button, Card, Led, Section, TextField } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
@@ -130,9 +131,9 @@ export function RuleForm({
       <Section n={num(at.coins)} title={template.oneCoin ? 'Coin' : 'Coins'} meta={template.oneCoin ? undefined : <Text style={text.label}>{picked.length === 1 ? '1 coin' : `${picked.length} coins`}</Text>}>
         <Card padded>
           {template.oneCoin ? (
-            <Choice<TradeCoin> label="Pick one" options={[...coins, ...gone]} value={picked[0]} onChange={(c) => setPicked([c])} />
+            <CoinChoice label="Pick one" coins={[...coins, ...gone]} value={picked[0]} onChange={(c) => setPicked([c])} />
           ) : (
-            <Choices<TradeCoin> label="Pick one or more" options={[...coins, ...gone]} values={picked} onChange={setPicked} />
+            <CoinChoices label="Pick one or more" coins={[...coins, ...gone]} values={picked} onChange={setPicked} />
           )}
           <Text style={[text.fine, shared.gap8]}>{coinsNote(template)}</Text>
           {goneProblem ? <Text style={[text.body, shared.gap8, shared.ink]}>{goneProblem}</Text> : null}

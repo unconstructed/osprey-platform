@@ -1,7 +1,9 @@
-import { COIN_NAMES, REAL_TRADE_COINS, type TradeCoin } from '@osprey/shared';
+import type { TradeCoin } from '@osprey/shared';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
+import { coinName, useRealTradeCoins } from '../../state/coins';
+import { listCoins } from '../account/logic';
 import { invalidate, useAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Card, Empty, ErrorBox, Led, Loaded, Meta, PRETEND_TRADE, RealMoneyBadge, Row, Section } from '../../components/ui';
@@ -23,12 +25,13 @@ import { freeQty, sleeveQty } from './tradeMath';
  * a hand swap on Base (RealOrderPanel), for the real coins only. */
 export function CoinScreen({ coin }: { coin: TradeCoin }) {
   const { me, mode } = useSession();
+  const realCoins = useRealTradeCoins(mode === 'real');
   // A new account (Demo reset) starts the order afresh: no receipt from the old one.
   if (mode !== 'real') return <DemoCoin key={me.accountId} coin={coin} />;
-  if (!REAL_TRADE_COINS.includes(coin)) {
+  if (!realCoins.includes(coin)) {
     return (
-      <ScreenFrame title={COIN_NAMES[coin]}>
-        <Empty title={`${coin} isn't on real money`} body={`Real money trades ${REAL_TRADE_COINS.join(' and ')} on Base for now. Switch to Demo to trade ${coin}.`} />
+      <ScreenFrame title={coinName(coin)}>
+        <Empty title={`${coin} isn't on real money`} body={`Real money trades ${listCoins(realCoins)} on Base for now. Switch to Demo to trade ${coin}.`} />
       </ScreenFrame>
     );
   }
@@ -67,7 +70,7 @@ function CoinBody({ coin, order, real }: { coin: TradeCoin; order: { form: React
   }, account.refreshing);
 
   return (
-    <ScreenFrame title={COIN_NAMES[coin]} pinned={order.action} refresh={refresh}>
+    <ScreenFrame title={coinName(coin)} pinned={order.action} refresh={refresh}>
       <Section n="01" title={`${coin} price`} meta={<PriceMeta />}>
         <CoinChart coin={coin} live={price} />
         <Text style={[text.fine, styles.gap4]}>

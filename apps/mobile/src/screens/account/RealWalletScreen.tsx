@@ -1,4 +1,4 @@
-import type { Coin } from '@osprey/shared';
+import { CASH, type Coin } from '@osprey/shared';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -25,11 +25,11 @@ import { Link } from './WalletScreen';
 // breaks). Osprey's key can't send money; only you can, here.
 
 type LoggedIn = Extract<Wallet, { status: 'in' }>;
-const SHOWN: { coin: Coin; label: string }[] = [
-  { coin: 'USDC', label: 'USDC (cash)' },
-  { coin: 'ETH', label: 'ETH, held as WETH' },
-  { coin: 'BTC', label: 'BTC, held as cbBTC' },
-];
+
+/** The cash, then each coin real money trades, with the token it is held as ("XRP, held as cbXRP"). */
+export function walletRows(coins: readonly { coin: Coin; token: string }[]): { coin: Coin; label: string }[] {
+  return coins.map((t) => ({ coin: t.coin, label: t.coin === CASH ? `${CASH} (cash)` : t.token === t.coin ? t.coin : `${t.coin}, held as ${t.token}` }));
+}
 
 export function RealWalletScreen() {
   const q = useRealCrypto();
@@ -111,12 +111,12 @@ function BalancesSection({ crypto: c }: { crypto: RealCrypto }) {
   const w = c.wallet;
   if (!w) return null;
   const matches = w.matchesBooks === null ? 'Not checked yet' : w.matchesBooks ? "Matches Osprey's books" : w.status === 'short' ? 'Less than the books' : 'Differs from the books';
-  const diffs = Object.entries(w.diff).filter(([, usd]) => usd !== undefined);
+  const diffs = Object.entries(w.diff).filter((e): e is [Coin, number | null] => e[1] !== undefined);
   return (
     <Section n="02" title="In your wallet" meta={<Meta>{w.reconciledAt ? `Read ${formatWhen(w.reconciledAt)}` : 'Not read yet'}</Meta>}>
       <Card>
-        {SHOWN.map((s, i) => (
-          <Row key={s.coin} first={i === 0} label={s.label} value={!w.balances ? '—' : s.coin === 'USDC' ? `${(w.balances.USDC ?? 0).toFixed(2)} USDC` : `${formatQty(w.balances[s.coin] ?? 0)} ${s.coin}`} />
+        {walletRows(c.coins).map((s, i) => (
+          <Row key={s.coin} first={i === 0} label={s.label} value={!w.balances ? '—' : s.coin === CASH ? `${(w.balances[CASH] ?? 0).toFixed(2)} USDC` : `${formatQty(w.balances[s.coin] ?? 0)} ${s.coin}`} />
         ))}
         <Row label="ETH for network fees" detail={w.lowOnFees ? 'Low: add a little ETH on Base' : 'Pays for each swap'} value={w.ethForFees === null ? '—' : formatQty(w.ethForFees)} />
         <Row label="Osprey's books" detail={diffs.length ? diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(' · ') : undefined} value={matches} />
