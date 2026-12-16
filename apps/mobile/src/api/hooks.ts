@@ -37,6 +37,7 @@ export type ApiKey =
   | 'stockMixes'
   | 'stockSubscriptions'
   | 'stockRebalances'
+  | 'stockRecurring'
   | 'stockTest'
   | 'stockRules'
   | 'stockRuleTemplates'
@@ -204,25 +205,8 @@ export const useAccount = () => useApi('account', getAccount, { pollMs: POLL.acc
 export const useStockAccount = () => useApi('stocks', getStockAccount, { pollMs: POLL.account });
 /** The stocks quiz, the five levels for stocks and the three access tiers. Fetched once: they don't change. */
 export const useStockLevels = () => useApi('stockLevels', getStockLevels);
-/** setTimeout's longest wait (about 24.8 days). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-/**
- * Your stock level and access. Not polled: God mode's status is worked out from its onAt (trade/access.ts), and
- * while it waits, the profile is fetched once more just after it turns on, so the server's access shows too.
- */
-export function useStockProfile() {
-  const q = useApi('stockProfile', getStockProfile);
-  const { refresh } = q;
-  const onAt = q.data?.godMode.status === 'waiting' ? q.data.godMode.onAt : null;
-  useEffect(() => {
-    if (!onAt) return;
-    const wait = Date.parse(onAt) - Date.now() + 1_000;
-    if (wait > MAX_TIMEOUT_MS) return;
-    const id = setTimeout(() => void refresh(), Math.max(0, wait));
-    return () => clearTimeout(id);
-  }, [onAt, refresh]);
-  return q;
-}
+/** Your stock level, your access and God mode. Not polled. */
+export const useStockProfile = () => useApi('stockProfile', getStockProfile);
 /** Osprey's five stock mixes. Fetched once: the catalog doesn't change while the app is open. */
 export const useStockMixes = () => useApi('stockMixes', getStockMixes);
 /** Your stock mixes (running, paused, the last few stopped), refreshed every 30 seconds while shown. */
@@ -245,7 +229,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
   'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
-  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
+  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules', 'stockRecurring',
 ];
 
 /** What connecting or disconnecting your own paper account changes: the stock account shown, and every stock mix and

@@ -34,7 +34,7 @@ osprey-platform/
 ├── docs/architecture.md  # how every piece fits together: layer drawing, flows, reads and writes (rule 6)
 ├── docs/architecture/  # the Visio drawing (2 pages), an .svg preview of each, and build_diagram.py, which makes them
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
-├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); Demo stocks, stock mixes and stock rules built
+├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); Demo stocks, stock mixes, stock rules and recurring stock buys built
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
 ```
 

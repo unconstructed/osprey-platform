@@ -12,7 +12,6 @@ import {
   approvedView,
   approveByText,
   askAgainText,
-  autoUnlockText,
   beforeTestText,
   cashLeftText,
   chartLabel,
@@ -257,20 +256,17 @@ describe('a rebalance', () => {
 });
 
 describe('starting a mix', () => {
-  const base = { usd: 1000, free: 8450, mode: 'approve' as const, access: 'training' as const, permission: false, lossLimit: 20, own: false, tested: false };
+  const base = { usd: 1000, free: 8450, mode: 'approve' as const, permission: false, lossLimit: 20, own: false, tested: false };
   it('passes a good start', () => {
     expect(startProblem(base)).toBeNull();
-    expect(startProblem({ ...base, mode: 'auto', access: 'standard', permission: true })).toBeNull();
+    expect(startProblem({ ...base, mode: 'auto', permission: true })).toBeNull(); // any tier, Training wheels too
     expect(startProblem({ ...base, own: true, tested: true })).toBeNull();
   });
-  it('says the minimum, the cash, the tier, the permission and the test', () => {
+  it('says the minimum, the cash, the permission and the test', () => {
     expect(startProblem({ ...base, usd: 50 })).toBe('A stock mix starts at $100.');
     expect(startProblem({ ...base, usd: null })).toBe('Enter how much to put in: at least $100.00.');
     expect(startProblem({ ...base, usd: 9000 })).toBe('You have $8,450.00 of stock cash free.');
-    expect(startProblem({ ...base, mode: 'auto', standardAt: 'Balanced' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at Balanced.');
-    expect(startProblem({ ...base, mode: 'auto' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at a higher stock level.');
-    expect(autoUnlockText('Balanced')).toBe('Auto-trade unlocks at Balanced.');
-    expect(startProblem({ ...base, mode: 'auto', access: 'god' })).toBe(
+    expect(startProblem({ ...base, mode: 'auto' })).toBe(
       'Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.',
     );
     expect(startProblem({ ...base, own: true })).toBe('Test it first: run the test for these exact holdings before you start.');
@@ -330,13 +326,13 @@ describe('building your own stock mix', () => {
 
   it('keeps single stocks out on Training wheels, in step 3’s words', () => {
     const guide = levelsFixture as StockLevels;
-    const profile = profileFixture as StockProfile; // Steady, Training wheels; God mode turns on 1 Dec
+    const profile: StockProfile = { ...(profileFixture as StockProfile), access: 'training', godMode: { status: 'off', askedAt: null, onAt: null } as const }; // Steady, Training wheels
     const before = new Date('2026-11-30T13:00:00Z');
     expect(lockedProblem([{ symbol: 'SPY', kind: 'fund' }], profile, guide, before)).toBeNull();
     expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, before)).toBe(
       'AAPL: Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.',
     );
-    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profile, guide, new Date('2026-12-02T00:00:00Z'))).toBeNull();
+    expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], profileFixture as StockProfile, guide, before)).toBeNull(); // God mode on
     expect(lockedProblem([{ symbol: 'AAPL', kind: 'stock' }], undefined, guide, before)).toBeNull();
   });
 });

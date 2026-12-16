@@ -133,8 +133,9 @@ def test_a_rule_that_buys_checks_everything_and_keeps_its_money(env: Env, user: 
     assert bad(name="x") == TEST_NEEDED  # good settings, but no test
     r = start(user, env, {**DIP, "symbols": ["AAPL"]})
     assert error(r)[0] == "locked" and "Training wheels allows only the funds" in error(r)[1]  # step 3's text
-    assert error(start(user, env, DIP, mode="auto")) == (
-        "mode_not_allowed", "Training wheels trades with Approve each trade. Auto-trade unlocks at Standard.")
+    assert error(start(user, env, DIP, mode="auto")) == (  # Training wheels may Auto-trade, with the permission
+        "permission_needed", "Auto-trade needs the auto-trading permission. Turn it on in Account, or start with "
+                             "Approve each trade.")
     assert error(start(user, env, DIP, testId=add_rule_test(env, "device:someone-else", DIP))) == TEST_NEEDED
     other_money = add_rule_test(env, key_of(user), {**DIP, "allocationUsd": 2000})
     assert error(start(user, env, DIP, testId=other_money)) == TEST_NEEDED
@@ -221,7 +222,7 @@ def test_list_pause_and_delete(env: Env, user: TestClient) -> None:
     assert out["status"] == "paused" and out["pausedReason"] == "user" and out["nextCheckAt"] is None
     e = activity(user)[0]
     assert e["title"] == "Changed Buy the SPY dip" and e["detail"] == "Paused."
-    assert error(user.patch(f"/api/stocks/rules/{dip['id']}", json={"mode": "auto"}))[0] == "mode_not_allowed"
+    assert error(user.patch(f"/api/stocks/rules/{dip['id']}", json={"mode": "auto"}))[0] == "permission_needed"
     assert user.patch(f"/api/stocks/rules/{dip['id']}", json={"paused": False}).json()["status"] == "active"
     assert user.get("/api/stocks/account").json()["freeCash"] == 99000
 

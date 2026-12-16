@@ -54,7 +54,7 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 | **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. Built (steps 1 and 3). |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
 | **Activity** | Stock trades listed with crypto ones, marked by market. |
-| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then a 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the stock broker card, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
+| **Account** | Stock broker (connect Alpaca, status, reconnect; "other brokers come later, through SnapTrade"), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then on at once; owner, 2026-12-15: no 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the stock broker card, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
 
 **First time in Stocks:** a short quiz (about 6 questions) → "We suggest Steady" → the suggested mix with Test it
 first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper
@@ -140,11 +140,11 @@ Explorer**.
 
 | Access | Who gets it | What is allowed |
 |---|---|---|
-| **Training wheels** | Default; the quiz's safest result (Cash-first, Steady) | Index funds and ETFs, Approve each trade, a cap on each holding, a pause if the account falls a set %, at most one trade a day per holding |
-| **Standard** | The quiz shows experience (Balanced and up) | Single stocks, Auto-trade, every rule type |
+| **Training wheels** | Default; the quiz's safest result (Cash-first, Steady) | Index funds and ETFs, Auto-trade or Approve each trade (owner, 2026-12-15), a cap on each holding, a pause if the account falls a set %, at most one trade a day per holding |
+| **Standard** | The quiz shows experience (Balanced and up) | Single stocks, every rule type |
 | **God mode** | Anyone who asks, whatever the quiz says | Any stock or ETF the broker offers, leveraged and inverse ETFs, intraday rules, no caps |
 
-**Unlocking God mode:** a plain-English warning, the customer types "I understand", then a 24-hour wait. Always on,
+**Unlocking God mode:** a plain-English warning, the customer types "I understand" and confirms with Face ID, and it is on at once (the 24-hour wait was dropped on the owner's word, 2026-12-15; mention it to the lawyer before real money). Always on,
 even in God mode: the kill switch, fee-guard warnings and the broker's own limits. Never at first: margin, options,
 shorting.
 
@@ -155,7 +155,7 @@ shorting.
   `GET /stocks/profile` (your level, the quiz's suggestion and why, your access, God mode),
   `POST /stocks/quiz` (`{ answers }`: scores them and sets your level to the suggestion, a retake too),
   `PUT /stocks/profile/level` (`{ level }`: any of the five, once the quiz is taken),
-  `POST /stocks/profile/god-mode` (`{ typed }`: "I understand", then 24 hours) and
+  `POST /stocks/profile/god-mode` (`{ typed }`: "I understand", then on at once) and
   `DELETE /stocks/profile/god-mode` (cancels it while it waits, or turns it off at once). Code:
   `services/api/src/osprey_api/stocklevels.py` and `routes/stock_levels.py`.
 - **Access from the level:** no quiz yet, Cash-first and Steady are Training wheels; Balanced, Bold and Explorer are
@@ -176,8 +176,9 @@ shorting.
   - An order these checks refuse never reaches Alpaca and is not in Activity.
 - **Activity:** the quiz and level changes show as Level; God mode asked for, cancelled and turned off show as God
   mode. Crypto is unchanged (decision 18), and Reset Demo leaves the stock level alone.
-- **Built in step 4:** a stock mix on Training wheels trades with Approve each trade only; Auto-trade needs Standard
-  or God mode and the auto-trading permission. Each mix has its own loss limit, which pauses it (section 6). **Not
+- **Built in step 4:** a stock mix on Training wheels traded with Approve each trade only. **Since 2026-12-15 (owner):**
+  every tier may Auto-trade, with the auto-trading permission, and each running mix or rule has an Auto / Approve
+  switch on its card in Strategies. Each mix has its own loss limit, which pauses it (section 6). **Not
   yet:** Training wheels' pause on an account-wide fall for hand orders, and moving money gradually after a level
   change.
 - **Placeholders** for the owner's OK, marked in the data (`placeholder`, `placeholderFields`), never in the app:
@@ -329,7 +330,7 @@ live rule are the same code.
 - **Owner's choices (2026-12-15):** rules are **checked once a day**, after the close, and decided at the 10:00 New
   York window like the mixes (not every minute, as in crypto). The three recommended defaults were accepted: (1) on
   Training wheels every rule trade, stop-loss sales included, waits for Approve each trade; Auto-trade only on
-  Standard and God mode, with the auto-trading permission; (2) rule trades are left out of Training wheels' 50% cap
+  Standard and God mode, with the auto-trading permission (changed 2026-12-15: every tier may Auto-trade); (2) rule trades are left out of Training wheels' 50% cap
   and one trade a day, like mix trades; (3) the mixes' window, 10:00 New York to 15 minutes before the close, is kept.
 - **The five rules on daily closes** (every number a placeholder, `placeholder: true` in the data, never said in the
   app; Alpaca's daily closes adjusted for splits and dividends, up to 240 sessions back):
@@ -357,9 +358,9 @@ live rule are the same code.
 - **The once-a-day warning**, in the app beside the stop-loss: "Checked once a day, after the close". A stop-loss
   sells the next trading day, so a fast fall, or a lower open after news, can go past it. Your per-trade and per-day
   limits apply to its sales too, and a sale you don't approve is asked again the next trading day.
-- **Access:** Training wheels: a rule that buys holds only the funds on Osprey's list, and Approve each trade only
+- **Access:** Training wheels: a rule that buys holds only the funds on Osprey's list (Auto-trade allowed since 2026-12-15)
   (Take profit and Trailing stop can watch any of your shares; their sales count as your trade in that holding that
-  day). Standard adds single stocks, other funds and Auto-trade; God mode adds leveraged and inverse funds.
+  day). Standard adds single stocks and other funds; God mode adds leveraged and inverse funds.
 - **Test it first** comes before the start, for exactly the settings you start: the same rule on real past prices
   (about 10 years, from late 2016), checked once a day, with the rule's money (or 10,000 USD of the shares a Take
   profit or Trailing stop rule watches, bought at the start), trading costs, against the S&P 500 with the same money.
@@ -378,6 +379,19 @@ live rule are the same code.
   the app's `apps/mobile/src/screens/strategies/StockRuleNewScreen.tsx`, `StockRuleScreen.tsx` and `stockRules.ts`.
   How it flows: `docs/architecture.md`. Rules are stored as runs (`stock_subscriptions`, mix `"rule:<template>"`):
   no new table.
+
+### Recurring stock buys (built 2026-12-16, owner's ask)
+
+- A stock or fund, an amount ($1 or more), and every trading day, a weekday each week, or the first trading day of
+  each month, bought at 9:35 New York time. A holiday's run waits for the next open; a run due while trading is
+  paused is skipped. Trade › Stocks › Recurring buys.
+- Each run is a hand order (`stocks.place`): your access tier, the kill switch, free stock cash and your limits all
+  apply. Auto-trade needs the auto-trading permission and stays within its cap a trade; otherwise the run waits for
+  your OK. Approve each trade: a run waits until the market closes, then lapses. The card has the same Auto / Approve
+  switch as a running strategy.
+- Code: `services/api/src/osprey_api/stockrecurring.py`, `routes/stock_recurring.py`, table `stock_recurring_buys`;
+  the app's `apps/mobile/src/screens/trade/StockRecurringScreen.tsx`, `StockRecurringEditScreen.tsx` and
+  `stockSchedule.ts`. PLACEHOLDER: at most 20 a customer.
 
 ## 8. Strategies and the lab
 

@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useApi } from '../../api/hooks';
+import { invalidate, useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
+import { ModeBar } from '../../components/ModeBar';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -42,6 +43,7 @@ export function StrategiesScreen() {
   const rules = useApi('rules', api.getRules);
   const permission = useApi('permission', api.getPermission);
   const paused = me.pause.paused;
+  const { run } = useRun();
   const [filter, setFilter] = useState<Filter>('all');
   const [market, setMarket] = useState<Market>('crypto');
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
@@ -115,6 +117,7 @@ export function StrategiesScreen() {
                     status={subscriptionStatus(s, paused, strategies.data, permission.data)}
                     live={runState(runnableOf(s, strategies.data), paused, permission.data)}
                     onPress={() => nav.push({ name: 'subscription', id: s.id })}
+                    onMode={(mode) => run(() => api.updateSubscription(s.id, { mode }), { invalidates: ['subscriptions', 'activity'] })}
                   />
                 ))}
               </Card>
@@ -211,6 +214,7 @@ function SubscriptionRow({
   status,
   live,
   onPress,
+  onMode,
 }: {
   sub: Subscription;
   name: string;
@@ -218,33 +222,37 @@ function SubscriptionRow({
   status: string;
   live: ReturnType<typeof runState>;
   onPress: () => void;
+  onMode: (mode: Subscription['mode']) => Promise<unknown>;
 }) {
   const value = sub.sleeve.valueUsd;
   const change = value !== null ? formatSignedUsd(value - sub.allocationUsd) : null;
   return (
-    <Tap
-      onPress={onPress}
-      feedback="highlight"
-      insetRing
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${status}, ${MODE_SHORT[sub.mode]}${value !== null ? `, ${formatUsd(value)}, ${change} on ${formatUsd(sub.allocationUsd)}` : ''}`}
-      style={[styles.subRow, !first && styles.rule]}
-    >
-      <View style={styles.subLed}>
-        <Led on={live === 'running' || live === 'needsPermission'} tint={live === 'running' ? color.accent : color.mustard} />
-      </View>
-      <View style={shared.grow}>
-        <Text style={text.name} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{`${status} · ${MODE_SHORT[sub.mode]}`}</Text>
-      </View>
-      <View style={styles.subRight}>
-        <Text style={text.number}>{formatUsd(value ?? sub.allocationUsd)}</Text>
-        <Text style={[text.readout, shared.gap4, change !== null && readsAsLoss(change) && shared.loss]}>{change ?? 'put in'}</Text>
-      </View>
-      <Icon name="chevron" color={color.ink2} size={20} />
-    </Tap>
+    <View style={!first && styles.rule}>
+      <Tap
+        onPress={onPress}
+        feedback="highlight"
+        insetRing
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${status}, ${MODE_SHORT[sub.mode]}${value !== null ? `, ${formatUsd(value)}, ${change} on ${formatUsd(sub.allocationUsd)}` : ''}`}
+        style={styles.subRow}
+      >
+        <View style={styles.subLed}>
+          <Led on={live === 'running' || live === 'needsPermission'} tint={live === 'running' ? color.accent : color.mustard} />
+        </View>
+        <View style={shared.grow}>
+          <Text style={text.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{status}</Text>
+        </View>
+        <View style={styles.subRight}>
+          <Text style={text.number}>{formatUsd(value ?? sub.allocationUsd)}</Text>
+          <Text style={[text.readout, shared.gap4, change !== null && readsAsLoss(change) && shared.loss]}>{change ?? 'put in'}</Text>
+        </View>
+        <Icon name="chevron" color={color.ink2} size={20} />
+      </Tap>
+      <ModeBar mode={sub.mode} name={name} onChange={onMode} />
+    </View>
   );
 }
 

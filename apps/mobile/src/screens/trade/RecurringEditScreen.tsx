@@ -179,7 +179,8 @@ function HourPicker({ hourUtc, weekday, offset, onChange }: { hourUtc: number; w
   );
 }
 
-function PermissionNote() {
+/** Under Auto-trade: the auto-trading permission, when it's off. */
+export function PermissionNote() {
   const q = useApi('permission', api.getPermission);
   const nav = useNav();
   if (!q.data || q.data.status === 'active') return null;

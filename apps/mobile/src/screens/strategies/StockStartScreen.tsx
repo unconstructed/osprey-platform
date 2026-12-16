@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun, useStockAccount, useStockLevels, useStockMixes, useStockProfile, useStockSubscriptions, type ApiKey } from '../../api/hooks';
+import { useApi, useRun, useStockAccount, useStockMixes, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { useToast } from '../../components/Toast';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -12,15 +12,12 @@ import { checkAmount, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { accessNow, firstStandard } from '../trade/access';
 import { stocksAreOff } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { parseNumber } from './logic';
 import { MeasureTable, MixBar, MODE_NAMES, NumberSetting, OptionRow, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 import {
-  autoProblem,
-  autoUnlockText,
   freeCashText,
   holdingsPreview,
   lossLimitText,
@@ -54,8 +51,6 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   const account = useStockAccount();
   const mixes = useStockMixes();
   const runs = useStockSubscriptions();
-  const profile = useStockProfile();
-  const guide = useStockLevels();
   const permission = useApi('permission', api.getPermission);
   const test = useApi(testId ? `stockTest:${testId}` : null, () => api.getStockTest(testId ?? ''));
   const own = slug === OWN_STOCKS;
@@ -69,26 +64,21 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   const lossShown = lossText ?? String(budget);
   const lossLimit = parseNumber(lossShown, STOCK_LOSS_RANGE);
   const { usd } = checkAmount(amount);
-  const access = profile.data ? accessNow(profile.data) : undefined;
   const allowed = permissionOn(permission.data);
   const running = !own && runs.data?.some((r) => r.mix === slug && r.status !== 'stopped') ? name : null;
   // Your own stock mix starts after a finished test of exactly these settings (a failed one counts too).
   const tested = !!(settings && test.data && (test.data.status === 'done' || test.data.status === 'failed') && sameSettings(test.data.settings, settings));
-  const standardAt = guide.data ? firstStandard(guide.data) : undefined;
   const problem = startProblem({
     usd,
     free: account.data?.freeCash,
     freeError: account.error?.message,
     mode,
-    access,
     permission: allowed,
     lossLimit,
     own,
     tested,
     running,
-    standardAt,
   });
-  const autoOff = autoProblem(access, undefined, standardAt);
   const split = splitPreview(mix?.holdings ?? []);
   // The test shown is the one for exactly these settings; any other doesn't count.
   const shownTest = test.data && settings && sameSettings(test.data.settings, settings) ? test.data : null;
@@ -170,9 +160,8 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                     />
                     <OptionRow
                       label={MODE_NAMES.auto}
-                      detail={autoOff ? autoUnlockText(standardAt) : 'Trades on its own in the trading window. Needs the auto-trading permission.'}
+                      detail="Trades on its own in the trading window. Needs the auto-trading permission."
                       checked={mode === 'auto'}
-                      disabled={!!autoOff}
                       onPress={() => setMode('auto')}
                     />
                   </View>

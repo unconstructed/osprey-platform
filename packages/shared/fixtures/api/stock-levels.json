@@ -146,7 +146,7 @@
     {
       "id": "training",
       "name": "Training wheels",
-      "summary": "Only the index funds on Osprey\u2019s list (like SPY, VOO and BND). By hand, at most 50% of your stock money in any one and one trade a day in each. Stock mixes trade with Approve each trade.",
+      "summary": "Index funds only, like SPY, VOO and BND. When you trade by hand: up to 50% in one fund, one trade a day in each.",
       "kinds": [
         "fund"
       ],
@@ -161,7 +161,7 @@
     {
       "id": "standard",
       "name": "Standard",
-      "summary": "Single stocks and other funds too, with no cap on a holding and no daily count. Not leveraged or inverse funds.",
+      "summary": "Adds single stocks and other funds. No caps.",
       "kinds": [
         "fund",
         "stock"
@@ -175,7 +175,7 @@
     {
       "id": "god",
       "name": "God mode",
-      "summary": "Any stock or fund the broker offers, leveraged and inverse funds too, with no caps. Never margin, options or shorting.",
+      "summary": "Anything the broker offers, leveraged funds too. No caps. Never margin, options or shorting.",
       "kinds": [
         "fund",
         "stock",

@@ -32,7 +32,8 @@ const dip = rulesFixture.rules[0] as StockRule;
 const takeProfit = ruleFixture as StockRule;
 const ruleTest = ruleTestFixture as StockRuleTest;
 const guide = levelsFixture as StockLevels;
-const profile = profileFixture as StockProfile;
+const profile = profileFixture as StockProfile; // Steady, God mode on
+const training: StockProfile = { ...profile, access: 'training', godMode: { status: 'off', askedAt: null, onAt: null } as const };
 const spy = { symbol: 'SPY', name: 'SPDR S&P 500 ETF', kind: 'fund' as const };
 const aapl = { symbol: 'AAPL', name: 'Apple', kind: 'stock' as const };
 
@@ -108,7 +109,7 @@ describe('the form', () => {
     );
   });
   it('keeps Training wheels to the funds on Osprey’s list for a rule that buys, never for one that only sells', () => {
-    const access = { profile, guide, now: new Date('2026-11-30T13:00:00Z') }; // Steady, Training wheels; God mode turns on 1 Dec
+    const access = { profile: training, guide, now: new Date('2026-11-30T13:00:00Z') }; // Steady, Training wheels
     expect(readStockRule(tpl('buy_the_dip'), dipForm({ symbols: [aapl] }), access).problem).toBe(
       'AAPL: Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.',
     );
@@ -120,14 +121,14 @@ describe('the form', () => {
     expect(ruleAddProblem(Array.from({ length: 10 }, (_, i) => ({ symbol: `S${i}` })), 'AAPL', false)).toBe('A rule watches at most 10 stocks or funds.');
     expect(ruleAddProblem([spy], 'AAPL', true)).toBeNull();
   });
-  it('starts only with the free stock cash and the access it needs', () => {
-    const base = { buys: true, money: 1000, free: 8450, mode: 'approve' as const, access: 'training' as const, permission: false };
+  it('starts only with the free stock cash and, for Auto-trade, the permission', () => {
+    const base = { buys: true, money: 1000, free: 8450, mode: 'approve' as const, permission: false };
     expect(ruleStartProblem(base)).toBeNull();
     expect(ruleStartProblem({ ...base, money: 9000 })).toBe('You have $8,450.00 of stock cash free.');
     expect(ruleStartProblem({ ...base, free: undefined })).toBe('Checking your free stock cash…');
     expect(ruleStartProblem({ ...base, buys: false, money: 0, free: undefined })).toBeNull();
-    expect(ruleStartProblem({ ...base, mode: 'auto', standardAt: 'Balanced' })).toBe('Training wheels trades with Approve each trade. Auto-trade unlocks at Balanced.');
-    expect(ruleStartProblem({ ...base, mode: 'auto', access: 'standard', permission: true })).toBeNull();
+    expect(ruleStartProblem({ ...base, mode: 'auto' })).toBe('Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.');
+    expect(ruleStartProblem({ ...base, mode: 'auto', permission: true })).toBeNull(); // any tier, Training wheels too
   });
 });
 
@@ -177,14 +178,14 @@ describe('a rule’s status and page', () => {
     );
   });
   it('warns that it is checked once a day, and that each trade waits for your OK', () => {
-    const w = onceADayText({ buys: true, access: 'training', mode: 'approve' });
+    const w = onceADayText({ buys: true, mode: 'approve' });
     expect(w.title).toBe('Checked once a day, after the close');
     expect(w.body).toBe(
       'This rule looks at each trading day’s closing price. Anything it decides is traded the next trading day, from 10:00 AM New York time. So a stop-loss isn’t instant: if a price falls fast during the day, or opens lower after news, the sale can come well below your stop-loss.',
     );
     expect(w.ask).toBe('Each trade waits for your OK until 15 minutes before the close. If you don’t approve a sale, the rule asks again the next trading day.');
-    expect(onceADayText({ buys: true, access: 'standard', mode: 'auto' }).ask).toBeNull();
-    expect(onceADayText({ buys: false, access: 'standard', mode: 'auto' }).body).toContain('So this rule’s sale isn’t instant');
+    expect(onceADayText({ buys: true, mode: 'auto' }).ask).toBeNull();
+    expect(onceADayText({ buys: false, mode: 'auto' }).body).toContain('So this rule’s sale isn’t instant');
     expect(checkedText(true)).toContain('A stop-loss sells the next trading day');
   });
   it('says what Delete changes: nothing is sold', () => {

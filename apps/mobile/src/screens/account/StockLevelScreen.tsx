@@ -17,8 +17,6 @@ import { FormSkeleton } from '../strategies/skeletons';
 import {
   accessNow,
   afterGodMode,
-  dayTime,
-  godModeNow,
   godModeText,
   levelName,
   levelSource,
@@ -31,7 +29,7 @@ import {
 } from '../trade/access';
 
 // Account's stock risk level (docs/stocks-plan.md section 4): your level from the quiz, picking another, the three
-// access tiers, and God mode (type "I understand", then it turns on 24 hours later). Stocks only: crypto has no
+// access tiers, and God mode (type "I understand" and it turns on). Stocks only: crypto has no
 // customer level (decision 18). The API checks every stock order against it.
 
 /** What a change here touches. */
@@ -74,7 +72,7 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
   const [turnOff, setTurnOff] = useState(false);
   const level = p.level;
   const access = accessNow(p);
-  const god = godModeNow(p.godMode);
+  const god = p.godMode.status;
   const why = whyLine(p, guide);
 
   const pick = async () => {
@@ -93,7 +91,7 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
       }
       const r = await run(() => api.askForGodMode(typed), { invalidates: CHANGES });
       if (!r) return;
-      toast.show(r.godMode.onAt ? `God mode turns on ${dayTime(r.godMode.onAt)}.` : 'God mode is on its way.', 'success');
+      toast.show('God mode is on.', 'success');
       setUnlocking(false);
       setTyped('');
     } finally {
@@ -102,7 +100,7 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
   };
 
   const stop = async () => {
-    await run(api.cancelGodMode, { invalidates: CHANGES, success: god === 'on' ? 'God mode is off.' : 'God mode is cancelled.' });
+    await run(api.cancelGodMode, { invalidates: CHANGES, success: 'God mode is off.' });
     setTurnOff(false);
   };
 
@@ -172,12 +170,11 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
         n="04"
         title="God mode"
         hint={<Hint id="godMode" />}
-        meta={god === 'off' ? undefined : <Meta led={<Led on tint={god === 'on' ? color.accent : color.mustard} />}>{god === 'on' ? 'On' : 'Waiting'}</Meta>}
+        meta={god === 'on' ? <Meta led={<Led on tint={color.accent} />}>On</Meta> : undefined}
       >
         <Card padded>
           <Text style={text.body}>{godModeText(p.godMode)}</Text>
           {god === 'off' && !unlocking ? <Button label="Unlock God mode" variant="secondary" onPress={() => setUnlocking(true)} style={shared.gap16} /> : null}
-          {god === 'waiting' ? <Button label="Cancel God mode" variant="secondary" onPress={() => void stop()} loading={busy} style={shared.gap16} /> : null}
           {god === 'on' ? <Button label="Turn off God mode" variant="secondary" onPress={() => setTurnOff(true)} style={shared.gap16} /> : null}
         </Card>
         {god === 'off' && unlocking ? (
@@ -187,13 +184,13 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
             </Text>
             <Text style={[text.body, shared.gap8]}>
               You can lose money much faster: leveraged funds can fall 50% in days. Always on: Osprey’s kill switch, your own limits and your broker’s limits. Never:
-              margin, options or shorting. You can cancel until it turns on.
+              margin, options or shorting. You can turn it off any time.
             </Text>
             <View style={shared.gap16}>
               <TextField label="Type “I understand”" value={typed} onChange={setTyped} maxLength={40} autoComplete="off" />
             </View>
             <Button
-              label="Unlock in 24 hours"
+              label="Unlock God mode"
               variant="danger"
               onPress={() => void unlock()}
               loading={sending}
@@ -225,7 +222,7 @@ function LevelSections({ profile: p, guide }: { profile: StockProfile; guide: St
       <ConfirmSheet
         visible={turnOff}
         title="Turn off God mode?"
-        body={`You go back to ${afterGodMode(p, guide).name} right away. Turning it on again takes another 24 hours.`}
+        body={`You go back to ${afterGodMode(p, guide).name} right away. You can turn it on again any time.`}
         confirmLabel="Turn off God mode"
         cancelLabel="Keep God mode"
         busy={busy}

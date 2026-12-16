@@ -2,8 +2,8 @@
 decisions 7, 8 and 18). Stocks only: crypto has no customer level (owner, 2026-12-05) and nothing here touches it.
 
 The quiz suggests a level and sets it; the customer may then pick any of the five. The level gives the access:
-Cash-first and Steady are Training wheels, Balanced and up are Standard. God mode overrides both, 24 hours after it
-is asked for (worked out on each read: no job). stocks.place runs check_kind and check_size on every hand order.
+Cash-first and Steady are Training wheels, Balanced and up are Standard. God mode overrides both, from the moment
+it is asked for. stocks.place runs check_kind and check_size on every hand order.
 
 PLACEHOLDERS for the owner's OK, marked in the data (`placeholder`, `placeholderFields`), never in the app: the
 questions and their scoring, the why and for-who lines, the holding cap, one trade a day, and the fund lists.
@@ -11,7 +11,7 @@ questions and their scoring, the why and for-who lines, the holding cap, one tra
 
 import re
 from collections.abc import Mapping
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -29,9 +29,6 @@ if TYPE_CHECKING:
 
 Kind = Literal["fund", "stock", "leveraged"]
 Access = Literal["training", "standard", "god"]
-GOD_WAIT = timedelta(hours=24)
-
-
 # --- the quiz (placeholder) ---
 
 QUIZ: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
@@ -106,19 +103,17 @@ LEVEL_ACCESS: dict[str, Access] = {"cash-first": "training", "steady": "training
 HOLDING_CAP_PCT = 50  # placeholder
 TIERS: dict[Access, dict[str, Any]] = {
     "training": {"name": "Training wheels",
-                 "summary": "Only the index funds on Osprey’s list (like SPY, VOO and BND). By hand, at most "
-                            f"{HOLDING_CAP_PCT}% of your stock money in any one and one trade a day in each. Stock "
-                            "mixes trade with Approve each trade.",
+                 "summary": "Index funds only, like SPY, VOO and BND. When you trade by hand: up to "
+                            f"{HOLDING_CAP_PCT}% in one fund, one trade a day in each.",
                  "kinds": ["fund"], "holdingCapPct": HOLDING_CAP_PCT, "tradesPerDayPerHolding": 1,
                  "placeholderFields": ["holdingCapPct", "tradesPerDayPerHolding", "kinds"]},
     "standard": {"name": "Standard",
-                 "summary": "Single stocks and other funds too, with no cap on a holding and no daily count. Not "
-                            "leveraged or inverse funds.",
+                 "summary": "Adds single stocks and other funds. No caps.",
                  "kinds": ["fund", "stock"], "holdingCapPct": None, "tradesPerDayPerHolding": None,
                  "placeholderFields": ["kinds"]},
     "god": {"name": "God mode",
-            "summary": "Any stock or fund the broker offers, leveraged and inverse funds too, with no caps. Never "
-                       "margin, options or shorting.",
+            "summary": "Anything the broker offers, leveraged funds too. No caps. Never margin, options or "
+                       "shorting.",
             "kinds": ["fund", "stock", "leveraged"], "holdingCapPct": None, "tradesPerDayPerHolding": None,
             "placeholderFields": []},
 }
@@ -167,10 +162,9 @@ def get_profile(session: Session, user_key: str) -> StockProfile | None:
     return session.get(StockProfile, user_key)
 
 
-def god_status(p: StockProfile | None, now: datetime) -> Literal["off", "waiting", "on"]:
-    if p is None or p.god_asked_at is None:
-        return "off"
-    return "waiting" if now < p.god_asked_at + GOD_WAIT else "on"
+def god_status(p: StockProfile | None, now: datetime) -> Literal["off", "on"]:
+    """On from the moment it is asked for (owner, 2026-12-15: no 24-hour wait)."""
+    return "off" if p is None or p.god_asked_at is None else "on"
 
 
 def access_of(p: StockProfile | None, now: datetime) -> Access:
@@ -186,7 +180,7 @@ def profile_json(p: StockProfile | None, now: datetime) -> dict[str, Any]:
             "quizAt": iso(p.quiz_at) if p else None, "levelAt": iso(p.level_at) if p else None,
             "access": access_of(p, now),
             "godMode": {"status": god_status(p, now), "askedAt": iso(asked),
-                        "onAt": iso(asked + GOD_WAIT) if asked else None}}
+                        "onAt": iso(asked) if asked else None}}
 
 
 CURLY = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})

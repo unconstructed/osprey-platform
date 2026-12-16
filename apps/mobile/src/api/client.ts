@@ -16,6 +16,7 @@ import type {
   PriceRange,
   Prices,
   RecurringBuy,
+  StockRecurringBuy,
   RiskLevel,
   RiskLevelId,
   Rule,
@@ -270,9 +271,9 @@ export const getStockProfile = () => request<StockProfile>('GET', '/stocks/profi
 export const takeStockQuiz = (answers: Record<string, string>) => request<StockProfile>('POST', '/stocks/quiz', { answers });
 /** Any of the five levels, once the quiz is taken. */
 export const setStockLevel = (level: RiskLevelId) => request<StockProfile>('PUT', '/stocks/profile/level', { level });
-/** `typed` must read "I understand". God mode turns on 24 hours later. */
+/** `typed` must read "I understand". God mode turns on at once. */
 export const askForGodMode = (typed: string) => request<StockProfile>('POST', '/stocks/profile/god-mode', { typed });
-/** Cancels God mode while it waits, or turns it off at once. */
+/** Turns God mode off at once. */
 export const cancelGodMode = () => request<StockProfile>('DELETE', '/stocks/profile/god-mode');
 
 // Stock mixes (docs/stocks-plan.md section 5): Osprey's five mixes and Your own stock mix, each run keeping its own
@@ -340,6 +341,18 @@ export const getRecurring = () => request<RecurringBuy[]>('GET', '/recurring');
 export const createRecurring = (body: RecurringRequest) => request<RecurringBuy>('POST', '/recurring', body);
 export const updateRecurring = (id: string, patch: RecurringPatch) => request<RecurringBuy>('PATCH', `/recurring/${seg(id)}`, patch);
 export const deleteRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/recurring/${seg(id)}`);
+
+export type StockRecurringRequest = Pick<StockRecurringBuy, 'symbol' | 'usd' | 'every' | 'mode'> & { weekday?: number | null };
+export type StockRecurringPatch = Partial<StockRecurringRequest> & { status?: StockRecurringBuy['status'] };
+export const getStockRecurring = () => request<StockRecurringBuy[]>('GET', '/stocks/recurring');
+export const createStockRecurring = (body: StockRecurringRequest) => request<StockRecurringBuy>('POST', '/stocks/recurring', body);
+export const updateStockRecurring = (id: string, patch: StockRecurringPatch) =>
+  request<StockRecurringBuy>('PATCH', `/stocks/recurring/${seg(id)}`, patch);
+export const deleteStockRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/stocks/recurring/${seg(id)}`);
+/** Sends the run waiting for your OK as a market order. */
+export const approveStockRecurring = (id: string) =>
+  request<{ orderId: string; recurring: StockRecurringBuy }>('POST', `/stocks/recurring/${seg(id)}/approve`);
+export const skipStockRecurring = (id: string) => request<StockRecurringBuy>('POST', `/stocks/recurring/${seg(id)}/skip`);
 
 export const getPermission = () => request<Permission>('GET', '/permission');
 export const grantPermission = (caps: PermissionGrant = {}) => request<Permission>('POST', '/permission/grant', caps);

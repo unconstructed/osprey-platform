@@ -4,6 +4,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native
 
 import * as api from '../../api/client';
 import { useApi, type CacheKey } from '../../api/hooks';
+import { ChartZoom, useTap, useZoomHeight, ZoomButton } from '../../components/ChartZoom';
 import { ChartChange, DotChart } from '../../components/DotChart';
 import { RangeKeys } from '../../components/RangeKeys';
 import { ErrorBox, Skeleton } from '../../components/ui';
@@ -18,29 +19,52 @@ const RIGHT = 14;
 const FLAT = [1, 1];
 /** The day's line is fetched again every minute (the server keeps it that long); the live price moves its end. */
 const DAY_POLL_MS = 60_000;
+/** What sits around the enlarged chart's line: the header, the price, the range keys and the line under them. */
+const ZOOM_AROUND = 320;
 
 /**
  * A coin's price over a day, week, month or year on the dark display: the price, its change over the range, and the
- * line. Touch and drag along the line to read the price at any point; let go and it shows the live price again.
+ * line. Touch and drag along the line to read the price at any point; let go and it shows the live price again. Tap
+ * it to open it full screen.
  */
 export function CoinChart({ coin, live }: { coin: TradeCoin; live: number | undefined }) {
   return <PriceChart name={COIN_NAMES[coin]} cacheKey={`priceHistory:${coin}`} load={(r) => api.getPriceHistory(coin, r)} live={live} />;
 }
 
-/** The same chart for anything with a price history: a coin, or a stock (whose day is its latest trading day). */
-export function PriceChart({
-  name,
-  cacheKey,
-  load,
-  live,
-}: {
+type PriceChartProps = {
   name: string;
   /** The history's cache key without the range, e.g. 'stockHistory:AAPL'. */
   cacheKey: CacheKey;
   load: (range: PriceRange) => Promise<{ points: PricePoint[] }>;
   live: number | undefined;
-}) {
+};
+
+/** The same chart for anything with a price history: a coin, or a stock (whose day is its latest trading day). */
+export function PriceChart(props: PriceChartProps) {
+  // One range for both sizes: a range picked in the big chart is still picked when it closes.
   const [range, setRange] = useState<CoinRange>('1D');
+  const [zoom, setZoom] = useState(false);
+  const big = useZoomHeight(ZOOM_AROUND);
+  return (
+    <>
+      <ChartBody {...props} range={range} setRange={setRange} height={CHART_HEIGHT} onExpand={() => setZoom(true)} />
+      <ChartZoom visible={zoom} title={props.name} onClose={() => setZoom(false)}>
+        {zoom ? <ChartBody {...props} range={range} setRange={setRange} height={big} /> : null}
+      </ChartZoom>
+    </>
+  );
+}
+
+function ChartBody({
+  name,
+  cacheKey,
+  load,
+  live,
+  range,
+  setRange,
+  height,
+  onExpand,
+}: PriceChartProps & { range: CoinRange; setRange: (r: CoinRange) => void; height: number; onExpand?: () => void }) {
   const q = useApi(`${cacheKey}:${range}` as CacheKey, () => load(RANGE_PARAM[range]), {
     pollMs: range === '1D' ? DAY_POLL_MS : undefined,
   });
@@ -64,19 +88,30 @@ export function PriceChart({
     const share = (pageX - box.current.x) / Math.max(1, box.current.width - RIGHT);
     setAt(Math.max(0, Math.min(values.length - 1, Math.round(share * (values.length - 1)))));
   };
+  const tap = useTap(onExpand);
   const touch = {
     onStartShouldSetResponder: () => ready,
     onMoveShouldSetResponder: () => ready,
     onResponderGrant: (e: GestureResponderEvent) => {
+      tap.grant(e);
       const pageX = e.nativeEvent.pageX;
       area.current?.measure((_x, _y, w, _h, left) => {
         box.current = { x: left, width: w };
         pickAt(pageX);
       });
     },
-    onResponderMove: (e: GestureResponderEvent) => pickAt(e.nativeEvent.pageX),
-    onResponderRelease: () => setAt(null),
-    onResponderTerminate: () => setAt(null),
+    onResponderMove: (e: GestureResponderEvent) => {
+      tap.move(e);
+      pickAt(e.nativeEvent.pageX);
+    },
+    onResponderRelease: () => {
+      setAt(null);
+      tap.release();
+    },
+    onResponderTerminate: () => {
+      setAt(null);
+      tap.cancel();
+    },
     // Scrolling the page wins over a drag that is mostly up or down.
     onResponderTerminationRequest: () => true,
   };
@@ -108,10 +143,15 @@ export function PriceChart({
             )}
           </View>
         </View>
-        <View ref={area} style={styles.chart} {...touch}>
-          {width > 0 ? <DotChart values={ready ? values : FLAT} width={width} height={CHART_HEIGHT} still={!ready} marker={marker} /> : null}
+        <View ref={area} style={[styles.chart, { height }]} {...touch}>
+          {width > 0 ? <DotChart values={ready ? values : FLAT} width={width} height={height} still={!ready} marker={marker} /> : null}
         </View>
       </View>
+      {onExpand ? (
+        <View style={styles.zoomAt}>
+          <ZoomButton dark onPress={onExpand} />
+        </View>
+      ) : null}
       <RangeKeys
         options={COIN_RANGES}
         value={range}
@@ -126,7 +166,7 @@ export function PriceChart({
         </View>
       ) : stats ? (
         <Text style={[text.fine, styles.gap8]}>
-          {`${RANGE_WHEN[range]}: high ${formatPrice(stats.high)}, low ${formatPrice(stats.low)}. Touch and drag along the chart to read a price.`}
+          {`${RANGE_WHEN[range]}: high ${formatPrice(stats.high)}, low ${formatPrice(stats.low)}. ${onExpand ? 'Tap the chart to enlarge it, or drag along it' : 'Drag along the chart'} to read a price.`}
         </Text>
       ) : null}
     </View>
@@ -164,6 +204,7 @@ const styles = StyleSheet.create({
   cents: { fontFamily: font.light, fontSize: 25, letterSpacing: -0.75, color: color.onDisplay2, fontVariant: ['tabular-nums'] },
   delta: { height: 16, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 },
   status: { fontFamily: font.mono, fontSize: 11, lineHeight: 16, letterSpacing: 0.88, textTransform: 'uppercase', color: color.onDisplay2 },
-  chart: { height: CHART_HEIGHT, marginTop: 12 },
+  chart: { marginTop: 12 },
+  zoomAt: { position: 'absolute', top: 8, right: 8 },
   gap8: { marginTop: 8 },
 });

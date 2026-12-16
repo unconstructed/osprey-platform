@@ -28,7 +28,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 | **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID and the hints switch on the device. An admin dashboard later | Built: all five tabs on the API, with pretend money; a Crypto / Stocks switch on Home, Strategies and Trade; for stocks, a short quiz sets your level, and Account shows your access (Training wheels, Standard, God mode); Strategies, Stocks has the five Osprey stock mixes, Your own stock mix (build it, Test it first, then start it) and Your stock rules (make one: Buy the dip, Price drop, Buy at a price, Take profit or Trailing stop; Test it first, start it, then see its money, open buys, pause or delete it), and Home shows a stock mix's or a stock rule's trade to approve. Login and the wallet: web only. Phone: Expo Go, no login yet |
 | **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: the AWS dev box runs everything in Docker Compose, and the API serves the web app. You reach it through a Session Manager port forward (`localhost:8000`) or a free Cloudflare quick tunnel (for a phone, or Expo Go) |
 | **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules, the scheduler, a pretend permission, a pretend bank, the inbox, the broker plug with its Alpaca adapter for stocks, your stock level and access: the quiz, the three tiers, God mode, and the stock mixes: runs, their books, rebalances and Test it first, and stock rules: each with its own money (or none, for a rule that only sells your shares), made after Test it first, paused or deleted, and its trades raised from engine-stocks' decisions, approved or auto-traded) and seven Nautilus engines: five crypto stand-ins (one per risk level) and one for Your own mix, each also deciding for every customer on their own settings, and engine-stocks for the five Osprey stock mixes, Your own stock mix and each stock rule (live decisions once a session, on daily closes; Test it first in a backtest, for mixes and stock rules). Planned: the chain watcher, push, real ramps |
-| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own), now with the stock mixes' tables: stock_subscriptions (stock rules too), stock_mix_orders, stock_rebalances, stock_tests (rules' tests too). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
+| **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own), now with the stock mixes' tables: stock_subscriptions (stock rules too), stock_mix_orders, stock_rebalances, stock_tests (rules' tests too), stock_recurring_buys. Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
 | **5. Outside services** | Privy, Coinbase prices, Alpaca (stocks), the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens), Coinbase (prices and candles for the API and the engines, and each coin's price history for the app's charts), Alpaca (Osprey's paper account for Demo stocks and their stock mixes; with Osprey's key, stock prices and bars from the free IEX feed, daily bars from the SIP feed (free when over 15 minutes old; IEX if refused) the API reads for engine-stocks, the market's hours and the list of stocks), the free public RPC, the Cloudflare tunnel |
 | **6. Blockchain** | Base | Sepolia testnet only: test ETH and USDC in each customer's Privy wallet. Demo trades never touch it |
 
@@ -154,7 +154,7 @@ sequenceDiagram
   U->>A: Unlock God mode: types "I understand" (Face ID or fingerprint on the phone)
   A->>API: what was typed (checked again on the server)
   API->>DB: when it was asked for. Activity: "God mode asked for"
-  Note over API,DB: God mode is on 24 hours later, worked out on each read (no job). Cancel while it waits, or turn it off at once.
+  Note over API,DB: God mode is on at once. Turn it off at once.
   Note over A,DB: Every stock order checks the access (the stock order flow above). Crypto has no customer level (stocks plan, decision 18).
 ```
 
@@ -189,7 +189,7 @@ sequenceDiagram
   N->>API: one decision for each run: its rev, its new state, and targets with why (or none)
   API->>API: drop it if the window has closed, the rev no longer matches, it is over 15 minutes old, or its trades can't be planned now (nothing is kept, so it is decided again 15 minutes on; when your own account needs a new sign-in, Activity and the inbox say so once a session)
   API->>DB: the state (the run is done for the session), and new targets become a stock_rebalances row, its trades planned at live prices
-  alt Approve each trade (always on Training wheels)
+  alt Approve each trade (the card's Auto / Approve switch, on any access tier)
     API->>DB: Activity and inbox: "Steady mix wants to rebalance", to approve by 15 minutes before the close
     U->>A: Home: Approve (Face ID on the phone), or Skip
     A->>API: approve
@@ -286,12 +286,12 @@ sequenceDiagram
   N->>API: one decision for each rule: its rev, its new state, and actions with their label and why (or none)
   API->>API: drop it if the window has closed, the rev no longer matches (its facts changed), or it is over 15 minutes old, and leave out an action that doesn't fit the rule (a symbol it doesn't watch, lots that aren't open)
   API->>DB: the state (the rule is done for the session), and the actions become one stock_rebalances row: sells first, then buys, each leg with its label and why
-  alt Approve each trade (always on Training wheels)
+  alt Approve each trade (the card's Auto / Approve switch, on any access tier)
     API->>DB: Activity and inbox: "Buy the SPY dip wants to trade", to approve by 15 minutes before the close
     U->>A: Home: Approve, or Skip (skipped or expired: it looks again after the next close)
     A->>API: approve
     API->>API: every check again, and the trade isn't planned again
-  else Auto-trade (Standard or God mode, with the auto-trading permission)
+  else Auto-trade (any access tier, with the auto-trading permission)
     API->>API: placed at once
   end
   API->>API: under the account's lock, each leg sized when it is sent: a rule that buys sells at most its book's shares (the lots it named) and buys with at most its own cash, and Take profit and Trailing stop sell their percent of your free shares then (on Osprey's shared Demo account, never more than your own orders' shares)
@@ -312,6 +312,36 @@ as your trade in that holding. A refused, skipped or expired trade is decided ag
 holds. A sale's lots are closed by its filled shares, so a part fill leaves the rest open. With engine-stocks stopped,
 stock rules are not checked and their stop-losses don't act. Every range, the window and the 20-rule limit are
 placeholders (`docs/stocks-plan.md` section 7).
+
+#### A recurring stock buy (built, Alpaca paper)
+
+You pick a stock or fund, an amount, and every trading day, a weekday each week, or the first trading day of each
+month; it buys at 9:35 New York time, just after the open. The API alone runs it (no engine): its scheduler looks once
+a minute.
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant API
+  participant DB as Postgres
+  participant AL as Alpaca (paper)
+  App->>API: POST /stocks/recurring (symbol, amount, every, weekday, mode)
+  API->>DB: stock_recurring_buys: the buy and its next run
+  loop every minute
+    API->>DB: a run that is due?
+    API->>AL: is the market open? (a holiday: the run waits for the next open)
+    alt Auto-trade, with the auto-trading permission and within its cap
+      API->>AL: a market order in dollars, with every check of a buy by hand
+      API->>DB: stock_orders and Activity ("Recurring buy sent")
+    else Approve each trade (or Auto-trade without the permission)
+      API->>DB: the run waits until the close; Activity and an inbox message
+      App->>API: Approve (the same hand order) or Skip; at the close it lapses
+    end
+  end
+```
+
+A run due while trading is paused is skipped, not made up. Its order counts as a hand order (your access, Training
+wheels' 50% cap and one trade a day). The 20-buy limit is a placeholder.
 
 #### Log in and see the wallet (built on the web; the phone needs the development build)
 
@@ -570,7 +600,7 @@ stock mixes and an own mix).
 | Store | Holds | Written by | Read by |
 |---|---|---|---|
 | **Device storage** (built: the phone, or the browser on the web) | `osprey.device.v1`: a device ID, made once, that names the Demo account. `osprey.hints`: whether the ⓘ hints show (Account's Hints switch). Nothing else: money, trades and settings are in Postgres. On the web, Privy's SDK keeps its own login session | App | App (sends the ID to the API as `X-Device-Id`; shows or hides the hints) |
-| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), fee budgets (one per subscription that picked its own), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies), stock orders (each order sent to Alpaca, with Alpaca's status and fill copied back), broker connections (a customer's own Alpaca token, encrypted), sign-ins in progress, stock profiles (the quiz's answers and suggestion, your stock level, when God mode was asked for), and the stock mixes: stock_subscriptions (each run: a stock mix or a stock rule, with mix "rule:<template>"; its money, mode, settings, the strategy's state, loss limit and high), stock_mix_orders (which stock orders a run sent: its book comes from their fills), stock_rebalances (a run's trades, waiting for an OK, being placed or over) and stock_tests (Test it first of a mix's or a stock rule's settings, then the result or why it couldn't run). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status, each customer's decisions, and engine-stocks' decisions and test results to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work lists and tests it hands the engines) |
+| **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), fee budgets (one per subscription that picked its own), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, platform settings (kill switch, halted strategies), stock orders (each order sent to Alpaca, with Alpaca's status and fill copied back), broker connections (a customer's own Alpaca token, encrypted), sign-ins in progress, stock profiles (the quiz's answers and suggestion, your stock level, when God mode was asked for), and the stock mixes: stock_subscriptions (each run: a stock mix or a stock rule, with mix "rule:<template>"; its money, mode, settings, the strategy's state, loss limit and high), stock_mix_orders (which stock orders a run sent: its book comes from their fills), stock_rebalances (a run's trades, waiting for an OK, being placed or over) stock_tests (Test it first of a mix's or a stock rule's settings, then the result or why it couldn't run) and stock_recurring_buys (a stock or fund bought on a schedule at the market open, and a run waiting for your OK). Planned: an audit log of signings, price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status, each customer's decisions, and engine-stocks' decisions and test results to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work lists and tests it hands the engines) |
 | **API memory** (built) | Live prices (every 15 seconds) and 5-minute candles from Coinbase, refilled at start; each coin's day, week, month and year of prices for the coin page's chart, fetched when asked and kept 1 minute to 6 hours; the per-account locks; Privy's public keys, kept for an hour; from Alpaca: the stock list (12 hours), the market's hours (1 minute), stock quotes (15 seconds), stock charts (1 minute to 6 hours), each paper account's cash and holdings (10 seconds), and daily bars for engine-stocks (SPY, Test it first's holdings and the stock rules' symbols; each symbol fetched once a New York day, up to about 11 years, kept until the next day) | The API | The API (prices for fills, checks, rules and charts; daily bars for engine-stocks) |
 | **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, its bars, the newest work list, and signals and decisions waiting to be sent. engine-stocks: SPY's daily closes for the last few sessions, each stock rule symbol's last 240 daily closes for the last few sessions, which runs it decided lately (by rev), and the one Test it first it is running (with its daily bars) and its answer until the API takes it. Nothing of a customer's is kept only here: a restart starts the model account again at 10,000 pretend USD and fetches the work list again (a test it was running is offered again) | The engine | The engine |
 | **Privy** (partly built) | The login, the wallet and its keys; later the auto-trading signer and policy | App (login, test USDC sends; later adding our signer, approvals, cash-outs); later Permissions (the policy) and the Trade router (asks it to sign swaps) | App, API (Privy's public keys, to check logins) |

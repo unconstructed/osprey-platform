@@ -26,15 +26,10 @@ export function levelName(guide: StockLevels, level: RiskLevelId): string {
   return guide.levels.find((l) => l.id === level)?.name ?? level;
 }
 
-/** God mode now: the API's status, and 'on' once its onAt has passed (no need to ask the API again). */
-export function godModeNow(god: GodMode, now = new Date()): GodMode['status'] {
-  if (god.status === 'waiting' && god.onAt !== null && Date.parse(god.onAt) <= now.getTime()) return 'on';
-  return god.status;
-}
 
 /** Your access now: God mode once it's on, else what the API says (from your level). */
 export function accessNow(profile: StockProfile, now = new Date()): StockAccess {
-  return godModeNow(profile.godMode, now) === 'on' ? 'god' : profile.access;
+  return profile.godMode.status === 'on' ? 'god' : profile.access;
 }
 
 /** The access a level gives, God mode aside. */
@@ -84,9 +79,7 @@ export function accessNote(profile: StockProfile, guide: StockLevels, shownKinds
 /** Before the quiz, what you can buy until then: Training wheels, unless God mode is on (it needs no quiz). */
 export function untilQuiz(profile: StockProfile, guide: StockLevels, now = new Date()): string {
   if (accessNow(profile, now) === 'god') return `${tierOf(guide, 'god').name} is on: Osprey’s caps are off for stocks.`;
-  const until = `Until then you have ${tierOf(guide, 'training').name}: ${LISTED} only.`;
-  const onAt = profile.godMode.onAt;
-  return godModeNow(profile.godMode, now) === 'waiting' && onAt ? `${until} God mode turns on ${dayTime(onAt)}.` : until;
+  return `Until then you have ${tierOf(guide, 'training').name}: ${LISTED} only.`;
 }
 
 /** Above the stocks list: "Your level: Steady", or "Training wheels" before the quiz, or "God mode". */
@@ -95,11 +88,9 @@ export function levelMeta(profile: StockProfile, guide: StockLevels, now = new D
   return profile.level === null ? tierOf(guide, 'training').name : `Your level: ${levelName(guide, profile.level)}`;
 }
 
-/** Account's row: "Steady · Training wheels", "Not set yet · Training wheels", "Steady · God mode turns on 15 Dec 14:05". */
+/** Account's row: "Steady · Training wheels", "Not set yet · Training wheels", "Steady · God mode". */
 export function levelLine(profile: StockProfile, guide: StockLevels, now = new Date()): string {
   const level = profile.level === null ? 'Not set yet' : levelName(guide, profile.level);
-  const god = godModeNow(profile.godMode, now);
-  if (god === 'waiting' && profile.godMode.onAt) return `${level} · God mode turns on ${dayTime(profile.godMode.onAt)}`;
   return `${level} · ${tierOf(guide, accessNow(profile, now)).name}`;
 }
 
@@ -123,25 +114,23 @@ export function whyLine(profile: StockProfile, guide: StockLevels): string | nul
   return `Why Osprey suggested ${levelName(guide, profile.suggested)}: ${profile.why.charAt(0).toLowerCase()}${profile.why.slice(1)}`;
 }
 
-/** One line on what a tier lets you buy: "Training wheels: funds on Osprey’s list only. By hand, at most 50% in one
- * and one trade a day in each. Stock mixes trade with Approve each trade." The cap and the daily count are for hand
- * orders only; a stock mix's trades skip them (stocklevels.check_locked). */
+/** One line on what a tier lets you buy: "Training wheels: index funds only. When you trade by hand: up to 50% in one
+ * fund, one trade a day in each." The cap and the daily count are for hand orders only; a stock mix's trades skip them
+ * (stocklevels.check_locked). Every tier may Auto-trade. */
 export function accessLine(tier: StockTier): string {
-  if (tier.id === 'god') return `${tier.name}: any stock or fund, leveraged and inverse ones too, with no caps.`;
-  if (tier.id === 'standard') return `${tier.name}: funds and single stocks, with no caps. Leveraged and inverse funds need God mode.`;
+  if (tier.id === 'god') return `${tier.name}: anything the broker offers, leveraged funds too. No caps.`;
+  if (tier.id === 'standard') return `${tier.name}: adds single stocks and other funds. No caps.`;
   const hand: string[] = [];
-  if (tier.holdingCapPct !== null) hand.push(`at most ${tier.holdingCapPct}% in one`);
+  if (tier.holdingCapPct !== null) hand.push(`up to ${tier.holdingCapPct}% in one fund`);
   if (tier.tradesPerDayPerHolding !== null) hand.push(`${tier.tradesPerDayPerHolding === 1 ? 'one trade' : `${tier.tradesPerDayPerHolding} trades`} a day in each`);
-  const byHand = hand.length ? ` By hand, ${hand.join(' and ')}.` : '';
-  return `${tier.name}: ${LISTED} only.${byHand} Stock mixes trade with Approve each trade.`;
+  const byHand = hand.length ? ` When you trade by hand: ${hand.join(', ')}.` : '';
+  return `${tier.name}: index funds only.${byHand}`;
 }
 
-/** Account's God mode line, for off, waiting and on. */
-export function godModeText(god: GodMode, now = new Date()): string {
-  const status = godModeNow(god, now);
-  if (status === 'on') return 'God mode is on. Osprey’s caps are off for stocks; the kill switch, your limits and your broker’s limits still apply.';
-  if (status === 'waiting' && god.onAt) return `God mode turns on ${dayTime(god.onAt)}. You can cancel until then.`;
-  return 'God mode removes Osprey’s caps on stocks. Anyone can ask; it turns on 24 hours later.';
+/** Account's God mode line, for off and on. */
+export function godModeText(god: GodMode): string {
+  if (god.status === 'on') return 'God mode is on. Osprey’s caps are off for stocks; the kill switch, your limits and your broker’s limits still apply.';
+  return 'God mode removes Osprey’s caps on stocks. Anyone can turn it on.';
 }
 
 /** True a year after the quiz: time for a gentle "retake the quiz?". Nothing expires. */

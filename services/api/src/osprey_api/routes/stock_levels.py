@@ -114,7 +114,7 @@ class GodBody(BaseModel):
 
 @router.post("/stocks/profile/god-mode")
 def ask_for_god_mode(body: GodBody, db: Db, user: CurrentUser) -> dict[str, Any]:
-    """Asks for God mode: it turns on 24 hours later. Asking again while waiting or on changes nothing."""
+    """Turns God mode on at once. Asking again while it is on changes nothing."""
     if stocklevels.normalize_typed(body.typed) != GOD_PHRASE:
         raise bad_request("type_it", "Type “I understand” to unlock God mode.")
     now = get_clock().now()
@@ -124,10 +124,9 @@ def ask_for_god_mode(body: GodBody, db: Db, user: CurrentUser) -> dict[str, Any]
             p = StockProfile(user_key=user.key)
             db.add(p)
         p.god_asked_at = now
-        on = now + stocklevels.GOD_WAIT
-        ledger.add_entry(db, user_key=user.key, kind="god_mode", now=now, title="God mode asked for",
-                         detail=f"It turns on {on.day} {on:%b %H:%M} UTC, 24 hours from now. You can cancel until "
-                                "then. Never: margin, options or shorting.")
+        ledger.add_entry(db, user_key=user.key, kind="god_mode", now=now, title="God mode on",
+                         detail="Any stock or fund, with no Osprey caps. The kill switch and your own limits stay on. "
+                                "Never: margin, options or shorting.")
     out = stocklevels.profile_json(p, now)
     db.commit()
     return out
@@ -135,18 +134,14 @@ def ask_for_god_mode(body: GodBody, db: Db, user: CurrentUser) -> dict[str, Any]
 
 @router.delete("/stocks/profile/god-mode")
 def cancel_god_mode(db: Db, user: CurrentUser) -> dict[str, Any]:
-    """Cancels God mode while it waits, or turns it off at once."""
+    """Turns God mode off at once."""
     now = get_clock().now()
     p = stocklevels.get_profile(db, user.key)
     status = stocklevels.god_status(p, now)
     if p is not None and status != "off":
         p.god_asked_at = None
-        if status == "waiting":
-            title, detail = "God mode cancelled", "It was still waiting, so nothing changed."
-        else:
-            tier = stocklevels.TIERS[stocklevels.access_of(p, now)]["name"]
-            title = "God mode turned off"
-            detail = f"You’re back to {tier}. Turning it on again takes another 24 hours."
+        tier = stocklevels.TIERS[stocklevels.access_of(p, now)]["name"]
+        title, detail = "God mode turned off", f"You’re back to {tier}."
         ledger.add_entry(db, user_key=user.key, kind="god_mode", now=now, title=title, detail=detail)
     out = stocklevels.profile_json(p, now)
     db.commit()

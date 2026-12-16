@@ -301,17 +301,17 @@ def traded_today_cents(session: Session, user_key: str, now: datetime) -> int:
 # --- placing an order ---
 
 def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, sell_all: bool,
-          now: datetime) -> StockOrder:
+          now: datetime, label: str = "Sent") -> StockOrder:
     """Checks a hand order and sends it. Raises ApiError (400) with a plain reason when it isn't sent. Holds the paper
     account's lock from the checks to the send: a buy spends only free cash and a sell only free shares, which stock
     mixes and other orders on the same account (every Demo customer's, on Osprey's) can't take at the same time."""
     owner, broker = broker_for(session, user.key)
     with accounts.account_lock(lock_key(cache_key(owner, user.key))):
-        return _place(session, user, owner, broker, symbol, side, usd_cents, sell_all, now)
+        return _place(session, user, owner, broker, symbol, side, usd_cents, sell_all, now, label)
 
 
 def _place(session: Session, user: User, owner: str, broker: Broker, symbol: str, side: str, usd_cents: int,
-           sell_all: bool, now: datetime) -> StockOrder:
+           sell_all: bool, now: datetime, label: str = "Sent") -> StockOrder:
     from . import stockmix
     from .trading.execute import traded_today_cents as all_traded_today  # crypto and stocks
 
@@ -393,7 +393,7 @@ def _place(session: Session, user: User, owner: str, broker: Broker, symbol: str
     what = f"{word} {'all your' if sell_all else amount} {asset.symbol}"
     when = "It fills at the market price." if order.market_open else (
         "The market is closed, so it waits and fills when the market opens.")
-    ledger.add_entry(session, user_key=user.key, kind="stock_order", now=now, title=f"Sent: {what}",
+    ledger.add_entry(session, user_key=user.key, kind="stock_order", now=now, title=f"{label}: {what}",
                      detail=f"A market order to {broker.name} ({OWNER_NAME[owner]}). {when}",
                      amount_cents=usd_cents, ref_id=order.id)
     record(session, order, sent, now)
