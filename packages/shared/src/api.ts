@@ -233,6 +233,21 @@ export type RecurringBuy = {
   status: 'active' | 'paused';
   nextRunAt: Iso;
 };
+/** A recurring stock buy: bought at the market open (9:35 New York) every trading day, on a weekday each week
+ * (0 = Monday ... 4 = Friday), or on the first trading day of each month. Approve each trade: a run waits for your OK
+ * until the market closes. */
+export type StockRecurringBuy = {
+  id: string;
+  symbol: string;
+  usd: Usd;
+  every: 'day' | 'week' | 'month';
+  weekday: number | null;
+  mode: 'auto' | 'approve';
+  status: 'active' | 'paused';
+  nextRunAt: Iso;
+  /** A run waiting for your OK: since, until the close, and why when Auto-trade couldn't send it. */
+  waiting: { since: Iso; until: Iso; note: string | null } | null;
+};
 export type Permission = {
   status: 'none' | 'active' | 'revoked' | 'expired';
   allowedCoins: Coin[];
@@ -341,8 +356,8 @@ export type StockLevel = { id: RiskLevelId; name: string; forWho: string; access
 export type StockTier = { id: StockAccess; name: string; summary: string; kinds: StockKind[]; holdingCapPct: number | null; tradesPerDayPerHolding: number | null; placeholderFields: string[] };
 /** GET /stocks/levels: the quiz, the five levels for stocks and the three tiers. `placeholder`: the quiz and these numbers wait for the owner's OK. */
 export type StockLevels = { placeholder: boolean; quiz: QuizQuestion[]; levels: StockLevel[]; tiers: StockTier[] };
-/** God mode: off, waiting (it turns on at onAt, 24 hours after askedAt) or on. */
-export type GodMode = { status: 'off' | 'waiting' | 'on'; askedAt: Iso | null; onAt: Iso | null };
+/** God mode: off, or on (from askedAt; onAt is the same time). */
+export type GodMode = { status: 'off' | 'on'; askedAt: Iso | null; onAt: Iso | null };
 /** GET /stocks/profile. level null: the quiz isn't taken yet (Training wheels). Stocks only: crypto has no customer level. */
 export type StockProfile = { level: RiskLevelId | null; suggested: RiskLevelId | null; why: string | null; quizAt: Iso | null; levelAt: Iso | null; access: StockAccess; godMode: GodMode };
 

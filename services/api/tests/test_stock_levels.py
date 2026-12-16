@@ -259,27 +259,21 @@ def test_standard_allows_single_stocks_not_leveraged(env: Env, user: TestClient)
     assert e["code"] == "locked" and "God mode" in e["message"]
 
 
-def test_god_mode_typed_then_24_hours(env: Env, user: TestClient) -> None:
+def test_god_mode_on_once_typed(env: Env, user: TestClient) -> None:
     take_quiz(user, QUIZ_MIDDLE)
     e = error(ask_for_god_mode(user, "yes"))
     assert e == {"code": "type_it", "message": "Type “I understand” to unlock God mode."}
+    assert error(buy(user, "TQQQ"))["code"] == "locked"
     p = ok(ask_for_god_mode(user, " i understand. "))
     g = p["godMode"]
-    assert g == {"status": "waiting", "askedAt": "2026-11-30T12:00:00Z", "onAt": "2026-12-01T12:00:00Z"}
-    assert p["access"] == "training" and error(buy(user, "TQQQ"))["code"] == "locked"
+    assert g == {"status": "on", "askedAt": "2026-11-30T12:00:00Z", "onAt": "2026-11-30T12:00:00Z"}
+    assert p["access"] == "god"
     save_fixture("stock-profile", p)
     e = activity(user)[0]
-    assert (e["kind"], e["title"]) == ("god_mode", "God mode asked for")
-    assert e["detail"].startswith("It turns on 1 Dec 12:00 UTC, 24 hours from now.")
+    assert (e["kind"], e["title"]) == ("god_mode", "God mode on")
     n = len(activity(user))
-    assert ok(ask_for_god_mode(user, "“I Understand”"))["godMode"] == g  # already waiting: unchanged
+    assert ok(ask_for_god_mode(user, "“I Understand”"))["godMode"] == g  # already on: unchanged
     assert len(activity(user)) == n
-
-    env.advance(hours=23, minutes=59)
-    assert ok(user.get("/api/stocks/profile"))["godMode"]["status"] == "waiting"
-    env.advance(minutes=1)
-    p = ok(user.get("/api/stocks/profile"))
-    assert (p["godMode"]["status"], p["access"]) == ("on", "god")
     ok(buy(user, "TQQQ"))
     ok(buy(user, "VOO", 60_000))  # no cap on a holding
 
@@ -293,20 +287,15 @@ def test_god_mode_typed_then_24_hours(env: Env, user: TestClient) -> None:
     p = ok(user.delete("/api/stocks/profile/god-mode"))
     assert (p["godMode"]["status"], p["access"]) == ("off", "training")
     e = activity(user)[0]
-    assert (e["title"], e["detail"]) == ("God mode turned off", "You’re back to Training wheels. Turning it on "
-                                                                "again takes another 24 hours.")
-    ok(ask_for_god_mode(user))
-    assert ok(user.delete("/api/stocks/profile/god-mode"))["godMode"]["status"] == "off"
-    assert activity(user)[0]["title"] == "God mode cancelled"
+    assert (e["title"], e["detail"]) == ("God mode turned off", "You’re back to Training wheels.")
     n = len(activity(user))
     ok(user.delete("/api/stocks/profile/god-mode"))  # already off: nothing to record
     assert len(activity(user)) == n
-    assert [e["kind"] for e in activity(user) if "God mode" in e["title"]] == ["god_mode"] * 4
+    assert [e["kind"] for e in activity(user) if "God mode" in e["title"]] == ["god_mode"] * 2
 
 
 def test_god_mode_needs_no_quiz(env: Env, user: TestClient) -> None:
     ok(ask_for_god_mode(user))
-    env.advance(hours=24)
     p = ok(user.get("/api/stocks/profile"))
     assert (p["level"], p["access"]) == (None, "god")
     ok(buy(user, "AAPL"))
@@ -322,7 +311,6 @@ def test_typed_text_is_checked_loosely() -> None:  # the app's typedIt mirrors t
 def test_crypto_is_unchanged_by_a_stock_level(env: Env, user: TestClient) -> None:
     assert take_quiz(user, QUIZ_CAREFUL)["level"] == "cash-first"
     ok(ask_for_god_mode(user))
-    env.advance(hours=24)
     assert ok(user.get("/api/stocks/profile"))["access"] == "god"
     assert "riskLevel" not in ok(user.get("/api/me"))
     fill = ok(user.post("/api/trades", json={"coin": "AERO", "side": "buy", "usd": 500}))["fill"]

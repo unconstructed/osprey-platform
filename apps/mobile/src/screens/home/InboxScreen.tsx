@@ -38,7 +38,8 @@ export function InboxScreen() {
   const markOne = (m: InboxMessage) => markRead([m.id], () => api.markRead(m.id));
   const open = (m: InboxMessage) => {
     if (!isRead(m)) void markOne(m);
-    nav.push({ name: 'approvals' });
+    // A recurring stock buy waits on its own screen, with its Approve and Skip.
+    nav.push(m.kind === 'stock_recurring_waiting' ? { name: 'stockRecurring' } : { name: 'approvals' });
   };
   const markAll = () => {
     const ids = (paged.items ?? []).filter((m) => !isRead(m)).map((m) => m.id);

@@ -119,8 +119,9 @@ def test_the_catalog_lists_five_mixes_even_with_stocks_off(env: Env, user: TestC
 def test_starting_checks_and_a_good_start(env: Env, user: TestClient) -> None:
     assert error(start(user, "stocks-nope")) == ("unknown_mix", "We don't have that stock mix.")
     assert error(start(user, usd=99)) == ("too_small", "A stock mix starts at $100.")
-    assert error(start(user, mode="auto")) == (
-        "mode_not_allowed", "Training wheels trades with Approve each trade. Auto-trade unlocks at Standard.")
+    assert error(start(user, mode="auto")) == (  # Training wheels may Auto-trade, with the permission
+        "permission_needed", "Auto-trade needs the auto-trading permission. Turn it on in Account, or start with "
+                             "Approve each trade.")
     assert error(start(user, usd=200_000)) == ("not_enough_cash", "You have $100,000.00 of stock cash free, so this "
                                                                   "mix wasn't started.")
     env.client.post("/api/admin/strategies/stocks-steady/halt", headers=ADMIN, json={"halted": True})
@@ -142,8 +143,8 @@ def test_starting_checks_and_a_good_start(env: Env, user: TestClient) -> None:
     assert user.get("/api/stocks/account").json()["freeCash"] == 99000
 
 
-def test_auto_trade_needs_standard_and_the_permission(env: Env, user: TestClient) -> None:
-    take_quiz(user, QUIZ_EXPERIENCED)  # Explorer: Standard access
+def test_auto_trade_needs_only_the_permission(env: Env, user: TestClient) -> None:
+    # Any access tier may Auto-trade (owner, 2026-12-15): no quiz yet is Training wheels.
     assert error(start(user, mode="auto")) == (
         "permission_needed", "Auto-trade needs the auto-trading permission. Turn it on in Account, or start with "
                              "Approve each trade.")

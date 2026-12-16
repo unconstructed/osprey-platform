@@ -8,7 +8,6 @@ import {
   accessNow,
   afterGodMode,
   dayTime,
-  godModeNow,
   godModeText,
   fromQuiz,
   isAbove,
@@ -27,14 +26,13 @@ import {
 } from '../access';
 
 const guide = stockLevelsFixture as StockLevels;
-/** The fixture: Steady from the quiz, God mode asked for and waiting. */
-const steadyWaiting = stockProfileFixture as StockProfile;
+/** The fixture: Steady from the quiz, God mode on. */
+const steadyGod = stockProfileFixture as StockProfile;
 
 // Local times, so the words read the same in any time zone.
 const NOW = new Date(2026, 11, 14, 14, 5);
 const at = (day: number, hour = 14, minute = 5) => new Date(2026, 11, day, hour, minute).toISOString();
 const OFF = { status: 'off', askedAt: null, onAt: null } as const;
-const WAITING = { status: 'waiting', askedAt: at(14), onAt: at(15) } as const;
 const ON = { status: 'on', askedAt: at(12), onAt: at(13) } as const;
 
 const notTaken: StockProfile = { level: null, suggested: null, why: null, quizAt: null, levelAt: null, access: 'training', godMode: OFF };
@@ -55,10 +53,10 @@ describe('the tiers', () => {
     expect(tierOf(guide, 'training').name).toBe('Training wheels');
     expect(tierOf(guide, 'god').kinds).toEqual(['fund', 'stock', 'leveraged']);
     expect(accessLine(tierOf(guide, 'training'))).toBe(
-      'Training wheels: funds on Osprey’s list only. By hand, at most 50% in one and one trade a day in each. Stock mixes trade with Approve each trade.',
+      'Training wheels: index funds only. When you trade by hand: up to 50% in one fund, one trade a day in each.',
     );
-    expect(accessLine(tierOf(guide, 'standard'))).toBe('Standard: funds and single stocks, with no caps. Leveraged and inverse funds need God mode.');
-    expect(accessLine(tierOf(guide, 'god'))).toBe('God mode: any stock or fund, leveraged and inverse ones too, with no caps.');
+    expect(accessLine(tierOf(guide, 'standard'))).toBe('Standard: adds single stocks and other funds. No caps.');
+    expect(accessLine(tierOf(guide, 'god'))).toBe('God mode: anything the broker offers, leveraged funds too. No caps.');
   });
 });
 
@@ -70,12 +68,9 @@ describe('what is locked', () => {
     expect(['fund', 'stock', 'leveraged'].map((k) => unlocksAt(k as 'fund', god, guide, NOW))).toEqual([null, null, null]);
   });
 
-  it('opens up once God mode turns on, without asking the API again', () => {
-    const waiting = { ...steady, godMode: WAITING };
-    expect(unlocksAt('leveraged', waiting, guide, NOW)).toBe('Unlocks in God mode');
-    expect(unlocksAt('leveraged', waiting, guide, new Date(2026, 11, 15, 14, 5))).toBeNull();
-    expect(accessNow(waiting, NOW)).toBe('training');
-    expect(accessNow(waiting, new Date(2026, 11, 15, 14, 5))).toBe('god');
+  it('opens up as soon as God mode is on', () => {
+    expect(unlocksAt('leveraged', steadyGod, guide, NOW)).toBeNull();
+    expect(accessNow({ ...steady, godMode: ON }, NOW)).toBe('god');
   });
 
   it('says why Buy is off', () => {
@@ -115,9 +110,8 @@ describe('your level in words', () => {
     expect(levelLine(notTaken, guide, NOW)).toBe('Not set yet · Training wheels');
     expect(levelLine(steady, guide, NOW)).toBe('Steady · Training wheels');
     expect(levelLine(bold, guide, NOW)).toBe('Bold · Standard');
-    expect(levelLine({ ...steady, godMode: WAITING }, guide, NOW)).toBe('Steady · God mode turns on 15 Dec 14:05');
     expect(levelLine(god, guide, NOW)).toBe('Steady · God mode');
-    expect(levelLine({ ...notTaken, godMode: WAITING }, guide, NOW)).toBe('Not set yet · God mode turns on 15 Dec 14:05');
+    expect(levelLine({ ...notTaken, godMode: ON }, guide, NOW)).toBe('Not set yet · God mode');
   });
 
   it('says where the level came from', () => {
@@ -125,16 +119,12 @@ describe('your level in words', () => {
     expect(levelSource(steady, guide, true)).toBe('From your quiz, 14 Dec 2026');
     expect(levelSource(bold, guide)).toBe('You picked it · Osprey suggested Steady');
     expect(levelSource(bold, guide, true)).toBe('You picked it, 14 Dec 2026 · Osprey suggested Steady');
-    expect(levelSource(steadyWaiting, guide)).toBe('From your quiz');
+    expect(levelSource(steadyGod, guide)).toBe('From your quiz');
   });
 
   it('says what you can buy until the quiz, God mode included', () => {
     expect(untilQuiz(notTaken, guide, NOW)).toBe('Until then you have Training wheels: funds on Osprey’s list only.');
-    expect(untilQuiz({ ...notTaken, godMode: WAITING }, guide, NOW)).toBe(
-      'Until then you have Training wheels: funds on Osprey’s list only. God mode turns on 15 Dec 14:05.',
-    );
     expect(untilQuiz({ ...notTaken, access: 'god', godMode: ON }, guide, NOW)).toBe('God mode is on: Osprey’s caps are off for stocks.');
-    expect(untilQuiz({ ...notTaken, godMode: WAITING }, guide, new Date(2026, 11, 15, 14, 5))).toBe('God mode is on: Osprey’s caps are off for stocks.');
   });
 
   it('labels the quiz’s reason once you pick another level', () => {
@@ -178,17 +168,9 @@ describe('picking a level', () => {
 });
 
 describe('God mode', () => {
-  it('flips to on at exactly onAt', () => {
-    expect(godModeNow(WAITING, new Date(2026, 11, 15, 14, 4, 59))).toBe('waiting');
-    expect(godModeNow(WAITING, new Date(2026, 11, 15, 14, 5))).toBe('on');
-    expect(godModeNow(OFF, NOW)).toBe('off');
-    expect(godModeNow(ON, NOW)).toBe('on');
-  });
-
   it('says where it stands', () => {
-    expect(godModeText(OFF, NOW)).toBe('God mode removes Osprey’s caps on stocks. Anyone can ask; it turns on 24 hours later.');
-    expect(godModeText(WAITING, NOW)).toBe('God mode turns on 15 Dec 14:05. You can cancel until then.');
-    expect(godModeText(ON, NOW)).toBe('God mode is on. Osprey’s caps are off for stocks; the kill switch, your limits and your broker’s limits still apply.');
+    expect(godModeText(OFF)).toBe('God mode removes Osprey’s caps on stocks. Anyone can turn it on.');
+    expect(godModeText(ON)).toBe('God mode is on. Osprey’s caps are off for stocks; the kill switch, your limits and your broker’s limits still apply.');
     expect(afterGodMode(god, guide).name).toBe('Training wheels');
     expect(afterGodMode({ ...god, level: 'bold' }, guide).name).toBe('Standard');
     expect(afterGodMode({ ...god, level: null }, guide).name).toBe('Training wheels');

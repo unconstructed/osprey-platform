@@ -487,6 +487,28 @@ class RecurringBuy(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class StockRecurringBuy(Base):
+    """A recurring stock buy (stockrecurring.py): a stock or fund, an amount and a schedule (every trading day, a
+    weekday each week, or the first trading day of each month), bought at the market open as a hand order, in its
+    mode. Approve each trade: a run waits (`waiting_since`) until the market closes (`waiting_until`) for your OK."""
+
+    __tablename__ = "stock_recurring_buys"
+    __table_args__ = (Index("ix_stock_recurring_user", "user_key"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    user_key: Mapped[str] = mapped_column(String(200))
+    symbol: Mapped[str] = mapped_column(String(12))
+    usd_cents: Mapped[int] = mapped_column(Cents)
+    every: Mapped[str] = mapped_column(String(6))  # day | week | month
+    weekday: Mapped[int | None]  # week: 0 = Monday ... 4 = Friday
+    mode: Mapped[str] = mapped_column(String(8))  # approve | auto
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active | paused | deleted
+    next_run_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    waiting_since: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    waiting_until: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    waiting_note: Mapped[str | None] = mapped_column(Text, default=None)
+
+
 class Permission(Base):
     """The pretend auto-trading permission (Privy signer and policy). One row per user."""
 

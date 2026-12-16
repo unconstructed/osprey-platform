@@ -1,4 +1,4 @@
-import type { RuleTemplate, StockAccess, StockKind, StockLevels, StockProfile, StockRule, StockRuleLot, StockRuleSettings, StockRuleTest } from '@osprey/shared';
+import type { RuleTemplate, StockKind, StockLevels, StockProfile, StockRule, StockRuleLot, StockRuleSettings, StockRuleTest } from '@osprey/shared';
 
 import { checkAmount, formatOption, formatSignedUsd, formatUsd } from '../../lib/format';
 import { nyTime, sharesText } from '../trade/stocks';
@@ -157,8 +157,8 @@ function moneyProblem(params: Params, money: number | null): string | null {
 
 /**
  * Why Start is off once the test is done, or null: the API's checks (stockrules.start) the app can know. `free`: the
- * free stock cash (undefined while it loads or when it couldn't be read: `freeError` says why); `standardAt`: the
- * first level with Standard access. A rule that only sells keeps no money.
+ * free stock cash (undefined while it loads or when it couldn't be read: `freeError` says why). A rule that only
+ * sells keeps no money.
  */
 export function ruleStartProblem(o: {
   buys: boolean;
@@ -166,16 +166,14 @@ export function ruleStartProblem(o: {
   free: number | undefined;
   freeError?: string;
   mode: 'approve' | 'auto';
-  access: StockAccess | undefined;
   permission: boolean | undefined;
-  standardAt?: string;
 }): string | null {
   if (o.buys) {
     if (o.free === undefined) return o.freeError ? `Can't check your stock cash: ${o.freeError}` : 'Checking your free stock cash…';
     if (o.money > o.free) return `You have ${formatUsd(o.free)} of stock cash free.`;
   }
   if (o.mode === 'auto') {
-    const auto = autoProblem(o.access, o.permission, o.standardAt);
+    const auto = autoProblem(o.permission);
     if (auto) return auto;
     if (o.permission === undefined) return 'Checking the auto-trading permission…';
   }
@@ -205,8 +203,8 @@ export function ruleTestState(test: Pick<StockRuleTest, 'status' | 'rule'> | und
 // The once-a-day warning, the rule's status and its page.
 
 /** A share's price and the gap risk, beside the stop-loss (rules that buy) or the settings (rules that only sell).
- * `ask`: on Training wheels or with Approve each trade, each trade waits for your OK. */
-export function onceADayText(o: { buys: boolean; access: StockAccess | undefined; mode: 'approve' | 'auto' }): { title: string; body: string; ask: string | null } {
+ * `ask`: with Approve each trade, each trade waits for your OK. */
+export function onceADayText(o: { buys: boolean; mode: 'approve' | 'auto' }): { title: string; body: string; ask: string | null } {
   const what = o.buys ? 'a stop-loss' : 'this rule’s sale';
   const past = o.buys ? 'your stop-loss' : 'the close that set it off';
   return {
@@ -215,7 +213,7 @@ export function onceADayText(o: { buys: boolean; access: StockAccess | undefined
       'This rule looks at each trading day’s closing price. Anything it decides is traded the next trading day, from 10:00 AM New York time. ' +
       `So ${what} isn’t instant: if a price falls fast during the day, or opens lower after news, the sale can come well below ${past}.`,
     ask:
-      o.access === 'training' || o.mode === 'approve'
+      o.mode === 'approve'
         ? 'Each trade waits for your OK until 15 minutes before the close. If you don’t approve a sale, the rule asks again the next trading day.'
         : null,
   };

@@ -6,7 +6,7 @@
 import type {
   Account, ActivityEntry, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRebalance,
+  BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
 } from './api';
 import account from '../fixtures/api/account.json';
@@ -38,6 +38,7 @@ import stockLevels from '../fixtures/api/stock-levels.json';
 import stockMarket from '../fixtures/api/stock-market.json';
 import stockOrders from '../fixtures/api/stock-orders.json';
 import stockProfile from '../fixtures/api/stock-profile.json';
+import stockRecurring from '../fixtures/api/stock-recurring.json';
 import stockSearch from '../fixtures/api/stock-search.json';
 import stockAccountMixes from '../fixtures/api/stock-account-mixes.json';
 import stockMixes from '../fixtures/api/stock-mixes.json';
@@ -144,3 +145,5 @@ stockRule satisfies Wide<StockRule>;
 true satisfies NoExtra<typeof stockRule, StockRule>;
 stockRuleTest satisfies Wide<StockRuleTest>;
 true satisfies NoExtra<typeof stockRuleTest, StockRuleTest>;
+stockRecurring satisfies Wide<StockRecurringBuy[]>;
+true satisfies NoExtra<typeof stockRecurring, StockRecurringBuy[]>;

@@ -506,11 +506,9 @@ def _permission(session: Session, user_key: str, now: datetime) -> Permission | 
 
 
 def _check_mode(session: Session, user_key: str, mode: str, now: datetime) -> None:
+    """Auto-trade on any access tier, Training wheels too (owner, 2026-12-15), with the auto-trading permission."""
     if mode != "auto":
         return
-    if stocklevels.access_of(stocklevels.get_profile(session, user_key), now) == "training":
-        raise bad_request("mode_not_allowed", "Training wheels trades with Approve each trade. Auto-trade unlocks "
-                                              "at Standard.")
     if _permission(session, user_key, now) is None:
         raise bad_request("permission_needed", "Auto-trade needs the auto-trading permission. Turn it on in Account, "
                                                "or start with Approve each trade.")
@@ -941,8 +939,6 @@ def _plan(session: Session, run: StockSubscription, targets: Mapping[str, float]
 
 def _auto_blocked(session: Session, user_key: str, now: datetime) -> str | None:
     """Why an Auto-trade rebalance waits for an OK instead, or None."""
-    if stocklevels.access_of(stocklevels.get_profile(session, user_key), now) == "training":
-        return "Training wheels trades with Approve each trade, so this waits for your OK."
     if _permission(session, user_key, now) is None:
         return "Auto-trade needs the auto-trading permission, so this waits for your OK."
     return None

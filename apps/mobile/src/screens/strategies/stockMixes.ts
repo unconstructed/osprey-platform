@@ -1,6 +1,5 @@
 import type {
   Permission,
-  StockAccess,
   StockAccount,
   StockKind,
   StockLeg,
@@ -345,37 +344,28 @@ export function permissionOn(p: Pick<Permission, 'status' | 'expiresAt'> | undef
   return p.status === 'active' && (p.expiresAt === null || Date.parse(p.expiresAt) > now.getTime());
 }
 
-/** Auto-trade for stock mixes: off on Training wheels; Standard and God mode need the auto-trading permission.
- * `standardAt`: the first level with Standard access ("Balanced"), once the guide has loaded. */
-export function autoProblem(access: StockAccess | undefined, permission: boolean | undefined, standardAt?: string): string | null {
-  if (access === 'training') return `Training wheels trades with Approve each trade. ${autoUnlockText(standardAt)}`;
+/** Auto-trade, on any access tier (Training wheels too): it needs the auto-trading permission. */
+export function autoProblem(permission: boolean | undefined): string | null {
   if (permission === false) return 'Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.';
   return null;
-}
-
-/** "Auto-trade unlocks at Balanced." (the level, not the tier's name: no level is called Standard). */
-export function autoUnlockText(standardAt?: string): string {
-  return `Auto-trade unlocks at ${standardAt ?? 'a higher stock level'}.`;
 }
 
 /**
  * Why Start is off, or null: the API's checks (stockmix.start) in words, as far as the app can know them. `usd`: the
  * amount typed (null when empty or not a number); `free`: the free stock cash (undefined while it loads or when it
  * couldn't be read: `freeError` then says why); `running`: the mix's name when you already run it; `tested`: Your own
- * stock mix has a finished test of these settings; `standardAt`: the first level with Standard access.
+ * stock mix has a finished test of these settings.
  */
 export function startProblem(o: {
   usd: number | null;
   free: number | undefined;
   mode: 'approve' | 'auto';
-  access: StockAccess | undefined;
   permission: boolean | undefined;
   lossLimit: number | null;
   own: boolean;
   tested: boolean;
   running?: string | null;
   freeError?: string;
-  standardAt?: string;
 }): string | null {
   if (o.running) return `You’re already running ${o.running}.`;
   if (o.lossLimit === null) return `Loss limit: type a whole number from ${STOCK_LOSS_RANGE.min}% to ${STOCK_LOSS_RANGE.max}%.`;
@@ -384,7 +374,7 @@ export function startProblem(o: {
   if (o.free === undefined) return o.freeError ? `Can't check your stock cash: ${o.freeError}` : 'Checking your free stock cash…';
   if (o.usd > o.free) return `You have ${formatUsd(o.free)} of stock cash free.`;
   if (o.mode === 'auto') {
-    const auto = autoProblem(o.access, o.permission, o.standardAt);
+    const auto = autoProblem(o.permission);
     if (auto) return auto;
     if (o.permission === undefined) return 'Checking the auto-trading permission…';
   }
