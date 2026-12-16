@@ -233,6 +233,21 @@ export type RecurringBuy = {
   status: 'active' | 'paused';
   nextRunAt: Iso;
 };
+/** A recurring stock buy: bought at the market open (9:35 New York) every trading day, on a weekday each week
+ * (0 = Monday ... 4 = Friday), or on the first trading day of each month. Approve each trade: a run waits for your OK
+ * until the market closes. */
+export type StockRecurringBuy = {
+  id: string;
+  symbol: string;
+  usd: Usd;
+  every: 'day' | 'week' | 'month';
+  weekday: number | null;
+  mode: 'auto' | 'approve';
+  status: 'active' | 'paused';
+  nextRunAt: Iso;
+  /** A run waiting for your OK: since, until the close, and why when Auto-trade couldn't send it. */
+  waiting: { since: Iso; until: Iso; note: string | null } | null;
+};
 export type Permission = {
   status: 'none' | 'active' | 'revoked' | 'expired';
   allowedCoins: Coin[];

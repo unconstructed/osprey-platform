@@ -3,10 +3,11 @@ import type { InboxMessage } from '@osprey/shared';
 // What the inbox shows about a message beyond its words. Pure, for tests.
 
 /** A message about a trade still waiting for an OK: tapping it opens the approvals. */
-export const opensApprovals = (m: Pick<InboxMessage, 'kind'>) => m.kind === 'approval_waiting';
+export const opensApprovals = (m: Pick<InboxMessage, 'kind'>) => m.kind === 'approval_waiting' || m.kind === 'stock_recurring_waiting';
 
 const KIND_LABEL: Record<string, string> = {
   approval_waiting: 'Approval',
+  stock_recurring_waiting: 'Approval',
   approval_handled: 'Approval',
   approval_expired: 'Approval',
   auto_fill: 'Auto-trade',

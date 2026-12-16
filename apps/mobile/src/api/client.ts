@@ -16,6 +16,7 @@ import type {
   PriceRange,
   Prices,
   RecurringBuy,
+  StockRecurringBuy,
   RiskLevel,
   RiskLevelId,
   Rule,
@@ -340,6 +341,18 @@ export const getRecurring = () => request<RecurringBuy[]>('GET', '/recurring');
 export const createRecurring = (body: RecurringRequest) => request<RecurringBuy>('POST', '/recurring', body);
 export const updateRecurring = (id: string, patch: RecurringPatch) => request<RecurringBuy>('PATCH', `/recurring/${seg(id)}`, patch);
 export const deleteRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/recurring/${seg(id)}`);
+
+export type StockRecurringRequest = Pick<StockRecurringBuy, 'symbol' | 'usd' | 'every' | 'mode'> & { weekday?: number | null };
+export type StockRecurringPatch = Partial<StockRecurringRequest> & { status?: StockRecurringBuy['status'] };
+export const getStockRecurring = () => request<StockRecurringBuy[]>('GET', '/stocks/recurring');
+export const createStockRecurring = (body: StockRecurringRequest) => request<StockRecurringBuy>('POST', '/stocks/recurring', body);
+export const updateStockRecurring = (id: string, patch: StockRecurringPatch) =>
+  request<StockRecurringBuy>('PATCH', `/stocks/recurring/${seg(id)}`, patch);
+export const deleteStockRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/stocks/recurring/${seg(id)}`);
+/** Sends the run waiting for your OK as a market order. */
+export const approveStockRecurring = (id: string) =>
+  request<{ orderId: string; recurring: StockRecurringBuy }>('POST', `/stocks/recurring/${seg(id)}/approve`);
+export const skipStockRecurring = (id: string) => request<StockRecurringBuy>('POST', `/stocks/recurring/${seg(id)}/skip`);
 
 export const getPermission = () => request<Permission>('GET', '/permission');
 export const grantPermission = (caps: PermissionGrant = {}) => request<Permission>('POST', '/permission/grant', caps);

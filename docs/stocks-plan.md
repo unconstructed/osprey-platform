@@ -356,6 +356,19 @@ live rule are the same code.
   How it flows: `docs/architecture.md`. Rules are stored as runs (`stock_subscriptions`, mix `"rule:<template>"`):
   no new table.
 
+### Recurring stock buys (built 2026-12-16, owner's ask)
+
+- A stock or fund, an amount ($1 or more), and every trading day, a weekday each week, or the first trading day of
+  each month, bought at 9:35 New York time. A holiday's run waits for the next open; a run due while trading is
+  paused is skipped. Trade › Stocks › Recurring buys.
+- Each run is a hand order (`stocks.place`): your access tier, the kill switch, free stock cash and your limits all
+  apply. Auto-trade needs the auto-trading permission and stays within its cap a trade; otherwise the run waits for
+  your OK. Approve each trade: a run waits until the market closes, then lapses. The card has the same Auto / Approve
+  switch as a running strategy.
+- Code: `services/api/src/osprey_api/stockrecurring.py`, `routes/stock_recurring.py`, table `stock_recurring_buys`;
+  the app's `apps/mobile/src/screens/trade/StockRecurringScreen.tsx`, `StockRecurringEditScreen.tsx` and
+  `stockSchedule.ts`. PLACEHOLDER: at most 20 a customer.
+
 ## 8. Strategies and the lab
 
 Every strategy, every Osprey mix and both gain protection switches go through the lab (decision 10). The lab ships

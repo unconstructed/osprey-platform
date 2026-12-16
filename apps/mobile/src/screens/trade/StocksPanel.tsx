@@ -12,6 +12,7 @@ import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
+import { recurringDetail } from './stockSchedule';
 import { marketText, sharesText, stocksAreOff } from './stocks';
 
 // The Trade tab's Stocks side: the market's hours, the paper account's cash and holdings, and search (funds, then
@@ -26,6 +27,8 @@ export function StocksPanel() {
   const found = useApi(`stockSearch:${trimmed.toUpperCase()}`, () => api.searchStocks(trimmed));
   const profile = useStockProfile().data;
   const guide = useStockLevels().data;
+  const recurring = useApi('stockRecurring', api.getStockRecurring);
+  const nav = useNav();
 
   if (stocksAreOff(account.error)) return <StocksOff />;
   const market = account.data?.market;
@@ -57,6 +60,12 @@ export function StocksPanel() {
         <Text style={[text.fine, styles.gap8]}>
           Prices from Alpaca (IEX feed). Orders are market orders in dollars, in an Alpaca paper account: pretend money, real prices and market hours. No fee.
         </Text>
+      </Section>
+
+      <Section n="03" title="On a schedule">
+        <Card>
+          <Row first label="Recurring buys" detail={recurringDetail(recurring.data)} onPress={() => nav.push({ name: 'stockRecurring' })} />
+        </Card>
       </Section>
     </>
   );

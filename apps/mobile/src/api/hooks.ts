@@ -37,6 +37,7 @@ export type ApiKey =
   | 'stockMixes'
   | 'stockSubscriptions'
   | 'stockRebalances'
+  | 'stockRecurring'
   | 'stockTest'
   | 'stockRules'
   | 'stockRuleTemplates'
@@ -228,7 +229,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
   'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
-  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
+  'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules', 'stockRecurring',
 ];
 
 /** What connecting or disconnecting your own paper account changes: the stock account shown, and every stock mix and

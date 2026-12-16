@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { haptics } from '../lib/haptics';
 import { color, radius, shadow, text } from '../theme';
@@ -17,7 +17,18 @@ const OPTIONS: readonly { value: Mode; label: string }[] = [
  * it on the spot (crypto and stocks alike). `onChange` sends the change; while it runs, the new choice shows. The API
  * may refuse Auto-trade (no auto-trading permission): the caller's toast says why and the old choice comes back.
  */
-export function ModeBar({ mode, onChange, name }: { mode: Mode; onChange: (mode: Mode) => Promise<unknown>; name: string }) {
+export function ModeBar({
+  mode,
+  onChange,
+  name,
+  style,
+}: {
+  mode: Mode;
+  onChange: (mode: Mode) => Promise<unknown>;
+  name: string;
+  /** Inside a card: its own padding instead of a row's. */
+  style?: StyleProp<ViewStyle>;
+}) {
   const [sending, setSending] = useState<Mode | null>(null);
   const shown = sending ?? mode;
   const pick = async (m: Mode) => {
@@ -31,7 +42,7 @@ export function ModeBar({ mode, onChange, name }: { mode: Mode; onChange: (mode:
     }
   };
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, style]}>
       <Text style={[text.small, styles.grow]} numberOfLines={1}>
         {shown === 'auto' ? 'Trades on its own' : 'Asks before each trade'}
       </Text>

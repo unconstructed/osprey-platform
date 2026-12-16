@@ -346,15 +346,12 @@ GROUPS = [
         I('db_models', 'model_accounts', "each engine's pretend record, with its points", BUILT, store=True),
     ]),
     G('pg_stocks', 'postgres', 'Stock mixes', 'each run keeps its own book of shares and cash on a paper account',
-      (1.25, 28.25, 11.0, 1.55), 4, [
-          I('db_stock_subs', 'stock_subscriptions', 'each run, a mix or a rule: money, mode, settings, state', BUILT,
-            store=True),
-          I('db_stock_mix_orders', 'stock_mix_orders', "a run's own stock orders; its book is their fills", BUILT,
-            store=True),
-          I('db_stock_rebalances', 'stock_rebalances', "a run's trades: waiting for an OK or placed; they expire",
-            BUILT, store=True),
-          I('db_stock_tests', 'stock_tests', 'Test it first of a mix or rule: the result or why not', BUILT,
-            store=True),
+      (1.25, 28.25, 11.0, 1.55), 5, [
+          I('db_stock_subs', 'stock_subscriptions', 'each mix or rule', BUILT, store=True),
+          I('db_stock_mix_orders', 'stock_mix_orders', "a run's orders: its book", BUILT, store=True),
+          I('db_stock_rebalances', 'stock_rebalances', "a run's trades; they expire", BUILT, store=True),
+          I('db_stock_tests', 'stock_tests', 'Test it first results', BUILT, store=True),
+          I('db_stock_recurring', 'stock_recurring_buys', 'buys at the open', BUILT, store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 runs on the dev box; nothing uses it yet', (13.5, 22.0, 8.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
