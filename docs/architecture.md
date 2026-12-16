@@ -185,7 +185,7 @@ sequenceDiagram
   end
   N->>API: the S&P 500's (SPY's) last 240 daily closes up to asOf, once a session
   API->>AL: daily bars (fetched once a New York day, kept in memory)
-  N->>N: stock_mix.decide(): the starting position, gain protection on or off, the monthly rebalance, or a holding past its drift band
+  N->>N: stock_mix.decide(): the starting position, gain protection on or off, the monthly rebalance or (Osprey's mixes) the monthly check past 5 points, or a holding past its drift band
   N->>API: one decision for each run: its rev, its new state, and targets with why (or none)
   API->>API: drop it if the window has closed, the rev no longer matches, it is over 15 minutes old, or its trades can't be planned now (nothing is kept, so it is decided again 15 minutes on; when your own account needs a new sign-in, Activity and the inbox say so once a session)
   API->>DB: the state (the run is done for the session), and new targets become a stock_rebalances row, its trades planned at live prices

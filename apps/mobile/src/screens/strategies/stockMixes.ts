@@ -6,6 +6,7 @@ import type {
   StockLeg,
   StockLevels,
   StockMix,
+  StockMixHistory,
   StockMixSettings,
   StockPart,
   StockProfile,
@@ -129,11 +130,38 @@ export const OWN_PROTECTION_NOTE =
 /** Osprey's mixes' shares until the lab's sizing lands (StockMix.placeholder). */
 export const PLACEHOLDER_NOTE = 'Placeholder shares: Osprey is still setting each mix’s shares and its worst past drops.';
 
-/** A running Osprey mix started before version 2 keeps its gain protection (decision 12: you approve a new version).
- * Null for your own mix, a stopped one, or one without it. */
-export function oldProtectionNote(run: Pick<StockSubscription, 'own' | 'status' | 'settings' | 'name'>): string | null {
-  if (run.own || run.status === 'stopped' || run.settings.protectPct <= 0) return null;
-  return `${run.name} started with gain protection on, and it stays on. Osprey has since turned it off in its mixes: it did not pass Osprey’s tests. To use the new version, stop this mix and start it again.`;
+/** A running Osprey mix started on an older version keeps its own settings (decision 12: you approve a new version).
+ * Null for your own mix, a stopped one, or one on the current version (or when the mixes aren't read yet). */
+export function oldVersionNote(
+  run: Pick<StockSubscription, 'own' | 'status' | 'settings' | 'name' | 'version'>,
+  mix: Pick<StockMix, 'version'> | undefined,
+): string | null {
+  if (run.own || run.status === 'stopped' || !mix || run.version >= mix.version) return null;
+  const protection =
+    run.settings.protectPct > 0 ? ' It also keeps gain protection on, which Osprey has turned off: it did not pass Osprey’s tests.' : '';
+  return `Osprey has a newer version of ${run.name}, with new shares from its tests. Yours keeps the shares it started with.${protection} To use the new version, stop this mix and start it again.`;
+}
+
+/** The note under an Osprey mix's past figures. */
+export const PAST_NOTE = 'Past results from stand-in funds, not these exact funds. They promise nothing about the future.';
+
+/** "−14.3%": a fall, with a real minus sign. */
+export function fallText(pct: number): string {
+  return `\u2212${formatPct(pct, 1)}`;
+}
+
+/** A card's one line: the drop the mix fell most in, next to the S&P 500's over the same drop. */
+export function worstDropLine(history: StockMixHistory | null): string | null {
+  if (!history || history.falls.length === 0) return null;
+  const worst = history.falls.reduce((a, b) => (b.pct > a.pct ? b : a));
+  return `${worst.name}: ${fallText(worst.pct)} vs. ${fallText(worst.sp500Pct)} for the S&P 500`;
+}
+
+/** When a mix trades back to its shares, in one sentence. */
+export function rebalanceText(settings: Pick<StockMixSettings, 'bandPct' | 'bandPoints'>): string {
+  return settings.bandPoints > 0
+    ? `It checks its mix once a month and trades back only when a holding is more than ${settings.bandPoints} points off its share.`
+    : `It trades back to its mix once a month, or when a holding drifts more than ${settings.bandPct}% from its share.`;
 }
 
 /** "Pauses the mix if it falls 20% from its high. Nothing is sold." */
@@ -174,7 +202,7 @@ export function mixProblem(settings: StockMixSettings, canTrade?: (symbol: strin
 /** Whether two mixes' settings are the same (a test of one unlocks the start of the other). Symbols in any case. */
 export function sameSettings(a: StockMixSettings, b: StockMixSettings): boolean {
   const key = (s: StockMixSettings) =>
-    JSON.stringify([s.holdings.map((h) => [h.symbol.trim().toUpperCase(), h.pct]), s.protectPct, s.dropGuardPct, s.bandPct]);
+    JSON.stringify([s.holdings.map((h) => [h.symbol.trim().toUpperCase(), h.pct]), s.protectPct, s.dropGuardPct, s.bandPct, s.bandPoints]);
   return key(a) === key(b);
 }
 
@@ -439,6 +467,7 @@ export function settingsOf(d: MixDraft): StockMixSettings {
     protectPct: d.protectPct,
     dropGuardPct: d.guardText.trim() === '' ? 0 : wholeOf(d.guardText),
     bandPct: wholeOf(d.bandText),
+    bandPoints: 0,
   };
 }
 

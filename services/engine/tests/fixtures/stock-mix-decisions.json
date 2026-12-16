@@ -982,6 +982,58 @@
 ["2026-11-02",{"SPY":0.66,"VXUS":0.29,"BIL":0.05},"Monthly rebalance: back to 66% SPY, 29% VXUS, 5% BIL."],
 ["2026-12-01",{"SPY":0.66,"VXUS":0.29,"BIL":0.05},"Monthly rebalance: back to 66% SPY, 29% VXUS, 5% BIL."]
 ],
+"stocks-cash-first-v3": [
+["2016-12-12",{"SPY":0.07,"VXUS":0.03,"BND":0.3,"BIL":0.6},"Starting position: 7% SPY, 3% VXUS, 30% BND, 60% BIL."],
+["2024-01-02",{"SPY":0.07,"VXUS":0.03,"BND":0.3,"BIL":0.6},"Monthly check: SPY is at 12.2% against its 7%, more than 5 points off, so the mix trades back to 7% SPY, 3% VXUS, 30% BND, 60% BIL."]
+],
+"stocks-steady-v3": [
+["2016-12-12",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Starting position: 21% SPY, 9% VXUS, 40% BND, 30% BIL."],
+["2019-01-02",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Monthly check: SPY is at 15.3% against its 21%, more than 5 points off, so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."],
+["2019-11-01",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Monthly check: SPY is at 26% against its 21%, more than 5 points off, so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."],
+["2021-01-04",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Monthly check: SPY is at 26.7% against its 21%, more than 5 points off, so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."],
+["2022-10-03",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Monthly check: BND is at 34.9% against its 40%, more than 5 points off, so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."],
+["2026-01-02",{"SPY":0.21,"VXUS":0.09,"BND":0.4,"BIL":0.3},"Monthly check: BND is at 45.7% against its 40%, more than 5 points off, so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."]
+],
+"stocks-balanced-v3": [
+["2016-12-12",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Starting position: 28% SPY, 12% VXUS, 60% BND."],
+["2018-11-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 67.1% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2019-03-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 66.7% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2019-07-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 54.1% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2019-12-02",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: SPY is at 33.1% against its 28%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2020-04-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 65.9% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2020-07-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 53.3% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2021-01-04",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 52.5% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2022-10-03",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 54.8% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2024-01-02",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: SPY is at 33.5% against its 28%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2024-07-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 66.2% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2025-12-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 65% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."],
+["2026-07-01",{"SPY":0.28,"VXUS":0.12,"BND":0.6},"Monthly check: BND is at 65.7% against its 60%, more than 5 points off, so the mix trades back to 28% SPY, 12% VXUS, 60% BND."]
+],
+"stocks-bold-v3": [
+["2016-12-12",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Starting position: 42% SPY, 18% VXUS, 40% BND."],
+["2018-10-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 45.1% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2019-01-02",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 45.5% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2019-11-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 34.3% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2020-04-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 45.5% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2020-07-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 33.7% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2021-01-04",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 32.9% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2022-10-03",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 35% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2023-11-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: SPY is at 47.9% against its 42%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2024-07-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 46.4% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2025-12-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 45.2% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."],
+["2026-07-01",{"SPY":0.42,"VXUS":0.18,"BND":0.4},"Monthly check: BND is at 46% against its 40%, more than 5 points off, so the mix trades back to 42% SPY, 18% VXUS, 40% BND."]
+],
+"stocks-explorer-v3": [
+["2016-12-12",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Starting position: 49% SPY, 21% VXUS, 30% BND."],
+["2018-11-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 36.8% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2019-03-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 36.4% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2019-08-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 23.8% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2020-09-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: SPY is at 54.3% against its 49%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2021-12-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 24.3% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2022-12-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: SPY is at 54.8% against its 49%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2024-08-01",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 36.3% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."],
+["2026-02-02",{"SPY":0.49,"VXUS":0.21,"BND":0.3},"Monthly check: BND is at 36.3% against its 30%, more than 5 points off, so the mix trades back to 49% SPY, 21% VXUS, 30% BND."]
+],
 "own-with-drop-guard": [
 ["2016-12-12",{"SPY":0.55,"VXUS":0.2,"BND":0.2,"BIL":0.0},"Starting position: 55% SPY, 20% VXUS, 20% BND, 5% cash."],
 ["2017-01-02",{"SPY":0.55,"VXUS":0.2,"BND":0.2,"BIL":0.0},"Monthly rebalance: back to 55% SPY, 20% VXUS, 20% BND, 5% cash."],

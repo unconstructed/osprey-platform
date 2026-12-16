@@ -20,7 +20,7 @@ from osprey_api.broker import BrokerError
 
 ENGINE = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
 SETTINGS = {"holdings": [{"symbol": "SPY", "pct": 50}, {"symbol": "VXUS", "pct": 20}, {"symbol": "BND", "pct": 30}],
-            "protectPct": 50, "dropGuardPct": 15, "bandPct": 25}
+            "protectPct": 50, "dropGuardPct": 15, "bandPct": 25, "bandPoints": 0}
 OTHER = {"holdings": [{"symbol": "SPY", "pct": 60}, {"symbol": "BND", "pct": 40}], "protectPct": 0,
          "dropGuardPct": 0, "bandPct": 25}
 # What engine-stocks posts back for a finished test (the shape of StockTestResult in packages/shared/src/api.ts).

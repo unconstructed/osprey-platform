@@ -4,6 +4,7 @@ clock), decided by the real osprey_strategies.stock_mix.decide through the engin
 The test clock starts on Monday 2026-11-30 at 07:00 New York (12:00 UTC); the trading window is 10:00 to 15:45.
 """
 
+import dataclasses
 import threading
 import time
 from datetime import UTC, date, datetime
@@ -27,6 +28,7 @@ from conftest import (
 )
 from fakes import NEW_YORK
 from fastapi.testclient import TestClient
+from osprey_strategies import stock_mix as sm
 from osprey_strategies.stock_mix import stock_mix_by_slug
 
 from osprey_api import ledger, scheduler, stocks
@@ -34,6 +36,28 @@ from osprey_api.broker import BrokerError
 from osprey_api.models import BrokerConnection, StockOrder, StockRebalance, StockSubscription, StockTest
 
 ENGINE = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
+
+
+V2_SHARES = {
+    "stocks-cash-first": (("SPY", 21), ("VXUS", 9), ("BND", 50), ("BIL", 20)),
+    "stocks-steady": (("SPY", 35), ("VXUS", 15), ("BND", 40), ("BIL", 10)),
+    "stocks-balanced": (("SPY", 49), ("VXUS", 21), ("BND", 25), ("BIL", 5)),
+    "stocks-bold": (("SPY", 60), ("VXUS", 25), ("BND", 10), ("BIL", 5)),
+    "stocks-explorer": (("SPY", 66), ("VXUS", 29), ("BIL", 5)),
+}
+
+
+@pytest.fixture(autouse=True)
+def old_mixes(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most tests here check how a mix trades (drift, the monthly rebalance, limits, orders) on the mixes as version 2
+    ran them: placeholder shares, the monthly rebalance and the 25% drift band, as running v2 mixes and own mixes
+    still trade. A test marked `lab_mixes` sees the real mixes (version 3)."""
+    if request.node.get_closest_marker("lab_mixes"):
+        return
+    mixes = tuple(dataclasses.replace(m, version=2, band_points=0, placeholder=True, holdings=V2_SHARES[m.slug])
+                  for m in sm.STOCK_MIXES)
+    monkeypatch.setattr(sm, "STOCK_MIXES", mixes)
+    monkeypatch.setattr(sm, "_BY_SLUG", {m.slug: m for m in mixes})
 ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 OWN_SETTINGS = {"holdings": [{"symbol": "SPY", "pct": 60}, {"symbol": "BND", "pct": 30}], "protectPct": 50,
                 "dropGuardPct": 0, "bandPct": 25}
@@ -99,15 +123,18 @@ def bought(env: Env, user: TestClient, mix: str = "stocks-steady", usd: float = 
 
 # --- the catalog and starting ---
 
+@pytest.mark.lab_mixes
 def test_the_catalog_lists_five_mixes_even_with_stocks_off(env: Env, user: TestClient) -> None:
     mixes = user.get("/api/stocks/mixes").json()["mixes"]
     assert [m["slug"] for m in mixes] == ["stocks-cash-first", "stocks-steady", "stocks-balanced", "stocks-bold",
                                           "stocks-explorer"]
     assert [m["level"] for m in mixes] == ["cash-first", "steady", "balanced", "bold", "explorer"]
     steady = mixes[1]
-    assert steady["name"] == "Steady mix" and steady["placeholder"] is True and steady["lossLimitPct"] == 20
+    assert steady["name"] == "Steady mix" and steady["placeholder"] is False and steady["lossLimitPct"] == 20
+    assert steady["version"] == 3 and steady["settings"]["bandPoints"] == 5
+    assert steady["history"]["falls"][1] == {"name": "2008-09", "pct": 14.3, "sp500Pct": 54.6}
     assert [(h["symbol"], h["pct"], h["part"]) for h in steady["holdings"]] == [
-        ("SPY", 35, "stocks"), ("VXUS", 15, "stocks"), ("BND", 40, "bonds"), ("BIL", 10, "tbills")]
+        ("SPY", 21, "stocks"), ("VXUS", 9, "stocks"), ("BND", 40, "bonds"), ("BIL", 30, "tbills")]
     assert steady["holdings"][2]["name"] == "Vanguard Total Bond Market ETF"  # the broker's name
     save_fixture("stock-mixes", {"mixes": mixes})
     stocks.set_stocks(stocks.StockService(None, None))
@@ -449,12 +476,15 @@ def test_a_decision_from_another_book_is_dropped_and_crypto_decisions_still_coun
         "applied": 0, "dropped": 1}
 
 
-def test_osprey_mixes_no_longer_protect(env: Env, user: TestClient) -> None:
+@pytest.mark.lab_mixes
+def test_osprey_mixes_run_the_labs_plain_mixes(env: Env, user: TestClient) -> None:
     run = started(user)
-    assert run["version"] == 2 and run["settings"]["protectPct"] == 0
+    assert run["version"] == 3 and run["settings"]["protectPct"] == 0 and run["settings"]["bandPoints"] == 5
     at(env, 30, 10, month=11)
-    got = engine_round(env, SPY_DOWN)
-    assert got["decisions"][0]["reason"] == "Starting position: 35% SPY, 15% VXUS, 40% BND, 10% BIL."
+    got = engine_round(env, SPY_DOWN)  # the S&P 500 below its average changes nothing
+    assert got["decisions"][0]["reason"] == "Starting position: 21% SPY, 9% VXUS, 40% BND, 30% BIL."
+    assert [(leg["symbol"], leg["usd"]) for leg in waiting(user)[0]["legs"]] == [
+        ("SPY", 210), ("VXUS", 90), ("BND", 400), ("BIL", 300)]
 
 
 def test_a_running_version_1_mix_keeps_its_gain_protection(env: Env, user: TestClient) -> None:
@@ -799,3 +829,10 @@ def test_hand_sells_and_mixes_never_take_a_rules_book(env: Env, user: TestClient
     assert user.get("/api/stocks/account").json()["freeCash"] == 99640
     assert user.post("/api/stocks/orders", json=sell).status_code == 200
 
+
+
+def test_a_monthly_check_has_its_own_short_reason() -> None:
+    from osprey_api.stockmix import short_why
+
+    why = "Monthly check: SPY is at 27% against its 21%, more than 5 points off, so the mix trades back to 21% SPY."
+    assert short_why(why) == "monthly check"

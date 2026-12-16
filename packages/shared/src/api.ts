@@ -355,10 +355,27 @@ export type StockPart = 'stocks' | 'bonds' | 'tbills';
 export type StockHolding = { symbol: string; pct: number };
 /** A mix's settings. protectPct: how much of the stocks part moves to T-bills when the S&P 500 is below its 200-day
  * average (0, 25, 50, 75 or 100). dropGuardPct: 0 (off) or a fall from the high that also turns protection on.
- * bandPct: how far a holding may drift from its target, as a percent of the target, before the mix rebalances. */
-export type StockMixSettings = { holdings: StockHolding[]; protectPct: number; dropGuardPct: number; bandPct: number };
-/** One of Osprey's stock mixes (GET /stocks/mixes). `placeholder`: its numbers wait for the owner's OK. It has no
- * history figure. */
+ * bandPct: how far a holding may drift from its target, as a percent of the target, before the mix rebalances.
+ * bandPoints: 0 for the monthly rebalance with bandPct; above 0 (Osprey's mixes, the lab's rule), checked once a month
+ * and traded back only when a holding is more than that many points off its share. */
+export type StockMixSettings = { holdings: StockHolding[]; protectPct: number; dropGuardPct: number; bandPct: number; bandPoints: number };
+/** One past drop: how far the mix fell from its high, and the S&P 500 (the lab's stand-in) over the same drop, in %. */
+export type StockMixFall = { name: string; pct: number; sp500Pct: number };
+/** An Osprey mix's past, from the lab's runs on stand-in funds (`from` to `to`, costs on): falls in each listed drop,
+ * its worst real fall, its bad stretch (worst fall in 1 of 20 simulated histories), its return a year after costs
+ * next to the S&P 500's, and how often it traded. Past results: they promise nothing. */
+export type StockMixHistory = {
+  from: string;
+  to: string;
+  falls: StockMixFall[];
+  worstFallPct: number;
+  badStretchPct: number;
+  returnPct: number;
+  sp500ReturnPct: number;
+  tradesPerYear: number;
+};
+/** One of Osprey's stock mixes (GET /stocks/mixes). `placeholder`: its shares wait for the lab. `history`: its past
+ * figures, null when the lab has none. */
 export type StockMix = {
   slug: string;
   name: string;
@@ -372,6 +389,7 @@ export type StockMix = {
   settings: StockMixSettings;
   lossLimitPct: number;
   placeholder: boolean;
+  history: StockMixHistory | null;
 };
 /** A holding in a run's book. valueUsd and nowPct are null when there's no price (or the run is stopped). */
 export type StockMixHolding = { symbol: string; name: string; qty: number; valueUsd: Usd | null; nowPct: number | null; targetPct: number };

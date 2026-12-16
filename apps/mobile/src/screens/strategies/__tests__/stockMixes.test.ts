@@ -27,7 +27,10 @@ import {
   newHoldingPct,
   normalisePoints,
   pointText,
-  oldProtectionNote,
+  fallText,
+  oldVersionNote,
+  rebalanceText,
+  worstDropLine,
   protectionText,
   rebalanceTitle,
   runStatusText,
@@ -57,17 +60,17 @@ describe('a mix split into stocks, bonds and T-bills', () => {
   it('gives three parts in sage, mustard and graphite, never orange', () => {
     const p = splitPreview(steady.holdings, 'Steady mix');
     expect(p.parts.map((x) => [x.label, x.share])).toEqual([
-      ['stocks', 0.5],
+      ['stocks', 0.3],
       ['bonds', 0.4],
-      ['T-bills', 0.1],
+      ['T-bills', 0.3],
     ]);
     expect(p.tints).toEqual([color.sage, color.mustard, color.graphite]);
     expect(p.tints).not.toContain(color.accent);
   });
   it('says it in one line, leaving out an empty part', () => {
-    expect(splitText(steady.holdings)).toBe('50% stocks · 40% bonds · 10% T-bills');
-    expect(splitText(explorer.holdings)).toBe('95% stocks · 5% T-bills');
-    expect(splitPreview(explorer.holdings).parts.map((x) => x.key)).toEqual(['stocks', 'tbills']);
+    expect(splitText(steady.holdings)).toBe('30% stocks · 40% bonds · 30% T-bills');
+    expect(splitText(explorer.holdings)).toBe('70% stocks · 30% bonds');
+    expect(splitPreview(explorer.holdings).parts.map((x) => x.key)).toEqual(['stocks', 'bonds']);
     expect(splitText([{ pct: 60, part: 'stocks' }])).toBe('60% stocks · 40% cash');
   });
   it("finds the suggested level's mix", () => {
@@ -75,7 +78,7 @@ describe('a mix split into stocks, bonds and T-bills', () => {
     expect(mixForLevel(mixes, null)).toBeUndefined();
   });
   it('says what gain protection does', () => {
-    expect(mixes.every((m) => m.settings.protectPct === 0 && m.placeholder)).toBe(true); // plain mixes since v2
+    expect(mixes.every((m) => m.settings.protectPct === 0 && !m.placeholder && m.settings.bandPoints === 5)).toBe(true); // the lab's plain mixes
     expect(protectionText('Steady mix', { ...steady.settings, protectPct: 75 })).toBe(
       'When the S&P 500 closes below its 200-day average, 75% of the stocks part moves to T-bills. It moves back when the S&P 500 closes above it.',
     );
@@ -86,7 +89,7 @@ describe('a mix split into stocks, bonds and T-bills', () => {
 });
 
 describe('mixProblem', () => {
-  const ok = { holdings: [{ symbol: 'SPY', pct: 60 }, { symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 15, bandPct: 25 };
+  const ok = { holdings: [{ symbol: 'SPY', pct: 60 }, { symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 15, bandPct: 25, bandPoints: 0 };
   it('passes a good mix', () => {
     expect(mixProblem(ok)).toBeNull();
     expect(mixProblem({ ...ok, holdings: [{ symbol: 'spy', pct: 5 }] })).toBeNull();
@@ -188,13 +191,27 @@ describe('runStatusText', () => {
     expect(runStatusText({ ...run, status: 'stopped' }, { now })).toBe('Stopped');
   });
 });
-describe('oldProtectionNote', () => {
-  it('speaks only for a running Osprey mix that still has gain protection', () => {
-    const v1 = { ...run, own: false, version: 1, settings: { ...run.settings, protectPct: 75 } };
-    expect(oldProtectionNote(v1)).toContain('stop this mix and start it again');
-    expect(oldProtectionNote({ ...v1, status: 'stopped' as const })).toBeNull();
-    expect(oldProtectionNote({ ...v1, own: true })).toBeNull();
-    expect(oldProtectionNote({ ...v1, settings: { ...v1.settings, protectPct: 0 } })).toBeNull();
+describe('oldVersionNote', () => {
+  it('speaks only for a running Osprey mix on an older version', () => {
+    const v2 = { ...run, own: false, version: 2, settings: { ...run.settings, protectPct: 0 } };
+    expect(oldVersionNote(v2, steady)).toContain('Yours keeps the shares it started with. To use the new version, stop this mix and start it again.');
+    expect(oldVersionNote({ ...v2, version: 1, settings: { ...v2.settings, protectPct: 75 } }, steady)).toContain('keeps gain protection on');
+    expect(oldVersionNote({ ...v2, version: 3 }, steady)).toBeNull();
+    expect(oldVersionNote({ ...v2, status: 'stopped' as const }, steady)).toBeNull();
+    expect(oldVersionNote({ ...v2, own: true }, steady)).toBeNull();
+    expect(oldVersionNote(v2, undefined)).toBeNull();
+  });
+});
+describe("an Osprey mix's past", () => {
+  it('shows the drop it fell most in next to the S&P 500', () => {
+    expect(worstDropLine(steady.history)).toBe('2022: \u221215.3% vs. \u221225.5% for the S&P 500');
+    expect(worstDropLine(explorer.history)).toBe('2008-09: \u221238.4% vs. \u221254.6% for the S&P 500');
+    expect(worstDropLine(null)).toBeNull();
+    expect(fallText(4)).toBe('\u22124%');
+  });
+  it('says how each mix trades back', () => {
+    expect(rebalanceText(steady.settings)).toBe('It checks its mix once a month and trades back only when a holding is more than 5 points off its share.');
+    expect(rebalanceText({ bandPct: 25, bandPoints: 0 })).toBe('It trades back to its mix once a month, or when a holding drifts more than 25% from its share.');
   });
 });
 
@@ -279,14 +296,15 @@ describe('building your own stock mix', () => {
     expect(draftOf()).toEqual({ holdings: [], protectPct: 0, guardText: '', bandText: '25' });
     const copy = draftOf(steady);
     expect(copy.holdings.map((h) => [h.symbol, h.pctText, h.kind])).toEqual(steady.holdings.map((h) => [h.symbol, String(h.pct), 'fund']));
-    expect(sameSettings(settingsOf(copy), steady.settings)).toBe(true);
+    // a copy trades as your own mixes do: monthly, and on a drift past its band (not the lab's 5 points)
+    expect(sameSettings(settingsOf(copy), { ...steady.settings, bandPoints: 0 })).toBe(true);
     expect(mixProblem(settingsOf(copy))).toBeNull();
   });
 
   it('reads what is typed: whole percents only, an empty drop guard is off', () => {
     expect([wholeOf('35'), wholeOf(' 35% '), wholeOf(''), wholeOf('3.5'), wholeOf('abc')]).toEqual([35, 35, NaN, NaN, NaN]);
     const d = { holdings: [{ symbol: 'bnd', name: 'Bond fund', kind: 'fund' as const, pctText: '40' }], protectPct: 50, guardText: '', bandText: '25' };
-    expect(settingsOf(d)).toEqual({ holdings: [{ symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 0, bandPct: 25 });
+    expect(settingsOf(d)).toEqual({ holdings: [{ symbol: 'BND', pct: 40 }], protectPct: 50, dropGuardPct: 0, bandPct: 25, bandPoints: 0 });
     expect(settingsOf({ ...d, guardText: '15' }).dropGuardPct).toBe(15);
     expect(mixProblem(settingsOf({ ...d, holdings: [{ ...d.holdings[0], pctText: '' }] }))).toBe('Each holding is a whole percent from 1 to 100.');
     expect(mixProblem(settingsOf({ ...d, guardText: 'x' }))).toBe('The drop guard is off or a whole percent from 5 to 50.');

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useRun, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
+import { useRun, useStockMixes, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { RebalanceCard } from '../../components/RebalanceCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Details, Empty, Led, Loaded, ModeBadge, MoneyText, Row, Section, StaleNote } from '../../components/ui';
@@ -16,7 +16,7 @@ import { sharesText } from '../trade/stocks';
 import { formatDay } from './logic';
 import { MixBar, MODE_NAMES, shared } from './parts';
 import { ValueSkeleton } from './skeletons';
-import { holdingsPreview, lossLimitText, oldProtectionNote, runStatusText } from './stockMixes';
+import { holdingsPreview, lossLimitText, oldVersionNote, runStatusText } from './stockMixes';
 
 const AFTER_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
@@ -40,6 +40,8 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const { run: call, busy } = useRun();
   const [stopping, setStopping] = useState(false);
   const rebalances = useStockRebalances();
+  const mixes = useStockMixes();
+  const oldNote = oldVersionNote(run, mixes.data?.find((m) => m.slug === run.mix));
   const mine = useMemo(() => rebalances.data?.filter((r) => r.subscriptionId === run.id) ?? [], [rebalances.data, run.id]);
   const waiting = useMemo(() => mine.filter((r) => r.status === 'waiting'), [mine]);
   const actions = useRebalanceActions(waiting, me.accountId);
@@ -143,7 +145,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
           <Row label="Loss limit" detail={lossLimitText(run.lossLimitPct)} value={formatPct(run.lossLimitPct)} />
           <Row label="Runs in" value={run.ownerName} />
         </Card>
-        {oldProtectionNote(run) ? <Text style={[text.fine, shared.gap8]}>{oldProtectionNote(run)}</Text> : null}
+        {oldNote ? <Text style={[text.fine, shared.gap8]}>{oldNote}</Text> : null}
       </Section>
 
       {!stopped ? (

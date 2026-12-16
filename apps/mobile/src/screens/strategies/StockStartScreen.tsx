@@ -28,6 +28,7 @@ import {
   OWN_LOSS_LIMIT,
   OWN_STOCKS,
   permissionOn,
+  rebalanceText,
   sameSettings,
   splitPreview,
   splitText,
@@ -134,7 +135,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                   ) : (
                     <MixBar preview={ownSplit} tints={ownSplit.tints} />
                   )}
-                  <Text style={[text.fine, shared.gap8]}>{`It trades back to its mix once a month, or when a holding drifts more than ${(mix?.settings ?? settings)?.bandPct ?? 25}% from its share.`}</Text>
+                  <Text style={[text.fine, shared.gap8]}>{rebalanceText((mix?.settings ?? settings) ?? { bandPct: 25, bandPoints: 0 })}</Text>
                 </Card>
               </Section>
 

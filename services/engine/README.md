@@ -76,7 +76,7 @@ token or body). The engine never stops because of the API.
 ## engine-stocks (`--strategy stock-mix`)
 
 One process for the five Osprey stock mixes, Your own stock mix and the stock rules (`stocks.py`), on daily bars.
-Placeholder mixes and rules; pretend money on Alpaca paper accounts. It never holds a broker key: the API owns the
+The lab's plain mixes (placeholder rules); pretend money on Alpaca paper accounts. It never holds a broker key: the API owns the
 books, the trading window, the risk checks and the orders, and reads Alpaca's daily bars for it.
 
 - A bare Nautilus `LiveNode` (no data or execution client) runs `StockHost`, a strategy with a 5-second timer. Each
@@ -154,7 +154,8 @@ uv run ruff check . && uv run mypy . && uv run pytest
 - `tests/test_stock_rule_parity.py`: for each stock rule template, the backtest's decisions equal a plain loop that
   calls `stock_rules.decide()` directly, and the frozen `tests/fixtures/stock-rule-decisions.json` (on the same
   synthetic prices). Remake them on purpose with `uv run python tests/test_stock_rule_parity.py`.
-- `tests/test_stock_parity.py`: for each Osprey stock mix and an own mix with the drop guard, the backtest's
+- `tests/test_stock_parity.py`: for each Osprey stock mix (as version 1 ran it, and version 3) and an own mix with
+  the drop guard, the backtest's
   decisions equal a plain simulator's that calls `decide()` directly, and the frozen
   `tests/fixtures/stock-mix-decisions.json`. The prices (`tests/fixtures/stock-daily.json`) are seeded synthetic
   data, about 11 years with a 2008-like and a 2020-like fall; not real prices. Remake the decisions on purpose with
