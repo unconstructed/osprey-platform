@@ -12,6 +12,7 @@ from ..errors import bad_request, not_found
 from ..models import Approval, Rule, RuleLot, SignalReceived
 from ..money import MIN_ORDER_CENTS, value_cents_of
 from ..prices import get_prices
+from ..realcrypto import book as real_book
 from . import catchup, risk, router, signals
 from .intent import SubmitResult, TradeIntent
 
@@ -22,7 +23,8 @@ REPLACED = "The strategy made a newer decision for this coin, so this older trad
 NO_CASH = ("There's no cash in the strategy's pot for this buy now (a sale it counted on wasn't made), so nothing "
            "was traded.")
 DONE = {"approved": "You already approved this trade.", "skipped": "This trade was skipped.",
-        "expired": EXPIRED, "failed": "This trade couldn't be made."}
+        "expired": EXPIRED, "failed": "This trade couldn't be made.",
+        "sending": "You already approved this trade. It's being swapped on Base."}  # the real book (realcrypto/)
 
 
 def _close_inbox(session: Session, a: Approval) -> None:
@@ -95,7 +97,11 @@ def _own_pending(session: Session, user_key: str, approval_id: str) -> Approval:
 
 def approve(session: Session, user_key: str, approval_id: str, now: datetime) -> SubmitResult:
     """Re-runs every check but the permission at today's price, re-sizes signal trades (never above what was
-    asked), then fills. Late approvals fail. The result carries the approval. Commits."""
+    asked), then fills. Late approvals fail. The result carries the approval. Commits.
+
+    On the owner's real book the approved trade is a swap on Base: it is queued for the worker and the approval is
+    'sending' (the result carries the swap) until the swap is booked ('approved') or ends without it ('failed', and a
+    strategy's trade is owed then)."""
     a = session.get(Approval, approval_id)
     if a is None or a.user_key != user_key:
         raise not_found("We couldn't find that trade.")
@@ -115,6 +121,7 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
         price = get_prices().price(a.coin, now)
         if price is None:  # stays pending: the user can try again
             raise bad_request("prices_offline", "Live prices are offline right now. Please try again in a minute.")
+        real = accounts.is_real(user_key)
         asked = intent_from_approval(a)
         intent = replace(asked, usd_cents=_resized(session, a, price))
         if intent.usd_cents < MIN_ORDER_CENTS:  # recorded at the amount asked, not the $0 it shrank to
@@ -123,7 +130,9 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
             res = router.not_traded(session, user_key, asked, now, "blocked", "no_cash" if broke else "not_needed",
                                     NO_CASH if broke else NOT_NEEDED)
         else:
-            v = risk.check(session, intent, now, price, skip_permission=True)
+            # The real book: a buy may count on the cash of the pot's sells already on their way to Base.
+            v = risk.check(session, intent, now, price, skip_permission=True,
+                           waiting_cash=real and a.pool_key != "free")
             if v.status != "ok":
                 res = router.not_traded(session, user_key, intent, now, v.status, v.code or v.status,
                                         v.reason or risk.CHECK_FAILED)
@@ -135,9 +144,22 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
                 notes += [v.note] if v.note else []
                 intent = replace(intent, usd_cents=v.usd_cents or intent.usd_cents,
                                  why=" ".join([intent.why, *notes]))
-                res = router.fill_checked(session, intent, now, price, user_key, approval_id=a.id)
+                if not real:
+                    res = router.fill_checked(session, intent, now, price, user_key, approval_id=a.id)
+                elif intent.idempotency_key() is None:  # one swap per trade: without its key it fails closed
+                    res = router.not_traded(session, user_key, intent, now, "blocked", "no_intent_key",
+                                            "This real-money trade came without its own key, so nothing was swapped.")
+                else:
+                    res = SubmitResult("sending", swap=real_book.accept(session, intent, now, price, user_key,
+                                                                        approval_id=a.id))
         a.decided_at = now
-        if res.status == "filled" and res.fill is not None:
+        if res.status == "sending":
+            a.status = "sending"
+            ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_approved",
+                             now=now, title=f"You approved: {router.label(intent, lower=True)}", why=intent.why,
+                             ref_id=a.id, amount_cents=intent.usd_cents,
+                             detail=f"From {a.source_name or a.source}. Being swapped on Base.")
+        elif res.status == "filled" and res.fill is not None:
             a.status, a.fill_id = "approved", res.fill.id
             was = "" if intent.usd_cents == a.usd_cents else f" You were asked about {router.money(a.usd_cents)}."
             ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_approved",
@@ -146,7 +168,7 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
                              detail=f"From {a.source_name or a.source}.{was}")
         else:
             a.status, a.status_reason = "failed", res.reason
-        catchup.note_approval(session, a, None if res.status == "filled" else res.code, now)
+        catchup.note_approval(session, a, None if res.status in ("filled", "sending") else res.code, now)
         _close_inbox(session, a)
         session.commit()
     res.approval = a

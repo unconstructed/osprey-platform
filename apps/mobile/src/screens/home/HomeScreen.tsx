@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
 import { useAccount, useApi, usePendingApprovals, useStockAccount, useWaitingRebalances } from '../../api/hooks';
-import { AppBar } from '../../components/AppBar';
+import { AppBar, RealBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
@@ -30,6 +30,7 @@ import { useSession } from '../../state/session';
 import { coinTints, color, text } from '../../theme';
 import { StockHoldingsCard } from '../trade/StocksPanel';
 import { combinedTotal, MARKETS, stocksAreOff, type Market } from '../trade/stocks';
+import { useStocksPlace } from '../trade/stocksPlace';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
 import { BalanceSplit } from './BalanceSplit';
 import { allCards, homeCards, leadId } from './approvalCards';
@@ -84,12 +85,17 @@ export function HomeScreen() {
   const [range, setRange] = useState<RangeKey>('1D');
   const account = useAccount();
   // Transfers: cash added or taken out isn't a gain or a loss on the week and month ranges.
-  const bank = useApi('bank', api.getBank);
-  const history = useValueHistory(range, account.data, bank.data?.transfers ?? (bank.error ? [] : undefined));
+  const real = mode === 'real';
+  // The pretend bank is Demo's; the real book's money comes and goes on Base.
+  const bank = useApi(real ? null : 'bank', api.getBank);
+  const history = useValueHistory(range, account.data, real ? [] : (bank.data?.transfers ?? (bank.error ? [] : undefined)));
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
   // Stock mixes' rebalances wait here too, with the crypto approvals (none while stocks are off).
-  const rebalances = useWaitingRebalances();
+  // The owner's stocks show under the mode their money is in (real or paper); everyone else's here, as before.
+  const stocksHere = useStocksPlace().place === 'here';
+  const waitingRebalances = useWaitingRebalances();
+  const rebalances = stocksHere ? waitingRebalances : { ...waitingRebalances, data: [] };
   const stockActions = useRebalanceActions(rebalances.data, me.accountId);
   const permission = useApi('permission', api.getPermission);
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -98,7 +104,7 @@ export function HomeScreen() {
   const recurring = useApi('recurring', api.getRecurring);
   const paused = me.pause.paused;
   const stockAccount = useStockAccount();
-  const stocksOff = stocksAreOff(stockAccount.error);
+  const stocksOff = stocksAreOff(stockAccount.error) || !stocksHere;
   const [holdingsOf, setHoldingsOf] = useState<Market>('crypto');
 
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
@@ -220,7 +226,7 @@ export function HomeScreen() {
           list.length === 0 ? (
             <Empty
               title="No strategies yet"
-              body="Follow a strategy with part of your pretend money."
+              body={real ? 'Follow a strategy with part of your money on Base.' : 'Follow a strategy with part of your pretend money.'}
               action={{ label: 'Pick a strategy', onPress: () => push({ name: 'strategies' }) }}
             />
           ) : (
@@ -289,6 +295,7 @@ export function HomeScreen() {
           />
           <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
             <AppBar />
+            <RealBar />
             <PillRoom gap={40} />
             <BalanceDisplay
               mode={mode}
@@ -298,7 +305,7 @@ export function HomeScreen() {
               still={still}
               onLayout={(e) => setDisplay(toBox(e))}
             />
-            {stocksOff ? null : (
+            {stocksOff || real ? null : (
               <BalanceSplit
                 cryptoUsd={total}
                 stocks={stockAccount.data}

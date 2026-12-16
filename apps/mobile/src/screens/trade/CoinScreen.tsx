@@ -1,9 +1,10 @@
-import { COIN_NAMES, type TradeCoin } from '@osprey/shared';
+import { COIN_NAMES, REAL_TRADE_COINS, type TradeCoin } from '@osprey/shared';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { invalidate, useAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Card, ErrorBox, Led, Loaded, Meta, PRETEND_TRADE, Row, Section } from '../../components/ui';
+import { Card, Empty, ErrorBox, Led, Loaded, Meta, PRETEND_TRADE, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatQty, formatUsd, formatWhen } from '../../lib/format';
@@ -12,35 +13,54 @@ import { usePrices } from '../../state/prices';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { useOrder } from './OrderPanel';
+import { useOrder, type OrderInput } from './OrderPanel';
+import { useRealOrder } from './RealOrderPanel';
 import { CoinChart } from './CoinChart';
 import { PriceMeta } from './parts';
 import { freeQty, sleeveQty } from './tradeMath';
 
-/** One coin: its live price, what you hold, buy and sell (the action pinned in the thumb zone). */
+/** One coin: its live price, what you hold, buy and sell (the action pinned in the thumb zone). In REAL MONEY mode,
+ * a hand swap on Base (RealOrderPanel), for the real coins only. */
 export function CoinScreen({ coin }: { coin: TradeCoin }) {
-  const { me } = useSession();
+  const { me, mode } = useSession();
   // A new account (Demo reset) starts the order afresh: no receipt from the old one.
-  return <CoinBody key={me.accountId} coin={coin} />;
+  if (mode !== 'real') return <DemoCoin key={me.accountId} coin={coin} />;
+  if (!REAL_TRADE_COINS.includes(coin)) {
+    return (
+      <ScreenFrame title={COIN_NAMES[coin]}>
+        <Empty title={`${coin} isn't on real money`} body={`Real money trades ${REAL_TRADE_COINS.join(' and ')} on Base for now. Switch to Demo to trade ${coin}.`} />
+      </ScreenFrame>
+    );
+  }
+  return <RealCoin key={me.accountId} coin={coin} />;
 }
 
-function CoinBody({ coin }: { coin: TradeCoin }) {
+function useOrderInput(coin: TradeCoin): OrderInput {
   const account = useAccount();
   const { quotes, stale } = usePrices();
-  const health = usePriceHealth();
   const { me } = useSession();
+  const a = account.data;
+  return { coin, price: quotes[coin]?.price, stale, cash: a ? a.free.cash : null, heldQty: a ? freeQty(a, coin) : 0, maxPerTradeUsd: me.limits.maxPerTradeUsd };
+}
+
+function DemoCoin({ coin }: { coin: TradeCoin }) {
+  const order = useOrder(useOrderInput(coin));
+  return <CoinBody coin={coin} order={order} real={false} />;
+}
+
+function RealCoin({ coin }: { coin: TradeCoin }) {
+  const order = useRealOrder(useOrderInput(coin));
+  return <CoinBody coin={coin} order={order} real />;
+}
+
+function CoinBody({ coin, order, real }: { coin: TradeCoin; order: { form: ReactNode; action: ReactNode }; real: boolean }) {
+  const account = useAccount();
+  const { quotes } = usePrices();
+  const health = usePriceHealth();
   const nav = useNav();
   const quote = quotes[coin];
   const price = quote?.price;
   const a = account.data;
-  const order = useOrder({
-    coin,
-    price,
-    stale,
-    cash: a ? a.free.cash : null,
-    heldQty: a ? freeQty(a, coin) : 0,
-    maxPerTradeUsd: me.limits.maxPerTradeUsd,
-  });
   const refresh = usePullToRefresh(() => {
     void account.refresh();
     void invalidate('prices', 'priceHistory');
@@ -78,13 +98,17 @@ function CoinBody({ coin }: { coin: TradeCoin }) {
         </Loaded>
       </Section>
 
-      <Section n="03" title="Buy or sell" meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+      <Section n="03" title="Buy or sell" meta={real ? <RealMoneyBadge /> : <Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
         {account.error && !a ? (
           <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
         ) : (
           <Card padded>{order.form}</Card>
         )}
-        <Text style={[text.fine, styles.gap8]}>{`${PRETEND_TRADE}. Hand trades use your free cash and coins, not what your strategies hold.`}</Text>
+        <Text style={[text.fine, styles.gap8]}>
+          {real
+            ? 'A swap on Base from your own wallet. Hand swaps use your free cash and coins, not what your strategies hold.'
+            : `${PRETEND_TRADE}. Hand trades use your free cash and coins, not what your strategies hold.`}
+        </Text>
       </Section>
     </ScreenFrame>
   );

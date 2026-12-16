@@ -1,0 +1,22 @@
+{
+  "userKey": "real:did:privy:owner-1",
+  "kind": "real",
+  "email": null,
+  "accountId": "00000000-0000-4000-8000-000000000001",
+  "limits": {
+    "maxPerTradeUsd": null,
+    "maxPerDayUsd": null,
+    "slippagePct": 2.0,
+    "dailyLossLimitPct": null,
+    "weeklyLossLimitPct": null
+  },
+  "pause": {
+    "paused": false,
+    "reason": null,
+    "since": null
+  },
+  "devTools": true,
+  "realMoney": {
+    "allowed": true
+  }
+}

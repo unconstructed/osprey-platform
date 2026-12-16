@@ -1,11 +1,12 @@
-import type { Approval, Fill, StockRebalance } from '@osprey/shared';
+import type { Approval, Fill, RealSwap, StockRebalance } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
 
 // Approval cards: the approvals waiting, plus the ones just decided on this screen (so the result stays in view
 // after the list refreshes and drops them). Pure, for tests.
 
-export type Outcome = { kind: 'approved'; fill: Fill } | { kind: 'skipped' } | { kind: 'failed'; message: string };
+/** sending: approved on the real book, its swap on its way to Base (Activity shows how it ends). */
+export type Outcome = { kind: 'approved'; fill: Fill } | { kind: 'sending'; swap: RealSwap } | { kind: 'skipped' } | { kind: 'failed'; message: string };
 export type Decided = { approval: Approval; outcome: Outcome };
 export type ApprovalCard = { approval: Approval; outcome: Outcome | null };
 

@@ -117,6 +117,9 @@ describe('getting started on Home', () => {
     expect(steps.map((s) => s.done)).toEqual([true, false, false]);
     expect(steps[0].detail).toBe('$10,000.00 to practise with, at live prices');
     expect(startSteps(null, null)[0].detail).toBe('Pretend money at live prices');
+    // REAL MONEY mode: never "pretend" next to real money
+    expect(startSteps(299.95, 10, true)[0]).toMatchObject({ title: 'Your wallet on Base', detail: '$299.95 of real money, in your own wallet' });
+    expect(JSON.stringify(startSteps(299.95, 10, true))).not.toMatch(/pretend|practise/i);
   });
 
   it('ticks the loss-limit step once a daily limit is set, and says what it does', () => {

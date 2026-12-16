@@ -4,6 +4,10 @@ Schedule: `hour` runs at the top of every hour; `day` at hourUtc; `week` on `wee
 at hourUtc; `month` on the 1st at hourUtc. A missed run happens once, then the schedule carries on from now. A run
 due while trading is paused is skipped, not made up (a pause means stop). A run that a passing cause stopped (live
 prices, a failed check) is retried every 5 minutes until it is made or the next run is due.
+
+On the owner's real book a recurring buy is of a real coin, and each run is a swap on Base: it owes nothing while on
+its way, and if it ends without buying for a passing cause the worker leaves the run to retry here
+(realcrypto/book.py).
 """
 
 import logging
@@ -17,6 +21,8 @@ from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
 from ..models import Account, CatchUp, RecurringBuy, User, iso
 from ..money import MAX_AMOUNT_CENTS, MIN_ORDER_CENTS, usd
+from ..realcrypto import book as real_book
+from ..realcrypto import coins as real_coins
 from ..trading.catchup import PASSING, RETRIED
 from ..trading.intent import SubmitResult, TradeIntent
 from ..trading.router import submit
@@ -76,6 +82,8 @@ def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None
     """Checks a schedule; returns (weekday, hourUtc) as stored (unused parts are None). Any coin we trade."""
     if coin not in risklevels.TRADE_COINS:
         raise bad_request("unknown_coin", "That coin can't be bought here.")
+    if accounts.is_real(user.key) and not real_coins.is_tradable(coin):
+        raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now.")
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest recurring buy is $1.")
     if cents > MAX_AMOUNT_CENTS:
@@ -122,6 +130,7 @@ def update(session: Session, user: User, rb: RecurringBuy, now: datetime, change
     schedule_changed = (every, weekday, hour_utc) != (rb.every, rb.weekday, rb.hour_utc)
     resumed = rb.status == "paused" and status == "active"
     rb_was_active = rb.status == "active"
+    before = (rb.coin, rb.usd_cents, rb.mode)
     rb.coin, rb.usd_cents = changes.get("coin", rb.coin), changes.get("cents", rb.usd_cents)
     rb.every, rb.weekday, rb.hour_utc, rb.mode = every, weekday, hour_utc, changes.get("mode", rb.mode)
     rb.status = status
@@ -129,6 +138,10 @@ def update(session: Session, user: User, rb: RecurringBuy, now: datetime, change
         rb.next_run_at = next_run(every, weekday, hour_utc, now)
     if status == "paused":
         cancel_pending(session, user.key, "recurring", rb.id, now, "Cancelled when you paused this recurring buy.")
+    if (rb.coin, rb.usd_cents, rb.mode) != before:  # a real swap not sent yet was made for the old ones
+        with accounts.account_lock(rb.account_id):
+            real_book.cancel_queued_for(session, user.key, source="recurring", source_id=rb.id, now=now,
+                                        code="source_changed", reason="Cancelled when you changed this recurring buy.")
     paused_now = status == "paused" and rb_was_active
     _ledger(session, rb, now, "Recurring buy paused" if paused_now else "Recurring buy resumed" if resumed
             else "Recurring buy changed")

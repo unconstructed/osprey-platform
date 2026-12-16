@@ -8,6 +8,7 @@ import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
+import { useSession, useTradeCoins } from '../../state/session';
 import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
@@ -499,10 +500,13 @@ export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
  * form is open, so a 0 on the way to another number doesn't take it out.
  */
 function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
+  // Real money offers its real coins only (the server refuses others).
+  const tradable = useTradeCoins();
+  const coins = strategy.coins.filter((c) => tradable.includes(c));
   const shares = new Map(strategy.coins.map((c) => [ownMixKey(c), c]));
   const share = (c: TradeCoin) => strategy.settings.find((s) => s.key === ownMixKey(c));
   const [kept, setKept] = useState<ReadonlySet<TradeCoin>>(() => new Set());
-  const picked = strategy.coins.filter((c) => {
+  const picked = coins.filter((c) => {
     const s = share(c);
     return s && (kept.has(c) || parseNumber(texts[s.key] ?? '', s) !== 0);
   });
@@ -511,10 +515,10 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
       <View>
         <Choices
           label="Coins"
-          options={strategy.coins}
+          options={coins}
           values={picked}
           onChange={(next) => {
-            const c = strategy.coins.find((x) => next.includes(x) !== picked.includes(x));
+            const c = coins.find((x) => next.includes(x) !== picked.includes(x));
             if (!c) return;
             const on = next.includes(c);
             setKept((old) => new Set([...old].filter((x) => x !== c)));
@@ -602,10 +606,11 @@ export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?:
 /** A pool's cash and coins, valued at the latest prices. */
 export function PoolRows({ pool }: { pool: Pool }) {
   const { quotes } = usePrices();
+  const real = useSession().mode === 'real';
   const coins = (Object.entries(pool.qty) as [TradeCoin, number][]).filter(([, q]) => q > 0);
   return (
     <Card>
-      <Row first label="Cash" detail="USDC, pretend" value={formatUsd(pool.cash)} />
+      <Row first label="Cash" detail={real ? 'USDC, in your wallet on Base' : 'USDC, pretend'} value={formatUsd(pool.cash)} />
       {coins.map(([coin, q]) => {
         const price = quotes[coin]?.price;
         return (
@@ -623,6 +628,7 @@ export function PoolRows({ pool }: { pool: Pool }) {
 
 /** Trades from the activity list, newest first, each with its why. */
 export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]; empty: string }) {
+  const real = useSession().mode === 'real';
   if (!entries.length) {
     return (
       <Card padded>
@@ -637,7 +643,7 @@ export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]
           key={e.id}
           first={i === 0}
           label={e.title}
-          detail={[e.why, e.fill ? `${formatWhen(e.at)} · ${PRETEND_TRADE}` : formatWhen(e.at)].filter(Boolean).join('\n')}
+          detail={[e.why, e.fill ? `${formatWhen(e.at)} · ${real ? 'Swapped on Base' : PRETEND_TRADE}` : formatWhen(e.at)].filter(Boolean).join('\n')}
           value={e.fill ? formatUsd(e.fill.usd) : e.amountUsd !== null ? formatUsd(e.amountUsd) : undefined}
         />
       ))}

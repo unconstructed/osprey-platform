@@ -1,4 +1,4 @@
-import { TRADE_COINS, type RecurringBuy, type TradeCoin } from '@osprey/shared';
+import type { RecurringBuy, TradeCoin } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -6,10 +6,10 @@ import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Empty, Loaded, RealMoneyNote, Section, Skeleton } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
-import { useSession } from '../../state/session';
+import { useSession, useTradeCoins } from '../../state/session';
 import { color, font, text } from '../../theme';
 import { RECURRING_CHANGES } from './RecurringScreen';
 import {
@@ -24,6 +24,7 @@ import {
   MAX_RECURRING_USD,
   MIN_RECURRING_USD,
   newDraft,
+  recurringCopy,
   toLocal,
   toRequest,
   WEEKDAY_SHORT,
@@ -70,14 +71,16 @@ function FormSkeleton() {
 }
 
 function RecurringForm({ title, existing }: { title: string; existing?: RecurringBuy }) {
-  const { me } = useSession();
+  const { me, mode } = useSession();
+  const real = mode === 'real';
+  const copy = recurringCopy(real);
   const nav = useNav();
   const { run, busy } = useRun();
   const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));
   const set = (patch: Partial<RecurringDraft>) => setD((old) => ({ ...old, ...patch }));
 
   // Any coin we trade (customers have no risk level since 2026-12-05).
-  const coins: readonly TradeCoin[] = TRADE_COINS;
+  const coins: readonly TradeCoin[] = useTradeCoins();
   const coin = d.coin;
 
   const offset = localOffsetMinutes();
@@ -118,7 +121,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
               onChange={(t) => set({ amount: t })}
               min={MIN_RECURRING_USD}
               max={MAX_RECURRING_USD}
-              hint="From your free cash, with the 0.3% fee."
+              hint={copy.amountHint}
             />
           </View>
           {overLimit ? <Text style={[text.fine, styles.gap8, styles.warn]}>{overLimit}</Text> : null}
@@ -155,7 +158,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      <Text style={[text.fine, styles.gap16]}>Pretend money only. You can pause or delete it any time.</Text>
+      {real ? <RealMoneyNote body={copy.footer} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.footer}</Text>}
     </ScreenFrame>
   );
 }

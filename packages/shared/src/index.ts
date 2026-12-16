@@ -1,5 +1,7 @@
 // Types shared by the app and, later, the services.
 
+import realCoins from '../real-coins.json';
+
 /**
  * Coins the app can show and pretend-trade, priced from Coinbase's public feed.
  * USDC is cash. Real trading (later) is limited to the lab's allowlist of tokens
@@ -35,8 +37,23 @@ export const COIN_NAMES: Record<Coin, string> = {
   AERO: 'Aerodrome',
 };
 
-/** Live: the user's own wallet. Demo: pretend money (paper trades at real prices). */
-export type AccountMode = 'live' | 'demo';
+/** Live: the user's own wallet. Demo: pretend money (paper trades at real prices). Real: the owner's real money (the
+ * owner only, on the web): crypto on Base mainnet, and the owner's real-money stocks. */
+export type AccountMode = 'live' | 'demo' | 'real';
+
+/** One coin of real money for crypto (the owner only): its token on Base mainnet. USDC is the cash; ETH is held as
+ * WETH and BTC as cbBTC. From real-coins.json, which the API's realcrypto/coins.py matches (a test checks). */
+export type RealCoin = { coin: Coin; token: string; address: string; decimals: number };
+/** Base mainnet. */
+export const REAL_CHAIN_ID: number = realCoins.chainId;
+export const REAL_COINS: readonly RealCoin[] = realCoins.coins.map((c) => ({
+  coin: c.coin as Coin,
+  token: c.token,
+  address: c.address,
+  decimals: c.decimals,
+}));
+/** The coins real money can trade (not the cash). Nothing else is offered on real money for now. */
+export const REAL_TRADE_COINS: readonly TradeCoin[] = TRADE_COINS.filter((c) => REAL_COINS.some((r) => r.coin === c));
 
 /** One decision from the engine. Fields follow docs/app/technical.md, "The signal". */
 export type Signal = {

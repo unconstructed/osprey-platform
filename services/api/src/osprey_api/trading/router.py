@@ -5,13 +5,16 @@ from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger
-from ..models import Account, Approval, Fill, TradeIntentRecord
+from ..models import Account, Approval, Fill, RealSwap, TradeIntentRecord
 from ..money import FillError, qty, value_cents_of
 from ..prices import OFFLINE, get_prices
+from ..realcrypto import book as real_book
+from ..realcrypto import swaps as real_swaps
 from . import approvals, catchup, risk
 from .execute import execute_fill
 from .intent import Status, SubmitResult, TradeIntent
@@ -21,7 +24,9 @@ CHECK_FAILED = "Something went wrong while checking this trade, so nothing was t
 
 
 def submit(session: Session, intent: TradeIntent, now: datetime) -> SubmitResult:
-    """Checks and then fills (now/auto) or queues (approve) one trade. Commits the session before returning.
+    """Checks and then fills (now/auto) or queues (approve) one trade. Commits the session before returning. On the
+    owner's real book (realcrypto/) a trade in now or auto mode is a swap on Base: it is queued for the worker
+    ("sending") and booked from its receipt, never filled here.
 
     A repeat of the same signal for the same pool, or the same (source, source_id, decision_key), returns the
     first result with duplicate=True and changes nothing.
@@ -53,7 +58,9 @@ def submit(session: Session, intent: TradeIntent, now: datetime) -> SubmitResult
 def _replay(session: Session, rec: TradeIntentRecord) -> SubmitResult:
     fill = session.get(Fill, rec.fill_id) if rec.fill_id else None
     appr = session.get(Approval, rec.approval_id) if rec.approval_id else None
-    return SubmitResult(rec.status, fill, appr, rec.reason, rec.code, duplicate=True)  # type: ignore[arg-type]
+    swap = session.scalars(select(RealSwap).where(RealSwap.intent_key == rec.key)).first()
+    return SubmitResult(rec.status, fill, appr, rec.reason, rec.code, duplicate=True,  # type: ignore[arg-type]
+                        swap=swap)
 
 
 def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) -> SubmitResult:
@@ -62,12 +69,21 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
     price = get_prices().price(intent.coin, now)
     if price is None:
         return not_traded(session, acc.user_key, intent, now, "blocked", "prices_offline", OFFLINE)
+    real = accounts.is_real(acc.user_key)
+    if real and intent.idempotency_key() is None:  # one swap per trade: a request without its key fails closed
+        return not_traded(session, acc.user_key, intent, now, "blocked", "no_intent_key",
+                          "This real-money trade came without its own key, so nothing was swapped.")
     if intent.sell_all:
         pool = accounts.get_pool(session, acc.id, intent.pool)
         held = accounts.holdings(session, pool.id).get(intent.coin, 0) if pool else 0
+        if real:  # less what its sells on their way will sell
+            held = max(held - real_swaps.sell_qty_e12(session, acc.id, intent.pool, intent.coin), 0)
         intent = replace(intent, usd_cents=int(value_cents_of(held, price)))  # less than a cent short: sells it all
+    # A strategy's buy may count on the cash of its pot's sells still waiting for an OK, and on the real book of its
+    # sells on their way to Base (each is booked from its receipt; the worker sends sells first).
+    waiting = intent.pool != "free" and (intent.mode == "approve" or real)
     try:
-        v = risk.check(session, intent, now, price, waiting_cash=intent.mode == "approve" and intent.pool != "free")
+        v = risk.check(session, intent, now, price, waiting_cash=waiting)
     except Exception:  # fail closed
         log.exception("risk check failed")
         return not_traded(session, acc.user_key, intent, now, "blocked", "check_failed", CHECK_FAILED)
@@ -87,6 +103,8 @@ def _decide(session: Session, acc: Account, intent: TradeIntent, now: datetime) 
                          title="A trade is waiting for your OK", body=f"{label(intent)}. {intent.why}",
                          dedupe_key=ledger.approval_message_key(a.id))
         return SubmitResult("pending", approval=a)
+    if real:
+        return SubmitResult("sending", swap=real_book.accept(session, intent, now, price, acc.user_key))
     return fill_checked(session, intent, now, price, acc.user_key)
 
 

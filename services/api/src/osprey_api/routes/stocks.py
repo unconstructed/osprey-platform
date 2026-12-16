@@ -5,12 +5,12 @@ key, except GET /stocks/real-money."""
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import realmoney, stocks
-from ..auth import CurrentUser, Db
+from ..auth import LOCAL_ONLY, CurrentUser, Db, from_outside
 from ..broker import BrokerError
 from ..clock import get_clock
 from ..errors import ApiError, not_found
@@ -122,8 +122,11 @@ class RealMoneyBody(BaseModel):
 
 
 @router.post("/stocks/real-money")
-def switch_real_money(body: RealMoneyBody, db: Db, user: CurrentUser) -> dict[str, Any]:
-    """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone but the owner: 404."""
+def switch_real_money(body: RealMoneyBody, request: Request, db: Db, user: CurrentUser) -> dict[str, Any]:
+    """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone but the owner: 404. On only through
+    the port forward (auth.from_outside); off from anywhere."""
+    if body.on and realmoney.is_owner(user.key) and from_outside(request):
+        raise LOCAL_ONLY
     now = get_clock().now()
     realmoney.switch(db, user, body.on, body.confirm, now)
     return realmoney.status_json(db, user, now)

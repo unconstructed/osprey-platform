@@ -1,14 +1,13 @@
-import type { AccountMode } from '@osprey/shared';
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useAccount, useApi, useInbox, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { invalidateAll, useAccount, useApi, useInbox, useRealBookWaiting, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section, Toggle } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
-import { realMoneyFor, resetStocksText } from '../../lib/realMoney';
+import { modeOptions, realMoneyFor, realWaitingText, resetStocksText } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { setHintsOn, useHintsOn } from '../../state/hints';
 import { useSession } from '../../state/session';
@@ -18,20 +17,21 @@ import { levelLine } from '../trade/access';
 import { Readout } from '../trade/parts';
 import { stocksAreOff } from '../trade/stocks';
 import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus, resetFacts } from './logic';
+import { RealCryptoSection } from './RealCryptoSection';
 import { RealMoneySection } from './RealMoneySection';
 
 // The Account tab: login and Demo/Live, Pause everything, your settings, money, real money for stocks (the owner
-// only), the Demo reset, developer tools.
-
-const MODES: AccountMode[] = ['demo', 'live'];
-const MODE_NAME: Record<AccountMode, string> = { demo: 'Demo', live: 'Live' };
+// only), the Demo reset, developer tools. In REAL MONEY mode (the owner only): the real book's settings, your wallet
+// on Base, and real money for crypto and for stocks; no pretend bank, reset or developer tools.
 
 export function AccountScreen() {
-  const { me, mode, setMode, loggedIn } = useSession();
+  const { me, mode, setMode, loggedIn, owner } = useSession();
+  const real = mode === 'real';
+  const modes = modeOptions(owner);
   const nav = useNav();
   const wallet = useWallet();
   const permission = useApi('permission', api.getPermission);
-  const bank = useApi('bank', api.getBank);
+  const bank = useApi(real ? null : 'bank', api.getBank);
   const inbox = useInbox();
   const account = useAccount();
   const stocks = useStockAccount();
@@ -42,6 +42,8 @@ export function AccountScreen() {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const hintsOn = useHintsOn();
+  // The owner in Demo: what waits on the real book (alerts and trades to approve land there).
+  const realWaiting = realWaitingText(useRealBookWaiting(owner && !real));
 
   const unread = inbox.data?.filter((m) => !m.read).length;
   const pause = pauseText(me.pause);
@@ -90,9 +92,17 @@ export function AccountScreen() {
         <Card>
           <Row first label="Login and wallet" detail={loginDetail} onPress={() => nav.push({ name: 'wallet' })} />
           <View style={styles.inset}>
-            <Choice label="Mode" options={MODES} value={mode} onChange={setMode} format={(m) => MODE_NAME[m]} />
+            <Choice
+              label="Mode"
+              options={modes.map((m) => m.value)}
+              value={mode}
+              onChange={setMode}
+              format={(m) => modes.find((o) => o.value === m)?.label ?? m}
+            />
             <Text style={[text.fine, styles.gap8]}>
-              Demo: pretend money at live prices, kept by Osprey. Live: your own test wallet on Base Sepolia (web only for now).
+              {owner
+                ? 'Real money: your own wallet on Base and your Alpaca account, under a red bar. Demo: pretend money at live prices, kept by Osprey. Your test wallet on Base Sepolia stays under Login and wallet.'
+                : 'Demo: pretend money at live prices, kept by Osprey. Live: your own test wallet on Base Sepolia (web only for now).'}
             </Text>
           </View>
         </Card>
@@ -135,6 +145,13 @@ export function AccountScreen() {
       </Section>
 
       <Section n="04" title="Money and messages">
+        {real ? (
+          <Card>
+            <Row first label="Your wallet on Base" detail="Address, balances, send USDC out, export key" onPress={() => nav.push({ name: 'realWallet' })} />
+            <Row label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
+            <Row label="Tax export" detail="Every real trade, as a CSV file" onPress={() => nav.push({ name: 'taxExport' })} />
+          </Card>
+        ) : (
         <Card>
           <Row
             first
@@ -152,12 +169,16 @@ export function AccountScreen() {
           />
           <Row label="Stock broker" detail={brokerDetail} onPress={() => nav.push({ name: 'broker' })} />
           <Row label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
+          {realWaiting ? <Row label="Real money needs you" detail={realWaiting} onPress={() => setMode('real')} /> : null}
           <Row label="Tax export" detail="Every pretend trade, as a CSV file" onPress={() => nav.push({ name: 'taxExport' })} />
         </Card>
+        )}
       </Section>
 
-      {realMoney ? <RealMoneySection n="05" status={realMoney} /> : null}
+      {real ? <RealCryptoSection n="05" /> : null}
+      {realMoney ? <RealMoneySection n={real ? '06' : '05'} status={realMoney} /> : null}
 
+      {real ? null : (
       <Section n={realMoney ? '06' : '05'} title="Demo account" hint={<Hint id="demo" />} meta={<Meta>Pretend money</Meta>}>
         <Card padded>
           <Text style={text.body}>
@@ -170,8 +191,9 @@ export function AccountScreen() {
           <Button label="Reset Demo" variant="secondary" onPress={() => setSheet('reset')} style={styles.gap16} />
         </Card>
       </Section>
+      )}
 
-      {me.devTools ? (
+      {me.devTools && !real ? (
         <Section n={realMoney ? '07' : '06'} title="Developer tools" meta={<Meta>Testing only</Meta>}>
           <Card>
             <Row

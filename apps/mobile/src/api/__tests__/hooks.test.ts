@@ -1,5 +1,5 @@
-import { ApiError } from '../client';
-import { clearApiCacheForTests, invalidate, isInboxNews, resetApiCache, snapshotOf, watch } from '../hooks';
+import { ApiError, currentBook } from '../client';
+import { clearApiCacheForTests, invalidate, isInboxNews, resetApiCache, snapshotOf, switchBook, watch } from '../hooks';
 
 // Hoisted above the imports by babel-jest.
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -84,5 +84,53 @@ describe('news from the server', () => {
     expect(isInboxNews('m1', 'm2')).toBe(true);
     expect(isInboxNews(null, 'm1')).toBe(true); // the first message ever
     expect(isInboxNews('m1', undefined)).toBe(false);
+  });
+});
+
+describe('one cache per book', () => {
+  afterEach(() => clearApiCacheForTests());
+
+  it('keeps Demo and real answers apart, and each fetch runs in its own book', async () => {
+    const books: string[] = [];
+    const demo = jest.fn(() => {
+      books.push(currentBook());
+      return Promise.resolve('demo account');
+    });
+    const real = jest.fn(() => {
+      books.push(currentBook());
+      return Promise.resolve('real account');
+    });
+    const stopDemo = watch('account', demo, () => undefined);
+    await flush();
+    expect(snapshotOf('account').data).toBe('demo account');
+
+    switchBook('real', { me: 'real me' });
+    expect(currentBook()).toBe('real');
+    expect(snapshotOf('account', 'demo').data).toBeUndefined(); // forgotten on the switch
+    expect(snapshotOf('me').data).toBe('real me'); // primed in the new book
+    expect(snapshotOf('me', 'demo').data).toBeUndefined();
+    stopDemo();
+
+    const stopReal = watch('account', real, () => undefined);
+    await flush();
+    expect(snapshotOf('account').data).toBe('real account');
+    expect(snapshotOf('account', 'demo').data).toBeUndefined();
+    expect(books).toEqual(['demo', 'real']);
+
+    switchBook('demo');
+    expect(snapshotOf('account', 'real').data).toBeUndefined();
+    stopReal();
+  });
+
+  it("drops an answer that arrives after the switch, so a Demo number never shows on the real book", async () => {
+    let finish!: (v: string) => void;
+    const slow = jest.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    const stop = watch('account', slow, () => undefined);
+    switchBook('real');
+    finish('late demo account');
+    await flush();
+    expect(snapshotOf('account', 'demo').data).toBeUndefined();
+    expect(snapshotOf('account', 'real').data).toBeUndefined();
+    stop();
   });
 });

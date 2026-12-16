@@ -1,11 +1,12 @@
-"""The append-only ledger (Activity) and the inbox. Only add_entry writes the ledger; nothing updates or deletes."""
+"""The append-only ledger (Activity) and the inbox. Only add_entry writes the ledger; nothing updates or deletes.
+real_sign_log (real money for crypto) is append-only the same way."""
 
 from datetime import datetime
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from .models import InboxMessage, LedgerEntry
+from .models import InboxMessage, LedgerEntry, RealSignLog
 
 KINDS = frozenset({
     "trade", "blocked", "dropped", "approval_created", "approval_approved", "approval_skipped", "approval_expired",
@@ -13,6 +14,7 @@ KINDS = frozenset({
     "permission_granted", "permission_revoked", "permission_expired", "paused", "resumed",
     "limits_changed", "level_changed", "account_reset", "stock_order", "stock_buy", "stock_sell",
     "broker_connected", "broker_disconnected", "god_mode", "real_money",
+    "chain_in", "chain_out",  # real money for crypto: coins that came into or left the wallet outside Osprey
 })
 
 
@@ -28,6 +30,16 @@ def _no_update(*_: object) -> None:
 @event.listens_for(LedgerEntry, "before_delete")
 def _no_delete(*_: object) -> None:
     raise AppendOnlyError("the ledger is append-only")
+
+
+@event.listens_for(RealSignLog, "before_update")
+def _no_sign_log_update(*_: object) -> None:
+    raise AppendOnlyError("the sign log is append-only")
+
+
+@event.listens_for(RealSignLog, "before_delete")
+def _no_sign_log_delete(*_: object) -> None:
+    raise AppendOnlyError("the sign log is append-only")
 
 
 def add_entry(session: Session, *, user_key: str, kind: str, title: str, now: datetime, detail: str = "",

@@ -8,7 +8,7 @@ import type {
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
-  RealMoneyStatus, RealMoneyUnavailable,
+  RealMoneyStatus, RealMoneyUnavailable, RealCryptoStatus, RealTradeResponse,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -54,6 +54,12 @@ import stockRuleTest from '../fixtures/api/stock-rule-test.json';
 import realMoney from '../fixtures/api/real-money.json';
 import realMoneyUnavailable from '../fixtures/api/real-money-unavailable.json';
 import stockAccountReal from '../fixtures/api/stock-account-real.json';
+import meReal from '../fixtures/api/me-real.json';
+import realCrypto from '../fixtures/api/real-crypto.json';
+import realCryptoOffBook from '../fixtures/api/real-crypto-off-book.json';
+import realCryptoReconciled from '../fixtures/api/real-crypto-reconciled.json';
+import realTrade from '../fixtures/api/real-trade.json';
+import realApproval from '../fixtures/api/real-approval.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
 type Wide<T> = T extends string ? string
@@ -157,3 +163,15 @@ realMoneyUnavailable satisfies Wide<RealMoneyUnavailable>;
 true satisfies NoExtra<typeof realMoneyUnavailable, RealMoneyUnavailable>;
 stockAccountReal satisfies Wide<StockAccount>;
 true satisfies NoExtra<typeof stockAccountReal, StockAccount>;
+meReal satisfies Wide<Me>;
+true satisfies NoExtra<typeof meReal, Me>;
+realCrypto satisfies Wide<RealCryptoStatus>;
+true satisfies NoExtra<typeof realCrypto, RealCryptoStatus>;
+realCryptoOffBook satisfies Wide<RealCryptoStatus>;
+true satisfies NoExtra<typeof realCryptoOffBook, RealCryptoStatus>;
+realCryptoReconciled satisfies Wide<RealCryptoStatus>;
+true satisfies NoExtra<typeof realCryptoReconciled, RealCryptoStatus>;
+realTrade satisfies Wide<RealTradeResponse>;
+true satisfies NoExtra<typeof realTrade, RealTradeResponse>;
+realApproval satisfies Wide<ApprovalResult>;
+true satisfies NoExtra<typeof realApproval, ApprovalResult>;

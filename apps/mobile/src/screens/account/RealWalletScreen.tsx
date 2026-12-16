@@ -1,0 +1,236 @@
+import type { Coin } from '@osprey/shared';
+import * as Clipboard from 'expo-clipboard';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { useAccount, useRealCrypto } from '../../api/hooks';
+import { SuccessMark } from '../../components/Celebrate';
+import { ScreenFrame } from '../../components/ScreenFrame';
+import { Notice } from '../../components/StateView';
+import { useToast } from '../../components/Toast';
+import { Button, Card, ConfirmSheet, ErrorBox, Loading, Meta, RealMoneyBadge, Row, Section, TextField } from '../../components/ui';
+import { shortAddress, type Hex } from '../../lib/chain';
+import { formatQty, formatUsd, formatWhen } from '../../lib/format';
+import { haptics } from '../../lib/haptics';
+import { addressUrl, txUrl, type RealCrypto } from '../../lib/realMoney';
+import { checkRealSend, realSendErrorMessage } from '../../lib/realSend';
+import { color, font, text } from '../../theme';
+import type { Wallet } from '../../wallet/types';
+import { useWallet } from '../../wallet/WalletProvider';
+import { Link } from './WalletScreen';
+
+// REAL MONEY > Account > Your wallet on Base (the owner only): the wallet Osprey's books follow, its balances as the
+// server last read them (every 5 minutes), whether they match the books, ETH for network fees, Send USDC out (signed by
+// you in Privy's own window, lib/realSend.ts guards it) and Export key (Privy's own window: the way out if Osprey
+// breaks). Osprey's key can't send money; only you can, here.
+
+type LoggedIn = Extract<Wallet, { status: 'in' }>;
+const SHOWN: { coin: Coin; label: string }[] = [
+  { coin: 'USDC', label: 'USDC (cash)' },
+  { coin: 'ETH', label: 'ETH, held as WETH' },
+  { coin: 'BTC', label: 'BTC, held as cbBTC' },
+];
+
+export function RealWalletScreen() {
+  const q = useRealCrypto();
+  const wallet = useWallet();
+  const c = q.data?.crypto;
+  return (
+    <ScreenFrame title="Your wallet on Base" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
+      {!c ? (
+        q.error ? (
+          <>
+            <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />
+            {/* Export key needs only your Privy login, never Osprey's server: the way out still works. */}
+            {wallet.status === 'in' ? <ExportSection wallet={wallet} /> : null}
+          </>
+        ) : (
+          <Loading label="Loading your wallet" />
+        )
+      ) : !c.wallet ? (
+        <Card padded>
+          <Text style={text.heading}>Not linked yet</Text>
+          <Text style={[text.body, styles.gap8]}>Osprey learns your wallet when you turn on real money for crypto in Account.</Text>
+        </Card>
+      ) : (
+        <>
+          <AddressSection address={c.wallet.address} loggedIn={wallet.status === 'in' ? wallet.address : null} />
+          <BalancesSection crypto={c} />
+          {wallet.status === 'in' ? (
+            <>
+              <SendSection wallet={wallet} crypto={c} />
+              <ExportSection wallet={wallet} />
+            </>
+          ) : (
+            <Section n="03" title="Send USDC out and export key">
+              <Card padded>
+                <Text style={text.body}>
+                  {wallet.status === 'loading' || wallet.status === 'creating'
+                    ? 'Your wallet is still loading.'
+                    : 'Both need your Privy login in this browser, since you approve them in Privy’s own window. Log in under Account, Login and wallet.'}
+                </Text>
+              </Card>
+            </Section>
+          )}
+        </>
+      )}
+    </ScreenFrame>
+  );
+}
+
+function AddressSection({ address, loggedIn }: { address: string; loggedIn: string | null }) {
+  const toast = useToast();
+  const differs = !!loggedIn && loggedIn.toLowerCase() !== address.toLowerCase();
+  async function copy() {
+    try {
+      await Clipboard.setStringAsync(address);
+      haptics.success();
+      toast.show('Address copied.', 'success');
+    } catch {
+      toast.show("Couldn't copy here. Press and hold the address to copy it.", 'error');
+    }
+  }
+  return (
+    <Section n="01" title="Your address" meta={<Meta>Base</Meta>}>
+      <Card padded>
+        <Text selectable style={styles.address}>
+          {address}
+        </Text>
+        <Text style={[text.fine, styles.gap8]}>
+          To add money, send USDC (or a little ETH for network fees) to this address on Base. It&apos;s the same address as your test wallet; only send on Base.
+        </Text>
+        {differs ? <Notice tone="error" body="This isn't the wallet you're logged in with. Nothing can be sent from here." style={styles.gap8} /> : null}
+        <Button label="Copy address" variant="secondary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
+        <Link label="See it on BaseScan" url={addressUrl(address)} />
+      </Card>
+    </Section>
+  );
+}
+
+function BalancesSection({ crypto: c }: { crypto: RealCrypto }) {
+  const w = c.wallet;
+  if (!w) return null;
+  const matches = w.matchesBooks === null ? 'Not checked yet' : w.matchesBooks ? "Matches Osprey's books" : w.status === 'short' ? 'Less than the books' : 'Differs from the books';
+  const diffs = Object.entries(w.diff).filter(([, usd]) => usd !== undefined);
+  return (
+    <Section n="02" title="In your wallet" meta={<Meta>{w.reconciledAt ? `Read ${formatWhen(w.reconciledAt)}` : 'Not read yet'}</Meta>}>
+      <Card>
+        {SHOWN.map((s, i) => (
+          <Row key={s.coin} first={i === 0} label={s.label} value={!w.balances ? '—' : s.coin === 'USDC' ? `${(w.balances.USDC ?? 0).toFixed(2)} USDC` : `${formatQty(w.balances[s.coin] ?? 0)} ${s.coin}`} />
+        ))}
+        <Row label="ETH for network fees" detail={w.lowOnFees ? 'Low: add a little ETH on Base' : 'Pays for each swap'} value={w.ethForFees === null ? '—' : formatQty(w.ethForFees)} />
+        <Row label="Osprey's books" detail={diffs.length ? diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(' · ') : undefined} value={matches} />
+      </Card>
+      {w.lowOnFees ? (
+        <Notice tone="error" body="Low on ETH for network fees. Swaps stop until you send a little ETH on Base to this address." style={styles.gap8} />
+      ) : null}
+      {w.status === 'short' ? (
+        <Notice tone="error" body="Your wallet holds less than Osprey's books, so automatic trading is paused and no swap is made. Add the difference, or resume once it matches." style={styles.gap8} />
+      ) : null}
+      <Text style={[text.fine, styles.gap8]}>
+        Read by Osprey&apos;s server every 5 minutes. Coins you send in or out show in Activity as Received on Base or Sent from Base. Coins from outside Osprey have no purchase price here, so take-profit and trailing-stop rules leave them alone; you can still sell them by hand.
+      </Text>
+    </Section>
+  );
+}
+
+function SendSection({ wallet, crypto: c }: { wallet: LoggedIn; crypto: RealCrypto }) {
+  const toast = useToast();
+  const account = useAccount();
+  const [to, setTo] = useState('');
+  const [amount, setAmount] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<{ hash: Hex; amount: string; to: string } | null>(null);
+  const check = checkRealSend({
+    to,
+    amount,
+    from: wallet.address,
+    bookAddress: c.wallet?.address ?? null,
+    balance: c.wallet?.balances?.USDC ?? null,
+    freeCash: account.data ? account.data.free.cash : null,
+    swapsOnTheirWay: c.activeSwaps.length,
+  });
+  const reason = check.blocked ?? (!check.to || !check.units ? 'Enter an address and an amount first.' : null);
+
+  async function send() {
+    if (!check.to || !check.units || check.blocked) return;
+    setSending(true);
+    try {
+      const hash = await wallet.sendRealUsdc(check.to, check.units);
+      setSent({ hash, amount: amount.trim(), to: check.to });
+      setTo('');
+      setAmount('');
+    } catch (e) {
+      toast.show(realSendErrorMessage(e), 'error');
+    } finally {
+      setSending(false);
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <Section n="03" title="Send USDC out" meta={<RealMoneyBadge />}>
+      <Card padded>
+        <TextField label="To address on Base" value={to} onChange={setTo} placeholder="0x…" maxLength={42} autoComplete="off" error={check.toError} />
+        <View style={styles.gap16}>
+          <TextField label="Amount (USDC)" value={amount} onChange={setAmount} placeholder="0.00" keyboardType="decimal-pad" error={check.amountError} />
+          {account.data ? <Text style={[text.fine, styles.gap4]}>{`Free cash ${formatUsd(account.data.free.cash)}: this much can go without leaving strategies short.`}</Text> : null}
+        </View>
+        {check.warning ? <Notice tone="error" body={check.warning} style={styles.gap8} /> : null}
+        <Text style={[text.fine, styles.gap8]}>On Base only. You sign it in Privy&apos;s window; Osprey&apos;s key can&apos;t send. A send can&apos;t be undone.</Text>
+        <Button label="Review send" variant="primary" onPress={() => setConfirming(true)} disabledReason={reason} style={styles.gap16} />
+        {sent ? (
+          <View style={styles.sent}>
+            <View key={sent.hash} style={styles.sentHead} accessibilityLiveRegion="polite" aria-live="polite">
+              <SuccessMark size={32} />
+              <Text style={[text.name, styles.grow]}>{`Sent ${sent.amount} USDC to ${shortAddress(sent.to)}`}</Text>
+            </View>
+            <Text style={[text.fine, styles.gap4]}>It shows in Activity as Sent from Base once Osprey reads your wallet again.</Text>
+            <Link label="See the send on BaseScan" url={txUrl(sent.hash)} />
+          </View>
+        ) : null}
+      </Card>
+      <ConfirmSheet
+        visible={confirming}
+        title={`Send ${amount.trim()} USDC?`}
+        body={`Real money: to ${check.to ? shortAddress(check.to) : ''} on Base. A send can't be undone. ${check.warning ?? ''} Privy asks you to approve it next.`}
+        confirmLabel="Send USDC"
+        cancelLabel="Not now"
+        danger
+        busy={sending}
+        onConfirm={() => void send()}
+        onCancel={() => setConfirming(false)}
+      />
+    </Section>
+  );
+}
+
+function ExportSection({ wallet }: { wallet: LoggedIn }) {
+  const toast = useToast();
+  return (
+    <Section n="04" title="Export key">
+      <Card padded>
+        <Text style={text.body}>
+          Your wallet&apos;s key, shown in Privy&apos;s own window, so you can use the wallet in another app. Osprey never sees it. This is your way out if Osprey ever breaks.
+        </Text>
+        <Button
+          label="Export key"
+          variant="secondary"
+          onPress={() => void wallet.exportKey().catch(() => toast.show("Privy's window didn't open. Try again.", 'error'))}
+          style={styles.gap16}
+        />
+      </Card>
+    </Section>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap4: { marginTop: 4 },
+  gap8: { marginTop: 8 },
+  gap16: { marginTop: 16 },
+  address: { fontFamily: font.mono, fontSize: 13, lineHeight: 20, color: color.ink },
+  sent: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
+  sentHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  grow: { flex: 1 },
+});

@@ -5,12 +5,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from ..models import Approval, Fill
+from ..models import Approval, Fill, RealSwap
 
 Source = Literal["manual", "strategy", "rule", "recurring", "dev"]
 Mode = Literal["now", "auto", "approve"]
 Side = Literal["buy", "sell"]
-Status = Literal["filled", "pending", "blocked", "dropped"]
+Status = Literal["filled", "pending", "sending", "blocked", "dropped"]  # sending: a real swap on its way (realcrypto/)
 
 
 @dataclass(frozen=True)
@@ -56,8 +56,14 @@ class SubmitResult:
     reason: str | None = None  # plain English, for blocked and dropped
     code: str | None = None  # snake_case, for blocked and dropped
     duplicate: bool = False  # a repeat of an earlier intent: nothing new happened
+    swap: RealSwap | None = None  # the real book's swap, queued for the worker (status "sending")
 
     def to_json(self) -> dict[str, Any]:
-        return {"status": self.status, "fill": self.fill.to_json() if self.fill else None,
-                "approval": self.approval.to_json() if self.approval else None, "reason": self.reason,
-                "duplicate": self.duplicate}
+        out = {"status": self.status, "fill": self.fill.to_json() if self.fill else None,
+               "approval": self.approval.to_json() if self.approval else None, "reason": self.reason,
+               "duplicate": self.duplicate}
+        if self.swap is not None:  # the real book only: Demo's answer is unchanged
+            from ..realcrypto.book import to_json  # (book imports this module)
+
+            out["swap"] = to_json(self.swap)
+        return out

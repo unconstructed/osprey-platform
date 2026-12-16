@@ -105,3 +105,15 @@ describe('the list by day', () => {
     expect(noMatchText('cash')).toBe('No matches for Cash');
   });
 });
+
+describe('money moved on Base (the real book)', () => {
+  it('shows it under Cash, signed, as Received or Sent', () => {
+    const entry = (kind: 'chain_in' | 'chain_out') => ({ kind, amountUsd: 25, fill: null }) as Pick<ActivityEntry, 'kind' | 'amountUsd' | 'fill'>;
+    expect(filterOf('chain_in')).toBe('cash');
+    expect(filterOf('chain_out')).toBe('cash');
+    expect(kindTag(entry('chain_in'))).toBe('Received');
+    expect(kindTag(entry('chain_out'))).toBe('Sent');
+    expect(amountText(entry('chain_in'))).toBe('+$25.00');
+    expect(amountText(entry('chain_out'))).toBe('−$25.00');
+  });
+});

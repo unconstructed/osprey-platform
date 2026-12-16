@@ -119,8 +119,9 @@ function BootSkeleton() {
 
 function Navigation() {
   const { mode } = useSession();
+  // Real money and Demo each start from their tabs' first screens: switching never keeps the other's screens open.
   return (
-    <NavProvider roots={ROOTS} live={mode === 'live'}>
+    <NavProvider key={mode === 'real' ? 'real' : 'demo'} roots={ROOTS} live={mode === 'live'}>
       <Shell />
     </NavProvider>
   );

@@ -13,6 +13,7 @@ from ..config import get_settings
 from ..errors import bad_request
 from ..models import User, iso
 from ..money import MAX_AMOUNT_USD, to_cents, usd
+from ..realcrypto import gate as real_gate
 from ..trading import controls
 
 router = APIRouter()
@@ -47,7 +48,7 @@ def me_json(db: Db, u: User) -> dict[str, Any]:
     return {"userKey": u.key, "kind": u.kind, "email": u.email, "accountId": acc.id,
             "limits": limits_json(u),
             "pause": {"paused": u.paused, "reason": u.pause_reason, "since": iso(u.paused_at)},
-            "devTools": get_settings().dev_tools}
+            "devTools": get_settings().dev_tools, "realMoney": {"allowed": real_gate.allowed(u.key)}}
 
 
 @router.get("/me")

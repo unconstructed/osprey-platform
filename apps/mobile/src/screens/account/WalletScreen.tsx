@@ -218,7 +218,8 @@ function SendSection({ wallet, usdc, eth, onSent }: { wallet: LoggedIn; usdc: nu
   );
 }
 
-function Link({ label, url }: { label: string; url: string }) {
+/** A plain link that opens outside the app (BaseScan, a faucet). */
+export function Link({ label, url }: { label: string; url: string }) {
   return (
     <Pressable onPress={() => void Linking.openURL(url)} accessibilityRole="link" style={styles.link}>
       <Text style={styles.linkText}>{label}</Text>

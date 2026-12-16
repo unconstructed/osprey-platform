@@ -24,6 +24,12 @@ One trade per coin per check, and none for a coin while one of its trades waits 
 isn't made (blocked, skipped, expired) is tried again the next UTC day at the earliest (its decision key holds the
 date). All ranges are placeholders.
 
+On the owner's real book (realcrypto/) a rule trades real coins only. Its trades are swaps on Base: none for a coin
+while one is on its way; a lot sold by a swap closes only once the swap is booked; and a swap that ends without
+trading (the price moved, 0x, the network) is tried again the next minute, at most 5 times a coin a day (its decision
+key ends with ':<n>', n the swaps of that coin that ended so that day), so a stop-loss keeps trying. Coins that came
+into the wallet from outside Osprey have no purchase price, so Take profit and Trailing stop leave them alone.
+
 Rules made before coin lists (2026-12-06) stored one `coin` and one `dip`; they are read as a list of one.
 """
 
@@ -40,10 +46,14 @@ from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, risklevels, scheduler
 from ..errors import bad_request, not_found
-from ..models import Account, Approval, Fill, Pool, Rule, RuleLot, User, iso
+from ..models import Account, Approval, Fill, Pool, RealSwap, Rule, RuleLot, User, iso
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, QTY_SCALE, qty, to_cents, value_cents_of
 from ..prices import get_prices
+from ..realcrypto import book as real_book
+from ..realcrypto import coins as real_coins
+from ..realcrypto import swaps as real_swaps
 from ..taxexport import fifo_take, trade_fills
+from ..trading.catchup import UNKNOWN
 from ..trading.intent import Side, TradeIntent
 from ..trading.router import fmt_price, submit
 from . import MODES, cancel_pending, dollars
@@ -142,6 +152,9 @@ def validate(user: User, template: str, params: dict[str, Any], coins: Any) -> d
         raise bad_request("unknown_coin", "Pick at least one coin for this rule.")
     if any(c not in risklevels.TRADE_COINS for c in coins):
         raise bad_request("unknown_coin", "Pick only coins we trade for this rule.")
+    if accounts.is_real(user.key) and any(not real_coins.is_tradable(c) for c in coins):
+        raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now. "
+                                           "Pick only those for this rule.")
     out: dict[str, Any] = {"coins": [c for c in risklevels.TRADE_COINS if c in coins]}
     if TEMPLATES[template].get("one_coin") and len(out["coins"]) != 1:
         raise bad_request("one_coin", "Pick one coin: this rule buys that coin at the price you pick.")
@@ -277,6 +290,9 @@ def update(session: Session, user: User, rule: Rule, now: datetime, *, template:
             raise not_found("We couldn't find that rule.")
         if mode is not None:
             _check_mode(mode)
+            if mode != rule.mode:  # a real swap not sent yet was decided in the old mode: the rule decides again
+                real_book.cancel_queued_for(session, user.key, source="rule", source_id=rule.id, now=now,
+                                            code="source_changed", reason="Cancelled when you changed this rule.")
             rule.mode = mode
         if params is not None or coins is not None:
             old = normal(rule.params)
@@ -292,6 +308,9 @@ def update(session: Session, user: User, rule: Rule, now: datetime, *, template:
                     if rule.template == "buy_at_price":  # an ask at the old price would buy where you no longer want
                         cancel_pending(session, user.key, "rule", rule.id, now,
                                        "Cancelled when you changed this rule's coin or price.")
+                        real_book.cancel_queued_for(session, user.key, source="rule", source_id=rule.id, now=now,
+                                                    code="source_changed",
+                                                    reason="Cancelled when you changed this rule's coin or price.")
                 if name is None and rule.name == default_name(rule.template, old):
                     rule.name = default_name(rule.template, clean)
             rule.params = clean
@@ -403,7 +422,7 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
             # The rule's coins, then any it no longer watches but still holds a lot of (their stop-loss still sells).
             held = session.scalars(select(RuleLot.coin).where(RuleLot.rule_id == rule.id,
                                                               RuleLot.closed_at.is_(None))).all()
-            waiting = _waiting(session, rule)
+            waiting = _waiting(session, rule, now)
             for coin in dict.fromkeys([*watched, *held]):
                 if coin in waiting:
                     continue
@@ -415,18 +434,31 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
         session.commit()
 
 
-def _waiting(session: Session, rule: Rule) -> set[str]:
-    """The coins with one of this rule's trades waiting for the user's OK: nothing more for them until then."""
+def _waiting(session: Session, rule: Rule, now: datetime) -> set[str]:
+    """The coins with one of this rule's trades waiting for the user's OK, or (the real book) on its way to Base, or
+    ended with its outcome unknown in the last day (it may have run; reconciliation books it if it did): nothing
+    more for them until then."""
+    unknown = (RealSwap.status == "failed") & (RealSwap.code == UNKNOWN) & (RealSwap.done_at > now - UNKNOWN_FOR)
     return set(session.scalars(select(Approval.coin).where(
         Approval.user_key == rule.user_key, Approval.source == "rule", Approval.source_id == rule.id,
-        Approval.status == "pending")))
+        Approval.status.in_(("pending", "sending"))))) | set(session.scalars(select(RealSwap.coin).where(
+            RealSwap.source == "rule", RealSwap.source_id == rule.id,
+            RealSwap.status.in_(real_swaps.ACTIVE) | unknown)))
 
 
 def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Action) -> None:
+    key = action.key
+    if accounts.is_real(rule.user_key):  # a swap that ended without trading is tried again, at most 5 times a day
+        n, tries, gaps, last_gap = _real_tries(session, rule, action.coin, now)
+        if tries >= REAL_TRIES:
+            return
+        if gaps >= GAP_FAST and last_gap is not None and now - last_gap < GAP_WAIT:
+            return  # a lasting gap to Coinbase's price: one try every 15 minutes
+        key = f"{key}:{n}"
     res = submit(session, TradeIntent(
         account_id=acc.id, pool="free", coin=action.coin, side=action.side, usd_cents=action.cents,
         source="rule", why=action.why, mode=rule.mode,  # type: ignore[arg-type]
-        source_id=rule.id, source_name=rule.name, decision_key=action.key, sell_all=action.sell_all), now)
+        source_id=rule.id, source_name=rule.name, decision_key=key, sell_all=action.sell_all), now)
     # A repeat too: a crash may have lost what the first run wrote here.
     if action.lot is not None and res.status == "filled":
         action.lot.closed_at, rule.last_run_at = now, now
@@ -434,7 +466,33 @@ def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Ac
         # Sized again when approved: the lot, or all the free pool holds then (approvals._free_sell_qty).
         sells = action.lot.id if action.lot is not None else "all"
         rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {res.approval.id: sells}}
+    elif res.status == "sending" and res.swap is not None and action.lot is not None:
+        # The real book: the lot closes once the swap is booked (_sync), and stays open if it ends without it.
+        rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {f"swap:{res.swap.id}": action.lot.id}}
     _sync(session, rule, now)  # an Auto buy's lot shows at once, and its coin's dip counts it
+
+
+REAL_TRIES = 5  # a rule's swaps of one coin that may end without trading in a UTC day (the real book)
+# Not counted as a try: 0x's price too far from Coinbase's (a fast market: a stop-loss tries again each minute, the
+# first GAP_FAST times in a UTC day, then every GAP_WAIT), the rule changed before it was sent, an outcome not known
+# yet (it waits instead: _waiting)
+NOT_TRIES = ("price_gap", "source_changed", UNKNOWN)
+GAP_FAST = 5
+GAP_WAIT = timedelta(minutes=15)
+UNKNOWN_FOR = timedelta(hours=24)  # reconciliation's LOOK_FOR
+
+
+def _real_tries(session: Session, rule: Rule, coin: str,
+                now: datetime) -> tuple[int, int, int, datetime | None]:
+    """How many of the rule's swaps of `coin` ended without trading today (UTC): all of them (each try's own key),
+    those that count toward REAL_TRIES, and those that ended price_gap, with when the last of those ended."""
+    day = datetime.combine(now.date(), datetime.min.time(), now.tzinfo)
+    ended = session.execute(select(RealSwap.code, RealSwap.done_at).where(
+        RealSwap.source == "rule", RealSwap.source_id == rule.id, RealSwap.coin == coin,
+        RealSwap.status.in_(("failed", "expired", "cancelled")), RealSwap.created_at >= day)).all()
+    gaps = [done for code, done in ended if code == "price_gap" and done is not None]
+    return (len(ended), sum(1 for code, _ in ended if code not in NOT_TRIES), len(gaps),
+            max(gaps) if gaps else None)
 
 
 def _sync(session: Session, rule: Rule, now: datetime) -> None:
@@ -453,8 +511,19 @@ def _sync(session: Session, rule: Rule, now: datetime) -> None:
             dips[f.coin] = dip | {"usedCents": dip["usedCents"] + f.usd_cents, "steps": dip["steps"] + 1}
     selling = dict(state.get("selling", {}))
     for approval_id, lot_id in list(selling.items()):
+        if approval_id.startswith("swap:"):  # the real book: a sell on its way to Base
+            swap = session.get(RealSwap, approval_id.removeprefix("swap:"))
+            if swap is not None and swap.status in real_swaps.ACTIVE:
+                continue
+            del selling[approval_id]
+            lot = session.get(RuleLot, lot_id)
+            if swap is not None and swap.status == "confirmed" and lot is not None:
+                lot.closed_at, rule.last_run_at = swap.done_at or now, swap.done_at or now
+            elif swap is not None and lot is not None and swap.done_e12:  # some legs sold: the rest stays the lot
+                lot.qty_e12 = max(lot.qty_e12 - swap.done_e12, 0)
+            continue
         a = session.get(Approval, approval_id)
-        if a is not None and a.status == "pending":
+        if a is not None and a.status in ("pending", "sending"):
             continue
         del selling[approval_id]
         lot = session.get(RuleLot, lot_id)
@@ -512,7 +581,9 @@ def _trigger(session: Session, rule: Rule, acc: Account, now: datetime, coin: st
     if rule.template in ("take_profit", "trailing_stop"):
         free = accounts.free_pool(session, acc.id)
         held = accounts.holdings(session, free.id).get(coin, 0)
-        paid, since = _holding(session, free, coin)
+        paid, since, bought = _holding(session, free, coin)
+        if accounts.is_real(rule.user_key):  # coins from outside Osprey have no purchase price: left alone
+            held = min(held, bought)
         if value_cents_of(held, price) < MIN_ORDER_CENTS or paid is None or since is None:  # holds none
             if coin in rule.state.get("trails", {}):
                 rule.state = rule.state | {"trails": {c: t for c, t in rule.state["trails"].items() if c != coin}}
@@ -576,11 +647,11 @@ def _at_price(rule: Rule, now: datetime, coin: str, price: Decimal) -> Action | 
     return Action(coin, "buy", to_cents(p["usd"]), why, f"at:{coin}:{p['price']}:{now.date()}")
 
 
-def _holding(session: Session, free: Pool, coin: str) -> tuple[Decimal | None, datetime | None]:
+def _holding(session: Session, free: Pool, coin: str) -> tuple[Decimal | None, datetime | None, int]:
     """The free pool's coin from its own trades: what it cost per coin, fees included (the buys it still holds, first
     in, first out, as in the tax export; a stopped strategy's coins at what that strategy paid, as if bought when they
-    moved here), and since when it has held some without a break (a sell that leaves under $1 ends one holding).
-    (None, None) when it holds none."""
+    moved here), since when it has held some without a break (a sell that leaves under $1 ends one holding), and how
+    much of the coin those buys are (qty_e12). (None, None, 0) when it holds none."""
     closed = sorted((p.closed_at, p.id) for p in session.scalars(
         select(Pool).where(Pool.account_id == free.account_id, Pool.closed_at.is_not(None))) if p.closed_at)
     books: dict[str, deque[list[Decimal]]] = defaultdict(deque)
@@ -610,8 +681,8 @@ def _holding(session: Session, free: Pool, coin: str) -> tuple[Decimal | None, d
     moved(None)
     q = sum((lot[0] for lot in books[free.id]), Decimal(0))
     if q <= 0 or since is None:
-        return None, None
-    return sum((lot[1] for lot in books[free.id]), Decimal(0)) / 100 / (q / QTY_SCALE), since
+        return None, None, 0
+    return sum((lot[1] for lot in books[free.id]), Decimal(0)) / 100 / (q / QTY_SCALE), since, int(q)
 
 
 def _take_profit(session: Session, rule: Rule, now: datetime, coin: str, price: Decimal, held: int, paid: Decimal,
@@ -655,8 +726,9 @@ def _trailing(rule: Rule, now: datetime, coin: str, price: Decimal, held: int, s
         return None
     why = (f'Your rule "{rule.name}": trailing stop. {coin} is {fall:.1f}% below {fmt_price(high)}, its highest '
            "since you bought it.")
+    # The real book sells what its own buys hold (`held` is cut to it), never coins that came from outside.
     return Action(coin, "sell", int(value_cents_of(held, price)), why, f"trail:{coin}:{start}:{now.date()}",
-                  sell_all=True)
+                  sell_all=not accounts.is_real(rule.user_key))
 
 
 scheduler.register("rules", 60, run_rules)

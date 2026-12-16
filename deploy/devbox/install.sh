@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs or updates the Osprey testnet alpha (test money, except the owner's real-money stocks when set up) on the
+# Installs or updates the Osprey testnet alpha (test money, except the owner's real money when set up) on the
 # AWS dev box: the API serving the web app and the seven engines, next to the box's own Postgres (its data is kept)
 # and Valkey. Run as root through Session Manager. Safe to run again: it updates the code, rebuilds and restarts what
 # changed, and keeps data and tokens.
@@ -19,6 +19,7 @@ main() {
   local repo="${OSPREY_REPO:-https://github.com/unconstructed/osprey-platform.git}"
   local src="$base/src"
   ENV_FILE="$base/.env"
+  src_dir="$src"
 
   [ "$(id -u)" = 0 ] || die "run this as root (sudo bash)."
   [ -f "$ENV_FILE" ] || die "$ENV_FILE is missing. The box makes it on first start (infra/modules/devbox/cloud-init.sh)."
@@ -27,6 +28,7 @@ main() {
   # git, and buildx (Docker's builder; Ubuntu's Docker leaves it out), if missing.
   local missing=()
   command -v git >/dev/null || missing+=(git)
+  command -v cron >/dev/null || missing+=(cron) # runs the nightly backup
   docker buildx version >/dev/null 2>&1 || missing+=(docker-buildx)
   if [ ${#missing[@]} -gt 0 ]; then
     say "Installing ${missing[*]}"
@@ -61,6 +63,8 @@ main() {
   set_value COMPOSE_IGNORE_ORPHANS true
   echo "Tokens are set; Privy App ID, web address and dev tools are set."
   ask_alpaca_key_if_missing
+  ask_real_crypto_if_missing
+  add_backup_cron
 
   cd "$src"
   say "Building (the first time takes about 10 minutes on the box; later about 1 to 5)"
@@ -119,6 +123,81 @@ ask_alpaca_key_if_missing() {
   echo "Alpaca paper key saved in $ENV_FILE. Stocks are on after the restart below."
 }
 
+# Real money for crypto, the owner only (deploy/devbox/README.md, Real money for crypto): asked on the screen once the
+# owner's Privy DID is set (REAL_MONEY_PRIVY_DID) and while any of these is missing. Secrets are read without showing
+# them, never printed or logged, and kept only in $ENV_FILE. Enter skips one (crypto stays off). To change one, delete
+# its line and run this again. New setups start in a dry run (REAL_MONEY_CRYPTO_DRY_RUN=1: no swap is signed).
+ask_real_crypto_if_missing() {
+  grep -q '^REAL_MONEY_PRIVY_DID=did:privy:.' "$ENV_FILE" || return 0
+  local names=(PRIVY_APP_SECRET PRIVY_AUTH_KEY PRIVY_AUTH_KEY_ID PRIVY_POLICY_OWNER_ID ZEROX_API_KEY
+    BASE_MAINNET_RPC_URL)
+  local missing=() name
+  for name in "${names[@]}"; do grep -q "^$name=." "$ENV_FILE" || missing+=("$name"); done
+  add_if_missing REAL_MONEY_CRYPTO_MAX_TRADE_USD 100
+  add_if_missing REAL_MONEY_CRYPTO_MAX_TOTAL_USD 500
+  add_if_missing REAL_MONEY_CRYPTO_MAX_DAY_USD 1000
+  add_if_missing REAL_MONEY_CRYPTO_DRY_RUN 1
+  [ ${#missing[@]} -gt 0 ] || return 0
+  local off="Real money for crypto stays off until these are set: ${missing[*]}. Run this again to add them."
+  if ! { exec 3</dev/tty; } 2>/dev/null; then echo "$off"; return 0; fi
+  printf '\nReal money for crypto (you only) needs: %s.\n' "${missing[*]}"
+  echo "Press Enter at any question to skip it for now."
+  for name in "${missing[@]}"; do
+    case "$name" in
+      PRIVY_APP_SECRET) ask_secret "$name" "the Privy App Secret (Privy dashboard, App settings)" \
+        '^[A-Za-z0-9_.-]{16,}$' ;;
+      PRIVY_AUTH_KEY) ask_secret "$name" "the osprey-signer private key (it starts with wallet-auth:)" \
+        '^(wallet-auth:)?[A-Za-z0-9+/]{40,}={0,2}$' ;;
+      ZEROX_API_KEY) ask_secret "$name" "the 0x API key (dashboard.0x.org)" '^[A-Za-z0-9_-]{8,}$' ;;
+      BASE_MAINNET_RPC_URL) ask_secret "$name" "the Base mainnet RPC URL (it holds a key)" \
+        '^https://[A-Za-z0-9._~:/?&=%+-]+$' ;;
+      PRIVY_AUTH_KEY_ID) ask_public "$name" "the osprey-signer key quorum ID (Privy, Authorization keys)" ;;
+      PRIVY_POLICY_OWNER_ID) ask_public "$name" "the osprey-policy-owner key quorum ID (Privy dashboard)" ;;
+    esac
+  done
+  exec 3<&-
+  echo "Next: make Osprey's Privy policy with: sudo bash $src_dir/deploy/devbox/privy-policy.sh"
+}
+
+# The nightly database copy (deploy/devbox/backup.sh): 03:17 UTC, into $base/backups, the newest 14 kept; a copy to S3
+# too only when BACKUP_S3_BUCKET is set in $ENV_FILE. Rewritten on every install, so it follows the code.
+add_backup_cron() {
+  cat >/etc/cron.d/osprey-backup <<CRON
+# Osprey: a copy of the database every night (deploy/devbox/backup.sh). Written by deploy/devbox/install.sh.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 3 * * * root OSPREY_DIR=${ENV_FILE%/.env} bash $src_dir/deploy/devbox/backup.sh >>/var/log/osprey-backup.log 2>&1
+CRON
+  chmod 644 /etc/cron.d/osprey-backup
+  echo "Nightly database copy: 03:17 UTC into ${ENV_FILE%/.env}/backups (log: /var/log/osprey-backup.log)."
+}
+
+ask_secret() { # name, what, pattern: read from the terminal without showing it; saved only when it fits the pattern
+  local value
+  read -r -s -u 3 -p "Paste $2, then press Enter (it stays hidden): " value || value=""
+  echo
+  value="${value//[[:space:]]/}"
+  if [ -z "$value" ]; then echo "Skipped $1."; return 0; fi
+  if [[ "$value" =~ $3 ]]; then
+    set_secret "$1" "$value"
+    echo "$1 saved."
+  else
+    echo "That doesn't look like $2. Nothing was saved."
+  fi
+}
+
+ask_public() { # name, what: a public ID (shown as typed)
+  local value
+  read -r -u 3 -p "Paste $2, or press Enter to skip: " value || value=""
+  value="${value//[[:space:]]/}"
+  if [ -z "$value" ]; then echo "Skipped $1."; return 0; fi
+  if [[ "$value" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    set_value "$1" "$value"
+    echo "$1 saved."
+  else
+    echo "That doesn't look like $2. Nothing was saved."
+  fi
+}
+
 set_secret() { # replaces the line without passing the value through sed
   sed -i "/^$1=/d" "$ENV_FILE"
   printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
@@ -154,6 +233,7 @@ then open http://localhost:8000 and keep that window open while you use it.
 
 For a phone, or a browser without AWS tools:  sudo bash $PWD/deploy/devbox/tunnel.sh
 Logs:    cd $PWD && sudo docker compose logs -f api
+Backups: every night at 03:17 UTC into ${ENV_FILE%/.env}/backups; a copy now: sudo bash $PWD/deploy/devbox/backup.sh
 Update:  run the same install command again.
 MSG
 }

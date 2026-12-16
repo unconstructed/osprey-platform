@@ -1,4 +1,4 @@
-import { describeBuy, describeSchedule, newDraft, toLocal, toRequest } from '../schedule';
+import { describeBuy, describeSchedule, newDraft, recurringCopy, toLocal, toRequest } from '../schedule';
 
 describe('recurring buy schedules', () => {
   it('turn a UTC hour into local time, with the day it falls on', () => {
@@ -26,5 +26,14 @@ describe('recurring buy schedules', () => {
     expect(toRequest({ ...d, amount: '0.50' })).toBeNull();
     expect(toRequest({ ...d, amount: '200000' })).toMatchObject({ usd: 200_000 }); // no limit on amounts (owner, 2026-11-30)
     expect(toRequest({ ...d, amount: '10000001' })).toBeNull(); // over $10,000,000: a typo
+  });
+});
+
+describe('recurring buy words', () => {
+  it('in REAL MONEY mode never say pretend or the 0.3% fee', () => {
+    const real = Object.values(recurringCopy(true)).join(' ');
+    expect(real).not.toMatch(/pretend|0\.3%|demo|paper/i);
+    expect(real).toMatch(/paid in ETH/);
+    expect(recurringCopy(false).note).toMatch(/^Pretend money\. .*0\.3% fee/);
   });
 });

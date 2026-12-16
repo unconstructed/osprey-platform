@@ -81,6 +81,12 @@ def configure(url: str) -> Engine:
     return _engine
 
 
+def get_engine() -> Engine:
+    if _engine is None:
+        raise RuntimeError("db.configure() was not called")
+    return _engine
+
+
 def new_session() -> Session:
     if _sessions is None:
         raise RuntimeError("db.configure() was not called")

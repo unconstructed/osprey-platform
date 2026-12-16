@@ -132,14 +132,21 @@ export type StartStep = { key: 'account' | 'limit' | 'choose'; title: string; de
  * started); then a daily loss limit (a safety net, owner 2026-12-05) and choosing what runs on the money. It
  * rewards setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null): StartStep[] {
+export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null, real = false): StartStep[] {
   return [
-    {
-      key: 'account',
-      title: 'Pretend account ready',
-      detail: valueUsd === null ? 'Pretend money at live prices' : `${formatUsd(valueUsd)} to practise with, at live prices`,
-      done: true,
-    },
+    real
+      ? {
+          key: 'account',
+          title: 'Your wallet on Base',
+          detail: valueUsd === null ? 'Real money, in your own wallet' : `${formatUsd(valueUsd)} of real money, in your own wallet`,
+          done: true,
+        }
+      : {
+          key: 'account',
+          title: 'Pretend account ready',
+          detail: valueUsd === null ? 'Pretend money at live prices' : `${formatUsd(valueUsd)} to practise with, at live prices`,
+          done: true,
+        },
     {
       key: 'limit',
       title: 'Set a daily loss limit',

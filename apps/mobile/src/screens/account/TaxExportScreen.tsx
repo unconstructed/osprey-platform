@@ -8,6 +8,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Meta, Section } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { text } from '../../theme';
+import { useSession } from '../../state/session';
 import { Readout } from '../trade/parts';
 import { countCsvRows } from './logic';
 import { saveCsv } from './saveCsv';
@@ -22,13 +23,16 @@ export function TaxExportScreen() {
   const { run, busy } = useRun();
   const toast = useToast();
   const [done, setDone] = useState<{ at: number; trades: number } | null>(null);
+  // REAL MONEY mode: the real book's trades, in their own file headed "Real money on Base mainnet".
+  const real = useSession().mode === 'real';
+  const filename = real ? api.REAL_TAX_EXPORT_FILENAME : api.TAX_EXPORT_FILENAME;
 
   async function exportCsv() {
     const csv = await run(api.getTaxExportCsv);
     if (csv === undefined) return;
     const trades = countCsvRows(csv);
     try {
-      const saved = await saveCsv(csv, api.TAX_EXPORT_FILENAME);
+      const saved = await saveCsv(csv, filename);
       if (!saved) {
         toast.show("This phone can't share files, so the export can't be saved here. Try the web version.", 'error');
         return;
@@ -49,13 +53,15 @@ export function TaxExportScreen() {
     >
       <Section n="01" title="Tax export" meta={<Meta>CSV file</Meta>}>
         <Card padded>
-          <Text style={text.heading}>Every pretend trade, in one file</Text>
+          <Text style={text.heading}>{real ? 'Every real trade, in one file' : 'Every pretend trade, in one file'}</Text>
           <Text style={[text.body, styles.gap8]}>
             For each trade: the date, coin, buy or sell, quantity, price, amount and fee. Sells also show the cost basis and the gain or
             loss (first in, first out, per coin). Each line says where the trade came from and why.
           </Text>
           <Text style={[text.fine, styles.gap8]}>
-            Pretend money only, and the file&apos;s first line says so. It&apos;s not for a real tax return.
+            {real
+              ? 'Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.'
+              : 'Pretend money only, and the file’s first line says so. It’s not for a real tax return.'}
           </Text>
         </Card>
       </Section>
@@ -68,14 +74,14 @@ export function TaxExportScreen() {
               <SuccessMark size={40} />
               <View style={styles.grow}>
                 <Text style={text.name}>{WEB ? 'Downloaded' : 'Ready to share'}</Text>
-                <Text style={[text.fine, styles.gap4]}>{`${api.TAX_EXPORT_FILENAME}: ${tradesText(done.trades).toLowerCase()}`}</Text>
+                <Text style={[text.fine, styles.gap4]}>{`${filename}: ${tradesText(done.trades).toLowerCase()}`}</Text>
               </View>
             </View>
           ) : (
             <Readout
               lines={[
                 { label: 'Format', value: 'CSV, one line a trade' },
-                { label: 'Covers', value: 'Every pretend trade' },
+                { label: 'Covers', value: real ? 'Every real trade' : 'Every pretend trade' },
                 { label: 'Gains', value: 'First in, first out' },
               ]}
             />

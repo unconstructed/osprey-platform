@@ -78,7 +78,8 @@ def restart(env: Env, live: FakeAlpaca, **changes: Any) -> None:
 @pytest.fixture
 def owner(env: Env) -> TestClient:
     """The owner, signed in with Privy, with Standard access (single stocks)."""
-    c = env.privy_client(OWNER_DID)
+    c = TestClient(env.app, base_url="http://localhost:8000",  # the port forward: real money only there
+                   headers={"Authorization": f"Bearer {env.privy.token(OWNER_DID)}"})
     take_quiz(c, QUIZ_EXPERIENCED)
     return c
 
@@ -295,6 +296,20 @@ def test_hand_orders_use_real_money_within_the_caps(env: Env, owner: TestClient,
     owner.put("/api/me/limits", json={"maxPerTradeUsd": None, "maxPerDayUsd": None})
     env.client.post("/api/admin/kill-switch", headers=ADMIN, json={"on": True})
     assert error(order(owner, usd=5, realMoney=True))[0] == "kill_switch"
+
+
+def test_real_stocks_are_refused_from_outside_the_port_forward(env: Env, owner: TestClient, live: FakeAlpaca) -> None:
+    outside = {"Cf-Ray": "8f00-LHR", "Cf-Connecting-Ip": "203.0.113.7"}  # through the Cloudflare tunnel
+    r = owner.post("/api/stocks/real-money", json=ON, headers=outside)
+    assert r.status_code == 403 and error(r)[0] == "real_money_local_only"
+    turn_on(owner)
+    r = owner.post(
+        "/api/stocks/orders", json={"symbol": "SPY", "side": "buy", "usd": 50, "realMoney": True}, headers=outside)
+    assert r.status_code == 403 and error(r)[0] == "real_money_local_only" and live.placed == []
+    assert owner.get("/api/stocks/real-money", headers=outside).status_code == 200  # reading is fine
+    assert ok(order(owner, usd=50, realMoney=True))["owner"] == "real"  # the port forward still works
+    off = owner.post("/api/stocks/real-money", json={"on": False}, headers=outside)  # a safety step: from anywhere
+    assert off.status_code == 200 and off.json()["on"] is False
 
 
 def test_a_real_buy_that_may_have_been_placed_counts_and_says_so(env: Env, owner: TestClient, live: FakeAlpaca,

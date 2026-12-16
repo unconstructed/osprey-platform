@@ -25,6 +25,9 @@ from .clock import Clock, SystemClock, set_clock
 from .config import Settings, from_env, set_settings
 from .errors import ApiError
 from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
+from .realcrypto import check as real_check
+from .realcrypto import gate as real_gate
+from .realcrypto import worker as real_worker
 
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
@@ -33,8 +36,13 @@ JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "tra
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
                    "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
-                   "stock_levels", "stockmixes", "stockrules", "stock_recurring", "stocks", "brokers"]
+                   "stock_levels", "stockmixes", "stockrules", "stock_recurring", "stocks", "brokers", "real_money"]
+# The routes the owner's real book (X-Osprey-Book: real; realcrypto/gate.py) may use. Every other route refuses that
+# header (403 not_on_real_money): the bank, dev tools and stocks.
+REAL_ROUTES = {"health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "tax_export",
+               "strategies", "subscriptions", "approvals", "permission", "rules", "recurring", "real_money"}
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
+STOCK_ROUTES = {"stocks", "stockmixes", "stockrules", "stock_recurring"}  # real money for stocks: port forward only
 
 for _m in JOB_MODULES:
     importlib.import_module(f"osprey_api.{_m}")
@@ -62,7 +70,8 @@ class WebApp(StaticFiles):
 def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
                fetch_jwks: Callable[[], dict[str, Any]] | None = None,
                stock_market: Market | None = None, stock_broker: Broker | None = None,
-               oauth: connections.OAuth | None = None, live_broker: Broker | None = None) -> FastAPI:
+               oauth: connections.OAuth | None = None, live_broker: Broker | None = None,
+               crypto_checker: real_gate.Checker | None = None) -> FastAPI:
     settings = settings or from_env()
     clock = clock or SystemClock()
     set_settings(settings)
@@ -86,6 +95,15 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     realmoney.set_live(live_broker)
     with db.session_scope() as s:  # a switch left on with the config gone (or another DID) is turned off for good
         realmoney.turn_off_where_not_allowed(s, clock.now())
+        real_gate.turn_off_where_not_set_up(s, clock.now())
+    # Base mainnet, 0x and Privy for real money for crypto: one client each, asked nothing until turning it on or a
+    # swap is sent. Without the config, no check (crypto stays off) and no swap is sent.
+    real_services = real_worker.from_settings(settings) if real_gate.configured() else None
+    real_worker.set_services(real_services)
+    if crypto_checker is None and real_services is not None:
+        crypto_checker = real_check.checker(real_services.privy, real_services.chain)
+    real_gate.set_checker(crypto_checker)  # the check of the owner's wallet; without one crypto stays off
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its request lines hold URLs, and an RPC URL holds a key
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()
 
@@ -93,7 +111,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.run_scheduler:
             scheduler.start(clock)
+            real_worker.start(clock)
         yield
+        real_worker.stop()
         scheduler.stop()
 
     app = FastAPI(title="Osprey API (testnet alpha, pretend money)", lifespan=lifespan)
@@ -114,10 +134,13 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
         return JSONResponse(ApiError(e.status_code, "not_found" if e.status_code == 404 else "http_error",
                                      msg).body(), e.status_code)
 
+    off_book = [Depends(auth.not_on_real_book)]
     for name in CUSTOMER_ROUTES:
-        app.include_router(_router(name), prefix="/api")
+        local = [Depends(auth.real_stocks_local_only)] if name in STOCK_ROUTES else []
+        app.include_router(_router(name), prefix="/api",
+                           dependencies=[*([] if name in REAL_ROUTES else off_book), *local])
     for name, guard in GUARDED_ROUTES.items():  # every /api/internal, /api/admin, /api/dev route needs its token
-        app.include_router(_router(name), prefix="/api", dependencies=[Depends(guard)])
+        app.include_router(_router(name), prefix="/api", dependencies=[*off_book, Depends(guard)])
     if settings.web_dist:
         app.mount("/", WebApp(directory=settings.web_dist, html=True), name="web")
     return app

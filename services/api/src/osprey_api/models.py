@@ -532,6 +532,104 @@ class RealMoneyRecurring(Base):
     recurring_id: Mapped[str] = mapped_column(Id, primary_key=True)  # = stock_recurring_buys.id
 
 
+class RealWallet(Base):
+    """Real money for crypto (realcrypto/): the owner's real book's wallet on Base mainnet and its switch, kept on the
+    server. Only the owner's real book ("real:<did>") ever has a row. The address and wallet id come from Privy's
+    server API, never from the app. Amounts on chain are whole token units as decimal strings (wei can pass 2^63)."""
+
+    __tablename__ = "real_wallets"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)  # real:<did>
+    privy_did: Mapped[str] = mapped_column(String(200))
+    wallet_id: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(42))
+    crypto_on: Mapped[bool] = mapped_column(default=False)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    changed_by: Mapped[str] = mapped_column(String(10))  # owner | admin | health | start | live
+    signer_ok_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    policy_hash: Mapped[str | None] = mapped_column(String(64))
+    eth_wei: Mapped[str | None] = mapped_column(String(40))  # ETH for network fees, outside the books
+    balances: Mapped[dict[str, str] | None] = mapped_column(JSON)  # coin -> token units, at one block
+    reconciled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    reconcile_status: Mapped[str | None] = mapped_column(String(10))  # ok | drift | short
+    diff: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    on_in_dry_run: Mapped[bool] = mapped_column(default=False)  # turned on during a dry run: off when it ends
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class RealSwap(Base):
+    """One real trade on Base mainnet (realcrypto/): queued when accepted, sent by the worker with Osprey's key, booked
+    from the receipt. Nothing moves in the books until then. A sell may go out in legs; a buy may need an approve step
+    first. intent_key is the trade's idempotency key: one swap per hand trade, signal or decision."""
+
+    __tablename__ = "real_swaps"
+    __table_args__ = (Index("ix_real_swaps_user_created", "user_key", "created_at"),)
+    id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
+    user_key: Mapped[str] = mapped_column(String(200))
+    account_id: Mapped[str] = mapped_column(String(36))
+    pool_key: Mapped[str] = mapped_column(String(36))  # "free" or a subscription id
+    intent_key: Mapped[str] = mapped_column(String(300), unique=True)
+    queue_no: Mapped[int] = mapped_column(BigInteger, default=0)  # the wallet's order: first accepted, first sent
+    approval_id: Mapped[str | None] = mapped_column(String(36))
+    signal_id: Mapped[str | None] = mapped_column(String(64))
+    decision_key: Mapped[str | None] = mapped_column(String(200))
+    source: Mapped[str] = mapped_column(String(12))
+    source_id: Mapped[str | None] = mapped_column(String(64))
+    source_name: Mapped[str] = mapped_column(Text, default="")
+    mode: Mapped[str] = mapped_column(String(8))  # now | auto | approve
+    coin: Mapped[str] = mapped_column(String(10))
+    side: Mapped[str] = mapped_column(String(4))
+    usd_cents: Mapped[int] = mapped_column(Cents)  # a buy's USDC to spend; a sell's value when accepted
+    qty_e12: Mapped[int] = mapped_column(Qty, default=0)  # a sell's coins
+    sell_all: Mapped[bool] = mapped_column(default=False)
+    why: Mapped[str] = mapped_column(Text, default="")
+    price_at_decision: Mapped[Decimal | None] = mapped_column(DecimalStr)
+    deadline: Mapped[datetime] = mapped_column(UtcDateTime)
+    status: Mapped[str] = mapped_column(String(10), index=True)
+    # queued | working | confirmed | failed | expired | cancelled | dry_run
+    step: Mapped[str | None] = mapped_column(String(8))  # approve | swap
+    leg: Mapped[int] = mapped_column(default=0)
+    attempt: Mapped[int] = mapped_column(default=0)
+    nonce: Mapped[int | None] = mapped_column(BigInteger)
+    tx_hash: Mapped[str | None] = mapped_column(String(66))
+    quote: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # the step in flight: its quote, block, booked gas
+    done_e12: Mapped[int] = mapped_column(Qty, default=0)  # coins sold so far (sells) or bought (buys)
+    spent_cents: Mapped[int] = mapped_column(Cents, default=0)  # USDC spent so far (buys)
+    got_e12: Mapped[int] = mapped_column(Qty, default=0)  # what came in, in 1e-12 of the buy token (USDC for sells)
+    gas_wei: Mapped[str] = mapped_column(String(40), default="0")
+    code: Mapped[str | None] = mapped_column(String(40))
+    reason: Mapped[str | None] = mapped_column(Text)
+    fill_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    sent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    done_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class RealSignLog(Base):
+    """Every request to sign a real transaction, before it is sent (write-ahead) and what came of it. Append-only like
+    the ledger (guarded in ledger.py). Only a hash of the calldata is kept."""
+
+    __tablename__ = "real_sign_log"
+    seq: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    user_key: Mapped[str] = mapped_column(String(200))
+    swap_id: Mapped[str] = mapped_column(String(36), index=True)
+    leg: Mapped[int] = mapped_column(default=0)
+    step: Mapped[str] = mapped_column(String(8))  # approve | swap
+    attempt: Mapped[int] = mapped_column(default=0)
+    nonce: Mapped[int] = mapped_column(BigInteger)
+    chain_id: Mapped[int] = mapped_column()
+    to: Mapped[str] = mapped_column(String(42))
+    selector: Mapped[str] = mapped_column(String(10))
+    data_sha256: Mapped[str] = mapped_column(String(64))
+    value: Mapped[str] = mapped_column(String(40), default="0")
+    amount: Mapped[str | None] = mapped_column(String(80))  # an approve's amount (base units): the 24-hour sums
+    idempotency_key: Mapped[str] = mapped_column(String(200))
+    outcome: Mapped[str] = mapped_column(String(10))  # requested | sent | denied | error | timeout | resolved
+    tx_hash: Mapped[str | None] = mapped_column(String(66))
+    detail: Mapped[str | None] = mapped_column(Text)
+
+
 class Permission(Base):
     """The pretend auto-trading permission (Privy signer and policy). One row per user."""
 

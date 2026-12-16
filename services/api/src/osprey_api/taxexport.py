@@ -1,4 +1,7 @@
-"""GET /api/tax-export.csv: every fill, with FIFO cost basis and gain on sells (per coin, across pools)."""
+"""GET /api/tax-export.csv: every fill, with FIFO cost basis and gain on sells (per coin, across pools).
+
+On the owner's real book (realcrypto/) the file is headed as real money on Base mainnet, and a sell of coins Osprey
+didn't buy (they came into the wallet from outside) has its cost basis and gain marked unknown."""
 
 import csv
 import io
@@ -8,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from . import accounts
 from .models import Fill, LedgerEntry
 from .money import qty_dec
 
@@ -38,9 +42,14 @@ HEADER = ["date", "account", "coin", "side", "quantity", "price_usd", "gross_usd
           "gain_usd", "source", "why"]
 
 
+REAL_HEADER = ("# Real money on Base mainnet (Osprey). Network fees are in fee_usd. Coins that came into the wallet "
+               "from outside Osprey have no cost basis here: it says unknown. Check it with a tax adviser.\n")
+
+
 def tax_csv(session: Session, user_key: str) -> str:
+    real = accounts.is_real(user_key)
     out = io.StringIO()
-    out.write("# Pretend money only (Osprey testnet alpha). Not for a real tax return.\n")
+    out.write(REAL_HEADER if real else "# Pretend money only (Osprey testnet alpha). Not for a real tax return.\n")
     w = csv.writer(out)
     w.writerow(HEADER)
     lots: dict[tuple[str, str], deque[list[Decimal]]] = defaultdict(deque)  # (account, coin) -> [qty_e12, cents]
@@ -49,6 +58,9 @@ def tax_csv(session: Session, user_key: str) -> str:
         book = lots[(f.account_id, f.coin)]
         if f.side == "buy":
             book.append([Decimal(f.qty_e12), Decimal(f.usd_cents)])  # cost includes the fee
+        elif real and sum((lot[0] for lot in book), Decimal(0)) < f.qty_e12:  # bought outside Osprey (in part)
+            fifo_take(book, Decimal(f.qty_e12))
+            basis = gain = "unknown"
         else:
             cents = int(fifo_take(book, Decimal(f.qty_e12)).quantize(Decimal(1), ROUND_HALF_UP))
             basis, gain = f"{cents / 100:.2f}", f"{(f.usd_cents - f.fee_cents - cents) / 100:.2f}"

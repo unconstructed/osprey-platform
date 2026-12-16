@@ -1,6 +1,9 @@
 """Users, accounts, pools and sleeves, valuation, value snapshots and history.
 
 Money changes for one account hold account_lock(account_id) until they commit.
+
+The owner's real book for crypto (realcrypto/gate.py) is a user of its own, "real:<did>": its account opens at $0
+(never pretend cash), can't be reset, and its trades move the books only from a chain receipt.
 """
 
 import threading
@@ -15,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import ledger, scheduler
-from .errors import bad_request
+from .errors import ApiError, bad_request
 from .models import (
     Account,
     Approval,
@@ -31,6 +34,9 @@ from .models import (
 )
 from .money import START_CENTS, fee_cents, holdings_of, qty, usd, value_cents
 from .prices import get_prices
+from .realcrypto import swaps as real_swaps
+
+REAL_PREFIX = "real:"  # the owner's real book for crypto: user key "real:<did>", users.kind "real"
 
 _locks: dict[str, threading.RLock] = {}
 _locks_guard = threading.Lock()
@@ -46,6 +52,11 @@ def account_lock(account_id: str) -> Iterator[None]:
 
 
 # --- users and accounts ---
+
+def is_real(user_key: str) -> bool:
+    """The owner's real book for crypto (real money), not a pretend-money account."""
+    return user_key.startswith(REAL_PREFIX)
+
 
 def get_or_create_user(session: Session, key: str, kind: str, now: datetime, email: str | None = None) -> User:
     user = session.get(User, key)
@@ -64,10 +75,12 @@ def get_or_create_user(session: Session, key: str, kind: str, now: datetime, ema
 
 
 def open_account(session: Session, user_key: str, now: datetime) -> Account:
-    acc = Account(user_key=user_key, opened_at=now, start_cents=START_CENTS)
+    """A new account with 10,000 USD of pretend money; the real book's starts at $0."""
+    start = 0 if is_real(user_key) else START_CENTS
+    acc = Account(user_key=user_key, opened_at=now, start_cents=start)
     session.add(acc)
     session.flush()
-    session.add(Pool(account_id=acc.id, key="free", kind="free", cash_cents=START_CENTS, created_at=now))
+    session.add(Pool(account_id=acc.id, key="free", kind="free", cash_cents=start, created_at=now))
     session.flush()
     return acc
 
@@ -79,7 +92,9 @@ def current_account(session: Session, user_key: str, now: datetime) -> Account:
 
 
 def reset_account(session: Session, user: User, now: datetime) -> Account:
-    """Closes the open account (its rows stay) and opens a new one with 10,000 USD. Commits."""
+    """Closes the open account (its rows stay) and opens a new one with 10,000 USD. Commits. Never the real book."""
+    if is_real(user.key):
+        raise ApiError(403, "not_on_real_money", "A real-money account can't be reset.")
     old = current_account(session, user.key, now)
     with account_lock(old.id):
         old.status, old.closed_at = "closed", now
@@ -113,8 +128,13 @@ def waiting_sells(session: Session, account_id: str, key: str) -> list[Approval]
 
 
 def waiting_cash_cents(session: Session, account_id: str, key: str) -> int:
-    """The cash a pool's waiting sells would bring in, after the fee: a buy asked beside them may count on it."""
-    return sum(a.usd_cents - fee_cents(a.usd_cents) for a in waiting_sells(session, account_id, key))
+    """The cash a pool's waiting sells would bring in, after the fee: a buy asked beside them may count on it. On the
+    real book, also its sells in flight on Base (realcrypto.swaps.sell_cash_cents)."""
+    waiting = sum(a.usd_cents - fee_cents(a.usd_cents) for a in waiting_sells(session, account_id, key))
+    acc = session.get(Account, account_id)
+    if acc is not None and is_real(acc.user_key):
+        waiting += real_swaps.sell_cash_cents(session, account_id, key)
+    return waiting
 
 
 def get_pool(session: Session, account_id: str, key: str = "free") -> Pool | None:

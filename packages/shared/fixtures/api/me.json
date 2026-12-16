@@ -15,5 +15,8 @@
     "reason": null,
     "since": null
   },
-  "devTools": true
+  "devTools": true,
+  "realMoney": {
+    "allowed": false
+  }
 }

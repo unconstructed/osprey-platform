@@ -2,6 +2,10 @@
 
 Swaps only, in every coin we trade (owner, 2026-12-05: there is no customer risk level any more), optional
 per-trade and per-day caps (none by default), 90 days. Revoke is controls.revoke_permission.
+
+On the owner's real book (realcrypto/) it is what lets Osprey's key make swaps while the owner is away: the real
+coins only, and caps never above Osprey's own (REAL_MONEY_CRYPTO_MAX_TRADE_USD and _MAX_DAY_USD; a cap left out is
+that cap). Osprey's key and its Privy policy are what sign; the permission decides when they may for Auto-trade.
 """
 
 from datetime import datetime, timedelta
@@ -10,10 +14,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import ledger, risklevels, scheduler
+from .. import accounts, ledger, risklevels, scheduler
+from ..config import get_settings
 from ..errors import bad_request
 from ..models import Permission, User, iso
 from ..money import MIN_ORDER_CENTS, usd
+from ..realcrypto import coins as real_coins
+from ..realcrypto import gate as real_gate
 from .execute import traded_today_cents
 
 DAYS = 90
@@ -24,9 +31,11 @@ def _m(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
-def grant_coins() -> list[str]:
-    """What a grant covers: every coin we trade (it stays swaps only, with the caps, and money never leaves)."""
-    return list(risklevels.COINS)
+def grant_coins(user_key: str = "") -> list[str]:
+    """What a grant covers: every coin we trade (it stays swaps only, with the caps, and money never leaves); on the
+    real book, the real coins."""
+    real = accounts.is_real(user_key)
+    return [c for c in risklevels.COINS if not real or real_coins.is_tradable(c)]
 
 
 def permission_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
@@ -38,7 +47,7 @@ def permission_json(session: Session, user: User, now: datetime) -> dict[str, An
         status = "expired"
     active = p is not None and status == "active"
     return {"status": status,
-            "allowedCoins": p.allowed_coins if p and active else grant_coins(),
+            "allowedCoins": p.allowed_coins if p and active else grant_coins(user.key),
             "maxPerTradeUsd": usd(p.max_per_trade_cents) if p and active else None,
             "maxPerDayUsd": usd(p.max_per_day_cents) if p and active else None,
             "grantedAt": iso(p.granted_at) if p else None, "expiresAt": iso(p.expires_at) if p else None,
@@ -62,6 +71,11 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
           max_per_day_cents: int | None = None) -> Permission:
     """Turns the permission on for 90 days. A cap left out (None) is no cap, even when the user set limits (trades
     stop at the limits anyway). A cap is never above the user's own limit. Does not commit."""
+    real = accounts.is_real(user.key)
+    if real:  # never above Osprey's own caps for real money; one left out is that cap
+        real_trade, _total, real_day = real_gate.caps_cents()
+        max_per_trade_cents = min(max_per_trade_cents or real_trade, real_trade)
+        max_per_day_cents = min(max_per_day_cents or real_day, real_day)
     trade = _cap(max_per_trade_cents, user.max_per_trade_cents)
     day = _cap(max_per_day_cents, user.max_per_day_cents)
     if (trade is not None and trade < MIN_ORDER_CENTS) or (trade is not None and day is not None and day < trade):
@@ -70,14 +84,20 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     if p is None:
         p = Permission(user_key=user.key)
         session.add(p)
-    coins = grant_coins()
+    coins = grant_coins(user.key)
     p.status, p.allowed_coins, p.max_per_trade_cents, p.max_per_day_cents = "active", coins, trade, day
     p.granted_at, p.expires_at, p.revoked_at, p.reminded_at = now, now + timedelta(days=DAYS), None, None
+    ends = f"Ends on {p.expires_at.day} {p.expires_at:%b %Y}."
+    if real:
+        s = get_settings()
+        detail = (f"Real money. Swaps only, through 0x on Base, in {', '.join(coins)}; {_caps_text(trade, day)}. "
+                  f"Osprey's key ({s.privy_auth_key_id}) signs them within its Privy policy ({s.privy_policy_id}), "
+                  f"which never lets money be sent out of your wallet. {ends}")
+    else:
+        detail = (f"Swaps only, in {', '.join(coins)}; {_caps_text(trade, day)}. "
+                  f"Money can never leave your wallet. {ends} Pretend version.")
     ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,
-                     title="Auto-trading permission turned on",
-                     detail=f"Swaps only, in {', '.join(coins)}; {_caps_text(trade, day)}. "
-                            f"Money can never leave your wallet. Ends on {p.expires_at.day} {p.expires_at:%b %Y}. "
-                            "Pretend version.")
+                     title="Auto-trading permission turned on", detail=detail)
     return p
 
 

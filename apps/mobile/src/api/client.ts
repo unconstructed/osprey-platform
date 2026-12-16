@@ -15,9 +15,11 @@ import type {
   PriceHistory,
   PriceRange,
   Prices,
+  RealCryptoStatus,
   RealMoney,
   RealMoneyRequest,
   RealMoneyStatus,
+  RealTradeResponse,
   RecurringBuy,
   StockRecurringBuy,
   RiskLevel,
@@ -54,8 +56,9 @@ import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
 // The Osprey API (docs/alpha-spec.md, section 12): one typed function per endpoint. Every request carries this
-// device's id; on the web, when logged in with Privy, also the Privy access token. Failures throw ApiError, whose
-// message is written for the customer and can be shown as is.
+// device's id; on the web, when logged in with Privy, also the Privy access token; in REAL MONEY mode (the owner
+// only) also the book header, from one place (bookHeaders). Failures throw ApiError, whose message is written for the
+// customer and can be shown as is.
 
 /** A failed request. `status` 0 means the API was never reached. */
 export class ApiError extends Error {
@@ -129,6 +132,53 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Which book: Demo (and Live) is the person's own account; 'real' is the owner's real money for crypto (REAL MONEY
+// mode, the owner only), which the server keeps as its own book (realcrypto/gate.py) behind the X-Osprey-Book: real
+// header. The header goes only to the routes the server allows on it (main.REAL_ROUTES). Stocks keep their own
+// accounts in both modes (the stock account says whether it is real or paper), so they never get it. Anything else
+// (the pretend bank, dev tools) is refused here, before it is sent, so a REAL MONEY screen never shows Demo numbers.
+
+export type Book = 'demo' | 'real';
+export const BOOK_HEADER = 'X-Osprey-Book';
+/** The first path segment of every route the real book may use (services/api main.REAL_ROUTES). */
+export const REAL_PATHS: ReadonlySet<string> = new Set([
+  'health', 'me', 'risk-levels', 'prices', 'account', 'trades', 'activity', 'inbox', 'tax-export.csv', 'strategies',
+  'subscriptions', 'approvals', 'permission', 'rules', 'recurring', 'real-money',
+]);
+/** Routes with their own account in both modes: stocks (the owner's real-money stocks are on the Privy login). */
+export const OWN_ACCOUNT_PATHS: ReadonlySet<string> = new Set(['stocks', 'brokers']);
+export const NOT_ON_REAL_MONEY = "That isn't part of real money. Switch to Demo for it.";
+
+/** The book's headers for `path` (as passed to request, '/account?x=1'). Throws for a route the real book can't use. */
+export function bookHeaders(book: Book, path: string): Record<string, string> {
+  if (book === 'demo') return {};
+  const first = path.replace(/^\/+/, '').split(/[/?]/, 1)[0];
+  if (REAL_PATHS.has(first)) return { [BOOK_HEADER]: 'real' };
+  if (OWN_ACCOUNT_PATHS.has(first)) return {};
+  throw new ApiError(403, 'not_on_real_money', NOT_ON_REAL_MONEY);
+}
+
+let book: Book = 'demo';
+
+/** Set by the session (through hooks.switchBook) when the mode changes. */
+export function setBook(next: Book): void {
+  book = next;
+}
+export function currentBook(): Book {
+  return book;
+}
+/** Runs `fn` with `b` as the book of every request it starts at once (a request reads the book before it waits). */
+export function inBook<T>(b: Book, fn: () => T): T {
+  const before = book;
+  book = b;
+  try {
+    return fn();
+  } finally {
+    book = before;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Requests.
 
 /** The ApiError for a failed response: the API's {"error": {code, message}}, or a plain message if it has none. */
@@ -150,15 +200,17 @@ export function toApiError(e: unknown): ApiError {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-async function send(method: Method, path: string, body?: unknown): Promise<Response> {
+async function send(method: Method, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<Response> {
+  // Read before the first wait, so the request keeps the book it was started in.
+  const forBook = bookHeaders(book, path);
   if (!API_BASE) throw new ApiError(0, 'no_server', NO_SERVER);
-  const headers: Record<string, string> = { Accept: 'application/json', 'X-Device-Id': await getDeviceId() };
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Device-Id': await getDeviceId(), ...forBook };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = tokenGetter ? await tokenGetter().catch(() => null) : null;
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -179,9 +231,9 @@ async function send(method: Method, path: string, body?: unknown): Promise<Respo
   return res;
 }
 
-/** One JSON request. Throws ApiError. */
-export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  const res = await send(method, path, body);
+/** One JSON request. Throws ApiError. `timeoutMs`: longer for a request the server takes long to answer. */
+export async function request<T>(method: Method, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
+  const res = await send(method, path, body, timeoutMs);
   try {
     return (await res.json()) as T;
   } catch {
@@ -247,6 +299,9 @@ export const getPriceHistory = (coin: TradeCoin, range: PriceRange) => request<P
 
 /** A hand trade in the free pool. `all: true` on a sell sells everything held. */
 export const trade = (order: TradeRequest) => request<TradeResponse>('POST', '/trades', order);
+/** A hand swap on the real book: queued, then sent to Base by the server (follow it in GET /real-money). Needs a new
+ * UUID `idempotencyKey` per Review; the same key again answers the same swap. */
+export const realTrade = (order: TradeRequest & { idempotencyKey: string }) => request<RealTradeResponse>('POST', '/trades', order);
 
 // Stocks: Demo stocks on an Alpaca paper account (its own cash, separate from crypto Demo's).
 export const getMarketHours = () => request<MarketHours>('GET', '/stocks/market');
@@ -268,6 +323,13 @@ export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/
 export const getRealMoney = () => request<RealMoney>('GET', '/stocks/real-money');
 /** Turns it on (confirm must be exactly "REAL MONEY") or off. Off stops the real-money mixes, rules and recurring buys. */
 export const setRealMoney = (body: RealMoneyRequest) => request<RealMoneyStatus>('POST', '/stocks/real-money', body);
+/** Real money for crypto: on the real book its switch, caps, wallet and swaps; elsewhere { allowed, crypto: null }. */
+export const getRealCrypto = () => request<RealCryptoStatus>('GET', '/real-money');
+/** Turns real money for crypto on (confirm exactly "REAL MONEY"; the server checks the wallet and Osprey's key) or off. */
+/** Turning on checks the wallet and Osprey's key on Base and at Privy first, which can take a while: up to 90 s. */
+export const REAL_CRYPTO_TIMEOUT_MS = 90_000;
+export const setRealCrypto = (body: RealMoneyRequest) =>
+  request<RealCryptoStatus>('POST', '/real-money/crypto', body, body.on ? REAL_CRYPTO_TIMEOUT_MS : undefined);
 
 // Your stock level and access (docs/stocks-plan.md section 4). Stocks only; these work without the Alpaca key.
 /** The quiz, the five levels for stocks and the three access tiers: the same for everyone. */
@@ -386,6 +448,8 @@ export async function getTaxExportCsv(): Promise<string> {
   return res.text();
 }
 export const TAX_EXPORT_FILENAME = 'osprey-pretend-trades.csv';
+/** The real book's file (headed "Real money on Base mainnet"). */
+export const REAL_TAX_EXPORT_FILENAME = 'osprey-real-trades.csv';
 
 // Developer tools: only when Me.devTools is true (the API has DEV_TOOLS=1).
 /** A fake engine signal, sent to every default-settings subscriber of the strategy. */
