@@ -44,11 +44,20 @@ OWN = {  # an own mix with the drop guard on, cash left over and a tight band
     "dropGuardPct": 12,
     "bandPct": 10,
 }
-# The Osprey mixes as version 1 ran them, trend switch on (100/75/50/25/0): version 2 turned it off, but running v1
-# mixes and own mixes still use it, so the engine stays checked on it. Version 2 is these with protectPct 0.
-V1_PROTECT = {"stocks-cash-first": 100, "stocks-steady": 75, "stocks-balanced": 50, "stocks-bold": 25}
+# The Osprey mixes as version 1 ran them: placeholder shares, the trend switch on, the monthly rebalance and the 25%
+# drift band. Running v1 and v2 mixes and own mixes still trade this way, so the engine stays checked on it. And
+# version 3, the lab's mixes: checked once a month, traded back past 5 points.
+V1 = {
+    "stocks-cash-first": ((("SPY", 21), ("VXUS", 9), ("BND", 50), ("BIL", 20)), 100),
+    "stocks-steady": ((("SPY", 35), ("VXUS", 15), ("BND", 40), ("BIL", 10)), 75),
+    "stocks-balanced": ((("SPY", 49), ("VXUS", 21), ("BND", 25), ("BIL", 5)), 50),
+    "stocks-bold": ((("SPY", 60), ("VXUS", 25), ("BND", 10), ("BIL", 5)), 25),
+    "stocks-explorer": ((("SPY", 66), ("VXUS", 29), ("BIL", 5)), 0),
+}
 CASES = {
-    **{m.slug: m.settings | {"protectPct": V1_PROTECT.get(m.slug, 0)} for m in stock_mix.STOCK_MIXES},
+    **{slug: {"holdings": [{"symbol": s, "pct": p} for s, p in h], "protectPct": protect, "dropGuardPct": 0,
+              "bandPct": 25} for slug, (h, protect) in V1.items()},
+    **{f"{m.slug}-v3": m.settings for m in stock_mix.STOCK_MIXES},
     "own-with-drop-guard": OWN,
 }
 
@@ -178,6 +187,10 @@ def test_the_fixture_has_falls_that_move_the_mixes() -> None:
         assert sum(r.startswith("Monthly rebalance") for r in steady) > 60
     explorer = [r for _, _, r in decisions["stocks-explorer"]]
     assert not any("200-day" in r for r in explorer)  # no gain protection
+    for m in stock_mix.STOCK_MIXES:  # version 3: a start, then only monthly checks past 5 points, rare
+        v3 = [r for _, _, r in decisions[f"{m.slug}-v3"]]
+        assert v3[0].startswith("Starting position") and all(r.startswith("Monthly check: ") for r in v3[1:])
+        assert len(v3) <= 15  # 10 years
     spy = [b.close for b in load_daily()["SPY"]]
     worst = max(1 - min(spy[i:]) / max(spy[: i + 1]) for i in range(0, len(spy), 20))
     assert 0.45 < worst < 0.7 and all(math.isfinite(x) for x in spy)

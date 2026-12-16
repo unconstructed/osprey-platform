@@ -29,7 +29,7 @@ import { StocksOff } from '../trade/StocksPanel';
 import { stocksAreOff } from '../trade/stocks';
 import { ruleBuys } from './logic';
 import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
-import { mixForLevel, PLACEHOLDER_NOTE, runStatusText, splitPreview, splitText } from './stockMixes';
+import { mixForLevel, PAST_NOTE, PLACEHOLDER_NOTE, runStatusText, splitPreview, splitText, worstDropLine } from './stockMixes';
 import { ruleRowValue, ruleStatusText } from './stockRules';
 import { AFTER_RULE_CHANGE } from './StockRuleNewScreen';
 
@@ -128,12 +128,13 @@ export function StockStrategiesPanel() {
                     key={m.slug}
                     first={i === 0}
                     label={m.name}
-                    detail={splitText(m.holdings)}
+                    detail={worstDropLine(m.history) ?? splitText(m.holdings)}
                     right={<LevelTag level={m.level} />}
                     onPress={() => nav.push({ name: 'stockMix', slug: m.slug })}
                   />
                 ))}
               </Card>
+              {list.some((m) => m.history) ? <Text style={[text.fine, shared.gap8]}>{PAST_NOTE}</Text> : null}
               {list.some((m) => m.placeholder) ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
             </>
           )}
@@ -261,6 +262,12 @@ function SuggestedCard({ mix, onOpen }: { mix: StockMix; onOpen: () => void }) {
         <Text style={[text.heading, shared.gap8]}>{mix.name}</Text>
         <Text style={[text.body, shared.gap4]}>{mix.summary}</Text>
         <MixBar preview={split} tints={split.tints} style={shared.gap16} />
+        {worstDropLine(mix.history) ? (
+          <>
+            <Text style={[text.body, shared.gap8]}>{worstDropLine(mix.history)}</Text>
+            <Text style={[text.fine, shared.gap4]}>{PAST_NOTE}</Text>
+          </>
+        ) : null}
         <Button label={`See ${mix.name}`} variant="secondary" onPress={onOpen} style={shared.gap16} />
       </View>
     </Card>

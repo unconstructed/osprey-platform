@@ -1,8 +1,7 @@
 """Stock mixes: index funds (or, in your own mix, any funds and stocks) in set shares, on daily closes.
 
-Five ready-made Osprey mixes, one per risk level, and Your own stock mix. Stand-ins for the alpha, not lab
-strategies: every number here is a placeholder until the lab's study of stock mixes (S3). Pure Python, no I/O. Kept
-apart from the crypto strategies: STOCK_MIXES is never in `ALL`.
+Five ready-made Osprey mixes, one per risk level, sized by the lab (unconstructed/osprey research/stock-mixes), and
+Your own stock mix. Pure Python, no I/O. Kept apart from the crypto strategies: STOCK_MIXES is never in `ALL`.
 
 Once a session (the API asks after the market opens) decide() looks at the mix's book as it stood at the last close
 and the S&P 500 fund's daily closes, and returns new targets or None. It reads the book's real weights, so a skipped,
@@ -10,7 +9,9 @@ expired or part-filled rebalance shows up next session as drift; the API never e
 targets into orders (sells first, then buys); the API and the history test share it.
 
 Settings (JSON, camelCase): {"holdings": [{"symbol": "SPY", "pct": 35}, ...], "protectPct": 75, "dropGuardPct": 0,
-"bandPct": 25}. Holdings are whole percents of the money; the rest is cash.
+"bandPct": 25, "bandPoints": 0}. Holdings are whole percents of the money; the rest is cash. bandPoints 0 is the
+monthly rebalance plus the bandPct drift band; above 0 (Osprey's mixes, the lab's rule) the mix is checked once a
+month and trades back only when a holding is more than that many points off its share.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ PROTECT_CHOICES = (0, 25, 50, 75, 100)  # gain protection: none, a quarter, half
 GUARD_RANGE = (5, 50)  # drop guard, or 0 for off
 DEFAULT_GUARD_PCT = 15  # the builder's pick when the customer turns the drop guard on
 BAND_RANGE = (5, 50)
+POINTS_RANGE = (1, 50)  # bandPoints, or 0 for the monthly rebalance and the drift band
 DEFAULT_BAND_PCT = 25
 LOSS_LIMIT_RANGE = (5, 95)
 OWN_LOSS_LIMIT_PCT = 20  # your own stock mix's default loss limit
@@ -54,6 +56,34 @@ def part_of(symbol: str) -> Part:
     return "bonds" if symbol in BONDS else "tbills" if symbol in TBILLS else "stocks"
 
 
+# The lab's S&P 500 stand-in (all US stocks) over the same years: its fall in each listed drop, and its yearly return.
+SP500_FALLS = {"2000-02": 49.2, "2008-09": 54.6, "2020": 34.2, "2022": 25.5}
+SP500_RETURN_PCT = 11.0
+HISTORY_YEARS = ("1990", "2026")
+
+
+@dataclass(frozen=True, slots=True)
+class MixHistory:
+    """A mix's past, from the lab's runs on stand-in funds (1990-07 to 2026-10, costs on): falls from a high, in %,
+    in each drop of SP500_FALLS; its worst real fall; the bad stretch (the worst fall in 1 of 20 simulated
+    histories); its yearly return after costs; and how often it traded."""
+
+    falls: tuple[float, float, float, float]  # 2000-02, 2008-09, 2020, 2022
+    worst_fall_pct: float
+    bad_stretch_pct: float
+    return_pct: float
+    trades_per_year: float
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "from": HISTORY_YEARS[0], "to": HISTORY_YEARS[1],
+            "falls": [{"name": n, "pct": p, "sp500Pct": sp} for (n, sp), p in zip(SP500_FALLS.items(), self.falls,
+                                                                                  strict=True)],
+            "worstFallPct": self.worst_fall_pct, "badStretchPct": self.bad_stretch_pct, "returnPct": self.return_pct,
+            "sp500ReturnPct": SP500_RETURN_PCT, "tradesPerYear": self.trades_per_year,
+        }
+
+
 @dataclass(frozen=True, slots=True)
 class StockMixSpec:
     slug: str
@@ -67,14 +97,18 @@ class StockMixSpec:
     loss_limit_pct: int  # pauses the mix when it falls this far from its high; nothing is sold
     drop_guard_pct: int = 0
     band_pct: int = DEFAULT_BAND_PCT
-    version: int = 2  # 2 (2026-12-15): gain protection off; 1 had the trend switch on
+    band_points: int = 0
+    # 3 (2026-12-16): the lab's shares and rebalance rule. 2 (2026-12-15): gain protection off, placeholder shares.
+    # 1: placeholder shares with the trend switch on.
+    version: int = 3
     benchmark: str = BENCHMARK
-    placeholder: bool = True
+    placeholder: bool = False
+    history: MixHistory | None = None
 
     @property
     def settings(self) -> dict[str, Any]:
         return {"holdings": [{"symbol": s, "pct": p} for s, p in self.holdings], "protectPct": self.protect_pct,
-                "dropGuardPct": self.drop_guard_pct, "bandPct": self.band_pct}
+                "dropGuardPct": self.drop_guard_pct, "bandPct": self.band_pct, "bandPoints": self.band_points}
 
     def to_json(self) -> dict[str, Any]:
         """The API's `StockMix` (camelCase), but each holding's `name`, which comes from the broker."""
@@ -91,6 +125,7 @@ class StockMixSpec:
             "settings": self.settings,
             "lossLimitPct": self.loss_limit_pct,
             "placeholder": self.placeholder,
+            "history": self.history.to_json() if self.history else None,
         }
 
 
@@ -102,53 +137,79 @@ def _how(band_pct: int = DEFAULT_BAND_PCT) -> tuple[str, ...]:
     )
 
 
+LAB_POINTS = 5  # the lab's rule: checked once a month, traded back only when a fund is more than 5 points off
+
+
+def _how_lab(points: int = LAB_POINTS) -> tuple[str, ...]:
+    return (
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        f"Checked once a month: when a fund is more than {points} points off its share, every fund trades back to its "
+        "share, about 30 minutes after the market opens. In the past that was under once a year.",
+    )
+
+
 FALLS = "Stock funds can fall a lot, and the stocks part falls with them."
 BOND_FALLS = "Bond funds can fall too, mostly when interest rates rise."
-REBALANCE = "Rebalancing sells some of what rose and buys some of what fell."
+BOTH_FELL = "In 2022 stocks and bonds fell together, so bonds didn't soften the fall."
 PLAIN = ("Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall "
          "less.")
+PAST = "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
 
-# Plain mixes (owner, 2026-12-15): fixed shares, rebalanced; no gain protection. The lab tested the trend switch and
-# drop guards on 1976-2026 data and none passed (unconstructed/osprey research/*-stocks RESULTS.md), so a calmer
-# level is the protection. Version 2: version 1 had the trend switch on (protect_pct 100/75/50/25/0).
-# PLACEHOLDER shares until the lab's sizing lands: plan section 5's stocks / bonds / T-bills parts, the stocks part
-# about 70/30 US/world, no satellite. Loss limits: the lab's stock drawdown budgets (placeholders).
+# The lab's plain mixes (research/stock-mixes, lab commit 776b5ca; exports/stock-mixes/mixes_intl.yaml and
+# RESULTS.md table A), owner 2026-12-16: for each level, the highest yearly return whose bad stretch fits the
+# level's loss budget (10/20/30/40/50%, placeholders, kept as the loss limits). US stocks : world stocks is 70 : 30.
 STOCK_MIXES: tuple[StockMixSpec, ...] = (
     StockMixSpec(
         slug="stocks-cash-first", name="Cash-first mix", level="cash-first",
-        summary="Mostly bonds and T-bills, with a small part in US and world stock funds.",
-        how_it_works=_how(),
-        risks=("The small stocks part can still fall a lot. Most of the money is in bonds and T-bills, which fall "
-               "less.", BOND_FALLS, "With so little in stocks, it also gains little when stocks rise.", PLAIN),
-        holdings=(("SPY", 21), ("VXUS", 9), ("BND", 50), ("BIL", 20)), protect_pct=0, loss_limit_pct=10,
+        summary="Mostly T-bills and bonds, with a small part in US and world stock funds.",
+        how_it_works=_how_lab(),
+        risks=("The small stocks part can still fall a lot. Most of the money is in T-bills and bonds, which fall "
+               "less.", BOND_FALLS, "With so little in stocks, it also gains little when stocks rise.", PLAIN, PAST),
+        holdings=(("SPY", 7), ("VXUS", 3), ("BND", 30), ("BIL", 60)), protect_pct=0, loss_limit_pct=10,
+        band_points=LAB_POINTS,
+        history=MixHistory(falls=(2.3, 4.5, 4.0, 8.2), worst_fall_pct=8.5, bad_stretch_pct=8.9, return_pct=4.3,
+                           trades_per_year=0.2),
     ),
     StockMixSpec(
         slug="stocks-steady", name="Steady mix", level="steady",
-        summary="A calm mix of stock funds, bonds and T-bills, half of it in stocks.",
-        how_it_works=_how(),
-        risks=(FALLS, BOND_FALLS, REBALANCE, PLAIN),
-        holdings=(("SPY", 35), ("VXUS", 15), ("BND", 40), ("BIL", 10)), protect_pct=0, loss_limit_pct=20,
+        summary="A calm mix: under a third in stock funds, the rest in bonds and T-bills.",
+        how_it_works=_how_lab(),
+        risks=(FALLS, BOND_FALLS, BOTH_FELL, PLAIN, PAST),
+        holdings=(("SPY", 21), ("VXUS", 9), ("BND", 40), ("BIL", 30)), protect_pct=0, loss_limit_pct=20,
+        band_points=LAB_POINTS,
+        history=MixHistory(falls=(6.0, 14.3, 8.6, 15.3), worst_fall_pct=15.7, bad_stretch_pct=19.5, return_pct=6.2,
+                           trades_per_year=0.4),
     ),
     StockMixSpec(
         slug="stocks-balanced", name="Balanced mix", level="balanced",
-        summary="Most of it in US and world stock funds, the rest in bonds and T-bills.",
-        how_it_works=_how(),
-        risks=(FALLS, BOND_FALLS, REBALANCE, PLAIN),
-        holdings=(("SPY", 49), ("VXUS", 21), ("BND", 25), ("BIL", 5)), protect_pct=0, loss_limit_pct=30,
+        summary="Four parts in US and world stock funds to six in bonds.",
+        how_it_works=_how_lab(),
+        risks=(FALLS, "With most of it in bonds, it falls hard when bonds and stocks fall together.", BOTH_FELL, PLAIN,
+               PAST),
+        holdings=(("SPY", 28), ("VXUS", 12), ("BND", 60)), protect_pct=0, loss_limit_pct=30,
+        band_points=LAB_POINTS,
+        history=MixHistory(falls=(9.2, 18.4, 10.2, 21.3), worst_fall_pct=21.9, bad_stretch_pct=26.9, return_pct=7.4,
+                           trades_per_year=0.7),
     ),
     StockMixSpec(
         slug="stocks-bold", name="Bold mix", level="bold",
-        summary="Mostly US and world stock funds, with a little in bonds and T-bills.",
-        how_it_works=_how(),
-        risks=(FALLS, "With most of it in stocks, a big fall hits most of the mix.", REBALANCE, PLAIN),
-        holdings=(("SPY", 60), ("VXUS", 25), ("BND", 10), ("BIL", 5)), protect_pct=0, loss_limit_pct=40,
+        summary="Six parts in US and world stock funds to four in bonds.",
+        how_it_works=_how_lab(),
+        risks=(FALLS, "With most of it in stocks, a big fall hits most of the mix.", BOTH_FELL, PLAIN, PAST),
+        holdings=(("SPY", 42), ("VXUS", 18), ("BND", 40)), protect_pct=0, loss_limit_pct=40,
+        band_points=LAB_POINTS,
+        history=MixHistory(falls=(22.1, 31.6, 17.2, 22.5), worst_fall_pct=31.6, bad_stretch_pct=37.9, return_pct=8.3,
+                           trades_per_year=0.7),
     ),
     StockMixSpec(
         slug="stocks-explorer", name="Explorer mix", level="explorer",
-        summary="Almost all in US and world stock funds, for the most growth.",
-        how_it_works=_how(),
-        risks=(FALLS, "With almost all of it in stocks, a big fall hits almost all of the mix.", REBALANCE, PLAIN),
-        holdings=(("SPY", 66), ("VXUS", 29), ("BIL", 5)), protect_pct=0, loss_limit_pct=50,
+        summary="Seven parts in US and world stock funds to three in bonds, for the most growth.",
+        how_it_works=_how_lab(),
+        risks=(FALLS, "With 70% in stocks, a big fall hits most of the mix.", BOTH_FELL, PLAIN, PAST),
+        holdings=(("SPY", 49), ("VXUS", 21), ("BND", 30)), protect_pct=0, loss_limit_pct=50,
+        band_points=LAB_POINTS,
+        history=MixHistory(falls=(29.8, 38.4, 21.3, 23.5), worst_fall_pct=38.4, bad_stretch_pct=44.8, return_pct=8.8,
+                           trades_per_year=0.6),
     ),
 )
 
@@ -170,12 +231,13 @@ def _whole(value: Any) -> int | None:
     return None
 
 
-SETTING_KEYS = ("holdings", "protectPct", "dropGuardPct", "bandPct")
+SETTING_KEYS = ("holdings", "protectPct", "dropGuardPct", "bandPct", "bandPoints")
 
 
 def validate_stock_settings(settings: Mapping[str, Any] | None,
                             can_trade: Callable[[str], bool] | None = None) -> dict[str, Any]:
-    """Every setting, checked and with defaults filled in (no gain protection, no drop guard, a 25% band). Symbols
+    """Every setting, checked and with defaults filled in (no gain protection, no drop guard, a 25% band, no points
+    band: the monthly rebalance). Symbols
     are upper-cased. `can_trade`, when given, says whether the broker offers a symbol. Raises ValueError with a
     message for the customer."""
     settings = settings or {}
@@ -213,9 +275,12 @@ def validate_stock_settings(settings: Mapping[str, Any] | None,
     band = _whole(settings.get("bandPct", DEFAULT_BAND_PCT))
     if band is None or not BAND_RANGE[0] <= band <= BAND_RANGE[1]:
         raise ValueError(f"The drift band is a whole percent from {BAND_RANGE[0]} to {BAND_RANGE[1]}.")
+    points = _whole(settings.get("bandPoints", 0))
+    if points is None or not (points == 0 or POINTS_RANGE[0] <= points <= POINTS_RANGE[1]):
+        raise ValueError(f"The points band is off or a whole number from {POINTS_RANGE[0]} to {POINTS_RANGE[1]}.")
     if guard and not protect:
         raise ValueError("Pick how much gain protection moves first.")
-    return {"holdings": out, "protectPct": protect, "dropGuardPct": guard, "bandPct": band}
+    return {"holdings": out, "protectPct": protect, "dropGuardPct": guard, "bandPct": band, "bandPoints": points}
 
 
 def validate_loss_limit(value: Any) -> int:
@@ -287,6 +352,20 @@ def _drift(targets: Mapping[str, float], held: Mapping[str, float], value: float
     return sym, held.get(sym, 0.0), targets.get(sym, 0.0)
 
 
+def _off_by_points(targets: Mapping[str, float], held: Mapping[str, float],
+                   points: int) -> tuple[str, float, float] | None:
+    """The holding furthest off its share, as (symbol, now, target), when it is more than `points` points off."""
+    worst: tuple[float, str] | None = None
+    for sym in {*targets, *held} - {"cash"}:
+        off = abs(held.get(sym, 0.0) - targets.get(sym, 0.0))
+        if off > points / 100 and (worst is None or (off, sym) > worst):
+            worst = (off, sym)
+    if worst is None:
+        return None
+    sym = worst[1]
+    return sym, held.get(sym, 0.0), targets.get(sym, 0.0)
+
+
 @dataclass(frozen=True, slots=True)
 class StockDecision:
     """New targets (symbol -> share, 0 to 1; cash is the rest) with one plain-English line, or both None: no trade
@@ -306,8 +385,9 @@ def decide(spy_closes: Sequence[float], settings: Mapping[str, Any], state: Mapp
     USD. `state`: what the last decision returned ({} at the start); it is not changed.
 
     Trades when: the mix starts (or its book still holds nothing); gain protection turns on or off (SPY's close
-    against its 200-session average, or the drop guard); a new month starts; or a holding drifts more than bandPct%
-    of its share from it.
+    against its 200-session average, or the drop guard); and then, with bandPoints 0, a new month starts or a holding
+    drifts more than bandPct% of its share from it; with bandPoints above 0, only at the first decision of a month,
+    when a holding is more than bandPoints points off its share (the lab's month-end check, a session later).
     """
     s = validate_stock_settings(settings)
     protect_pct, guard_pct = s["protectPct"], s["dropGuardPct"]
@@ -353,6 +433,13 @@ def decide(spy_closes: Sequence[float], settings: Mapping[str, Any], state: Mapp
             reason = f"The S&P 500 closed above its 200-day average, so the stocks part moves back: {mix}."
         else:
             reason = f"The mix moves to {mix}."
+    elif s["bandPoints"] > 0:
+        out = _off_by_points(targets, held, s["bandPoints"]) if state.get("month") != month else None
+        if out is None:
+            return StockDecision(None, None, new)
+        sym, now, target = out
+        reason = (f"Monthly check: {sym} is at {pct_text(now)} against its {pct_text(target)}, more than "
+                  f"{s['bandPoints']} points off, so the mix trades back to {mix}.")
     elif state.get("month") != month:
         reason = f"Monthly rebalance: back to {mix}."
     else:

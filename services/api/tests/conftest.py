@@ -272,3 +272,7 @@ def sign_in(env: Env, user: TestClient, code: str = "abc") -> httpx.Response:
     url = user.post("/api/brokers/alpaca/connect").json()["url"]
     state = parse_qs(urlparse(url).query)["state"][0]
     return env.client.get("/api/brokers/alpaca/callback", params={"state": state, "code": code})
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "lab_mixes: see the real Osprey stock mixes (test_stock_mixes.old_mixes)")

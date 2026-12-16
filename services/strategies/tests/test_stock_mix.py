@@ -19,13 +19,17 @@ from osprey_strategies.stock_mix import (
 
 RISK_LEVELS = Path(__file__).parents[3] / "packages/shared/risk-levels.json"
 LEVEL_IDS = [lv["id"] for lv in json.loads(RISK_LEVELS.read_text())]
-# stocks / bonds / T-bills: plan section 5, less the satellite
-PARTS = {"stocks-cash-first": (30, 50, 20), "stocks-steady": (50, 40, 10), "stocks-balanced": (70, 25, 5),
-         "stocks-bold": (85, 10, 5), "stocks-explorer": (95, 0, 5)}
+# stocks / bonds / T-bills: the lab's plain mixes (research/stock-mixes, table A)
+PARTS = {"stocks-cash-first": (10, 30, 60), "stocks-steady": (30, 40, 30), "stocks-balanced": (40, 60, 0),
+         "stocks-bold": (60, 40, 0), "stocks-explorer": (70, 30, 0)}
 UP = [100 + i * 0.1 for i in range(240)]  # SPY rising: every close of the last 40 is above its 200-day average
 DOWN = [*UP, 100.0]  # the last close falls below it
-STEADY = stock_mix_by_slug("stocks-steady").settings
-STEADY_V1 = STEADY | {"protectPct": 75}  # version 1 had the trend switch on; running v1 mixes keep it
+# Steady as version 2 ran it (placeholder shares, the monthly rebalance and the 25% drift band): running v2 mixes and
+# own mixes still trade this way. Version 1 also had the trend switch on.
+STEADY = {"holdings": [{"symbol": "SPY", "pct": 35}, {"symbol": "VXUS", "pct": 15}, {"symbol": "BND", "pct": 40},
+                       {"symbol": "BIL", "pct": 10}], "protectPct": 0, "dropGuardPct": 0, "bandPct": 25}
+STEADY_V1 = STEADY | {"protectPct": 75}
+STEADY_V3 = stock_mix_by_slug("stocks-steady").settings
 BASE = {"SPY": 0.35, "VXUS": 0.15, "BND": 0.4, "BIL": 0.1}
 DEC = date(2026, 12, 1)
 OWN = {"holdings": [{"symbol": "VOO", "pct": 60}, {"symbol": "BND", "pct": 40}], "protectPct": 50,
@@ -36,9 +40,11 @@ def test_five_osprey_mixes_one_per_level_in_plain_index_funds():
     assert [m.slug for m in STOCK_MIXES] == list(PARTS)
     assert [m.level for m in STOCK_MIXES] == LEVEL_IDS
     assert [m.protect_pct for m in STOCK_MIXES] == [0] * 5  # plain mixes: the lab's protection rules failed
+    falls_2008 = [m.history.falls[1] for m in STOCK_MIXES if m.history]
+    assert falls_2008 == [4.5, 14.3, 18.4, 31.6, 38.4]  # the lab's 2008-09 falls
     assert [m.loss_limit_pct for m in STOCK_MIXES] == [10, 20, 30, 40, 50]
     for m in STOCK_MIXES:
-        assert stock_mix_by_slug(m.slug) is m and m.placeholder and m.version == 2 and m.benchmark == "SPY"
+        assert stock_mix_by_slug(m.slug) is m and not m.placeholder and m.version == 3 and m.band_points == 5 and m.benchmark == "SPY"
         assert m.drop_guard_pct == 0 and m.band_pct == 25
         assert sum(p for _, p in m.holdings) == 100
         parts = {"stocks": 0, "bonds": 0, "tbills": 0}
@@ -49,17 +55,22 @@ def test_five_osprey_mixes_one_per_level_in_plain_index_funds():
         assert symbols <= {"SPY", "VXUS", "BND", "BIL"} and not symbols & set(COINS)
         assert validate_stock_settings(m.settings) == m.settings
         text = " ".join((m.summary, *m.how_it_works, *m.risks)).lower()
-        assert "the lab" not in text and "placeholder" not in text
+        assert "the lab" not in text and "placeholder" not in text and "promise nothing" in text
     with pytest.raises(KeyError):
         stock_mix_by_slug("own-stocks")
     j = stock_mix_by_slug("stocks-steady").to_json()
     assert set(j) == {"slug", "name", "level", "version", "summary", "howItWorks", "risks", "benchmark", "holdings",
-                      "settings", "lossLimitPct", "placeholder"}
+                      "settings", "lossLimitPct", "placeholder", "history"}
     assert j["name"] == "Steady mix" and j["holdings"][2] == {"symbol": "BND", "pct": 40, "part": "bonds"}
-    assert j["settings"] == {"holdings": [{"symbol": "SPY", "pct": 35}, {"symbol": "VXUS", "pct": 15},
-                                          {"symbol": "BND", "pct": 40}, {"symbol": "BIL", "pct": 10}],
-                             "protectPct": 0, "dropGuardPct": 0, "bandPct": 25}
-    assert j["howItWorks"][1].startswith("Once a month, or when a fund drifts more than 25% from its share")
+    assert j["settings"] == {"holdings": [{"symbol": "SPY", "pct": 21}, {"symbol": "VXUS", "pct": 9},
+                                          {"symbol": "BND", "pct": 40}, {"symbol": "BIL", "pct": 30}],
+                             "protectPct": 0, "dropGuardPct": 0, "bandPct": 25, "bandPoints": 5}
+    assert j["howItWorks"][1].startswith("Checked once a month: when a fund is more than 5 points off its share")
+    assert j["history"] == {
+        "from": "1990", "to": "2026", "worstFallPct": 15.7, "badStretchPct": 19.5, "returnPct": 6.2,
+        "sp500ReturnPct": 11.0, "tradesPerYear": 0.4,
+        "falls": [{"name": "2000-02", "pct": 6.0, "sp500Pct": 49.2}, {"name": "2008-09", "pct": 14.3, "sp500Pct": 54.6},
+                  {"name": "2020", "pct": 8.6, "sp500Pct": 34.2}, {"name": "2022", "pct": 15.3, "sp500Pct": 25.5}]}
     assert not {e.spec.slug for e in ALL} & {m.slug for m in STOCK_MIXES}
 
 
@@ -88,6 +99,8 @@ BAND = "The drift band is a whole percent from 5 to 50."
     (GOOD | {"bandPct": 4}, BAND),
     (GOOD | {"bandPct": 51}, BAND),
     (GOOD | {"dropGuardPct": 15}, "Pick how much gain protection moves first."),
+    (GOOD | {"bandPoints": 51}, "The points band is off or a whole number from 1 to 50."),
+    (GOOD | {"bandPoints": -1}, "The points band is off or a whole number from 1 to 50."),
     (GOOD | {"satellitePct": 10}, 'A stock mix has no setting called "satellitePct".'),
 ])
 def test_bad_settings_get_the_customers_text(settings, text):
@@ -98,7 +111,8 @@ def test_bad_settings_get_the_customers_text(settings, text):
 
 def test_good_settings_are_filled_in_and_the_broker_is_asked():
     assert validate_stock_settings({"holdings": [{"symbol": " brk.b ", "pct": 95.0}]}) == {
-        "holdings": [{"symbol": "BRK.B", "pct": 95}], "protectPct": 0, "dropGuardPct": 0, "bandPct": 25}
+        "holdings": [{"symbol": "BRK.B", "pct": 95}], "protectPct": 0, "dropGuardPct": 0, "bandPct": 25,
+        "bandPoints": 0}
     assert validate_stock_settings(OWN)["dropGuardPct"] == 15
     with pytest.raises(ValueError, match="XYZ can't be traded here."):
         validate_stock_settings({"holdings": [{"symbol": "XYZ", "pct": 10}]}, can_trade=lambda s: s != "XYZ")
@@ -142,6 +156,22 @@ def test_it_starts_then_waits_then_rebalances_each_month_and_on_drift():
     assert d.targets == BASE and d.reason == "Monthly rebalance: back to 35% SPY, 15% VXUS, 40% BND, 10% BIL."
     # a skipped monthly rebalance is not asked again in the same month while the mix is inside its band
     assert again(d, UP, STEADY, BASE, 1000.0, date(2027, 1, 5)).targets is None
+
+
+def test_osprey_mixes_check_once_a_month_and_trade_only_past_5_points():
+    base = {"SPY": 0.21, "VXUS": 0.09, "BND": 0.4, "BIL": 0.3}
+    d = decide(UP, STEADY_V3, {}, {}, 1000.0, DEC)
+    assert d.targets == base and d.reason == "Starting position: 21% SPY, 9% VXUS, 40% BND, 30% BIL."
+    far = {"SPY": 0.27, "VXUS": 0.09, "BND": 0.36, "BIL": 0.28}  # SPY 6 points over: but not a new month
+    assert again(d, UP, STEADY_V3, far, 1000.0, DEC + timedelta(1)).targets is None
+    d = again(d, UP, STEADY_V3, base, 1000.0, DEC + timedelta(1))
+    near = {"SPY": 0.25, "VXUS": 0.09, "BND": 0.37, "BIL": 0.29}  # 4 points at most: no trade at the monthly check
+    assert again(d, UP, STEADY_V3, near, 1000.0, date(2027, 1, 4)).targets is None
+    d = again(d, UP, STEADY_V3, far, 1000.0, date(2027, 1, 4))
+    assert d.targets == base and d.reason == ("Monthly check: SPY is at 27% against its 21%, more than 5 points off, "
+                                              "so the mix trades back to 21% SPY, 9% VXUS, 40% BND, 30% BIL.")
+    # checked once: the rest of January doesn't trade, however far it drifts; nor does a fall below the average
+    assert again(d, DOWN, STEADY_V3, far, 900.0, date(2027, 1, 5)).targets is None
 
 
 def test_a_book_that_holds_nothing_yet_starts_rather_than_drifts():
@@ -290,4 +320,8 @@ def test_a_book_follows_its_decisions_on_random_markets(settings):
                 cash -= leg.usd
             assert cash >= -1e-6
     assert reasons[0].startswith("Starting position: ")
-    assert sum(r.startswith("Monthly rebalance") for r in reasons) >= 10
+    if settings.get("bandPoints"):  # the lab's rule: checked monthly, trades only past 5 points, so rarely
+        assert not any(r.startswith(("Monthly rebalance", "The S&P 500")) or "drifted" in r for r in reasons)
+        assert all(r.startswith(("Starting position: ", "Monthly check: ")) for r in reasons)
+    else:
+        assert sum(r.startswith("Monthly rebalance") for r in reasons) >= 10

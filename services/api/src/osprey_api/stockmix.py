@@ -165,6 +165,8 @@ def short_why(why: str) -> str:
         return "starting position"
     if why.startswith("Monthly rebalance"):
         return "monthly rebalance"
+    if why.startswith("Monthly check"):
+        return "monthly check"
     if " drifted to " in why:
         return "rebalance after a drift"
     if "drop guard lets go" in why:

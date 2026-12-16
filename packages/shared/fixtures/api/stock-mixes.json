@@ -4,17 +4,120 @@
       "slug": "stocks-cash-first",
       "name": "Cash-first mix",
       "level": "cash-first",
-      "version": 2,
-      "summary": "Mostly bonds and T-bills, with a small part in US and world stock funds.",
+      "version": 3,
+      "summary": "Mostly T-bills and bonds, with a small part in US and world stock funds.",
       "howItWorks": [
-        "Index funds for US and world stocks, bonds and T-bills.",
-        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        "Checked once a month: when a fund is more than 5 points off its share, every fund trades back to its share, about 30 minutes after the market opens. In the past that was under once a year."
       ],
       "risks": [
-        "The small stocks part can still fall a lot. Most of the money is in bonds and T-bills, which fall less.",
+        "The small stocks part can still fall a lot. Most of the money is in T-bills and bonds, which fall less.",
         "Bond funds can fall too, mostly when interest rates rise.",
         "With so little in stocks, it also gains little when stocks rise.",
-        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less.",
+        "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 7,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 3,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 30,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        },
+        {
+          "symbol": "BIL",
+          "pct": 60,
+          "part": "tbills",
+          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 7
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 3
+          },
+          {
+            "symbol": "BND",
+            "pct": 30
+          },
+          {
+            "symbol": "BIL",
+            "pct": 60
+          }
+        ],
+        "protectPct": 0,
+        "dropGuardPct": 0,
+        "bandPct": 25,
+        "bandPoints": 5
+      },
+      "lossLimitPct": 10,
+      "placeholder": false,
+      "history": {
+        "from": "1990",
+        "to": "2026",
+        "falls": [
+          {
+            "name": "2000-02",
+            "pct": 2.3,
+            "sp500Pct": 49.2
+          },
+          {
+            "name": "2008-09",
+            "pct": 4.5,
+            "sp500Pct": 54.6
+          },
+          {
+            "name": "2020",
+            "pct": 4.0,
+            "sp500Pct": 34.2
+          },
+          {
+            "name": "2022",
+            "pct": 8.2,
+            "sp500Pct": 25.5
+          }
+        ],
+        "worstFallPct": 8.5,
+        "badStretchPct": 8.9,
+        "returnPct": 4.3,
+        "sp500ReturnPct": 11.0,
+        "tradesPerYear": 0.2
+      }
+    },
+    {
+      "slug": "stocks-steady",
+      "name": "Steady mix",
+      "level": "steady",
+      "version": 3,
+      "summary": "A calm mix: under a third in stock funds, the rest in bonds and T-bills.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        "Checked once a month: when a fund is more than 5 points off its share, every fund trades back to its share, about 30 minutes after the market opens. In the past that was under once a year."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "Bond funds can fall too, mostly when interest rates rise.",
+        "In 2022 stocks and bonds fell together, so bonds didn't soften the fall.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less.",
+        "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -32,13 +135,13 @@
         },
         {
           "symbol": "BND",
-          "pct": 50,
+          "pct": 40,
           "part": "bonds",
           "name": "Vanguard Total Bond Market ETF"
         },
         {
           "symbol": "BIL",
-          "pct": 20,
+          "pct": 30,
           "part": "tbills",
           "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
         }
@@ -55,47 +158,172 @@
           },
           {
             "symbol": "BND",
-            "pct": 50
+            "pct": 40
           },
           {
             "symbol": "BIL",
-            "pct": 20
+            "pct": 30
           }
         ],
         "protectPct": 0,
         "dropGuardPct": 0,
-        "bandPct": 25
+        "bandPct": 25,
+        "bandPoints": 5
       },
-      "lossLimitPct": 10,
-      "placeholder": true
+      "lossLimitPct": 20,
+      "placeholder": false,
+      "history": {
+        "from": "1990",
+        "to": "2026",
+        "falls": [
+          {
+            "name": "2000-02",
+            "pct": 6.0,
+            "sp500Pct": 49.2
+          },
+          {
+            "name": "2008-09",
+            "pct": 14.3,
+            "sp500Pct": 54.6
+          },
+          {
+            "name": "2020",
+            "pct": 8.6,
+            "sp500Pct": 34.2
+          },
+          {
+            "name": "2022",
+            "pct": 15.3,
+            "sp500Pct": 25.5
+          }
+        ],
+        "worstFallPct": 15.7,
+        "badStretchPct": 19.5,
+        "returnPct": 6.2,
+        "sp500ReturnPct": 11.0,
+        "tradesPerYear": 0.4
+      }
     },
     {
-      "slug": "stocks-steady",
-      "name": "Steady mix",
-      "level": "steady",
-      "version": 2,
-      "summary": "A calm mix of stock funds, bonds and T-bills, half of it in stocks.",
+      "slug": "stocks-balanced",
+      "name": "Balanced mix",
+      "level": "balanced",
+      "version": 3,
+      "summary": "Four parts in US and world stock funds to six in bonds.",
       "howItWorks": [
-        "Index funds for US and world stocks, bonds and T-bills.",
-        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        "Checked once a month: when a fund is more than 5 points off its share, every fund trades back to its share, about 30 minutes after the market opens. In the past that was under once a year."
       ],
       "risks": [
         "Stock funds can fall a lot, and the stocks part falls with them.",
-        "Bond funds can fall too, mostly when interest rates rise.",
-        "Rebalancing sells some of what rose and buys some of what fell.",
-        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
+        "With most of it in bonds, it falls hard when bonds and stocks fall together.",
+        "In 2022 stocks and bonds fell together, so bonds didn't soften the fall.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less.",
+        "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
       ],
       "benchmark": "SPY",
       "holdings": [
         {
           "symbol": "SPY",
-          "pct": 35,
+          "pct": 28,
           "part": "stocks",
           "name": "SPDR S&P 500 ETF Trust"
         },
         {
           "symbol": "VXUS",
-          "pct": 15,
+          "pct": 12,
+          "part": "stocks",
+          "name": "Vanguard Total International Stock ETF"
+        },
+        {
+          "symbol": "BND",
+          "pct": 60,
+          "part": "bonds",
+          "name": "Vanguard Total Bond Market ETF"
+        }
+      ],
+      "settings": {
+        "holdings": [
+          {
+            "symbol": "SPY",
+            "pct": 28
+          },
+          {
+            "symbol": "VXUS",
+            "pct": 12
+          },
+          {
+            "symbol": "BND",
+            "pct": 60
+          }
+        ],
+        "protectPct": 0,
+        "dropGuardPct": 0,
+        "bandPct": 25,
+        "bandPoints": 5
+      },
+      "lossLimitPct": 30,
+      "placeholder": false,
+      "history": {
+        "from": "1990",
+        "to": "2026",
+        "falls": [
+          {
+            "name": "2000-02",
+            "pct": 9.2,
+            "sp500Pct": 49.2
+          },
+          {
+            "name": "2008-09",
+            "pct": 18.4,
+            "sp500Pct": 54.6
+          },
+          {
+            "name": "2020",
+            "pct": 10.2,
+            "sp500Pct": 34.2
+          },
+          {
+            "name": "2022",
+            "pct": 21.3,
+            "sp500Pct": 25.5
+          }
+        ],
+        "worstFallPct": 21.9,
+        "badStretchPct": 26.9,
+        "returnPct": 7.4,
+        "sp500ReturnPct": 11.0,
+        "tradesPerYear": 0.7
+      }
+    },
+    {
+      "slug": "stocks-bold",
+      "name": "Bold mix",
+      "level": "bold",
+      "version": 3,
+      "summary": "Six parts in US and world stock funds to four in bonds.",
+      "howItWorks": [
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        "Checked once a month: when a fund is more than 5 points off its share, every fund trades back to its share, about 30 minutes after the market opens. In the past that was under once a year."
+      ],
+      "risks": [
+        "Stock funds can fall a lot, and the stocks part falls with them.",
+        "With most of it in stocks, a big fall hits most of the mix.",
+        "In 2022 stocks and bonds fell together, so bonds didn't soften the fall.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less.",
+        "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
+      ],
+      "benchmark": "SPY",
+      "holdings": [
+        {
+          "symbol": "SPY",
+          "pct": 42,
+          "part": "stocks",
+          "name": "SPDR S&P 500 ETF Trust"
+        },
+        {
+          "symbol": "VXUS",
+          "pct": 18,
           "part": "stocks",
           "name": "Vanguard Total International Stock ETF"
         },
@@ -104,55 +332,78 @@
           "pct": 40,
           "part": "bonds",
           "name": "Vanguard Total Bond Market ETF"
-        },
-        {
-          "symbol": "BIL",
-          "pct": 10,
-          "part": "tbills",
-          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
         }
       ],
       "settings": {
         "holdings": [
           {
             "symbol": "SPY",
-            "pct": 35
+            "pct": 42
           },
           {
             "symbol": "VXUS",
-            "pct": 15
+            "pct": 18
           },
           {
             "symbol": "BND",
             "pct": 40
-          },
-          {
-            "symbol": "BIL",
-            "pct": 10
           }
         ],
         "protectPct": 0,
         "dropGuardPct": 0,
-        "bandPct": 25
+        "bandPct": 25,
+        "bandPoints": 5
       },
-      "lossLimitPct": 20,
-      "placeholder": true
+      "lossLimitPct": 40,
+      "placeholder": false,
+      "history": {
+        "from": "1990",
+        "to": "2026",
+        "falls": [
+          {
+            "name": "2000-02",
+            "pct": 22.1,
+            "sp500Pct": 49.2
+          },
+          {
+            "name": "2008-09",
+            "pct": 31.6,
+            "sp500Pct": 54.6
+          },
+          {
+            "name": "2020",
+            "pct": 17.2,
+            "sp500Pct": 34.2
+          },
+          {
+            "name": "2022",
+            "pct": 22.5,
+            "sp500Pct": 25.5
+          }
+        ],
+        "worstFallPct": 31.6,
+        "badStretchPct": 37.9,
+        "returnPct": 8.3,
+        "sp500ReturnPct": 11.0,
+        "tradesPerYear": 0.7
+      }
     },
     {
-      "slug": "stocks-balanced",
-      "name": "Balanced mix",
-      "level": "balanced",
-      "version": 2,
-      "summary": "Most of it in US and world stock funds, the rest in bonds and T-bills.",
+      "slug": "stocks-explorer",
+      "name": "Explorer mix",
+      "level": "explorer",
+      "version": 3,
+      "summary": "Seven parts in US and world stock funds to three in bonds, for the most growth.",
       "howItWorks": [
-        "Index funds for US and world stocks, bonds and T-bills.",
-        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
+        "Index funds for US and world stocks, bonds and T-bills, in fixed shares.",
+        "Checked once a month: when a fund is more than 5 points off its share, every fund trades back to its share, about 30 minutes after the market opens. In the past that was under once a year."
       ],
       "risks": [
         "Stock funds can fall a lot, and the stocks part falls with them.",
-        "Bond funds can fall too, mostly when interest rates rise.",
-        "Rebalancing sells some of what rose and buys some of what fell.",
-        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
+        "With 70% in stocks, a big fall hits most of the mix.",
+        "In 2022 stocks and bonds fell together, so bonds didn't soften the fall.",
+        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less.",
+        "Its past figures come from stand-in funds, not these exact funds, and promise nothing about the future."
       ],
       "benchmark": "SPY",
       "holdings": [
@@ -170,15 +421,9 @@
         },
         {
           "symbol": "BND",
-          "pct": 25,
+          "pct": 30,
           "part": "bonds",
           "name": "Vanguard Total Bond Market ETF"
-        },
-        {
-          "symbol": "BIL",
-          "pct": 5,
-          "part": "tbills",
-          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
         }
       ],
       "settings": {
@@ -193,147 +438,47 @@
           },
           {
             "symbol": "BND",
-            "pct": 25
-          },
-          {
-            "symbol": "BIL",
-            "pct": 5
+            "pct": 30
           }
         ],
         "protectPct": 0,
         "dropGuardPct": 0,
-        "bandPct": 25
-      },
-      "lossLimitPct": 30,
-      "placeholder": true
-    },
-    {
-      "slug": "stocks-bold",
-      "name": "Bold mix",
-      "level": "bold",
-      "version": 2,
-      "summary": "Mostly US and world stock funds, with a little in bonds and T-bills.",
-      "howItWorks": [
-        "Index funds for US and world stocks, bonds and T-bills.",
-        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
-      ],
-      "risks": [
-        "Stock funds can fall a lot, and the stocks part falls with them.",
-        "With most of it in stocks, a big fall hits most of the mix.",
-        "Rebalancing sells some of what rose and buys some of what fell.",
-        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
-      ],
-      "benchmark": "SPY",
-      "holdings": [
-        {
-          "symbol": "SPY",
-          "pct": 60,
-          "part": "stocks",
-          "name": "SPDR S&P 500 ETF Trust"
-        },
-        {
-          "symbol": "VXUS",
-          "pct": 25,
-          "part": "stocks",
-          "name": "Vanguard Total International Stock ETF"
-        },
-        {
-          "symbol": "BND",
-          "pct": 10,
-          "part": "bonds",
-          "name": "Vanguard Total Bond Market ETF"
-        },
-        {
-          "symbol": "BIL",
-          "pct": 5,
-          "part": "tbills",
-          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
-        }
-      ],
-      "settings": {
-        "holdings": [
-          {
-            "symbol": "SPY",
-            "pct": 60
-          },
-          {
-            "symbol": "VXUS",
-            "pct": 25
-          },
-          {
-            "symbol": "BND",
-            "pct": 10
-          },
-          {
-            "symbol": "BIL",
-            "pct": 5
-          }
-        ],
-        "protectPct": 0,
-        "dropGuardPct": 0,
-        "bandPct": 25
-      },
-      "lossLimitPct": 40,
-      "placeholder": true
-    },
-    {
-      "slug": "stocks-explorer",
-      "name": "Explorer mix",
-      "level": "explorer",
-      "version": 2,
-      "summary": "Almost all in US and world stock funds, for the most growth.",
-      "howItWorks": [
-        "Index funds for US and world stocks, bonds and T-bills.",
-        "Once a month, or when a fund drifts more than 25% from its share, it trades back to its mix, about 30 minutes after the market opens."
-      ],
-      "risks": [
-        "Stock funds can fall a lot, and the stocks part falls with them.",
-        "With almost all of it in stocks, a big fall hits almost all of the mix.",
-        "Rebalancing sells some of what rose and buys some of what fell.",
-        "Nothing moves to T-bills in a fall: a calmer level, with more bonds and T-bills, is what makes a mix fall less."
-      ],
-      "benchmark": "SPY",
-      "holdings": [
-        {
-          "symbol": "SPY",
-          "pct": 66,
-          "part": "stocks",
-          "name": "SPDR S&P 500 ETF Trust"
-        },
-        {
-          "symbol": "VXUS",
-          "pct": 29,
-          "part": "stocks",
-          "name": "Vanguard Total International Stock ETF"
-        },
-        {
-          "symbol": "BIL",
-          "pct": 5,
-          "part": "tbills",
-          "name": "SPDR Bloomberg 1-3 Month T-Bill ETF"
-        }
-      ],
-      "settings": {
-        "holdings": [
-          {
-            "symbol": "SPY",
-            "pct": 66
-          },
-          {
-            "symbol": "VXUS",
-            "pct": 29
-          },
-          {
-            "symbol": "BIL",
-            "pct": 5
-          }
-        ],
-        "protectPct": 0,
-        "dropGuardPct": 0,
-        "bandPct": 25
+        "bandPct": 25,
+        "bandPoints": 5
       },
       "lossLimitPct": 50,
-      "placeholder": true
+      "placeholder": false,
+      "history": {
+        "from": "1990",
+        "to": "2026",
+        "falls": [
+          {
+            "name": "2000-02",
+            "pct": 29.8,
+            "sp500Pct": 49.2
+          },
+          {
+            "name": "2008-09",
+            "pct": 38.4,
+            "sp500Pct": 54.6
+          },
+          {
+            "name": "2020",
+            "pct": 21.3,
+            "sp500Pct": 34.2
+          },
+          {
+            "name": "2022",
+            "pct": 23.5,
+            "sp500Pct": 25.5
+          }
+        ],
+        "worstFallPct": 38.4,
+        "badStretchPct": 44.8,
+        "returnPct": 8.8,
+        "sp500ReturnPct": 11.0,
+        "tradesPerYear": 0.6
+      }
     }
   ]
 }

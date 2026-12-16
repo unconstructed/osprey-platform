@@ -65,7 +65,8 @@
     ],
     "protectPct": 0,
     "dropGuardPct": 0,
-    "bandPct": 25
+    "bandPct": 25,
+    "bandPoints": 0
   },
   "status": "active",
   "pausedReason": null,

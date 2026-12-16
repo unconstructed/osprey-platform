@@ -18,7 +18,9 @@ from osprey_engine.api import Outbox
 from osprey_engine.stocks import StockDesk, StockHost, StockWorker
 
 NOW = datetime(2026, 12, 14, 15, 5, tzinfo=UTC)
-STEADY = stock_mix.stock_mix_by_slug("stocks-steady").settings
+# Steady as version 2 ran it (the monthly rebalance and the drift band); running v2 mixes still trade this way.
+STEADY = {"holdings": [{"symbol": "SPY", "pct": 35}, {"symbol": "VXUS", "pct": 15}, {"symbol": "BND", "pct": 40},
+                       {"symbol": "BIL", "pct": 10}], "protectPct": 0, "dropGuardPct": 0, "bandPct": 25}
 UP = [400.0 + i for i in range(240)]  # SPY above its 200-day average: no gain protection
 TOKEN = "engine-secret-token"
 
@@ -236,7 +238,8 @@ def test_worker_claims_one_test_at_a_time_and_posts_its_result() -> None:
     daily = [c for c in api.calls if c[1] == "/internal/stocks/daily"]
     assert daily == [("GET", "/internal/stocks/daily",
                       {"symbols": "VOO,BND,BIL,SPY", "end": "2026-12-11", "sessions": str(stocktest.SESSIONS)})]
-    assert seen == [(TEST["settings"], ["BIL", "BND", "SPY", "VOO"], date(2026, 12, 11), stocktest.SESSIONS)]
+    filled = TEST["settings"] | {"bandPoints": 0}
+    assert seen == [(filled, ["BIL", "BND", "SPY", "VOO"], date(2026, 12, 11), stocktest.SESSIONS)]
     assert api.answers == [("t-1", {"result": {"from": "2016-12-12", "to": "2026-12-11", "trades": 7}})]
     worker.test()
     assert len(api.answers) == 1  # the next claim waits 5 seconds

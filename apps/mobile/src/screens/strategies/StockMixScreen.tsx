@@ -9,7 +9,7 @@ import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
 import { LevelTag, Lines, MixBar, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { lossLimitText, OSPREY_PROTECTION, PART_NAMES, PLACEHOLDER_NOTE, splitPreview, splitText } from './stockMixes';
+import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, splitText, worstDropLine } from './stockMixes';
 
 /**
  * One of Osprey's stock mixes: what it holds, how it trades, gain protection, risks, its benchmark, costs and loss
@@ -48,6 +48,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                   <Text style={[text.body, shared.gap8]}>{mix.summary}</Text>
                   <MixBar preview={split} tints={split.tints} style={shared.gap16} />
                   <Text style={[text.body, shared.gap8, shared.ink]}>{splitText(mix.holdings)}</Text>
+                  {worstDropLine(mix.history) ? <Text style={[text.body, shared.gap8]}>{worstDropLine(mix.history)}</Text> : null}
                   {mix.placeholder ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
                 </Card>
               </Section>
@@ -72,7 +73,22 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="05" title="Risks">
+              {mix.history ? (
+                <Section n="05" title={`In the past, ${mix.history.from}–${mix.history.to}`}>
+                  <Card style={styles.clip}>
+                    {mix.history.falls.map((f, i) => (
+                      <Row key={f.name} first={i === 0} label={`${f.name} drop`} detail={`S&P 500: ${fallText(f.sp500Pct)}`} value={fallText(f.pct)} />
+                    ))}
+                    <Row label="Worst fall" detail="From a high, in any month" value={fallText(mix.history.worstFallPct)} />
+                    <Row label="A bad stretch" detail="Its worst fall in 1 of 20 simulated histories" value={fallText(mix.history.badStretchPct)} />
+                    <Row label="Return a year" detail={`After costs. S&P 500: ${formatPct(mix.history.sp500ReturnPct, 1)}`} value={formatPct(mix.history.returnPct, 1)} />
+                    <Row label="Trades" detail="Times a year it traded back to its shares" value={String(mix.history.tradesPerYear)} />
+                  </Card>
+                  <Text style={[text.fine, shared.gap8]}>{PAST_NOTE}</Text>
+                </Section>
+              ) : null}
+
+              <Section n={mix.history ? '06' : '05'} title="Risks">
                 <Card padded>
                   {/* The main risk always shows; the rest fold away. */}
                   <Lines items={mix.risks.slice(0, 1)} />
@@ -84,7 +100,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="06" title="Costs and limits">
+              <Section n={mix.history ? '07' : '06'} title="Costs and limits">
                 <Card style={styles.clip}>
                   <Row first label="Benchmark" detail="What it's measured against" value={mix.benchmark === 'SPY' ? 'S&P 500 (SPY)' : mix.benchmark} />
                   <Row label="Costs" detail="No commission (Alpaca paper)" value="$0" />
@@ -92,7 +108,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="07" title={mine ? 'Yours' : 'Start it'}>
+              <Section n={mix.history ? '08' : '07'} title={mine ? 'Yours' : 'Start it'}>
                 <Card padded>
                   <Text style={text.body}>
                     {mine
