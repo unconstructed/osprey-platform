@@ -26,7 +26,7 @@ The owner asked for everything to be approved overnight. These were decided then
 
 | # | Decided | To change it |
 |---|---|---|
-| 1 | **Consent:** the owner's words above. CLAUDE.md rule 3 still names only the stock exception: the agent could not change the owner's rules on a relayed message ([below](#claudemd-rule-3)) | The owner adds the sentence below, or says so in the owner's own words |
+| 1 | **Consent:** the owner's words above. CLAUDE.md rule 3 names real-money crypto as its second exception (owner, 2026-12-16: "Yes to all"; [below](#claudemd-rule-3)) | Edit rule 3 |
 | 2 | **A separate real book:** its own account starting at $0 (never pretend cash, never reset), shown only in the app's Real money mode, with its own limits, pause, Activity and inbox | Not a setting |
 | 3 | **Coins:** BTC as cbBTC, ETH as WETH, USDC as cash; nothing else. Strategies whose coins aren't all of these can't run on real money | Narrow with `REAL_MONEY_CRYPTO_COINS=BTC` (or `ETH`); a new coin needs code, the liquidity check and a new policy |
 | 4 | **Where:** the dev box through the port forward, never the tunnel | `infra/PROD.md` |
@@ -35,7 +35,7 @@ The owner asked for everything to be approved overnight. These were decided then
 | 7 | **Caps:** 100 USD a swap (a hand buy over it is refused, an automatic buy cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins (coins at today's price, plus buys on their way, plus this buy); 1,000 USD traded a UTC day, and buys at most 1,000 USD in any 24 hours (Privy's policy counts a rolling 24 hours); slippage at most 0.5%; at most 1% worse than Coinbase's price (a sell may be up to 5% better); 0.0005 ETH kept for network fees. Sells are never blocked by the buy caps, nor by the Auto-trade permission's caps | `.env`, then [a new policy](#a-new-policy) |
 | 8 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on the real book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Real money, Account, Limits |
 | 9 | **Backups:** a copy every night on the box; a copy to S3 only when the owner sets a bucket (a few cents a month) | [deploy/devbox/README.md, Backups](../deploy/devbox/README.md#backups) |
-| 10 | **One signing path:** Osprey's key signs every real swap: after the owner's tap (Review, then Confirm, or Approve) or under the owner's real Auto-trade permission. Keeping the box on 24/7 is the owner's call | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
+| 10 | **One signing path:** Osprey's key signs every real swap: after the owner's tap (Review, then Confirm, or Approve) or under the owner's real Auto-trade permission. The owner keeps the box on all the time once crypto is live (owner, 2026-12-16: "Yes to all"), so stop-losses and Auto-trade work while the owner is away | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
 
 ## What it costs
 
@@ -359,12 +359,5 @@ nothing, so it shows none of Privy's sending.
 
 ## CLAUDE.md rule 3
 
-CLAUDE.md rule 3 (test money only) still names only the stock exception. The owner's rules are changed only with the
-owner's own edit or OK, so this sentence waits for the owner. Suggested text, to replace "The single exception is ...
-everything else stays test money.":
-
-> Two exceptions, both owner only and capped: the owner's own real-money Alpaca stock account (owner, 2026-12-16;
-> `REAL_MONEY_MAX_*`), and real-money crypto on Base mainnet from the owner's own Privy wallet, signed by Osprey's key
-> within its caps and a Privy policy, on free plans only (owner, 2026-12-16: "I want real money in crypto as wel",
-> "We want to get to production ready so do what gets us there no shortcuts", "Approve everything once you complete
-> the design while I sleep"; `REAL_MONEY_CRYPTO_*`). Everything else stays test money.
+CLAUDE.md rule 3 (test money only) names real-money crypto as its second exception, beside the owner's real-money
+stock account. It was added with the owner's OK (2026-12-16: "Yes to all"), quoting the owner's words above.

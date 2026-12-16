@@ -257,7 +257,8 @@ Automatic trading needs the box on. While it is stopped, nothing automatic happe
 approvals, rules (stop-losses too), recurring buys, the wallet check and the health check all wait, and nothing is
 sold; the coins stay in the wallet. A swap already sent still finishes on Base and is booked when the box is back.
 Trades that waited too long are skipped and caught up where the strategy allows. So if Auto-trade or stop-losses
-should work while the owner is away, keep it on (about 19 USD a month instead of 5): the owner's call.
+should work while the owner is away, keep it on (about 19 USD a month instead of 5). The owner keeps it on once
+real-money crypto is live (owner, 2026-12-16).
 
 ## Backups
 
