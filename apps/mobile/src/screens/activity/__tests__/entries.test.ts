@@ -35,6 +35,8 @@ describe('activity filters', () => {
     expect(filterOf('account_reset')).toBe('controls');
     expect(kindTag({ kind: 'god_mode', fill: null })).toBe('God mode');
     expect(filterOf('god_mode')).toBe('controls');
+    expect(kindTag({ kind: 'real_money', fill: null })).toBe('Real money');
+    expect(filterOf('real_money')).toBe('controls');
     expect(kindTag({ kind: 'level_changed', fill: null })).toBe('Level');
   });
 

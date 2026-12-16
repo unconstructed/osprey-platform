@@ -7,6 +7,7 @@
     "usd": 50.0,
     "status": "filled",
     "waitedForOpen": false,
+    "owner": "osprey",
     "filledQty": 0.25,
     "filledPrice": 200.0
   }

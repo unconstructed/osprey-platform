@@ -57,6 +57,7 @@ class StartBody(RuleSettings):
     name: str | None = Field(default=None, max_length=200)
     mode: Mode = "approve"
     testId: str | None = Field(default=None, max_length=36)  # a finished Test it first of these settings
+    realMoney: bool = False  # the app showed REAL MONEY for it (realmoney.check_choice)
 
 
 @router.post("/stocks/rules")
@@ -64,7 +65,8 @@ def start(body: StartBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     now = get_clock().now()
     settings = body.model_dump(include={"template", "symbols", "params", "allocationUsd"})
     try:
-        run = stockrules.start(db, user, now, settings=settings, name=body.name, mode=body.mode, test_id=body.testId)
+        run = stockrules.start(db, user, now, settings=settings, name=body.name, mode=body.mode, test_id=body.testId,
+                               real_money=body.realMoney)
         return stockrules.rule_json(db, run, now)
     except BrokerError as e:
         raise _unavailable(e) from None

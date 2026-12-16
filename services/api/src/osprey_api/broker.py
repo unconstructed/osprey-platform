@@ -1,6 +1,6 @@
 """The broker plug (docs/stocks-plan.md, section 3): what the API needs from any stock broker, and from the one stock
 price feed. Each broker is one adapter behind it (alpaca.py today; SnapTrade later). Nothing else in the API knows
-which broker it talks to. Paper accounts only for now (CLAUDE.md, rule 3).
+which broker it talks to. Paper accounts, plus the owner's one real-money account (realmoney.py; CLAUDE.md, rule 3).
 """
 
 from dataclasses import dataclass
@@ -47,6 +47,7 @@ class Order:
     qty: Decimal | None
     filled_qty: Decimal
     filled_avg_price: Decimal | None
+    limit_price: Decimal | None = None  # a limit order's price (Osprey's own orders are market orders: None)
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,10 @@ class Broker(Protocol):
         ...
 
     def order(self, order_id: str) -> Order | None: ...
+
+    def open_buys(self) -> list[Order]:
+        """The account's buy orders still open, whoever placed them (Osprey, or the customer at the broker)."""
+        ...
 
 
 @dataclass(frozen=True)

@@ -37,7 +37,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
-from . import accounts, ledger, stocklevels, stockmix, stocks
+from . import accounts, ledger, realmoney, stocklevels, stockmix, stocks
 from .broker import BrokerError
 from .db import new_id
 from .errors import ApiError, bad_request, not_found
@@ -109,11 +109,13 @@ def _live_count(session: Session, user_key: str) -> int:
 
 
 def start(session: Session, user: User, now: datetime, *, settings: Mapping[str, Any], name: str | None, mode: str,
-          test_id: str | None) -> StockSubscription:
-    """Starts a rule from its StockRuleSettings ({template, symbols, params, allocationUsd}). A rule that buys keeps
-    its money from the paper account's free stock cash, checked under the account's lock. Raises 400 with the
-    customer's text (bad_settings, strategy_halted, locked, mode_not_allowed, permission_needed, test_needed,
-    too_many_rules, not_enough_cash) and 503 (stocks_off, broker_signin, broker_unavailable). Commits."""
+          test_id: str | None, real_money: bool | None = None) -> StockSubscription:
+    """Starts a rule from its StockRuleSettings ({template, symbols, params, allocationUsd}), on the stock account new
+    things go to now (stocks.broker_for; `real_money`: realmoney.check_choice). A rule that buys keeps its money from
+    the account's free stock cash, checked under the account's lock. Raises 400 with the customer's text
+    (bad_settings, strategy_halted, locked, mode_not_allowed, permission_needed, test_needed, too_many_rules,
+    not_enough_cash, real_money_cap: realmoney.check_start), 409 real_money_changed and 503 (stocks_off, broker_signin,
+    broker_unavailable, real_money_off). Commits."""
     svc = get_stocks()
     if not svc.on:
         raise ApiError(503, "stocks_off", stocks.OFF)
@@ -137,15 +139,19 @@ def start(session: Session, user: User, now: datetime, *, settings: Mapping[str,
     label = " ".join((name or "").split())[:NAME_MAX] or sr.default_name(full)
     cents = to_cents(Decimal(str(full["allocationUsd"])))
     owner, broker = stocks.broker_for(session, user.key)  # 503 broker_signin
+    realmoney.check_choice(session, user.key, owner, real_money)
     key = cache_key(owner, user.key)
     w = stockmix.window(now)
     # Made while the market is open: its first look is the next session's, on today's close, never on a close from
     # before it was made (a price picked below today's would buy at once at today's higher price).
     first = w.today if w is not None and w.is_open else None
     with accounts.account_lock(lock_key(key)):
+        broker = stocks.broker_at(session, owner, user.key)  # again, under the lock: real money may have just gone off
         if _live_count(session, user.key) >= MAX_LIVE:
             raise bad_request("too_many_rules", f"You can have up to {MAX_LIVE} stock rules. Delete one to make "
                                                 "another.")
+        if spec.buys and owner == realmoney.OWNER:  # its amount a buy, and its money, within the caps
+            realmoney.check_start(session, user.key, broker, cents, buy_cents(full["params"], cents), "rule", now)
         if spec.buys:
             try:
                 h = svc.holdings(key, broker, now, fresh=True)
@@ -174,8 +180,17 @@ def start(session: Session, user: User, now: datetime, *, settings: Mapping[str,
 
 def update(session: Session, user: User, run: StockSubscription, now: datetime, *, paused: bool | None = None,
            mode: str | None = None) -> None:
-    """Pause (a waiting trade is skipped), resume, or switch mode. Settings never change. Commits."""
+    """Pause (a waiting trade is skipped), resume, or switch mode. Settings never change. A paused real-money rule
+    always resumes, even when its amount a buy is now over a lowered cap a trade: its stop-loss and take-profit sells
+    must keep protecting shares it holds; its buys over the cap are refused at send (stocks.send). Commits."""
     stockmix.update(session, user, run, now, paused=paused, mode=mode)
+
+
+def buy_cents(params: Mapping[str, Any], allocation_cents: int) -> int:
+    """The most one buy of a rule that buys spends: its Amount, or for Buy the dip its Each buy % of its money."""
+    if "usd" in params:
+        return to_cents(Decimal(str(params["usd"])))
+    return to_cents(Decimal(allocation_cents) * Decimal(str(params.get("buyPctOfCash", 100))) / 10000)
 
 
 def stop(session: Session, user: User, run: StockSubscription, now: datetime) -> None:
@@ -259,7 +274,7 @@ def _yours(session: Session, run: StockSubscription, h: stocks.Holdings) -> dict
     in_books = stockmix.in_mixes(session, key)
     where = [StockOrder.user_key == run.user_key, StockOrder.owner == run.owner,
              StockOrder.symbol.in_(list(run.settings["symbols"])), StockOrder.id.not_in(_booked())]
-    if run.owner != "osprey":
+    if run.owner == "own":  # the paper account connected now: only orders since it was connected
         c = session.get(BrokerConnection, run.user_key)
         if c is not None:
             where.append(StockOrder.at >= c.connected_at)

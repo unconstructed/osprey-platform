@@ -12,7 +12,7 @@ KINDS = frozenset({
     "cash_in", "cash_out", "subscription_started", "subscription_changed", "subscription_stopped", "rule_changed",
     "permission_granted", "permission_revoked", "permission_expired", "paused", "resumed",
     "limits_changed", "level_changed", "account_reset", "stock_order", "stock_buy", "stock_sell",
-    "broker_connected", "broker_disconnected", "god_mode",
+    "broker_connected", "broker_disconnected", "god_mode", "real_money",
 })
 
 

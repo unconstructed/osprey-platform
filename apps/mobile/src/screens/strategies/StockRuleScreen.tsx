@@ -7,8 +7,9 @@ import { useRun, useStockRebalances, useStockRules } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { RebalanceCard } from '../../components/RebalanceCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, MoneyText, Row, Section, StaleNote } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, MoneyText, RealMoneyBadge, Row, Section, StaleNote } from '../../components/ui';
 import { formatSignedUsd, formatUsd, formatWhen, readsAsLoss } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
@@ -68,7 +69,7 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
   return (
     <ScreenFrame title={rule.name}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n={n()} title="Status" hint={<Hint id="stockRuleCheck" />}>
+      <Section n={n()} title="Status" hint={<Hint id="stockRuleCheck" />} meta={isReal(rule.owner) ? <RealMoneyBadge /> : undefined}>
         <Card padded>
           <View style={shared.between}>
             <View style={[shared.head, shared.grow]}>

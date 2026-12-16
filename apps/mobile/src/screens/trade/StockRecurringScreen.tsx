@@ -7,7 +7,7 @@ import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { ModeBar } from '../../components/ModeBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, Section, Skeleton } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, RealMoneyBadge, Section, Skeleton } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
@@ -15,7 +15,7 @@ import { color, text } from '../../theme';
 import { describeStockBuy, describeStockSchedule } from './stockSchedule';
 
 /** What changing a recurring stock buy changes. */
-export const STOCK_RECURRING_CHANGES: ApiKey[] = ['stockRecurring', 'activity', 'inbox', 'stocks', 'stockOrders'];
+export const STOCK_RECURRING_CHANGES: ApiKey[] = ['stockRecurring', 'activity', 'inbox', 'stocks', 'stockOrders', 'realMoney'];
 
 /** Your recurring stock buys: Approve or Skip a run that waits, switch Auto / Approve, pause, change, delete, add. */
 export function StockRecurringScreen() {
@@ -83,7 +83,9 @@ export function StockRecurringScreen() {
       </Section>
 
       <Text style={[text.fine, styles.gap16]}>
-        Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.
+        {q.data?.some((rb) => rb.realMoney)
+          ? 'The ones marked REAL MONEY buy with real dollars in your Alpaca account; the others with Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'
+          : 'Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'}
       </Text>
 
       <ConfirmSheet
@@ -133,6 +135,7 @@ function BuyCard({
         : `Next buy ${formatWhen(rb.nextRunAt, undefined, true)}`;
   return (
     <Card padded>
+      {rb.realMoney ? <RealMoneyBadge style={styles.gapBelow} /> : null}
       <Text style={text.heading}>{describeStockBuy(rb)}</Text>
       <Text style={[text.body, styles.gap4]}>{describeStockSchedule(rb)}</Text>
       <View style={[styles.status, styles.gap8]}>

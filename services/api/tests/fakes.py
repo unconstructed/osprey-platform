@@ -7,6 +7,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from osprey_api.broker import (
+    FINAL,
     Asset,
     BrokerAccount,
     BrokerError,
@@ -71,6 +72,7 @@ class FakeAlpaca:
         self.orders: dict[str, Order] = {}
         self.down = False  # every call fails, as when Alpaca can't be reached
         self.lose_answer = False  # place_order sends the order but the answer is lost
+        self.error_after_accept: int | None = None  # place_order takes the order, then answers this HTTP error (5xx)
         self.refuse: str | None = None  # place_order is refused with this message
         self.placed: list[tuple[str, str, Side, Decimal | None, Decimal | None]] = []
         self.bar_points: list[tuple[int, float]] = []
@@ -146,11 +148,17 @@ class FakeAlpaca:
             self.fill(order_id)
         if self.lose_answer:
             raise BrokerError(0, "Alpaca can't be reached right now. Try again in a minute.")
+        if self.error_after_accept is not None:
+            raise BrokerError(self.error_after_accept, "Alpaca said no to that.")
         return self.orders[order_id]
 
     def order(self, order_id: str) -> Order | None:
         self._up()
         return self.orders.get(order_id)
+
+    def open_buys(self) -> list[Order]:
+        self._up()
+        return [o for o in self.orders.values() if o.side == "buy" and o.status not in FINAL]
 
     # Test helpers
     def fill(self, order_id: str, qty: Decimal | str | None = None, status: str = "filled") -> None:

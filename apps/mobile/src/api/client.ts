@@ -15,6 +15,9 @@ import type {
   PriceHistory,
   PriceRange,
   Prices,
+  RealMoney,
+  RealMoneyRequest,
+  RealMoneyStatus,
   RecurringBuy,
   StockRecurringBuy,
   RiskLevel,
@@ -261,6 +264,10 @@ export const getBrokerStatus = () => request<BrokerStatus>('GET', '/brokers/alpa
 /** Where to send you: Alpaca's own sign-in page (paper accounts). Alpaca brings you back to the server. */
 export const startAlpacaConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/connect');
 export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/alpaca');
+/** Real money for stocks: the owner only (anyone else gets { available: false } and nothing more). */
+export const getRealMoney = () => request<RealMoney>('GET', '/stocks/real-money');
+/** Turns it on (confirm must be exactly "REAL MONEY") or off. Off stops the real-money mixes, rules and recurring buys. */
+export const setRealMoney = (body: RealMoneyRequest) => request<RealMoneyStatus>('POST', '/stocks/real-money', body);
 
 // Your stock level and access (docs/stocks-plan.md section 4). Stocks only; these work without the Alpaca key.
 /** The quiz, the five levels for stocks and the three access tiers: the same for everyone. */
@@ -342,8 +349,9 @@ export const createRecurring = (body: RecurringRequest) => request<RecurringBuy>
 export const updateRecurring = (id: string, patch: RecurringPatch) => request<RecurringBuy>('PATCH', `/recurring/${seg(id)}`, patch);
 export const deleteRecurring = (id: string) => request<{ ok: boolean }>('DELETE', `/recurring/${seg(id)}`);
 
-export type StockRecurringRequest = Pick<StockRecurringBuy, 'symbol' | 'usd' | 'every' | 'mode'> & { weekday?: number | null };
-export type StockRecurringPatch = Partial<StockRecurringRequest> & { status?: StockRecurringBuy['status'] };
+/** realMoney: true when the screen showed REAL MONEY for it (new ones only; a recurring buy keeps its account). */
+export type StockRecurringRequest = Pick<StockRecurringBuy, 'symbol' | 'usd' | 'every' | 'mode'> & { weekday?: number | null; realMoney?: boolean };
+export type StockRecurringPatch = Partial<Omit<StockRecurringRequest, 'realMoney'>> & { status?: StockRecurringBuy['status'] };
 export const getStockRecurring = () => request<StockRecurringBuy[]>('GET', '/stocks/recurring');
 export const createStockRecurring = (body: StockRecurringRequest) => request<StockRecurringBuy>('POST', '/stocks/recurring', body);
 export const updateStockRecurring = (id: string, patch: StockRecurringPatch) =>

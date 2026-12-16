@@ -1,6 +1,7 @@
-import type { Account, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, PauseState, RecurringBuy, Rule, StockAccount, Strategy, Subscription } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 
 // What Home says about the account: the loss limit used today, where the money sits, whether anything is set up.
 // Pure, for tests.
@@ -78,6 +79,23 @@ export function cryptoAndCash(account: Account): { cryptoUsd: number | null; cas
   const crypto = account.holdings.filter((h) => h.coin !== 'USDC').reduce((sum, h) => sum + cents(h.valueUsd), 0);
   const cash = account.sleeves.reduce((sum, s) => sum + cents(s.cash), cents(account.free.cash));
   return { cryptoUsd: account.totalValueUsd === null ? null : crypto / 100, cashUsd: cash / 100 };
+}
+
+/**
+ * The line under Home's balance, which opens the split: the two Demo balances it adds up, or, with real money on, the
+ * pretend crypto total and the real-money stocks, which are kept out of it.
+ */
+export function splitHead(cryptoUsd: number | null, stocks: Pick<StockAccount, 'owner' | 'equity'> | undefined, failed: boolean): string {
+  const crypto = cryptoUsd === null ? '…' : formatUsd(cryptoUsd);
+  const stockLine = stocks ? formatUsd(stocks.equity) : failed ? "Didn't load" : 'Loading';
+  return stocks && isReal(stocks.owner) ? `Crypto ${crypto} · Real-money stocks ${stockLine}, not in this total` : `Crypto ${crypto} · Stocks ${stockLine}`;
+}
+
+/** What the open split says under its figures. */
+export function splitNote(stocks: Pick<StockAccount, 'owner'> | undefined): string {
+  return stocks && isReal(stocks.owner)
+    ? 'The total is your pretend crypto money only. Your stocks are real money in your Alpaca account, so they are never added to it.'
+    : 'Two separate pretend balances, shown as one total: crypto cash buys coins, stock cash buys stocks. The chart and its change are crypto only for now.';
 }
 
 export type SetUp = {

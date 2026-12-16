@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun, useStockAccount, useStockMixes, useStockSubscriptions, type ApiKey } from '../../api/hooks';
+import { useApi, useRealMoney, useRun, useStockAccount, useStockMixes, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { useToast } from '../../components/Toast';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Details, Empty, Led, Loaded, Section } from '../../components/ui';
+import { AmountField, Button, Card, Details, Empty, Led, Loaded, RealMoneyBadge, RealMoneyNote, Section } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
+import { formWords, isReal, realMoneyFor } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
@@ -36,12 +37,13 @@ import {
   testText,
 } from './stockMixes';
 
-const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stockRebalances'];
+const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stockRebalances', 'realMoney'];
 
 /**
  * Start a stock mix: how much stock cash to keep for it, where it runs (fixed for its life), how it trades and its
  * loss limit. `mix` is an Osprey mix's slug, or "own-stocks" with the `settings` built and the `testId` of their
- * Test it first.
+ * Test it first. With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
+ * says realMoney: true (409 from the server if that changed meanwhile).
  */
 export function StockStartScreen({ mix: slug, settings, testId }: { mix: string; settings?: StockMixSettings; testId?: string }) {
   const nav = useNav();
@@ -56,6 +58,9 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   const own = slug === OWN_STOCKS;
   const mix = own ? undefined : mixes.data?.find((m) => m.slug === slug);
   const name = own ? 'Your own stock mix' : (mix?.name ?? 'Stock mix');
+  const owner = account.data?.owner;
+  const real = isReal(owner);
+  const words = formWords({ owner, ownerName: account.data?.ownerName, mayUseReal: realMoneyFor(useRealMoney().data) !== null, failed: !!account.error });
 
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<Mode>('approve');
@@ -87,7 +92,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   async function start() {
     if (usd === null || lossLimit === null) return;
     const started = await run(
-      () => api.startStockMix({ mix: slug, allocationUsd: usd, mode, lossLimitPct: lossLimit, ...(own ? { settings, testId } : {}) }),
+      () => api.startStockMix({ mix: slug, allocationUsd: usd, mode, lossLimitPct: lossLimit, realMoney: real, ...(own ? { settings, testId } : {}) }),
       { invalidates: AFTER_START },
     );
     if (!started) return;
@@ -115,6 +120,9 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
             <Empty title="We don’t have that stock mix" body="Pick a mix under Strategies, Stocks." action={{ label: 'Back', onPress: nav.back }} />
           ) : (
             <>
+              {real ? (
+                <RealMoneyNote body="Real money is on: this mix will run with real dollars in your Alpaca account for its whole life." style={styles.top16} />
+              ) : null}
               <Section n="01" title="Your mix">
                 <Card padded>
                   {mix ? (
@@ -133,17 +141,19 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                 <Card padded>
                   <AmountField label="Keep for it" value={amount} onChange={(t) => setAmount(t)} hint={`At least ${formatUsd(MIN_MIX_USD, 0)}.`} />
                   <Text style={[text.body, shared.gap8]}>{account.data ? freeCashText(account.data) : account.error ? `Can't check your stock cash: ${account.error.message}` : 'Checking your stock cash…'}</Text>
-                  <Text style={[text.fine, shared.gap4]}>It stays in your stock cash, kept for this mix. Pretend money, real prices.</Text>
+                  <Text style={[text.fine, shared.gap4]}>{`It stays in your stock cash, kept for this mix.${words.money ? ` ${words.money}` : ''}`}</Text>
                 </Card>
               </Section>
 
-              <Section n="03" title="Where it runs">
+              <Section n="03" title="Where it runs" meta={real ? <RealMoneyBadge /> : undefined}>
                 <Card padded>
-                  <Text style={text.name}>{account.data?.ownerName ?? 'Your paper account'}</Text>
+                  <Text style={text.name}>{words.name}</Text>
                   <Text style={[text.fine, shared.gap4]}>
-                    {account.data?.owner === 'own'
+                    {owner === 'own'
                       ? 'It stays in this account for its whole life. Disconnecting the account stops the mix; nothing is sold.'
-                      : 'It stays in this account for its whole life. Each mix keeps its own cash and shares here, apart from your hand trades.'}
+                      : real
+                        ? 'It stays in this account for its whole life. Turning off real money stops the mix; nothing is sold.'
+                        : 'It stays in this account for its whole life. Each mix keeps its own cash and shares here, apart from your hand trades.'}
                   </Text>
                 </Card>
               </Section>
@@ -183,7 +193,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                 <Card padded>
                   <NumberSetting label="Pause it after a fall of" unit="%" options={STOCK_LOSS_PICKS} recommended={budget} range={STOCK_LOSS_RANGE} value={lossShown} onChange={setLossText} />
                   <Details label="What this means" style={shared.gap8}>
-                    <Text style={text.fine}>{`${lossLimitText(lossLimit ?? budget)} Its shares stay in your paper account and keep rising and falling with prices.`}</Text>
+                    <Text style={text.fine}>{`${lossLimitText(lossLimit ?? budget)} Its shares stay in ${words.account} and keep rising and falling with prices.`}</Text>
                   </Details>
                 </Card>
               </Section>
@@ -214,7 +224,9 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
               <Section n={own ? '07' : '06'} title="Start">
                 <Card padded>
                   <Text style={text.body}>
-                    {usd !== null ? `${formatUsd(usd)} kept for ${name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.` : `Starts ${name} with stock cash you keep for it.`}
+                    {usd !== null
+                      ? `${formatUsd(usd)}${real ? ' of real money' : ''} kept for ${name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%.`
+                      : `Starts ${name} with stock cash you keep for it.`}
                   </Text>
                   <Details label="What happens next" style={shared.gap8}>
                     <Text style={text.fine}>
@@ -235,4 +247,5 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
+  top16: { marginTop: 16 },
 });

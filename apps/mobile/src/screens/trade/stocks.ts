@@ -1,6 +1,7 @@
 import type { MarketHours, Side, StockAccount, StockOrder } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 
 // Stocks in Demo: the words for the market's hours, an order's problem and status, and the two balances. Pure.
 
@@ -82,10 +83,12 @@ export function orderStatus(o: Pick<StockOrder, 'status' | 'waitedForOpen'>): st
   }
 }
 
-/** The total of both Demo balances: crypto (Osprey's books) and stocks (the paper account). Null while loading. */
+/** The total of both Demo balances: crypto (Osprey's books) and stocks (the paper account). Null while loading. Real
+ * money is never added to pretend money: with the real-money stock account in use the total is crypto only, and Home
+ * shows the stocks on their own line. */
 export function combinedTotal(cryptoUsd: number | null | undefined, stocks: StockAccount | undefined, stocksOff: boolean): number | null {
   if (cryptoUsd == null) return null;
-  if (stocksOff) return cryptoUsd;
+  if (stocksOff || isReal(stocks?.owner)) return cryptoUsd;
   return stocks ? Math.round((cryptoUsd + stocks.equity) * 100) / 100 : null;
 }
 

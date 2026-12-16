@@ -3,6 +3,8 @@ broker through the plug (broker.py). Demo stocks run on an Alpaca paper account,
 and fills come back from it; Osprey keeps only each order it sent (StockOrder) and its Activity.
 
 Stock cash is the paper account's own, separate from crypto Demo cash (owner, 2026-12-14): nothing moves between them.
+The one exception to paper is the owner's own real-money account (owner "real", realmoney.py; owner, 2026-12-16): only
+for the allowlisted owner with real money switched on, capped in send(), and never a fallback either way.
 Every order passes the same platform and customer checks as a crypto hand trade (kill switch, your limits) first,
 and your stock access: the quiz's level or God mode (stocklevels.py; Training wheels until the quiz is taken).
 Answers from Alpaca are kept a few seconds, to stay well inside its rate limit (200 requests a minute).
@@ -19,7 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import accounts, ledger, scheduler, stocklevels
+from . import accounts, ledger, realmoney, scheduler, stocklevels
 from .broker import (
     FINAL,
     Asset,
@@ -41,6 +43,10 @@ from .money import MIN_ORDER_CENTS, to_cents
 log = logging.getLogger(__name__)
 
 OFF = "Stocks aren't switched on for this server yet."
+# An order whose answer was lost or was a server error (MaybeSent): it may be at Alpaca, so trying again could buy
+# twice. The same words for paper and real money (code broker_unsure or real_money_unsure).
+MAYBE_SENT = "We couldn't tell if Alpaca got this order. Check your orders before trying again."
+MAYBE_SENT_CODES = ("broker_unsure", "real_money_unsure")
 NEW_YORK = ZoneInfo("America/New_York")
 # Shown before anything is searched: funds first, then a few of the biggest companies.
 POPULAR = ("SPY", "VOO", "VTI", "QQQ", "SCHD", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL")
@@ -53,7 +59,7 @@ HISTORY_RANGES: dict[str, tuple[str, timedelta, int]] = {
     "1m": ("1Day", timedelta(days=31), 1800),
     "1y": ("1Day", timedelta(days=366), 21_600),
 }
-OWNER_NAME = {"osprey": "Osprey's Demo account", "own": "Your own paper account"}
+OWNER_NAME = {"osprey": "Osprey's Demo account", "own": "Your own paper account", "real": "Your real-money account"}
 BILLIONTH = Decimal("0.000000001")  # Alpaca's smallest fraction of a share
 # Daily bars (Test it first and the stock mixes' trend): the most sessions one ask can have (10 years and a
 # 300-session warm-up, with room; placeholder), and how many calendar days a session spans, weekends and holidays in.
@@ -201,8 +207,21 @@ def set_stocks(s: StockService) -> None:
 
 
 def cache_key(owner: str, user_key: str) -> str:
-    """Whose holdings a kept copy is: Osprey's shared account, or one customer's own."""
-    return owner if owner == "osprey" else f"own:{user_key}"
+    """Whose holdings a kept copy is: Osprey's shared account ("osprey"), one customer's own paper account
+    ("own:<user key>"), or the owner's real-money account ("real:<user key>")."""
+    if owner not in OWNER_NAME:
+        raise ValueError(f"unknown stock account {owner!r}")
+    return owner if owner == "osprey" else f"{owner}:{user_key}"
+
+
+def split_key(key: str) -> tuple[str, str | None]:
+    """cache_key's inverse: (owner, user key); the user key is None for Osprey's shared account."""
+    if key == "osprey":
+        return "osprey", None
+    owner, _, user_key = key.partition(":")
+    if owner not in OWNER_NAME or owner == "osprey" or not user_key:
+        raise ValueError(f"unknown stock account {key!r}")
+    return owner, user_key
 
 
 def lock_key(key: str) -> str:
@@ -215,9 +234,21 @@ SIGN_IN_AGAIN = "Sign in to Alpaca again in Account."
 
 
 def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
+    """Which stock account a customer's new stock orders, mixes, rules and recurring buys go to, and its broker: the
+    owner's real-money account while real money is on for them (realmoney.is_on), else their paper account
+    (paper_for)."""
+    svc = get_stocks()
+    if svc.osprey is None:
+        raise ApiError(503, "stocks_off", OFF)
+    if realmoney.is_on(session, user_key):
+        return realmoney.OWNER, broker_at(session, realmoney.OWNER, user_key)
+    return paper_for(session, user_key)
+
+
+def paper_for(session: Session, user_key: str) -> tuple[str, Broker]:
     """Whose paper account a customer's stock orders go to, and its broker: their own if connected, else Osprey's.
     A connection that can't be used (the token can't be read) raises 503 broker_signin: an order never lands in
-    another account than the one the customer connected."""
+    another account than the one the customer connected. Never the real-money account."""
     from .connections import connected
 
     svc = get_stocks()
@@ -227,8 +258,9 @@ def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
 
 
 def broker_at(session: Session, owner: str, user_key: str) -> Broker:
-    """The broker of one paper account: Osprey's shared Demo account ("osprey") or the customer's own ("own"), with no
-    fallback to the other (a stock mix keeps the account it started on)."""
+    """The broker of one stock account: Osprey's shared Demo paper account ("osprey"), the customer's own paper
+    account ("own") or the owner's real-money account ("real": the allowlisted owner with real money on, else 503
+    real_money_off), with no fallback to another (a stock mix keeps the account it started on)."""
     from .connections import own_broker
 
     svc = get_stocks()
@@ -236,6 +268,10 @@ def broker_at(session: Session, owner: str, user_key: str) -> Broker:
         raise ApiError(503, "stocks_off", OFF)
     if owner == "osprey":
         return svc.osprey
+    if owner == realmoney.OWNER:
+        return realmoney.broker(session, user_key)
+    if owner != "own":
+        raise ValueError(f"unknown stock account {owner!r}")
     own = own_broker(session, user_key)
     if own is None:
         raise ApiError(503, "broker_signin", SIGN_IN_AGAIN)
@@ -243,10 +279,17 @@ def broker_at(session: Session, owner: str, user_key: str) -> Broker:
 
 
 def broker_of(session: Session, order: StockOrder) -> Broker | None:
-    """The broker an order was sent to, or None if it can no longer be reached (stocks off, or disconnected)."""
+    """The broker an order was sent to, to follow it, or None if it can no longer be reached (stocks off,
+    disconnected, or real money no longer set up). Never another account's."""
     from .connections import own_broker
 
-    return get_stocks().osprey if order.owner == "osprey" else own_broker(session, order.user_key)
+    if order.owner == "osprey":
+        return get_stocks().osprey
+    if order.owner == "own":
+        return own_broker(session, order.user_key)
+    if order.owner == realmoney.OWNER:
+        return realmoney.follower(order.user_key)
+    return None
 
 
 # --- reading ---
@@ -263,9 +306,9 @@ def quote_json(symbol: str, name: str, q: StockQuote | None) -> dict[str, Any]:
 
 
 def account_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
-    """The paper account, as the broker has it. `freeCash` is what a hand buy may spend (stockmix.free_cash), and each
-    position's `inMixesQty` the shares the books of stock mixes and rules hold in it (on the shared Demo account,
-    everyone's)."""
+    """The stock account new orders go to (broker_for), as the broker has it. `freeCash` is what a hand buy may spend
+    (stockmix.free_cash), and each position's `inMixesQty` the shares the books of stock mixes and rules hold in it
+    (on the shared Demo account, everyone's)."""
     from . import stockmix
 
     svc = get_stocks()
@@ -301,11 +344,21 @@ def traded_today_cents(session: Session, user_key: str, now: datetime) -> int:
 # --- placing an order ---
 
 def place(session: Session, user: User, symbol: str, side: str, usd_cents: int, sell_all: bool,
-          now: datetime, label: str = "Sent") -> StockOrder:
-    """Checks a hand order and sends it. Raises ApiError (400) with a plain reason when it isn't sent. Holds the paper
+          now: datetime, label: str = "Sent", *, account: str | None = None,
+          real_money: bool | None = None) -> StockOrder:
+    """Checks a hand order and sends it. Raises ApiError (400) with a plain reason when it isn't sent. Holds the stock
     account's lock from the checks to the send: a buy spends only free cash and a sell only free shares, which stock
-    mixes and other orders on the same account (every Demo customer's, on Osprey's) can't take at the same time."""
-    owner, broker = broker_for(session, user.key)
+    mixes and other orders on the same account (every Demo customer's, on Osprey's) can't take at the same time.
+    `account`: None for an order by hand (where broker_for sends it now); "real" or "paper" for a recurring buy's run,
+    which keeps the account it was set up in. `real_money`: whether the app showed REAL MONEY for it
+    (realmoney.check_choice; None: not asked)."""
+    if account is None:
+        owner, broker = broker_for(session, user.key)
+    elif account == realmoney.OWNER:
+        owner, broker = account, broker_at(session, account, user.key)
+    else:
+        owner, broker = paper_for(session, user.key)
+    realmoney.check_choice(session, user.key, owner, real_money)
     with accounts.account_lock(lock_key(cache_key(owner, user.key))):
         return _place(session, user, owner, broker, symbol, side, usd_cents, sell_all, now, label)
 
@@ -386,6 +439,10 @@ def _place(session: Session, user: User, owner: str, broker: Broker, symbol: str
                                                 f"{_m(user.max_per_day_cents)} a day ({_m(today)} traded today).")
     try:
         order, sent = send(session, user.key, owner, broker, asset.symbol, side, usd_cents, qty, now)
+    except realmoney.Refused as e:  # a real-money cap, or real money isn't on for it
+        raise bad_request(e.code, e.message) from None
+    except MaybeSent:  # it may be at Alpaca, and fill: never "said no", and trying again could buy twice
+        raise bad_request("real_money_unsure" if owner == realmoney.OWNER else "broker_unsure", MAYBE_SENT) from None
     except BrokerError as e:
         raise bad_request("broker_said_no", e.message) from None
     word = "buy" if side == "buy" else "sell"
@@ -427,32 +484,54 @@ def send(session: Session, user_key: str, owner: str, broker: Broker, symbol: st
     """Records an order that passed its checks and sends it: in dollars, or in shares when `qty` is given. The row
     is committed before the broker is asked, so a lost answer is matched back by its id (sync_orders) and the order
     is never sent again. `mix` (subscription id, rebalance id) links a stock mix's leg (StockMixOrder) in the same
-    commit. Returns the row and the broker's answer; raises BrokerError once the row says what happened (lost:
-    "unknown"; refused: "rejected", with its Activity)."""
+    commit. Returns the row and the broker's answer; raises BrokerError once the row says what happened (lost, or a
+    server error: "unknown", matched back by sync_orders, raising MaybeSent; refused: "rejected", with its Activity).
+
+    Every order passes here, so the real-money checks are here (realmoney.check_send): an order that may not go to
+    this broker raises realmoney.Refused before anything is recorded (a paper account's order never reaches the live
+    broker, nor a real-money order anyone's but the owner's with real money on); a real-money buy over a cap is
+    recorded as refused ("rejected", with its Activity), never sent, and raises realmoney.Refused (code
+    real_money_cap). Sells are never capped."""
+    refusal = realmoney.check_send(session, user_key, owner, broker, side, usd_cents, now)
     svc = get_stocks()
     try:
         is_open = svc.clock(now).is_open
     except BrokerError:
         is_open = True  # unknown: Alpaca still queues an order placed while closed
     order = StockOrder(id=order_id or new_id(), user_key=user_key, owner=owner, broker="alpaca", at=now,
-                       symbol=symbol, side=side, usd_cents=usd_cents, qty=qty, status="sending", market_open=is_open,
-                       updated_at=now)
+                       symbol=symbol, side=side, usd_cents=usd_cents, qty=qty,
+                       status="sending" if refusal is None else "rejected", market_open=is_open, updated_at=now)
     session.add(order)
     if mix is not None:
         session.add(StockMixOrder(order_id=order.id, subscription_id=mix[0], rebalance_id=mix[1]))
     session.commit()  # recorded before it is sent
+    if refusal is not None:  # over a real-money cap: never sent
+        _not_traded(session, order, now, refusal)
+        session.commit()
+        raise realmoney.Refused(403, "real_money_cap", refusal)
     try:
         sent = broker.place_order(order.id, symbol, side,  # type: ignore[arg-type]
                                   notional=None if qty is not None else Decimal(usd_cents) / 100, qty=qty)
-    except BrokerError as e:
-        order.status, order.updated_at = ("unknown" if e.status == 0 else "rejected"), now
+    except BrokerError as e:  # no answer, or a server error (5xx): it may have been placed, so it is matched back
+        order.status, order.updated_at = ("unknown" if unsure(e) else "rejected"), now
         if order.status == "rejected":
             _not_traded(session, order, now, e.message)
         session.commit()
+        if order.status == "unknown":
+            raise MaybeSent(e.status, e.message) from None
         raise
     finally:
         svc.forget_holdings(cache_key(owner, user_key))
     return order, sent
+
+
+def unsure(e: BrokerError) -> bool:
+    """An order the broker may have taken all the same: its answer was lost (0) or was a server error (5xx)."""
+    return e.status == 0 or e.status >= 500
+
+
+class MaybeSent(BrokerError):
+    """send's order may be at the broker all the same (unsure): kept as "unknown" and matched back by its id."""
 
 
 # --- matching orders back (the broker's records win) ---
@@ -481,7 +560,7 @@ def sync_orders(session: Session, now: datetime, user_key: str | None = None) ->
                 order.status, order.updated_at = "failed", now
                 _not_traded(session, order, now, "It never reached the broker.")
             else:  # it reached a broker, but not the account connected now: another paper account was connected
-                untrack(session, order, now, NOT_CONNECTED)
+                untrack(session, order, now, NOT_FOUND_REAL if order.owner == realmoney.OWNER else NOT_CONNECTED)
             continue
         _update(session, order, o.status, o.filled_qty, o.filled_avg_price, now)
     session.commit()
@@ -491,6 +570,8 @@ DISCONNECTED = ("You disconnected the paper account it was sent to, so Osprey no
                 "it shows in that account at Alpaca.")
 NOT_CONNECTED = ("The paper account it was sent to isn't the one connected now, so Osprey no longer follows it. If "
                  "it fills, it shows in that account at Alpaca.")
+NOT_FOUND_REAL = ("Alpaca no longer finds it in your real-money account, so Osprey no longer follows it. Check your "
+                  "orders at Alpaca.")
 
 
 def untrack(session: Session, order: StockOrder, now: datetime, reason: str) -> None:
@@ -537,7 +618,10 @@ def _filled(session: Session, order: StockOrder, qty: Decimal, price: Decimal, n
     verb = "Bought" if order.side == "buy" else "Sold"
     title = f"{verb} {_m(cents)} of {order.symbol}"
     shares = f"{qty.quantize(Decimal('0.000001'), ROUND_DOWN).normalize():f}"
-    detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper, {OWNER_NAME[order.owner].lower()})."
+    if order.owner == realmoney.OWNER:
+        detail = f"{shares} {order.symbol} at ${price:,.2f}, in your real-money account at Alpaca."
+    else:
+        detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper, {OWNER_NAME[order.owner].lower()})."
     if part:
         detail += " Only part of the order filled before the market closed; the rest was cancelled."
     line, why = _mix_note(session, order)

@@ -283,7 +283,7 @@ export function runStatusText(
   o: { now?: Date; allPaused?: boolean; placing?: boolean } = {},
 ): string {
   const now = o.now ?? new Date();
-  if (run.status === 'stopped') return 'Stopped';
+  if (run.status === 'stopped') return run.pausedReason === 'real_money_off' ? 'Stopped: real money was turned off' : 'Stopped';
   if (run.status === 'paused') {
     if (run.pausedReason === 'loss_limit') return `Paused: fell ${formatPct(run.lossLimitPct)} from its high`;
     if (run.pausedReason === 'disconnected') return 'Paused: your paper account was disconnected';

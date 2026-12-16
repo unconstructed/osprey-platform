@@ -6,8 +6,9 @@ import * as api from '../../api/client';
 import { useRun, useStockMixes, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { RebalanceCard } from '../../components/RebalanceCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Details, Empty, Led, Loaded, ModeBadge, MoneyText, Row, Section, StaleNote } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Details, Empty, Led, Loaded, ModeBadge, MoneyText, RealMoneyBadge, Row, Section, StaleNote } from '../../components/ui';
 import { formatPct, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
+import { accountWords, isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
@@ -20,7 +21,8 @@ import { holdingsPreview, lossLimitText, oldVersionNote, runStatusText } from '.
 
 const AFTER_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
-/** A stock mix you run: its value, what it holds now against its target, a rebalance waiting for you, Pause and Stop. */
+/** A stock mix you run: its value, what it holds now against its target, a rebalance waiting for you, Pause and Stop.
+ * One on the real-money account says REAL MONEY by its value. */
 export function StockRunScreen({ id }: { id: string }) {
   const nav = useNav();
   const runs = useStockSubscriptions();
@@ -48,6 +50,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const placing = mine.some((r) => r.status === 'placing');
   const stopped = run.status === 'stopped';
   const paused = run.status === 'paused';
+  const real = isReal(run.owner);
   const status = runStatusText(run, { allPaused: me.pause.paused, placing });
   const value = run.valueUsd;
   const change = value !== null ? formatSignedUsd(value - run.allocationUsd) : null;
@@ -64,7 +67,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   return (
     <ScreenFrame title={run.name}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n="01" title="Value">
+      <Section n="01" title="Value" meta={real ? <RealMoneyBadge /> : undefined}>
         <Card padded>
           <View style={shared.between}>
             <View style={[shared.head, shared.grow]}>
@@ -98,7 +101,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
               .join(' · ')}
           </Text>
           {stopped ? (
-            <Text style={[text.body, shared.gap8, shared.ink]}>Nothing was sold: its shares stay in your paper account and are yours to sell by hand.</Text>
+            <Text style={[text.body, shared.gap8, shared.ink]}>{`Nothing was sold: its shares stay in ${accountWords(run.owner)} and are yours to sell by hand.`}</Text>
           ) : null}
         </Card>
       </Section>
@@ -168,7 +171,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
       <ConfirmSheet
         visible={stopping}
         title={`Stop ${run.name}?`}
-        body="Nothing is sold: its shares stay in your paper account and become yours to sell by hand."
+        body={`Nothing is sold: its shares stay in ${accountWords(run.owner)} and become yours to sell by hand.`}
         confirmLabel="Stop it"
         cancelLabel="Keep it running"
         danger

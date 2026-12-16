@@ -1,6 +1,7 @@
 # Osprey on the AWS dev box
 
-The whole testnet alpha (pretend money only) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
+The whole testnet alpha (pretend money only, except the owner's own real-money stocks: [Real money (owner
+only)](#real-money-owner-only)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
 the stock mixes. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
@@ -126,6 +127,61 @@ A fixed public address (a domain, or a named Cloudflare tunnel) removes this ste
 
 *Not checked from here:* whether Alpaca accepts an `http://localhost` redirect URI. If it refuses one, use the
 tunnel's https address as above.
+
+## Real money (owner only)
+
+Only you, the owner, can trade **stocks with real money**, in your own live Alpaca account, with hard caps (owner,
+2026-12-16). Nobody else sees it or can reach it; crypto stays test money. It stays off until the settings below are
+on the box. No App Store build is needed: the web app on the box is enough (the phone in Expo Go can't log in yet,
+so use the web). **Never paste the keys into chat, a message or a file in the repo**: only into `/opt/osprey/.env`
+on the box.
+
+0. **Stocks must already be on**: Osprey's paper key (`ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY`, the Stocks
+   section above). Real money uses it for prices and can't run without it (see the warning below).
+1. **Make a Live API key.** Log in at alpaca.markets. At the top left, switch from Paper Trading to **Live** (your live
+   account must be open and funded). On the live dashboard's home page, under **API Keys**, choose **Generate New
+   Keys**. Alpaca shows the **Key** (a live key starts with AK, not PK) and the **Secret**, shown **once**: keep the
+   page open until step 3. Never put it in the paper key's `ALPACA_API_` lines.
+2. **Find your Privy DID.** In the Privy dashboard, open your app, then **Users**, find your own row (the email you
+   log in with) and copy its ID. It starts with `did:privy:`.
+3. **Put them on the box.** In the Session Manager window, `sudo nano /opt/osprey/.env`, add these lines at the end
+   with your values, then save and leave (Ctrl-O, Enter, Ctrl-X):
+
+   ```
+   ALPACA_LIVE_KEY_ID=AK...
+   ALPACA_LIVE_SECRET_KEY=...
+   REAL_MONEY_PRIVY_DID=did:privy:...
+   REAL_MONEY_MAX_TRADE_USD=100
+   REAL_MONEY_MAX_TOTAL_USD=500
+   ```
+
+   The caps are the most one buy may spend and the most that may be in stocks (positions plus buys waiting to fill,
+   also ones you place in Alpaca's own app). Left out, they are 100 and 500 USD. Write them as plain numbers such as
+   100 or 500: no `$`, commas or words (see the warning below). Change them only here: the app can't. Sells are
+   never capped. A recurring buy over the cap a trade can't be saved with real money, and a stock mix or rule
+   doesn't start with real money when its money would go past the total or its biggest buy past the cap a trade.
+4. **Run the install command again** (above), so the API starts with them.
+5. **Turn it on.** Open the web app at http://localhost:8000 (the port forward, above) and **log in** with your
+   email. Account now shows **Real money (stocks)**, with the caps. Turn the switch on and type REAL MONEY. From then
+   on every stock screen says **REAL MONEY** in red, and new stock orders, mixes, rules and recurring buys use real
+   dollars. Turning it on first reads your live account: a wrong key says so and stays off.
+
+Turn the switch **off** to go back to paper: your real-money mixes, rules and recurring buys stop and trades waiting
+for your OK are skipped; nothing is sold (your shares stay in your Alpaca account).
+
+**Warning: a settings mistake turns real money off.** If `.env` has a mistyped cap (not a plain number above 0), is
+missing Osprey's paper key (step 0), or has lost the live key, its secret or the DID, the next install (any time the
+API starts) turns the switch off and stops your real-money mixes, rules and recurring buys, as if you had turned it
+off yourself (Activity says why; nothing is sold). Fixing `.env` doesn't bring them back: after fixing it and running
+the install again, turn the switch on and type REAL MONEY again, then start what you want again.
+
+If an order's answer from Alpaca is lost, the app says it couldn't tell whether Alpaca got it: check your orders in
+Alpaca before trying again. Osprey matches it back within a few minutes, and it counts toward the cap meanwhile.
+
+Check it worked: the card shows under Account only when you are logged in as yourself; if it doesn't, check the DID
+(the whole `did:privy:...`), that all three of the key, secret and DID lines are there, that the caps are plain
+numbers above 0, that stocks are on (Trade shows Stocks), and that the install ran again. The keys never show in the app, the logs or Activity. Alpaca charges no commission on US stocks; sells pay
+small regulatory fees. *Not checked from here:* a real order with your live key (the tests use a stand-in account).
 
 ## Everyday commands
 

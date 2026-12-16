@@ -1,8 +1,13 @@
 """The Alpaca adapter behind the broker plug (broker.py): the paper trading API and Alpaca's free market data (IEX).
 
-Paper only: the trading address is fixed to paper-api.alpaca.markets, so no order can reach a real-money account
-(CLAUDE.md, rule 3). Keys come from the environment (config.py) and travel only in request headers; they are never
-logged or put in an error message. Tests use a fake (tests/fakes.py) or an httpx mock transport; no network.
+Paper by default: AlpacaBroker (Osprey's shared Demo account and every customer's own connected account) is fixed to
+paper-api.alpaca.markets and refuses any other trading address, so none of its orders can reach a real-money account
+(CLAUDE.md, rule 3). The one exception is AlpacaLiveBroker, a separate class for the owner's own real-money account
+(owner, 2026-12-16; realmoney.py): it is made only from the owner's live key (ALPACA_LIVE_KEY_ID), is the only thing
+that uses the live trading address api.alpaca.markets, and is reached only for stock account owner "real" and the one
+allowlisted user. Market data stays on Osprey's paper key (AlpacaMarket). Keys come from the environment (config.py)
+and travel only in request headers; they are never logged or put in an error message. Tests use a fake
+(tests/fakes.py) or an httpx mock transport; no network.
 """
 
 import logging
@@ -30,6 +35,7 @@ from .broker import (
 log = logging.getLogger(__name__)
 
 PAPER_URL = "https://paper-api.alpaca.markets"
+LIVE_URL = "https://api.alpaca.markets"  # real money: AlpacaLiveBroker only
 DATA_URL = "https://data.alpaca.markets"
 FEED = "iex"  # the free feed: live prices and charts
 # Past daily bars ask the whole market's feed (SIP) first: free for bars more than 15 minutes old, from 2016. The IEX
@@ -85,14 +91,18 @@ def _t(v: str) -> datetime:
     return datetime.fromisoformat(v.replace("Z", "+00:00"))
 
 
-class AlpacaBroker:
-    """One Alpaca paper account."""
+class _AlpacaAccount:
+    """One Alpaca account's cash, holdings and orders, at the trading address its class fixes (`url`). A client for
+    any other address is refused, so a paper account's broker can never be pointed at the live address."""
 
-    name = "Alpaca paper"
+    name = ""
+    url = ""
     capabilities = Capabilities()
 
     def __init__(self, headers: dict[str, str], client: httpx.Client | None = None) -> None:
-        self.client = client or httpx.Client(base_url=PAPER_URL, timeout=TIMEOUT, headers=headers)
+        self.client = client or httpx.Client(base_url=self.url, timeout=TIMEOUT, headers=headers)
+        if self.client.base_url.host != httpx.URL(self.url).host:
+            raise ValueError(f"{type(self).__name__} trades only at {self.url}")
 
     def account(self) -> BrokerAccount:
         a = _call(self.client, "GET", "/v2/account") or {}
@@ -122,11 +132,30 @@ class AlpacaBroker:
         o = _call(self.client, "GET", "/v2/orders:by_client_order_id", params={"client_order_id": order_id})
         return _order(o) if o else None
 
+    def open_buys(self) -> list[Order]:
+        rows = _call(self.client, "GET", "/v2/orders", params={"status": "open", "side": "buy", "limit": 500}) or []
+        return [_order(o) for o in rows if o.get("side") == "buy"]
+
+
+class AlpacaBroker(_AlpacaAccount):
+    """One Alpaca paper account (pretend money): always paper-api.alpaca.markets."""
+
+    name = "Alpaca paper"
+    url = PAPER_URL
+
+
+class AlpacaLiveBroker(_AlpacaAccount):
+    """The owner's own real-money Alpaca account (realmoney.py): api.alpaca.markets, with the owner's live key. Made
+    only in main.create_app from ALPACA_LIVE_KEY_ID and ALPACA_LIVE_SECRET_KEY; never for anyone else's orders."""
+
+    name = "Alpaca"
+    url = LIVE_URL
+
 
 def _order(o: dict[str, Any]) -> Order:
     return Order(order_id=o["client_order_id"], symbol=o["symbol"], side=o["side"], status=o["status"],
                  notional=_d(o.get("notional")), qty=_d(o.get("qty")), filled_qty=_d(o.get("filled_qty")) or Decimal(0),
-                 filled_avg_price=_d(o.get("filled_avg_price")))
+                 filled_avg_price=_d(o.get("filled_avg_price")), limit_price=_d(o.get("limit_price")))
 
 
 class AlpacaMarket:

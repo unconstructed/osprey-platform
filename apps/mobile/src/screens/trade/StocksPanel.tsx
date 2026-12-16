@@ -5,8 +5,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
-import { Card, Empty, ErrorBox, Led, Loaded, Meta, Row, Section } from '../../components/ui';
+import { Card, Empty, ErrorBox, Led, Loaded, Meta, RealMoneyBadge, RealMoneyNote, Row, Section } from '../../components/ui';
 import { formatPrice, formatSignedUsd, formatUsd } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
@@ -15,9 +16,10 @@ import { MoneySkeleton } from './parts';
 import { recurringDetail } from './stockSchedule';
 import { marketText, sharesText, stocksAreOff } from './stocks';
 
-// The Trade tab's Stocks side: the market's hours, the paper account's cash and holdings, and search (funds, then
+// The Trade tab's Stocks side: the market's hours, the stock account's cash and holdings, and search (funds, then
 // stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
-// stock opens its own page, with Buy and Sell.
+// stock opens its own page, with Buy and Sell. The account is a paper one (pretend money), or, with real money on,
+// the owner's real-money account: then REAL MONEY says so above it.
 
 export function StocksPanel() {
   const account = useStockAccount();
@@ -32,6 +34,7 @@ export function StocksPanel() {
 
   if (stocksAreOff(account.error)) return <StocksOff />;
   const market = account.data?.market;
+  const real = isReal(account.data?.owner);
   return (
     <>
       <Section
@@ -39,6 +42,7 @@ export function StocksPanel() {
         title="Stock money"
         meta={market ? <Meta led={<Led on={market.isOpen} tint={market.isOpen ? color.accent : color.ink2} still />}>{market.isOpen ? 'Market open' : 'Market closed'}</Meta> : undefined}
       >
+        {real ? <RealMoneyNote body="Real money is on: stock orders here use real dollars in your Alpaca account." style={styles.gapBelow} /> : null}
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(a) => <StockMoneyCard account={a} />}
         </Loaded>
@@ -58,7 +62,9 @@ export function StocksPanel() {
           </Loaded>
         </View>
         <Text style={[text.fine, styles.gap8]}>
-          Prices from Alpaca (IEX feed). Orders are market orders in dollars, in an Alpaca paper account: pretend money, real prices and market hours. No fee.
+          {real
+            ? 'Prices from Alpaca (IEX feed). Orders are market orders in dollars, with real money in your Alpaca account, within the caps in Account. No commission.'
+            : 'Prices from Alpaca (IEX feed). Orders are market orders in dollars, in an Alpaca paper account: pretend money, real prices and market hours. No fee.'}
         </Text>
       </Section>
 
@@ -76,7 +82,7 @@ export function StocksOff() {
   return <Empty title="Stocks aren't switched on yet" body="Stock trading in Demo starts once this server is connected to Alpaca." />;
 }
 
-/** The paper account: its cash and the total, who it belongs to, and the market's hours. */
+/** The stock account: its cash and the total, who it belongs to, and the market's hours. */
 function StockMoneyCard({ account }: { account: StockAccount }) {
   return (
     <Card>
@@ -120,7 +126,7 @@ export function StockHoldingRows({ account, first = false }: { account: StockAcc
   );
 }
 
-/** Home's Stocks holdings: the paper account's stocks and its cash. */
+/** Home's Stocks holdings: the stock account's stocks and its cash; REAL MONEY on its cash line while real money is on. */
 export function StockHoldingsCard() {
   const account = useStockAccount();
   if (stocksAreOff(account.error)) return <StocksOff />;
@@ -130,7 +136,13 @@ export function StockHoldingsCard() {
   return (
     <Card style={styles.clip}>
       <StockHoldingRows account={a} first />
-      <Row first={a.positions.length === 0} label="Stock cash" detail={`${a.broker}. Market: ${marketText(a.market)}.`} value={formatUsd(a.cash)} />
+      <Row
+        first={a.positions.length === 0}
+        label="Stock cash"
+        detail={`${isReal(a.owner) ? 'Real money at Alpaca' : a.broker}. Market: ${marketText(a.market)}.`}
+        right={isReal(a.owner) ? <RealMoneyBadge /> : undefined}
+        value={formatUsd(a.cash)}
+      />
     </Card>
   );
 }
@@ -182,6 +194,7 @@ function StockList({ quotes, popular, profile, guide }: { quotes: StockQuote[]; 
 const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
+  gapBelow: { marginBottom: 8 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },

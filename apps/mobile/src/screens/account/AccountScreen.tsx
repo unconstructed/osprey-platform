@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useAccount, useApi, useInbox, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { invalidateAll, useAccount, useApi, useInbox, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, ConfirmSheet, Led, Meta, PlaceholderBadge, Row, Section, Toggle } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
+import { realMoneyFor, resetStocksText } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { setHintsOn, useHintsOn } from '../../state/hints';
 import { useSession } from '../../state/session';
@@ -17,8 +18,10 @@ import { levelLine } from '../trade/access';
 import { Readout } from '../trade/parts';
 import { stocksAreOff } from '../trade/stocks';
 import { formatDay, limitsSummary, lossLimitsSummary, pauseText, permissionStatus, resetFacts } from './logic';
+import { RealMoneySection } from './RealMoneySection';
 
-// The Account tab: login and Demo/Live, Pause everything, your settings, money, the Demo reset, developer tools.
+// The Account tab: login and Demo/Live, Pause everything, your settings, money, real money for stocks (the owner
+// only), the Demo reset, developer tools.
 
 const MODES: AccountMode[] = ['demo', 'live'];
 const MODE_NAME: Record<AccountMode, string> = { demo: 'Demo', live: 'Live' };
@@ -34,6 +37,8 @@ export function AccountScreen() {
   const stocks = useStockAccount();
   const stockProfile = useStockProfile();
   const stockGuide = useStockLevels();
+  // Real money for stocks: the owner only. For anyone else the server says { available: false } and nothing shows.
+  const realMoney = realMoneyFor(useRealMoney().data);
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const hintsOn = useHintsOn();
@@ -151,7 +156,9 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      <Section n="05" title="Demo account" hint={<Hint id="demo" />} meta={<Meta>Pretend money</Meta>}>
+      {realMoney ? <RealMoneySection n="05" status={realMoney} /> : null}
+
+      <Section n={realMoney ? '06' : '05'} title="Demo account" hint={<Hint id="demo" />} meta={<Meta>Pretend money</Meta>}>
         <Card padded>
           <Text style={text.body}>
             {account.data
@@ -165,7 +172,7 @@ export function AccountScreen() {
       </Section>
 
       {me.devTools ? (
-        <Section n="06" title="Developer tools" meta={<Meta>Testing only</Meta>}>
+        <Section n={realMoney ? '07' : '06'} title="Developer tools" meta={<Meta>Testing only</Meta>}>
           <Card>
             <Row
               first
@@ -202,7 +209,7 @@ export function AccountScreen() {
       <ConfirmSheet
         visible={sheet === 'reset'}
         title="Reset Demo?"
-        body="Opens a new pretend account with $10,000. Your strategies (your own mix too) stop, rules and recurring buys are removed, and trades waiting for approval are cancelled. Activity keeps the old record. Stocks stay as they are: they're in the Alpaca paper account."
+        body={`Opens a new pretend account with $10,000. Your strategies (your own mix too) stop, rules and recurring buys are removed, and trades waiting for approval are cancelled. Activity keeps the old record. ${resetStocksText(stocks.data?.owner)}`}
         confirmLabel="Reset Demo"
         cancelLabel="Keep Demo"
         danger

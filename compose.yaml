@@ -78,6 +78,12 @@ services:
       ALPACA_CLIENT_SECRET: ${ALPACA_CLIENT_SECRET:-}
       ALPACA_REDIRECT_URI: ${ALPACA_REDIRECT_URI:-}
       BROKER_TOKEN_KEY: ${BROKER_TOKEN_KEY:-}
+      # Real money for stocks, the owner only (deploy/devbox/README.md). Unset: off.
+      ALPACA_LIVE_KEY_ID: ${ALPACA_LIVE_KEY_ID:-}
+      ALPACA_LIVE_SECRET_KEY: ${ALPACA_LIVE_SECRET_KEY:-}
+      REAL_MONEY_PRIVY_DID: ${REAL_MONEY_PRIVY_DID:-}
+      REAL_MONEY_MAX_TRADE_USD: ${REAL_MONEY_MAX_TRADE_USD:-}
+      REAL_MONEY_MAX_TOTAL_USD: ${REAL_MONEY_MAX_TOTAL_USD:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000" # this machine only; reach it from elsewhere with a port forward or tunnel
     mem_limit: 384m

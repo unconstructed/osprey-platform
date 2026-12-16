@@ -42,6 +42,8 @@ import { WaitingCards } from './WaitingCards';
 
 // Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails. The
 // balance is one total of crypto Demo and the stock paper account, split on tap; holdings switch between the two.
+// With real money on (the owner only) the stock account is real money: never added to the total (combinedTotal), it
+// shows on its own line in the split, under REAL MONEY.
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the coin's share, so a coin at 50% has
 // radius 10.
