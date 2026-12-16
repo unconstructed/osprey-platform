@@ -3,11 +3,12 @@ import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun } from '../../api/hooks';
+import { useApi, useRun, useStockAccount } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Empty, Loaded, RealMoneyNote, Section, Skeleton } from '../../components/ui';
 import { checkAmount } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
 import { PermissionNote } from './RecurringEditScreen';
@@ -29,7 +30,8 @@ const MODE_LABEL: Record<(typeof MODES)[number], string> = { approve: 'Approve e
 /** Search results offered as choices. */
 const SHOWN = 6;
 
-/** Set up a recurring stock buy (no id) or change one. */
+/** Set up a recurring stock buy (no id) or change one. A new one made while real money is on buys with real money
+ * for its whole life (realMoney: true); one already made keeps its account. */
 export function StockRecurringEditScreen({ id }: { id?: string }) {
   const list = useApi(id ? 'stockRecurring' : null, api.getStockRecurring);
   const nav = useNav();
@@ -51,6 +53,8 @@ function Form({ title, existing }: { title: string; existing?: StockRecurringBuy
   const searchId = useId();
   const [d, setD] = useState<StockRecurringDraft>(() => (existing ? stockDraftOf(existing) : newStockDraft()));
   const set = (patch: Partial<StockRecurringDraft>) => setD((old) => ({ ...old, ...patch }));
+  const account = useStockAccount();
+  const real = existing ? existing.realMoney : isReal(account.data?.owner);
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
   const found = useApi(`stockSearch:${trimmed.toUpperCase()}`, () => api.searchStocks(trimmed));
@@ -61,7 +65,7 @@ function Form({ title, existing }: { title: string; existing?: StockRecurringBuy
   const amountError = checkAmount(d.amount, { min: 1 }).error;
   const save = async () => {
     if (!body) return;
-    const done = await run(() => (existing ? api.updateStockRecurring(existing.id, body) : api.createStockRecurring(body)), {
+    const done = await run(() => (existing ? api.updateStockRecurring(existing.id, body) : api.createStockRecurring({ ...body, realMoney: real })), {
       invalidates: STOCK_RECURRING_CHANGES,
       success: existing ? 'Recurring buy saved.' : 'Recurring buy set up.',
     });
@@ -81,6 +85,12 @@ function Form({ title, existing }: { title: string; existing?: StockRecurringBuy
   return (
     <ScreenFrame title={title} pinned={pinned}>
       <Section n="01" title="What to buy">
+        {real ? (
+          <RealMoneyNote
+            body={existing ? 'This recurring buy uses real dollars in your Alpaca account.' : 'Real money is on: this recurring buy will use real dollars in your Alpaca account for as long as it runs.'}
+            style={styles.gapBelow}
+          />
+        ) : null}
         <Card padded>
           <SearchField label="Find a stock or fund" nativeID={`recurring${searchId}`} value={query} onChangeText={setQuery} placeholder="Like VOO or Apple" />
           <View style={styles.gap16}>
@@ -122,5 +132,6 @@ function Form({ title, existing }: { title: string; existing?: StockRecurringBuy
 const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  gapBelow: { marginBottom: 8 },
   ink: { color: color.ink },
 });

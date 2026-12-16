@@ -53,7 +53,7 @@ LAYERS = [
         ('Trading side: from a decision to a trade', [
             ('Nautilus engine', "5 crypto stand-ins, customers' own settings, the stock mixes", BUILT, 'box'),
             ('Rules', 'customer rules and recurring buys; in the API', BUILT, 'box'),
-            ('Trade router', 'pretend fills; stock orders to Alpaca paper; in the API', BUILT, 'box'),
+            ('Trade router', "pretend fills; stock orders to Alpaca, paper or real; in the API", BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
             ('Chain watcher', 'confirms swaps, checks balances', PLANNED, 'box'),
         ]),
@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', 'login and wallets (web); later the auto-trading limits', PARTLY, 'box'),
     ('Coinbase Exchange', 'free live prices and candles', BUILT, 'box'),
-    ('Alpaca', "paper stock trading; free stock prices (IEX) and daily bars (SIP)", BUILT, 'box'),
+    ('Alpaca', "paper stock trading; the owner's own real-money stocks (capped); free prices (IEX), daily bars (SIP)", BUILT, 'box'),
     ('RPC provider', 'the free public Base Sepolia RPC: test balances', BUILT, 'box'),
     ('0x Swap API', 'finds the best swap route', PLANNED, 'box'),
     ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
@@ -317,8 +317,8 @@ GROUPS = [
 
     # ---- Row 3: our data, and the outside services for cash and messages
     G('postgres', None, 'POSTGRES', 'Postgres 17 in Docker on the dev box; SQLite when the API runs on its own. '
-      'Only the API reads and writes it. Tables are made at start; no migrations (the money is pretend)',
-      (1.0, 22.0, 11.5, 8.0)),
+      'Only the API reads and writes it. Tables are made at start; no migrations: new tables only',
+      (1.0, 22.0, 11.5, 8.3)),
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.3), 2, [
         I('db_users', 'users', 'Privy or device user: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
@@ -345,13 +345,14 @@ GROUPS = [
         I('db_catchups', 'catch_ups', 'trades owed, made when the cause clears', BUILT, store=True),
         I('db_models', 'model_accounts', "each engine's pretend record, with its points", BUILT, store=True),
     ]),
-    G('pg_stocks', 'postgres', 'Stock mixes', 'each run keeps its own book of shares and cash on a paper account',
-      (1.25, 28.25, 11.0, 1.55), 5, [
+    G('pg_stocks', 'postgres', 'Stock mixes', "each run keeps its own book of shares and cash on its stock account: "
+      "paper, or the owner's real-money one", (1.25, 28.25, 11.0, 1.85), 6, [
           I('db_stock_subs', 'stock_subscriptions', 'each mix or rule', BUILT, store=True),
           I('db_stock_mix_orders', 'stock_mix_orders', "a run's orders: its book", BUILT, store=True),
           I('db_stock_rebalances', 'stock_rebalances', "a run's trades; they expire", BUILT, store=True),
           I('db_stock_tests', 'stock_tests', 'Test it first results', BUILT, store=True),
           I('db_stock_recurring', 'stock_recurring_buys', 'buys at the open', BUILT, store=True),
+          I('db_real_money', 'real_money_switches', "the owner's switch; real_money_recurring", BUILT, store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 runs on the dev box; nothing uses it yet', (13.5, 22.0, 8.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
@@ -374,15 +375,17 @@ GROUPS = [
         I('sec_privy', 'Privy app secret', 'for our server calls to Privy', PLANNED, store=True),
         I('sec_other', 'Other keys', '0x, RPC and ramp partners', PLANNED, store=True),
         I('sec_box', 'Dev box tokens', '/opt/osprey/.env, root only: the engine and admin tokens, the database '
-          "password, Osprey's Alpaca paper key", BUILT, store=True),
+          "password, Osprey's Alpaca paper key, the owner's live key (real money)", BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('alpaca', 'cash', 'Alpaca', "a stock broker; paper accounts only (Alpaca's pretend money)",
-      (36.75, 22.75, 10.0, 2.25), 2, [
+    G('alpaca', 'cash', 'Alpaca', "a stock broker: paper accounts (pretend money), and one real-money account",
+      (36.75, 22.75, 10.0, 2.25), 3, [
           I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record. "
             'Orders by hand and from stock mixes', BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
+          I('alp_live', 'Live trading', "the owner's own real-money account (api.alpaca.markets): the owner only, with the "
+            'switch on, capped', BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
@@ -440,7 +443,7 @@ FLOWS = [
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'prices every 15 seconds; 5-minute candles; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
     F('customer:bottom:0.97', 'alpaca:left', 'trade',
-      'stock orders, holdings; prices, daily bars, hours, search; sign-in tokens', BUILT, via=(21.7, 36.2),
+      "stock orders, holdings (paper; the owner's real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),
       at=(24.3, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',

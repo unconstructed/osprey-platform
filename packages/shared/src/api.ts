@@ -85,7 +85,7 @@ export type ActivityKind =
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
   | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset'
   | 'stock_order' | 'stock_buy' | 'stock_sell'
-  | 'broker_connected' | 'broker_disconnected' | 'god_mode';
+  | 'broker_connected' | 'broker_disconnected' | 'god_mode' | 'real_money';
 export type ActivityEntry = {
   id: string;
   at: Iso;
@@ -247,6 +247,9 @@ export type StockRecurringBuy = {
   nextRunAt: Iso;
   /** A run waiting for your OK: since, until the close, and why when Auto-trade couldn't send it. */
   waiting: { since: Iso; until: Iso; note: string | null } | null;
+  /** Set up while real money was on: it buys with real money for its whole life (and stops when real money is
+   * turned off). false: it buys in a paper account, whatever the switch says. */
+  realMoney: boolean;
 };
 export type Permission = {
   status: 'none' | 'active' | 'revoked' | 'expired';
@@ -309,11 +312,14 @@ export type MarketHours = { isOpen: boolean; nextOpen: Iso; nextClose: Iso };
 export type StockQuote = { symbol: string; name: string; kind: StockKind; price: number | null; prevClose: number | null; at: Iso | null };
 /** inMixesQty: the shares of it that belong to your stock mixes' books; only the rest can be sold by hand. */
 export type StockPosition = { symbol: string; name: string; qty: number; inMixesQty: number; valueUsd: Usd; avgPrice: number; price: number; gainUsd: Usd };
-/** The paper account stock orders go to: Osprey's shared Demo account ("osprey") or your own connected one ("own").
+/** Whose stock account: Osprey's shared Demo paper account ("osprey"), your own connected paper account ("own"), or
+ * the owner's real-money account ("real": real money, never pretend; only for the owner, with real money on). */
+export type StockOwner = 'osprey' | 'own' | 'real';
+/** The stock account new stock orders go to (owner "real": real money, ownerName "Your real-money account").
  * freeCash: the cash a hand buy may spend, after what your stock mixes keep and buys still waiting to fill. */
 export type StockAccount = {
   broker: string;
-  owner: 'osprey' | 'own';
+  owner: StockOwner;
   ownerName: string;
   cash: Usd;
   freeCash: Usd;
@@ -331,15 +337,30 @@ export type StockOrder = {
   usd: Usd;
   status: string;
   waitedForOpen: boolean;
+  /** "real": sent with real money. */
+  owner: StockOwner;
   filledQty: number | null;
   filledPrice: number | null;
 };
-/** POST /stocks/orders: a market order in dollars (fractions of a share allowed). `all: true` sells every share. */
-export type StockOrderRequest = { symbol: string; side: Side; usd: Usd; all?: boolean };
+/** POST /stocks/orders: a market order in dollars (fractions of a share allowed). `all: true` sells every share.
+ * realMoney: true when the screen showed REAL MONEY for it; if that isn't where it would go now, nothing is sent
+ * (409 real_money_changed). The same field is on POST /stocks/subscriptions, /stocks/rules and /stocks/recurring. */
+export type StockOrderRequest = { symbol: string; side: Side; usd: Usd; all?: boolean; realMoney?: boolean };
 export type StockHistory = { symbol: string; range: PriceRange; points: PricePoint[] };
 /** Your own Alpaca paper account, connected with Alpaca's sign-in. `available` is false while the server isn't set
  * up for it. The token stays on the server. */
 export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null };
+/** GET /stocks/real-money for anyone but the owner, or while the server isn't set up for it. */
+export type RealMoneyUnavailable = { available: false };
+/** Real money for stocks, the owner only (owner, 2026-12-16): GET /stocks/real-money, and POST /stocks/real-money
+ * (RealMoneyRequest) answers it too. While on, new stock orders, mixes, rules and recurring buys use the owner's own
+ * real-money Alpaca account. The caps are the server's (the app can't change them); usedUsd: the account's positions
+ * plus its open buys, null when off or it can't be read. */
+export type RealMoneyStatus = { available: true; on: boolean; maxTradeUsd: Usd; maxTotalUsd: Usd; usedUsd: Usd | null };
+export type RealMoney = RealMoneyUnavailable | RealMoneyStatus;
+/** POST /stocks/real-money. Turning on needs confirm exactly "REAL MONEY" (400 real_money_confirm); anyone but the
+ * owner gets 404. Turning off stops the real-money mixes, rules and recurring buys (nothing is sold). */
+export type RealMoneyRequest = { on: boolean; confirm?: string };
 
 // The stocks risk quiz, your stock level and the access tiers (docs/stocks-plan.md section 4). Stocks only: crypto
 // has no customer level (decision 18). These work without the Alpaca key.
@@ -409,14 +430,14 @@ export type StockMix = {
 /** A holding in a run's book. valueUsd and nowPct are null when there's no price (or the run is stopped). */
 export type StockMixHolding = { symbol: string; name: string; qty: number; valueUsd: Usd | null; nowPct: number | null; targetPct: number };
 /** A stock mix you run (GET /stocks/subscriptions). mix is a slug from /stocks/mixes, or "own-stocks" (own: true).
- * pausedReason: user, loss_limit or disconnected. A stopped run shows no book: its shares and cash became yours. */
+ * owner "real": it runs with real money. pausedReason: user, loss_limit, disconnected or real_money_off. A stopped run shows no book: its shares and cash became yours. */
 export type StockSubscription = {
   id: string;
   mix: string;
   name: string;
   own: boolean;
   version: number;
-  owner: 'osprey' | 'own';
+  owner: StockOwner;
   ownerName: string;
   mode: 'approve' | 'auto';
   allocationUsd: Usd;
@@ -442,6 +463,7 @@ export type StockSubscriptionRequest = {
   settings?: StockMixSettings;
   testId?: string;
   lossLimitPct?: number;
+  realMoney?: boolean;
 };
 /** PATCH /stocks/subscriptions/{id}. Resuming starts the loss limit from the value then. */
 export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number };
@@ -456,6 +478,8 @@ export type StockRebalance = {
   subscriptionId: string;
   kind: 'mix' | 'rule';
   mixName: string;
+  /** The run's stock account: "real" means its trades use real money. */
+  owner: StockOwner;
   createdAt: Iso;
   expiresAt: Iso;
   why: string;
@@ -514,7 +538,7 @@ export type StockRule = {
   mode: 'approve' | 'auto';
   status: 'active' | 'paused' | 'stopped';
   pausedReason: string | null;
-  owner: 'osprey' | 'own';
+  owner: StockOwner;
   ownerName: string;
   allocationUsd: Usd;
   valueUsd: Usd | null;
@@ -529,7 +553,7 @@ export type StockRule = {
 };
 /** POST /stocks/rules: testId is a finished Test it first (done or failed) of exactly these settings. name: the
  * default name when left out. */
-export type StockRuleRequest = StockRuleSettings & { name?: string; mode?: 'approve' | 'auto'; testId: string };
+export type StockRuleRequest = StockRuleSettings & { name?: string; mode?: 'approve' | 'auto'; testId: string; realMoney?: boolean };
 /** PATCH /stocks/rules/{id}: pause (a trade waiting for your OK is skipped), resume, or switch mode. Settings never
  * change: DELETE /stocks/rules/{id} stops the rule (nothing is sold) and a new one can be made. */
 export type StockRuleChange = { mode?: 'approve' | 'auto'; paused?: boolean };

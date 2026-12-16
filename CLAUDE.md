@@ -11,7 +11,9 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
    tokens or run longer than about 15 minutes, give a rough token estimate and wait for an OK. Do small things
    directly. Read only the files you need.
 3. **Test money only for now.** Base Sepolia (testnet) only. No real funds, no mainnet transactions, and nothing
-   that costs money (AWS, paid plans, paid APIs) without the owner's OK first.
+   that costs money (AWS, paid plans, paid APIs) without the owner's OK first. The single exception is the owner's
+   own real-money Alpaca stock account (owner, 2026-12-16): owner only and capped (`REAL_MONEY_MAX_*`); everything
+   else stays test money.
 4. **No secrets in code, chat or logs.** Public config (for example the Privy App ID) goes in app config or
    `.env.example`; real secrets (the Privy App Secret, keys) go in a git-ignored `.env` or a secure store, and the
    mobile app never holds one.

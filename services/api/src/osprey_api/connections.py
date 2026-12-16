@@ -14,7 +14,7 @@ from cryptography.fernet import Fernet, InvalidToken  # installed with pyjwt[cry
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from . import accounts, ledger, stocks
+from . import accounts, ledger, realmoney, stocks
 from .broker import Broker
 from .config import get_settings
 from .errors import ApiError
@@ -86,9 +86,10 @@ def finish(session: Session, state: str, code: str, now: datetime) -> None:
     c = session.get(BrokerConnection, sign_in.user_key) or BrokerConnection(user_key=sign_in.user_key)
     c.broker, c.token_enc, c.connected_at = "alpaca", _box().encrypt(token.encode()).decode(), now
     session.add(c)
+    goes = ("Used for your stock orders when real money is off." if realmoney.is_on(session, sign_in.user_key)
+            else "Your stock orders now go to your own paper account.")
     ledger.add_entry(session, user_key=sign_in.user_key, kind="broker_connected", now=now,
-                     title="Connected your own Alpaca paper account",
-                     detail="Your stock orders now go to your own paper account.")
+                     title="Connected your own Alpaca paper account", detail=goes)
     session.commit()
     stocks.get_stocks().forget_holdings(stocks.cache_key("own", sign_in.user_key))
 
@@ -104,10 +105,12 @@ def disconnect(session: Session, user_key: str, now: datetime) -> None:
         return
     with accounts.account_lock(stocks.lock_key(stocks.cache_key("own", user_key))):
         session.delete(c)
+        after = ("Your stock orders still use real money while it is on." if realmoney.is_on(session, user_key)
+                 else "Demo stocks use Osprey's own paper account again.")
         ledger.add_entry(session, user_key=user_key, kind="broker_disconnected", now=now,
                          title="Disconnected your Alpaca paper account",
-                         detail="Osprey no longer has access to it. Demo stocks use Osprey's own paper account "
-                                "again. To take the access away at Alpaca too, remove Osprey in Alpaca's dashboard.")
+                         detail=f"Osprey no longer has access to it. {after} To take the access away at Alpaca too, "
+                                "remove Osprey in Alpaca's dashboard.")
         stockmix.stop_own(session, user_key, now)
         stocks.untrack_own(session, user_key, now)
         session.commit()

@@ -4,8 +4,9 @@ import { Linking, StyleSheet, Text } from 'react-native';
 import * as api from '../../api/client';
 import { AFTER_BROKER_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, Row, Section } from '../../components/ui';
+import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
+import { isReal, ownPaperWords } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { marketText, stocksAreOff } from '../trade/stocks';
@@ -24,6 +25,7 @@ export function BrokerScreen() {
   const off = stocksAreOff(account.error);
   const a = account.data;
   const s = status.data;
+  const words = ownPaperWords(a?.owner);
   // Connected or disconnected elsewhere: the account shown, and its stock mixes and rules, must follow (the status
   // itself just came in).
   const [seen, setSeen] = useState<boolean | null>(null);
@@ -37,13 +39,17 @@ export function BrokerScreen() {
     if (r) await Linking.openURL(r.url);
   };
   const disconnect = async () => {
-    await run(api.disconnectAlpaca, { invalidates: AFTER_BROKER_CHANGE, success: 'Disconnected. Demo stocks use Osprey’s paper account again.' });
+    await run(api.disconnectAlpaca, { invalidates: AFTER_BROKER_CHANGE, success: words.disconnected });
     setConfirm(false);
   };
 
   return (
     <ScreenFrame title="Stock broker">
-      <Section n="01" title="Alpaca" meta={<Meta led={<Led on={!!a} tint={color.ink} />}>{a ? 'Paper account' : off ? 'Not switched on' : 'Checking'}</Meta>}>
+      <Section
+        n="01"
+        title="Alpaca"
+        meta={isReal(a?.owner) ? <RealMoneyBadge /> : <Meta led={<Led on={!!a} tint={color.ink} />}>{a ? 'Paper account' : off ? 'Not switched on' : 'Checking'}</Meta>}
+      >
         {off ? (
           <Card padded>
             <Text style={text.body}>Stock trading in Demo starts once this server is connected to Alpaca.</Text>
@@ -54,14 +60,16 @@ export function BrokerScreen() {
           <RowsSkeleton label="Loading the broker" rows={3} />
         ) : (
           <Card style={styles.clip}>
-            <Row first label="Your stock orders go to" detail={`${a.broker}: ${a.ownerName}`} />
+            <Row first label="Your stock orders go to" detail={`${a.broker}: ${a.ownerName}`} right={isReal(a.owner) ? <RealMoneyBadge /> : undefined} />
             <Row label="Stock cash" value={formatUsd(a.cash)} />
             <Row label="Stocks and cash" value={formatUsd(a.equity)} />
             <Row label="Market" detail={marketText(a.market)} />
           </Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          A paper account: Alpaca&apos;s pretend money, with real prices, market hours and fills. Alpaca keeps the record of your cash, holdings and orders. Other brokers come later, through SnapTrade.
+          {isReal(a?.owner)
+            ? 'Real money is on: your real-money account at Alpaca, within the caps under Real money. Alpaca keeps the record of your cash, holdings and orders. Turn it off under Real money to go back to a paper account.'
+            : 'A paper account: Alpaca’s pretend money, with real prices, market hours and fills. Alpaca keeps the record of your cash, holdings and orders. Other brokers come later, through SnapTrade.'}
         </Text>
       </Section>
 
@@ -75,7 +83,7 @@ export function BrokerScreen() {
             </Card>
           ) : s.connected ? (
             <Card padded>
-              <Text style={text.body}>Your stock orders go to your own Alpaca paper account. Osprey never sees your Alpaca password, and the app never holds the access.</Text>
+              <Text style={text.body}>{words.connected}</Text>
               <Button label="Disconnect" variant="secondary" onPress={() => setConfirm(true)} style={styles.gap16} />
             </Card>
           ) : (
@@ -92,7 +100,7 @@ export function BrokerScreen() {
       <ConfirmSheet
         visible={confirm}
         title="Disconnect Alpaca?"
-        body="Osprey forgets its access to your paper account. Nothing there is sold or moved. Demo stocks use Osprey's shared paper account again. To remove Osprey at Alpaca too, do it in Alpaca's dashboard."
+        body={words.disconnectBody}
         confirmLabel="Disconnect"
         cancelLabel="Stay connected"
         danger

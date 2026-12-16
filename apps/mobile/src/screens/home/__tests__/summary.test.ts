@@ -3,7 +3,7 @@ import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
+import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, splitHead, splitNote, startSteps, strategyName } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
@@ -123,5 +123,21 @@ describe('getting started on Home', () => {
     const steps = startSteps(10_000, 5);
     expect(steps.map((s) => s.done)).toEqual([true, true, false]);
     expect(steps[1].detail).toBe('Everything automatic pauses after a 5% loss in a day.');
+  });
+});
+
+describe("the line under Home's balance", () => {
+  it('adds up the two pretend balances', () => {
+    expect(splitHead(10_000, { owner: 'osprey', equity: 1000 }, false)).toBe('Crypto $10,000.00 · Stocks $1,000.00');
+    expect(splitHead(null, undefined, false)).toBe('Crypto … · Stocks Loading');
+    expect(splitHead(10_000, undefined, true)).toBe("Crypto $10,000.00 · Stocks Didn't load");
+    expect(splitNote({ owner: 'own' })).toContain('Two separate pretend balances');
+  });
+
+  it('keeps real-money stocks out of the pretend total, and says so', () => {
+    expect(splitHead(10_000, { owner: 'real', equity: 412.5 }, false)).toBe('Crypto $10,000.00 · Real-money stocks $412.50, not in this total');
+    expect(splitNote({ owner: 'real' })).toBe(
+      'The total is your pretend crypto money only. Your stocks are real money in your Alpaca account, so they are never added to it.',
+    );
   });
 });

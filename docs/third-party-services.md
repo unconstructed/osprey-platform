@@ -5,7 +5,7 @@ Every company, service and major open-source tool Osprey depends on, across both
 approval). For how the pieces connect, see [architecture.md](architecture.md); this page is the list of who we
 rely on.
 
-- **Last checked:** 2026-12-16, against `osprey-platform` at `3c4d349` and the lab at `d23ecad`.
+- **Last checked:** 2026-12-16, against `osprey-platform` at `3c4d349` plus the owner's real-money stock account and the lab at `d23ecad`.
 - **Kept current by** the `system-architect` agent (`.claude/agents/system-architect.md`) and by anyone who adds,
   drops or changes an outside service (CLAUDE.md, rule 6).
 - **No secrets here.** Where a service needs a key, this page says where the key lives, never its value.
@@ -18,7 +18,7 @@ rely on.
 |---|---|---|---|---|---|
 | **Privy** | Built (web) | Login by email and a crypto wallet for each customer, without us ever holding a private key | The app signs people in with Privy's React SDK (`@privy-io/react-auth`) and Privy makes an embedded wallet on Base Sepolia. Every API request then carries Privy's login token; the API checks it with Privy's public keys (fetched from `auth.privy.io`, kept an hour). Later: Privy signs auto-trades under a policy that lives inside Privy | Easiest safe wallet: keys stay with Privy, customers never see a seed phrase, and a policy can limit what our own server may sign | Public App ID in `apps/mobile/src/config.ts` and `PRIVY_APP_ID`. The App Secret is not used yet; when it is, it goes in AWS Secrets Manager |
 | **Coinbase Exchange (public data)** | Built | Live crypto prices | The API asks `api.exchange.coinbase.com` for each coin's latest price every 15 seconds and 5-minute candles every 5 minutes, plus price history for the app's charts. The six crypto engines also call Coinbase themselves: past candles over REST to warm up at start, and a live feed through NautilusTrader's Coinbase data client. engine-stocks never calls Coinbase | Free, no key, reliable, and the closest big exchange to prices on Base | None |
-| **Alpaca** | Built (paper only) | Stock trading and stock market data | Osprey's own **paper** account holds Demo stocks' cash, holdings and orders (`paper-api.alpaca.markets`). Market data (quotes, bars, market hours, the list of stocks) comes from `data.alpaca.markets`: the free IEX feed, and daily bars from SIP. Customers can connect their own paper account by Alpaca's sign-in (OAuth at `app.alpaca.markets` and `api.alpaca.markets`) | A broker made for apps, with free paper accounts and free data; the owner chose "Alpaca first" (`docs/stocks-plan.md`, decision 2) | Osprey's paper key and the OAuth app's client ID and secret in the dev box's root-only `/opt/osprey/.env`. Customers' tokens in Postgres, encrypted with `BROKER_TOKEN_KEY` |
+| **Alpaca** | Built (paper; live for the owner only) | Stock trading and stock market data | Osprey's own **paper** account holds Demo stocks' cash, holdings and orders (`paper-api.alpaca.markets`). Market data (quotes, bars, market hours, the list of stocks) comes from `data.alpaca.markets`: the free IEX feed, and daily bars from SIP. Customers can connect their own paper account by Alpaca's sign-in (OAuth at `app.alpaca.markets` and `api.alpaca.markets`). The owner's own **live** account (real money, owner only, capped at 100 USD a trade and 500 USD in stocks; CLAUDE.md rule 3) trades at `api.alpaca.markets`, only through a separate live broker made from the owner's live key, behind the allowlist and a switch | A broker made for apps, with free paper accounts and free data; the owner chose "Alpaca first" (`docs/stocks-plan.md`, decision 2) | Osprey's paper key and the OAuth app's client ID and secret in the dev box's root-only `/opt/osprey/.env`. Customers' tokens in Postgres, encrypted with `BROKER_TOKEN_KEY`. The owner's live key (`ALPACA_LIVE_KEY_ID`, `ALPACA_LIVE_SECRET_KEY`) also only in `/opt/osprey/.env` |
 | **Base (blockchain), through a public RPC** | Built (testnet) | Where customers' real coins live | The web app reads test ETH and test USDC balances from `sepolia.base.org` with `viem`, and sends test USDC through Privy. Demo trades never touch the chain | Base is cheap and has USDC; the free public RPC is enough for testing | None today. A paid RPC provider (key in Secrets Manager) is planned for real money |
 | **Basescan, Circle faucet** | Built (links only) | A block explorer, and free test USDC | The app links to `sepolia.basescan.org` to show a transaction, and to `faucet.circle.com` so testers can get test USDC | Free and standard for Base Sepolia | None |
 | **Cloudflare quick tunnel** | Built (testing only) | A temporary public `https://...trycloudflare.com` address for the dev box | `deploy/devbox/tunnel.sh` starts the `cloudflared` container in Docker Compose, which points the address at the API. Used to open the app on a phone | Free, no account, and the dev box keeps no inbound ports open | None |
@@ -95,8 +95,9 @@ Not outside services (nothing is sent to them), but the main building blocks.
 
 ## 5. Things to watch
 
-- **Testnet and paper only.** Every money service above runs on pretend money today (Base Sepolia, Alpaca paper,
-  the pretend bank). Switching any of them to real money needs the owner's OK.
+- **Testnet and paper only, with one exception.** Every money service above runs on pretend money today (Base
+  Sepolia, Alpaca paper, the pretend bank), except the owner's own live Alpaca stock account (owner only, capped;
+  `deploy/devbox/README.md`, "Real money (owner only)"). Switching anything else to real money needs the owner's OK.
 - **Free tiers.** Coinbase, Alpaca data, the public Base RPC and the Cloudflare quick tunnel are free and have rate
   limits. A paid RPC provider and a fixed domain are planned before real customers.
 - **Tunnel address changes** every time it starts, so it must be re-added to Privy's allowed domains and Alpaca's

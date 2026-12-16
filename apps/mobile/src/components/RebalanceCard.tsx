@@ -2,22 +2,23 @@ import type { StockRebalance } from '@osprey/shared';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { isReal } from '../lib/realMoney';
 import type { RebalanceOutcome } from '../screens/home/approvalCards';
 import { PrintedTag } from '../screens/strategies/parts';
 import { approvedView, approveByText, askAgainText, expiredText, legStatusText, legText, rebalanceTitle } from '../screens/strategies/stockMixes';
 import { color, font, text } from '../theme';
 import { SuccessMark } from './Celebrate';
-import { Appear, Button, Card, TextButton } from './ui';
+import { Appear, Button, Card, RealMoneyBadge, TextButton } from './ui';
 
 // A stock mix's rebalance, or a stock rule's trades (kind 'rule'), waiting for the person's OK: several trades at once,
 // sells first, then buys when the sells have filled. Shown with the crypto approvals (SignalCard) on Home and in
 // Approvals, with a STOCKS tag. After a decision it shows what happened. It waits until 15 minutes before the close
-// (expiresAt).
+// (expiresAt). A run on the owner's real-money account (owner "real") says REAL MONEY beside the tag and never "paper".
 
 type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string; haptic: boolean };
 
 function closedView(rb: StockRebalance, outcome: RebalanceOutcome | null): Closed {
-  if (outcome?.kind === 'approved') return { ...approvedView(outcome.rebalance), meta: `${rb.mixName} · Alpaca paper` };
+  if (outcome?.kind === 'approved') return { ...approvedView(outcome.rebalance), meta: `${rb.mixName} · ${isReal(rb.owner) ? 'Real money at Alpaca' : 'Alpaca paper'}` };
   const meta = rb.mixName;
   if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: `Nothing was traded. ${askAgainText(rb)}`, meta, haptic: false };
   if (outcome?.kind === 'failed') return { glyph: 'dash', title: 'Not traded', body: outcome.message, meta, haptic: false };
@@ -91,10 +92,14 @@ export function RebalanceCard({
   // Sells go first, so they're listed first.
   const legs = [...rb.legs].sort((a, b) => (a.side === b.side ? 0 : a.side === 'sell' ? -1 : 1));
   const approveReason = paused ? 'Trading is paused. Resume it under Guardrails to approve.' : null;
+  const real = isReal(rb.owner);
   return (
     <Card padded>
       <View style={styles.top}>
-        <PrintedTag label="Stocks" />
+        <View style={styles.tags}>
+          <PrintedTag label="Stocks" />
+          {real ? <RealMoneyBadge /> : null}
+        </View>
         <Text style={[text.label, styles.source]} numberOfLines={1}>
           {legs.length === 1 ? '1 trade' : `${legs.length} trades`}
         </Text>
@@ -113,13 +118,13 @@ export function RebalanceCard({
         ))}
       </View>
       {rb.statusReason ? <Text style={[text.body, styles.fine, styles.ink]}>{rb.statusReason}</Text> : null}
-      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now), rb.legs)} Pretend money at real prices, in Alpaca paper.`}</Text>
+      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now), rb.legs)} ${real ? 'Real money, in your real-money account at Alpaca.' : 'Pretend money at real prices, in Alpaca paper.'}`}</Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
         <Button label="Skip" accessibilityLabel={`Skip: ${rebalanceTitle(rb)}`} variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />
         <Button
           label="Approve"
-          accessibilityLabel={`Approve: ${rebalanceTitle(rb)}`}
+          accessibilityLabel={`Approve${real ? ' with real money' : ''}: ${rebalanceTitle(rb)}`}
           icon="approve"
           variant={primary ? 'primary' : 'ink'}
           onPress={onApprove}
@@ -135,6 +140,7 @@ export function RebalanceCard({
 
 const styles = StyleSheet.create({
   top: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  tags: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   source: { flexShrink: 1 },
   title: { marginTop: 16 },
   why: { flexDirection: 'row', gap: 8, marginTop: 8 },

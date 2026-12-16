@@ -5,7 +5,7 @@ New York hours by the test clock).
 The test clock starts on Monday 2026-11-30 at 07:00 New York (12:00 UTC); the market opens at 9:30.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -14,7 +14,9 @@ from conftest import QUIZ_EXPERIENCED, Env, save_fixture, take_quiz
 from fakes import NEW_YORK
 from fastapi.testclient import TestClient
 
-from osprey_api import scheduler
+from osprey_api import scheduler, stockrecurring
+from osprey_api.errors import ApiError
+from osprey_api.models import StockRecurringBuy, User
 from osprey_api.stockrecurring import next_run
 
 
@@ -117,6 +119,66 @@ def test_approve_each_trade_waits_then_sends(env: Env, user: TestClient) -> None
     assert [p[1:3] for p in env.alpaca.placed] == [("SPY", "buy")]
     assert "You approved: buy $50.00 of SPY" in titles(user)
     assert not any(m["kind"] == "stock_recurring_waiting" and not m["read"] for m in user.get("/api/inbox").json())
+
+
+def test_an_approve_the_checks_refuse_keeps_waiting_on_training_wheels(env: Env, user: TestClient) -> None:
+    """Training wheels brings your orders up to date before the checks (a commit): a buy the checks then refuse (not
+    enough cash here) still waits, with its inbox message open, to approve again or skip."""
+    rb = made(user, symbol="VOO", usd=20)
+    at(env, 30, 9, 36, month=11)
+    run(env)
+    waited = mine(user)["waiting"]
+    cash, env.alpaca.cash = env.alpaca.cash, env.alpaca.cash * 0
+    r = user.post(f"/api/stocks/recurring/{rb['id']}/approve")
+    assert r.status_code == 400 and error(r)[0] == "not_enough_cash"
+    assert mine(user)["waiting"] == waited
+    m = user.get("/api/inbox").json()[0]
+    assert (m["kind"], m["title"], m["read"]) == ("stock_recurring_waiting", "Waiting for your OK: buy $20.00 of VOO",
+                                                  False)
+    env.alpaca.cash = cash
+    assert user.post(f"/api/stocks/recurring/{rb['id']}/approve").status_code == 200
+    assert [p[1:3] for p in env.alpaca.placed] == [("VOO", "buy")]
+    m = user.get("/api/inbox").json()[0]
+    assert (m["title"], m["read"]) == ("You approved this trade", True)
+    assert mine(user)["waiting"] is None
+
+
+def test_two_approves_at_once_send_one_buy_and_nothing_waits_after(env: Env, user: TestClient) -> None:
+    """Two Approves of one waiting buy (two devices, or a retry): the first sends it; the second, which read the
+    buy while it still waited, finds nothing waiting and never puts the wait back (Training wheels commits first)."""
+    rb = made(user, symbol="VOO", usd=20)
+    at(env, 30, 9, 36, month=11)
+    run(env)
+    with env.session() as s:
+        late = s.get(StockRecurringBuy, rb["id"])
+        assert late is not None and late.waiting_since is not None
+        who = s.get(User, late.user_key)
+        assert who is not None
+        assert user.post(f"/api/stocks/recurring/{rb['id']}/approve").status_code == 200
+        with pytest.raises(ApiError) as e:
+            stockrecurring.approve(s, who, late, env.clock.now() + timedelta(seconds=1))
+        assert (e.value.status, e.value.code) == (400, "nothing_waiting")
+    assert [p[1:3] for p in env.alpaca.placed] == [("VOO", "buy")]
+    assert mine(user)["waiting"] is None
+    at(env, 30, 16, 5, month=11)  # the close: nothing lapses, since nothing waits
+    run(env)
+    assert not any(t.startswith("Lapsed") for t in titles(user))
+
+
+def test_an_auto_trade_buy_whose_answer_was_lost_says_it_was_sent(env: Env, user: TestClient) -> None:
+    """It may be at Alpaca: never "not made" (nor counted as one). The order sync writes how it ended."""
+    user.post("/api/permission/grant", json={})
+    made(user, mode="auto")
+    at(env, 30, 9, 36, month=11)
+    env.alpaca.lose_answer = True
+    run(env)
+    env.alpaca.lose_answer = False
+    m = user.get("/api/inbox").json()[0]
+    assert (m["kind"], m["title"]) == ("stock_order", "Recurring buy sent, answer lost: $50.00 of SPY")
+    assert m["body"].startswith("We couldn't tell if Alpaca got this order.")
+    assert not any(t.startswith("Recurring buy not made") for t in titles(user))
+    env.advance(minutes=6)
+    assert [(x["status"], x["usd"]) for x in user.get("/api/stocks/orders").json()] == [("filled", 50)]
 
 
 def test_skip_and_the_lapse_at_the_close(env: Env, user: TestClient) -> None:

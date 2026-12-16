@@ -188,6 +188,7 @@ describe('runStatusText', () => {
     expect(runStatusText({ ...run, status: 'paused', pausedReason: 'loss_limit' }, { now })).toBe('Paused: fell 20% from its high');
     expect(runStatusText({ ...run, status: 'paused', pausedReason: 'user' }, { now })).toBe('Paused');
     expect(runStatusText({ ...run, status: 'stopped' }, { now })).toBe('Stopped');
+    expect(runStatusText({ ...run, status: 'stopped', pausedReason: 'real_money_off' }, { now })).toBe('Stopped: real money was turned off');
   });
 });
 describe('oldVersionNote', () => {

@@ -1,0 +1,14 @@
+{
+  "broker": "Alpaca",
+  "owner": "real",
+  "ownerName": "Your real-money account",
+  "cash": 1000.0,
+  "freeCash": 1000.0,
+  "equity": 1000.0,
+  "positions": [],
+  "market": {
+    "isOpen": true,
+    "nextOpen": "2026-12-02T14:30:00Z",
+    "nextClose": "2026-12-01T21:00:00Z"
+  }
+}

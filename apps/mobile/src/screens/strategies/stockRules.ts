@@ -236,7 +236,10 @@ export function ruleStatusText(
   o: { now?: Date; allPaused?: boolean; placing?: boolean } = {},
 ): string {
   const now = o.now ?? new Date();
-  if (rule.status === 'stopped') return rule.pausedReason === 'disconnected' ? 'Stopped: your paper account was disconnected' : 'Deleted';
+  if (rule.status === 'stopped') {
+    if (rule.pausedReason === 'disconnected') return 'Stopped: your paper account was disconnected';
+    return rule.pausedReason === 'real_money_off' ? 'Stopped: real money was turned off' : 'Deleted';
+  }
   if (rule.status === 'paused') return 'Paused';
   if (o.allPaused) return 'On hold: everything is paused';
   if (o.placing) return 'Trading now';
@@ -259,9 +262,11 @@ export function lotText(lot: StockRuleLot, stopLossPct?: number): string {
   return split ? `${both} (prices after a split)` : both;
 }
 
-/** What a stopped rule's page says: deleted by you, or stopped when you disconnected your own paper account. */
+/** What a stopped rule's page says: deleted by you, or stopped when you disconnected your own paper account or when
+ * real money was turned off (by you, or by the server at its start: the Activity entry says which). */
 export function stoppedText(rule: Pick<StockRule, 'pausedReason'>, buys: boolean): string {
   if (rule.pausedReason === 'disconnected') return 'Stopped when you disconnected your paper account. Nothing was sold.';
+  if (rule.pausedReason === 'real_money_off') return 'Stopped when real money was turned off. Nothing was sold: its shares stay in your real-money account.';
   return buys ? 'Deleted. Nothing was sold: its shares and cash became yours.' : 'Deleted. Nothing was sold: your shares stay as they are.';
 }
 

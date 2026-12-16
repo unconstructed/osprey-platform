@@ -48,6 +48,7 @@ class StartBody(BaseModel):
     settings: dict[str, Any] | None = None  # Your own stock mix only (StockMixSettings)
     testId: str | None = Field(default=None, max_length=36)  # Your own stock mix: its Test it first
     lossLimitPct: float | None = None
+    realMoney: bool = False  # the app showed REAL MONEY for it (realmoney.check_choice)
 
 
 @router.post("/stocks/subscriptions")
@@ -56,7 +57,7 @@ def start(body: StartBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     try:
         run = stockmix.start(db, user, now, mix=body.mix, allocation_cents=to_cents(body.allocationUsd),
                              mode=body.mode, settings=body.settings, test_id=body.testId,
-                             loss_limit_pct=body.lossLimitPct)
+                             loss_limit_pct=body.lossLimitPct, real_money=body.realMoney)
         return stockmix.run_json(db, run, now)
     except BrokerError as e:
         raise _unavailable(e) from None

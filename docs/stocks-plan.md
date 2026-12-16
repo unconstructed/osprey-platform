@@ -5,7 +5,7 @@ Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2)
 levels for stocks and the three access tiers (step 3), the stock mixes in Demo: the five Osprey stock mixes and
 Your own stock mix with Test it first (step 4; section 6), and the five rules for stocks, checked once a day, with
 Test it first (step 5; section 7). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
-real money.
+real money, with one exception: the owner's own real-money stock account (decision 24).
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
   is marked *proposal*.
@@ -41,6 +41,7 @@ real money.
 | 21 | **Free prices:** Alpaca's market data, IEX feed, with Osprey's own key for every price (one feed), also for customers who connect their own account (2026-12-14). Past daily bars ask the SIP feed, still free when over 15 minutes old, because IEX's start in mid-2020 (2026-12-15, owner: "5 years isn't really enough"). |
 | 22 | **SnapTrade is a paid feature**, behind the customer subscription (2026-12-15, owner). It waits until the subscription is set up (its price and checkout are open questions in the lab repo, `docs/app/business.md`). |
 | 23 | **Test it first covers about 10 years** (from late 2016, Alpaca's free daily bars) for now (2026-12-15, owner). Older years would need a paid data plan and stand-ins for funds younger than the test; the lab's own studies cover 2000 and 2008. |
+| 24 | **Real money for stocks, the owner only, capped** (2026-12-16, owner: "i should be the only one with real money trading and access right now"; cleared under decision 15). The owner, and nobody else, trades stocks with real money in the owner's own live Alpaca account: an Account switch that needs REAL MONEY typed, kept on the server, at most `REAL_MONEY_MAX_TRADE_USD` a buy and `REAL_MONEY_MAX_TOTAL_USD` in stocks (100 and 500 USD by default, set on the server; sells are never capped). The key and the owner's Privy DID live only in the dev box's `.env`. Every other customer, and the owner's Demo, stays on paper; crypto stays testnet. The app is not published. Still to mention to the lawyer: God mode's 24-hour wait was dropped (2026-12-15). Built: `docs/architecture.md` (Real money for stocks), `deploy/devbox/README.md` (Real money, owner only). |
 
 ## 2. Where stocks go in the app
 
@@ -571,4 +572,5 @@ an account-wide fall and moving money gradually after a level change are still t
 - A survivorship-free stock dataset.
 - A paid data plan for stock prices before 2016, if Test it first should reach further back (decision 23).
 - Any extra compute for research jobs beyond the dev box.
-- Real money of any kind: only after the lawyer's review (decision 15).
+- Real money of any kind: only after the lawyer's review (decision 15). The one exception so far: the owner's own
+  real-money stock account, owner only and capped (decision 24, 2026-12-16).

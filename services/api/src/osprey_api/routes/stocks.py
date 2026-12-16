@@ -1,5 +1,6 @@
-"""Stocks in Demo (stocks.py): the market's hours, search, quotes, a stock's price history, the paper account, and
-orders. Every answer is 503 stocks_off while the server has no Alpaca key."""
+"""Stocks in Demo (stocks.py): the market's hours, search, quotes, a stock's price history, the stock account, and
+orders; and the owner's real-money switch (realmoney.py). Every answer is 503 stocks_off while the server has no Alpaca
+key, except GET /stocks/real-money."""
 
 import logging
 from typing import Any, Literal
@@ -8,7 +9,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from .. import stocks
+from .. import realmoney, stocks
 from ..auth import CurrentUser, Db
 from ..broker import BrokerError
 from ..clock import get_clock
@@ -95,14 +96,37 @@ class OrderBody(BaseModel):
     side: Literal["buy", "sell"]
     usd: float = Field(gt=0, le=MAX_AMOUNT_USD)
     all: bool = False  # sells only: sell every share held (usd is what the app showed)
+    realMoney: bool = False  # the app showed REAL MONEY for it (realmoney.check_choice)
 
 
 @router.post("/stocks/orders")
 def place(body: OrderBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     _svc()
     now = get_clock().now()
-    order = stocks.place(db, user, body.symbol, body.side, to_cents(body.usd), body.all, now)
+    order = stocks.place(db, user, body.symbol, body.side, to_cents(body.usd), body.all, now,
+                         real_money=body.realMoney)
     return order.to_json()
+
+
+@router.get("/stocks/real-money")
+def real_money(db: Db, user: CurrentUser) -> dict[str, Any]:
+    """The owner's real-money switch for stocks. Anyone else: {available: false}, nothing more."""
+    out = realmoney.status_json(db, user, get_clock().now())
+    db.commit()  # the user row, on a first call
+    return out
+
+
+class RealMoneyBody(BaseModel):
+    on: bool
+    confirm: str | None = Field(default=None, max_length=40)  # turning on: exactly "REAL MONEY"
+
+
+@router.post("/stocks/real-money")
+def switch_real_money(body: RealMoneyBody, db: Db, user: CurrentUser) -> dict[str, Any]:
+    """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone but the owner: 404."""
+    now = get_clock().now()
+    realmoney.switch(db, user, body.on, body.confirm, now)
+    return realmoney.status_json(db, user, now)
 
 
 @router.get("/stocks/orders")

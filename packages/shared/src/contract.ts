@@ -8,6 +8,7 @@ import type {
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
+  RealMoneyStatus, RealMoneyUnavailable,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -50,6 +51,9 @@ import stockRuleTemplates from '../fixtures/api/stock-rule-templates.json';
 import stockRules from '../fixtures/api/stock-rules.json';
 import stockRule from '../fixtures/api/stock-rule.json';
 import stockRuleTest from '../fixtures/api/stock-rule-test.json';
+import realMoney from '../fixtures/api/real-money.json';
+import realMoneyUnavailable from '../fixtures/api/real-money-unavailable.json';
+import stockAccountReal from '../fixtures/api/stock-account-real.json';
 
 /** T with its literal types widened to string, number and boolean, as a JSON import types them. */
 type Wide<T> = T extends string ? string
@@ -147,3 +151,9 @@ stockRuleTest satisfies Wide<StockRuleTest>;
 true satisfies NoExtra<typeof stockRuleTest, StockRuleTest>;
 stockRecurring satisfies Wide<StockRecurringBuy[]>;
 true satisfies NoExtra<typeof stockRecurring, StockRecurringBuy[]>;
+realMoney satisfies Wide<RealMoneyStatus>;
+true satisfies NoExtra<typeof realMoney, RealMoneyStatus>;
+realMoneyUnavailable satisfies Wide<RealMoneyUnavailable>;
+true satisfies NoExtra<typeof realMoneyUnavailable, RealMoneyUnavailable>;
+stockAccountReal satisfies Wide<StockAccount>;
+true satisfies NoExtra<typeof stockAccountReal, StockAccount>;

@@ -1,11 +1,12 @@
 import { StyleSheet, Text } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useApi, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { invalidate, useApi, useRealMoney, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Card, ErrorBox, Led, Loaded, Meta, Row, Section } from '../../components/ui';
+import { Card, ErrorBox, Led, Loaded, Meta, RealMoneyBadge, RealMoneyNote, Row, Section } from '../../components/ui';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, formatWhen } from '../../lib/format';
+import { capsText, isReal, realMoneyFor } from '../../lib/realMoney';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
@@ -29,7 +30,10 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
   const profile = useStockProfile();
   const guide = useStockLevels();
   const locked = q && profile.data && guide.data ? lockedReason(q.kind, profile.data, guide.data) : null;
-  const order = useStockOrder({ symbol, name: q?.name ?? name, price, account: account.data, market, maxPerTradeUsd: me.limits.maxPerTradeUsd, locked });
+  // Real money (the owner only): its caps, checked before Review. The stock account says whether it is in use.
+  const realMoney = realMoneyFor(useRealMoney().data);
+  const real = isReal(account.data?.owner);
+  const order = useStockOrder({ symbol, name: q?.name ?? name, price, account: account.data, market, maxPerTradeUsd: me.limits.maxPerTradeUsd, locked, realMoney });
   const refresh = usePullToRefresh(() => {
     void account.refresh();
     void profile.refresh();
@@ -78,13 +82,18 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
         </Loaded>
       </Section>
 
-      <Section n="03" title="Buy or sell" meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+      <Section n="03" title="Buy or sell" meta={real ? <RealMoneyBadge /> : <Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+        {real ? <RealMoneyNote body={`This uses real dollars in your Alpaca account. ${realMoney ? capsText(realMoney) : ''}`.trim()} style={styles.gapBelow} /> : null}
         {account.error && !account.data ? (
           <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
         ) : (
           <Card padded>{order.form}</Card>
         )}
-        <Text style={[text.fine, styles.gap8]}>Pretend money at real prices, in an Alpaca paper account. Its cash is separate from your crypto cash.</Text>
+        <Text style={[text.fine, styles.gap8]}>
+          {real
+            ? 'Real money at real prices, in your real-money account at Alpaca. Its cash is separate from your crypto cash.'
+            : 'Pretend money at real prices, in an Alpaca paper account. Its cash is separate from your crypto cash.'}
+        </Text>
       </Section>
     </ScreenFrame>
   );
@@ -93,5 +102,6 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
 const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
+  gapBelow: { marginBottom: 8 },
   clip: { overflow: 'hidden' },
 });

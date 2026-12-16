@@ -17,9 +17,10 @@ import {
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ModeBar } from '../../components/ModeBar';
-import { Button, Card, Led, Loaded, Meta, Row, Section, Tap } from '../../components/ui';
+import { Button, Card, Led, Loaded, Meta, RealMoneyBadge, RealMoneyNote, Row, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
@@ -37,7 +38,8 @@ import { AFTER_RULE_CHANGE } from './StockRuleNewScreen';
 // mix suggested for your level, Osprey's five stock mixes, Your own stock mix (docs/stocks-plan.md section 5) and your
 // stock rules (section 7). Its sections number from 01, like Trade's StocksPanel. With stocks off (no Alpaca key on
 // the server) the level and Osprey's mixes still show; "Stocks aren't switched on yet" takes the place of the running
-// mixes, the builder and the rules.
+// mixes, the builder and the rules. With real money on (the owner only) REAL MONEY heads the panel, and each mix or
+// rule that runs with real money carries the badge.
 
 export function StockStrategiesPanel() {
   const nav = useNav();
@@ -67,6 +69,9 @@ export function StockStrategiesPanel() {
   const n = () => String(++section).padStart(2, '0');
   return (
     <>
+      {isReal(stocks.data?.owner) ? (
+        <RealMoneyNote body="Real money is on: new stock mixes and rules use real dollars in your Alpaca account." style={styles.top16} />
+      ) : null}
       <Section n={n()} title="Your level" hint={<Hint id="stockLevel" />}>
         <Loaded q={profile} label="Loading your stock level" skeleton={<RowsSkeleton label="Loading your stock level" rows={1} rowHeight={88} />}>
           {(p) => (
@@ -98,6 +103,7 @@ export function StockStrategiesPanel() {
                     name={r.name}
                     mode={r.mode}
                     active={r.status === 'active'}
+                    real={isReal(r.owner)}
                     first={i === 0}
                     status={runStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
                     value={mixValue(r)}
@@ -164,6 +170,7 @@ export function StockStrategiesPanel() {
                 name={r.name}
                 mode={r.mode}
                 active={r.status === 'active'}
+                real={isReal(r.owner)}
                 first={i === 0}
                 status={ruleStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
                 value={ruleRowValue(r, ruleBuys(r.template))}
@@ -196,12 +203,13 @@ function mixValue(run: StockSubscription): RowValue {
   return { top: formatUsd(value ?? run.allocationUsd), bottom: change ?? 'kept for it', loss: change !== null && readsAsLoss(change) };
 }
 
-/** One running stock mix or rule: a light (orange while it runs), its name and status, and on the right its value and
- * change (a rule that only sells: "Your shares"). */
+/** One running stock mix or rule: a light (orange while it runs), its name and status (REAL MONEY under it when it
+ * runs with real money), and on the right its value and change (a rule that only sells: "Your shares"). */
 function RunRow({
   name,
   mode,
   active,
+  real,
   first,
   status,
   value,
@@ -211,6 +219,7 @@ function RunRow({
   name: string;
   mode: StockSubscription['mode'];
   active: boolean;
+  real: boolean;
   first: boolean;
   status: string;
   value: RowValue;
@@ -225,7 +234,7 @@ function RunRow({
         feedback="highlight"
         insetRing
         accessibilityRole="button"
-        accessibilityLabel={[name, status, MODE_NAMES[mode], value.top, value.bottom].filter(Boolean).join(', ')}
+        accessibilityLabel={[name, real ? 'real money' : null, status, MODE_NAMES[mode], value.top, value.bottom].filter(Boolean).join(', ')}
         style={styles.runRow}
       >
         <View style={styles.runLed}>
@@ -236,6 +245,7 @@ function RunRow({
             {name}
           </Text>
           <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{status}</Text>
+          {real ? <RealMoneyBadge style={shared.gap4} /> : null}
         </View>
         <View style={styles.runRight}>
           {value.top !== null ? <Text style={text.number}>{value.top}</Text> : null}
@@ -322,6 +332,7 @@ function LevelCard({ profile: p, guide }: { profile: StockProfile; guide: StockL
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
+  top16: { marginTop: 16 },
   bottom8: { marginBottom: 8 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   runRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },

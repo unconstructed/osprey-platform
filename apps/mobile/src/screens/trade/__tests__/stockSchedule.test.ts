@@ -12,6 +12,7 @@ const rb: StockRecurringBuy = {
   status: 'active',
   nextRunAt: '2026-12-02T14:35:00Z',
   waiting: null,
+  realMoney: false,
 };
 
 describe('recurring stock buys in words', () => {

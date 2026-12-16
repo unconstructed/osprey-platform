@@ -55,6 +55,8 @@ describe('balances and orders', () => {
     expect(combinedTotal(10_000, undefined, false)).toBeNull();
     expect(combinedTotal(10_000, undefined, true)).toBe(10_000);
     expect(combinedTotal(null, account, false)).toBeNull();
+    // Real money is never added to the pretend total.
+    expect(combinedTotal(10_000, { ...account, owner: 'real' }, false)).toBe(10_000);
   });
   it('counts only the free shares, and says how many are in stock mixes', () => {
     const mixed: StockAccount = {

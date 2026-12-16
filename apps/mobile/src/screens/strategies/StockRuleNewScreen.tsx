@@ -7,8 +7,9 @@ import { useApi, useRun, useStockAccount, useStockLevels, useStockProfile, useSt
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Choice, Led, Loaded, Section, Tap, TextField } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Led, Loaded, RealMoneyNote, Section, Tap, TextField } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
+import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
@@ -38,18 +39,20 @@ import {
 } from './stockRules';
 
 /** What a new, changed or deleted stock rule changes on other screens. */
-export const AFTER_RULE_CHANGE: ApiKey[] = ['stockRules', 'stockRebalances', 'stocks', 'activity', 'inbox'];
+export const AFTER_RULE_CHANGE: ApiKey[] = ['stockRules', 'stockRebalances', 'stocks', 'activity', 'inbox', 'realMoney'];
 
 /** Each buy is sold after a close this far down: once a day, so a fall can go past it (the warning says so). */
 const STOP_LOSS_WHY = 'Required on every rule that buys. Each buy is sold after a close this far below what it paid.';
 const SELLS_YOURS =
-  'It sells only your own shares of these: ones you bought by hand, or a stopped mix or rule left you. Never a stock mix’s or another rule’s. In Osprey’s shared Demo account, that’s the shares your own orders bought.';
+  'It sells only your own shares of these: ones you bought by hand, or a stopped mix or rule left you. Never a stock mix’s or another rule’s.';
+const SELLS_YOURS_SHARED = ' In Osprey’s shared Demo account, that’s the shares your own orders bought.';
 
 /**
  * Make a stock rule (docs/stocks-plan.md section 7): its kind, the stocks it buys or watches, its settings, the
  * stop-loss of a rule that buys (with the once-a-day warning), its money, how it trades and its name. Then Test it
  * first on real past prices; Start is offered once a finished test of exactly these settings exists. There is no edit
- * mode: a rule's settings never change.
+ * mode: a rule's settings never change. With real money on (the owner only) the form says REAL MONEY and the rule
+ * runs with real money (realMoney: true; 409 from the server if that changed meanwhile).
  */
 export function StockRuleNewScreen() {
   const templates = useStockRuleTemplates();
@@ -76,6 +79,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
   const profile = useStockProfile().data;
   const guide = useStockLevels().data;
   const permission = useApi('permission', api.getPermission);
+  const real = isReal(account.data?.owner);
   const [draft, setDraft] = useState<StockRuleDraft>(() => draftFor(templates[0]));
   const [mode, setMode] = useState<Mode>('approve');
   const [name, setName] = useState('');
@@ -132,7 +136,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
   const done = test.data && (state === 'done' || state === 'failed') ? test.data : null;
   async function start() {
     if (!done || problem) return;
-    const made = await run(() => api.createStockRule({ ...settings, name: name.trim() || undefined, mode, testId: done.id }), {
+    const made = await run(() => api.createStockRule({ ...settings, name: name.trim() || undefined, mode, testId: done.id, realMoney: real }), {
       invalidates: AFTER_RULE_CHANGE,
       success: 'Rule started',
     });
@@ -157,6 +161,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
 
   return (
     <ScreenFrame title="New stock rule" pinned={pinned}>
+      {real ? <RealMoneyNote body="Real money is on: this rule will trade with real dollars in your Alpaca account." style={styles.top16} /> : null}
       <Section n={n()} title="Kind of rule" hint={<Hint id="stockRules" />}>
         <Card padded>
           <Choice<RuleTemplate['template']>
@@ -182,7 +187,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
             ))}
           </Card>
         ) : null}
-        {!buys ? <Text style={[text.fine, shared.gap8]}>{SELLS_YOURS}</Text> : null}
+        {!buys ? <Text style={[text.fine, shared.gap8]}>{`${SELLS_YOURS}${real ? '' : SELLS_YOURS_SHARED}`}</Text> : null}
         <View style={shared.gap8}>
           <StockSearch
             whyNot={(symbol) => ruleAddProblem(draft.symbols, symbol, template.oneCoin)}
@@ -388,6 +393,7 @@ function SymbolRow({
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
+  top16: { marginTop: 16 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   symbol: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   iconTap: { width: 44, height: 44, marginTop: -12, marginRight: -12, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },

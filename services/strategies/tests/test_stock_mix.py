@@ -44,7 +44,8 @@ def test_five_osprey_mixes_one_per_level_in_plain_index_funds():
     assert falls_2008 == [4.5, 14.3, 18.4, 31.6, 38.4]  # the lab's 2008-09 falls
     assert [m.loss_limit_pct for m in STOCK_MIXES] == [10, 20, 30, 40, 50]
     for m in STOCK_MIXES:
-        assert stock_mix_by_slug(m.slug) is m and not m.placeholder and m.version == 3 and m.band_points == 5 and m.benchmark == "SPY"
+        assert stock_mix_by_slug(m.slug) is m and not m.placeholder
+        assert m.version == 3 and m.band_points == 5 and m.benchmark == "SPY"
         assert m.drop_guard_pct == 0 and m.band_pct == 25
         assert sum(p for _, p in m.holdings) == 100
         parts = {"stocks": 0, "bonds": 0, "tbills": 0}

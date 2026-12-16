@@ -1,6 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
+import * as api from '../api/client';
+import { useApi } from '../api/hooks';
+import { realMoneyFor } from '../lib/realMoney';
 import { useSession } from '../state/session';
 import { color, font, size, text } from '../theme';
 
@@ -23,11 +26,19 @@ export const FOOTER_NOTE = {
   live: 'Live: your own test wallet on Base Sepolia; your crypto stays in it. Test money only, not FDIC insured.',
 } as const;
 
+/** The same while real money for stocks is on (the owner only): crypto stays pretend or test money, stocks are real. */
+export const FOOTER_NOTE_REAL = {
+  demo: 'Demo crypto: pretend money at live prices, kept by Osprey. Stocks: real money is on, in your own Alpaca account. Prices can fall as well as rise.',
+  live: 'Live: your own test wallet on Base Sepolia; test money only. Stocks: real money is on, in your own Alpaca account. Not FDIC insured.',
+} as const;
+
 export function Footer({ screen }: { screen: string }) {
   const { mode } = useSession();
+  // Fetched when a screen opens, not polled: { available: false } for everyone but the owner.
+  const realOn = realMoneyFor(useApi('realMoney', api.getRealMoney).data)?.on === true;
   return (
     <View style={styles.foot}>
-      <Text style={text.fine}>{FOOTER_NOTE[mode]}</Text>
+      <Text style={text.fine}>{(realOn ? FOOTER_NOTE_REAL : FOOTER_NOTE)[mode]}</Text>
       <View style={styles.tag} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
         <Svg width={112} height={24} viewBox="0 0 112 24">
           {RECTS.map((r) => (

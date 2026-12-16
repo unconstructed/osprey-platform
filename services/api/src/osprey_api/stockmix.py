@@ -36,7 +36,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
-from . import accounts, ledger, scheduler, stocklevels, stocks
+from . import accounts, ledger, realmoney, scheduler, stocklevels, stocks
 from .broker import BrokerError, StockQuote
 from .db import new_id
 from .errors import ApiError, bad_request, not_found
@@ -312,20 +312,18 @@ def account_of(run: StockSubscription) -> str:
 
 
 def runs_on(session: Session, key: str) -> list[StockSubscription]:
-    """The runs that keep a book on one paper account (active and paused): on Osprey's, every Demo customer's."""
-    q = select(StockSubscription).where(StockSubscription.status.in_(LIVE))
-    if key == "osprey":
-        q = q.where(StockSubscription.owner == "osprey")
-    else:
-        q = q.where(StockSubscription.owner == "own", StockSubscription.user_key == key.removeprefix("own:"))
+    """The runs that keep a book on one stock account (active and paused): on Osprey's, every Demo customer's."""
+    owner, user_key = stocks.split_key(key)
+    q = select(StockSubscription).where(StockSubscription.status.in_(LIVE), StockSubscription.owner == owner)
+    if user_key is not None:
+        q = q.where(StockSubscription.user_key == user_key)
     return list(session.scalars(q.order_by(StockSubscription.created_at)))
 
 
 def _orders_on(key: str) -> Select[StockOrder]:
-    q = select(StockOrder)
-    if key == "osprey":
-        return q.where(StockOrder.owner == "osprey")
-    return q.where(StockOrder.owner == "own", StockOrder.user_key == key.removeprefix("own:"))
+    owner, user_key = stocks.split_key(key)
+    q = select(StockOrder).where(StockOrder.owner == owner)
+    return q if user_key is None else q.where(StockOrder.user_key == user_key)
 
 
 @dataclass(frozen=True)
@@ -466,6 +464,7 @@ def rebalance_json(session: Session, rb: StockRebalance) -> dict[str, Any]:
                      "status": o.status if o is not None else leg.get("status")})
     return {"id": rb.id, "subscriptionId": rb.subscription_id, "mixName": run_name(run) if run else "",
             "kind": "rule" if run is not None and is_rule(run) else "mix",
+            "owner": run.owner if run is not None else "osprey",
             "createdAt": iso(rb.created_at), "expiresAt": iso(rb.expires_at), "why": rb.why, "mode": rb.mode,
             "status": rb.status, "statusReason": rb.status_reason, "legs": legs}
 
@@ -551,10 +550,11 @@ def _check_not_running(session: Session, user_key: str, mix: str) -> None:
 
 def start(session: Session, user: User, now: datetime, *, mix: str, allocation_cents: int, mode: str,
           settings: Mapping[str, Any] | None = None, test_id: str | None = None,
-          loss_limit_pct: float | None = None) -> StockSubscription:
-    """Starts a run with `allocation_cents` of the paper account's free stock cash, kept in its book. Its first
-    trades come at the next check in the trading window. Commits. An Osprey mix runs on its own settings (any given
-    are ignored: Make it mine starts Your own stock mix)."""
+          loss_limit_pct: float | None = None, real_money: bool | None = None) -> StockSubscription:
+    """Starts a run with `allocation_cents` of the stock account's free stock cash, kept in its book, on the account
+    new things go to now (stocks.broker_for; `real_money`: realmoney.check_choice; on real money, within the caps:
+    realmoney.check_start). Its first trades come at the next check in the trading window. Commits. An Osprey mix
+    runs on its own settings (any given are ignored: Make it mine starts Your own stock mix)."""
     svc = get_stocks()
     if not svc.on:
         raise ApiError(503, "stocks_off", stocks.OFF)
@@ -587,14 +587,20 @@ def start(session: Session, user: User, now: datetime, *, mix: str, allocation_c
     else:
         _check_not_running(session, user.key, mix)
     owner, broker = stocks.broker_for(session, user.key)  # 503 broker_signin
+    realmoney.check_choice(session, user.key, owner, real_money)
     key = cache_key(owner, user.key)
     with accounts.account_lock(lock_key(key)):
+        broker = stocks.broker_at(session, owner, user.key)  # again, under the lock: real money may have just gone off
         try:
             h = svc.holdings(key, broker, now, fresh=True)
         except BrokerError as e:
             raise ApiError(503, "broker_unavailable", e.message) from None
         if spec is not None:
             _check_not_running(session, user.key, mix)  # again: two taps of Start at once, the second sees the first
+        if owner == realmoney.OWNER:  # its first buy of its largest holding, and its money, within the caps
+            top = max(Decimal(str(x["pct"])) for x in full["holdings"])
+            realmoney.check_start(session, user.key, broker, allocation_cents,
+                                  to_cents(Decimal(allocation_cents) * top / 10000), "mix", now)
         free = free_cash(session, key, h.account.cash)
         if allocation_cents > to_cents(max(free.free, Decimal(0))):
             raise bad_request("not_enough_cash", f"You have {_money(max(free.free, Decimal(0)))} of stock cash free, "
@@ -665,8 +671,9 @@ def stop(session: Session, user: User, run: StockSubscription, now: datetime) ->
             return
         run.status, run.stopped_at = "stopped", now
         _skip_open(session, run, now, f"Cancelled when you stopped the {_word(run)}.")
-        detail = ("Nothing was sold: its shares stay in your paper account and are yours to sell by hand, and its "
-                  "cash is free stock cash again.")
+        where = "your real-money account" if run.owner == realmoney.OWNER else "your paper account"
+        detail = (f"Nothing was sold: its shares stay in {where} and are yours to sell by hand, and its cash is free "
+                  "stock cash again.")
         if run.mix in SELLS_YOURS:
             detail = "Nothing was sold: your shares stay as they are."
         elif is_rule(run):
@@ -686,6 +693,21 @@ def stop_own(session: Session, user_key: str, now: datetime) -> None:
         ledger.add_entry(session, user_key=user_key, kind="subscription_stopped", now=now, title=f"Stopped {name}",
                          detail=f"Your own paper account was disconnected, so {name} stopped. Nothing was sold.",
                          ref_id=run.id)
+
+
+def stop_real(session: Session, user_key: str, now: datetime, by_you: bool = True) -> None:
+    """Real money was turned off (by you, or at a start because it isn't set up on the server any more): the runs in
+    the real-money account stop, and what waits for an OK is skipped. Nothing is sold. Does not commit; hold the
+    account's lock."""
+    why = "You turned off real money" if by_you else "Real money isn't set up on the server any more"
+    when = "when you turned off real money" if by_you else "when real money was turned off"
+    for run in runs_on(session, cache_key(realmoney.OWNER, user_key)):
+        name = run_name(run)
+        run.status, run.paused_reason, run.stopped_at = "stopped", "real_money_off", now
+        _skip_open(session, run, now, f"Cancelled {when}.")
+        ledger.add_entry(session, user_key=user_key, kind="subscription_stopped", now=now, title=f"Stopped {name}",
+                         detail=f"{why}, so {name} stopped. Nothing was sold: its shares stay in your real-money "
+                                "account.", ref_id=run.id)
 
 
 def skip_waiting(session: Session, user_key: str, now: datetime, reason: str) -> int:
@@ -981,8 +1003,9 @@ def open_rebalance(session: Session, run: StockSubscription, legs: list[dict[str
     ledger.add_entry(session, user_key=run.user_key, kind="approval_created", now=now,
                      title=f"Asked for your OK: {name} wants to {verb}", why=why, ref_id=rb.id,
                      detail=f"{_legs_text(legs)}. It can be approved until {_et(w.end)} ET today.")
+    money = " with real money" if run.owner == realmoney.OWNER else ""
     ledger.add_inbox(session, user_key=run.user_key, kind="approval_waiting", now=now,
-                     title=f"{name} wants to {verb}", body=f"{why} Approve by {_et(w.end)} ET today.",
+                     title=f"{name} wants to {verb}{money}", body=f"{why} Approve by {_et(w.end)} ET today.",
                      dedupe_key=ledger.approval_message_key(rb.id))
     return rb
 
@@ -1068,7 +1091,7 @@ def approve(session: Session, user: User, rb_id: str, now: datetime) -> StockReb
         else:
             legs = _plan(session, run, rb.targets, now)
         if legs is None:
-            raise ApiError(503, "broker_unavailable", "Prices or the paper account can't be reached right now. Try "
+            raise ApiError(503, "broker_unavailable", "Prices or the stock account can't be reached right now. Try "
                                                       "again in a minute.")
         rb.legs, rb.status, rb.decided_at = legs, "placing", now
         nothing = "Nothing to trade any more" + ("." if is_rule(run) else ": the mix is back on its mix.")
@@ -1361,7 +1384,7 @@ def check_mixes(session: Session, now: datetime) -> None:
                 _loss_limits(session, key, now)
                 session.commit()
         except Exception:
-            log.exception("stock mix checks for %s failed", key)
+            log.exception("stock mix checks for a %s stock account failed", stocks.split_key(key)[0])  # no user key
             session.rollback()
 
 
@@ -1369,12 +1392,14 @@ def _reconcile(session: Session, key: str, now: datetime) -> None:
     runs = runs_on(session, key)
     if not runs:
         return
-    owner, user_key = ("osprey", runs[0].user_key) if key == "osprey" else ("own", key.removeprefix("own:"))
+    owner, user_key = stocks.split_key(key)
     try:
-        h = get_stocks().holdings(key, stocks.broker_at(session, owner, user_key), now, fresh=True)
+        h = get_stocks().holdings(key, stocks.broker_at(session, owner, user_key or runs[0].user_key), now,
+                                  fresh=True)
     except (ApiError, BrokerError):
         return
     held = _held_on(key, h)
+    account = "Your real-money account" if owner == realmoney.OWNER else "The paper account"
     busy = set(session.scalars(_orders_on(key).with_only_columns(StockOrder.symbol)
                                .where(StockOrder.status.not_in(NOT_OPEN))))  # a fill may not be copied yet
     books = [(r, book(session, r)) for r in runs]
@@ -1395,7 +1420,7 @@ def _reconcile(session: Session, key: str, now: datetime) -> None:
             name = run_name(run)
             ledger.add_entry(session, user_key=run.user_key, kind="subscription_changed", now=now,
                              title=f"{name}: book trimmed", ref_id=run.id,
-                             detail=f"The paper account held {stocks.shares_text(short)} {sym} fewer than the books "
+                             detail=f"{account} held {stocks.shares_text(short)} {sym} fewer than the books "
                                     f"of its stock mixes and rules (traded outside Osprey), so {name}'s book now holds "
                                     f"{stocks.shares_text(cut)} {sym} less.")
 

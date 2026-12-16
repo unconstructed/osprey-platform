@@ -1326,6 +1326,28 @@ export function PlaceholderBadge({ label }: { label: string }) {
   return <Tag label={label} tint={color.mustard} accessibilityLabel={label} />;
 }
 
+/**
+ * Marks real money, unmistakably: a filled tag in the danger colour, "REAL MONEY". Only on the owner's real-money stock
+ * account and what spends it (owner, 2026-12-16); never beside "Demo", "pretend" or "paper".
+ */
+export function RealMoneyBadge({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.tag, styles.realTag, style]} accessibilityLabel="Real money">
+      <Text style={[styles.tagText, styles.realTagText]}>Real money</Text>
+    </View>
+  );
+}
+
+/** At the top of a stock page or form while it uses real money: the badge and what it spends, on a danger wash. */
+export function RealMoneyNote({ body, style }: { body: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.realNote, style]}>
+      <RealMoneyBadge />
+      <Text style={[text.body, styles.realNoteText]}>{body}</Text>
+    </View>
+  );
+}
+
 export type TradeMode = 'now' | 'auto' | 'approve';
 const MODE_LABEL: Record<TradeMode, string> = { now: 'Now', auto: 'Auto-trade', approve: 'Approve each' };
 const MODE_TINT: Record<TradeMode, string> = { now: color.ink2, auto: color.accent, approve: color.mustard };
@@ -1417,4 +1439,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   tagText: { fontFamily: font.monoMedium, fontSize: 11, lineHeight: 12, letterSpacing: 0.88, textTransform: 'uppercase', color: color.ink },
+  realTag: { backgroundColor: color.danger, borderColor: color.danger },
+  realTagText: { color: color.onDanger },
+  realNote: { padding: 12, gap: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: color.danger, backgroundColor: color.lossWash },
+  realNoteText: { color: color.ink },
 });

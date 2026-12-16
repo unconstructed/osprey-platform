@@ -18,8 +18,8 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from . import auth, connections, db, scheduler, stocks
-from .alpaca import AlpacaBroker, AlpacaMarket, AlpacaOAuth, key_headers
+from . import auth, connections, db, realmoney, scheduler, stocks
+from .alpaca import AlpacaBroker, AlpacaLiveBroker, AlpacaMarket, AlpacaOAuth, key_headers
 from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
 from .config import Settings, from_env, set_settings
@@ -62,7 +62,7 @@ class WebApp(StaticFiles):
 def create_app(settings: Settings | None = None, clock: Clock | None = None, feed: PriceFeed | None = None,
                fetch_jwks: Callable[[], dict[str, Any]] | None = None,
                stock_market: Market | None = None, stock_broker: Broker | None = None,
-               oauth: connections.OAuth | None = None) -> FastAPI:
+               oauth: connections.OAuth | None = None, live_broker: Broker | None = None) -> FastAPI:
     settings = settings or from_env()
     clock = clock or SystemClock()
     set_settings(settings)
@@ -80,6 +80,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     if oauth is None and settings.alpaca_client_id and settings.alpaca_client_secret:  # else connecting is off
         oauth = AlpacaOAuth(settings.alpaca_client_id, settings.alpaca_client_secret, settings.alpaca_redirect_uri)
     connections.set_oauth(oauth)
+    # The owner's real-money account (realmoney.py): made only from the owner's live key; off without it and the DID.
+    if live_broker is None and settings.alpaca_live_key_id and settings.alpaca_live_secret_key:
+        live_broker = AlpacaLiveBroker(key_headers(settings.alpaca_live_key_id, settings.alpaca_live_secret_key))
+    realmoney.set_live(live_broker)
+    with db.session_scope() as s:  # a switch left on with the config gone (or another DID) is turned off for good
+        realmoney.turn_off_where_not_allowed(s, clock.now())
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()
 
