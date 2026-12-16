@@ -178,3 +178,23 @@ def test_the_bulk_prices_cover_every_real_money_coin(env: Env) -> None:
         env.feed.prices[c] = Decimal("1.5")
     env.prices.refresh_quotes(env.clock.now())
     assert all(env.prices.price(c, env.clock.now()) == Decimal("1.5") for c in real)
+
+
+def test_new_coins_backfill_a_few_a_run_so_prices_keep_refreshing(env: Env) -> None:
+    from osprey_api.prices import BACKFILLS_PER_RUN
+
+    new = [f"NEW{i}" for i in range(BACKFILLS_PER_RUN + 2)]
+    for c in new:
+        env.feed.prices[c] = Decimal("1")
+    env.prices.refresh_quotes(T0)
+    env.prices.refresh_candles(T0)
+    t0 = int(T0.timestamp())
+    for c in new:
+        env.feed.bars[c] = [Candle(t0 - 600, 1, 2, 0.5, 1.5)]
+        env.prices.candles(c)  # a rule asks for each
+    env.feed.calls.clear()
+    env.prices.refresh_candles(T0)
+    assert {c for c, _ in env.feed.calls} & set(new) == set(new[:BACKFILLS_PER_RUN])
+    env.feed.calls.clear()
+    env.prices.refresh_candles(env.clock.advance(minutes=5))
+    assert set(new[BACKFILLS_PER_RUN:]) <= {c for c, _ in env.feed.calls}  # the rest come with the next job

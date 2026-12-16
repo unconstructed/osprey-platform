@@ -34,6 +34,8 @@ PAGE = 250  # products asked per page; pages are read until one comes back short
 MAX_PAGES = 20
 STALE_SECONDS = 90
 BAR_SECONDS = 300
+# New coins backfilled per candles job (each takes about 7 calls); the rest wait for the next job.
+BACKFILLS_PER_RUN = 3
 OFFLINE = "Live prices are offline, so nothing was traded."
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,15}$")
 # A chart's ranges: how far back, the seconds between points (Coinbase allows 60, 300, 900, 3600, 21600 and 86400)
@@ -196,7 +198,13 @@ class PriceService:
             for coin in [c for c in self._candle_coins if c not in self._names]:
                 del self._candle_coins[coin]
                 self._bars.pop(coin, None)
+        backfills = 0
         for coin in list(self._candle_coins):
+            if coin not in self.featured and coin not in self._bars:  # a first backfill of a coin a rule or chart asked
+                # for: a few a run, so the one scheduler thread (and the 15-second price refresh) never waits long
+                if backfills >= BACKFILLS_PER_RUN:
+                    continue
+                backfills += 1
             self._refresh_candles(coin, now)
 
     def _refresh_candles(self, coin: str, now: datetime) -> None:
