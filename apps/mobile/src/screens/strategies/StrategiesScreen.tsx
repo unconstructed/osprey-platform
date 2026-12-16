@@ -1,4 +1,4 @@
-import type { RiskLevel, RiskLevelId, Strategy, Subscription } from '@osprey/shared';
+import { REAL_TRADE_COINS, type RiskLevel, type RiskLevelId, type Strategy, type Subscription } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -24,6 +24,7 @@ import { MARKETS, type Market } from '../trade/stocks';
 import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
 import { LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { StrategyCardsSkeleton } from './skeletons';
+import { StocksElsewhere, useStocksPlace } from '../trade/stocksPlace';
 import { StockStrategiesPanel } from './StockStrategiesPanel';
 
 type Filter = 'all' | RiskLevelId;
@@ -35,7 +36,8 @@ const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', a
  * switch on top shows stocks instead (StockStrategiesPanel): your stock level from the quiz and the stock mixes.
  */
 export function StrategiesScreen() {
-  const { me, refreshMe } = useSession();
+  const { me, refreshMe, mode } = useSession();
+  const real = mode === 'real';
   const nav = useNav();
   const levels = useApi('riskLevels', api.getRiskLevels);
   const strategies = useApi('strategies', api.getStrategies);
@@ -46,6 +48,7 @@ export function StrategiesScreen() {
   const { run } = useRun();
   const [filter, setFilter] = useState<Filter>('all');
   const [market, setMarket] = useState<Market>('crypto');
+  const stocks = useStocksPlace();
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
   // Pull to refresh (phones): everything on the side shown asks again. The Stocks side's own reads (shared by key).
@@ -76,7 +79,7 @@ export function StrategiesScreen() {
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
       <Segmented options={MARKETS} value={market} onChange={setMarket} accessibilityLabel="Crypto or stocks" style={styles.switch} />
-      {market === 'stocks' ? <StockStrategiesPanel /> : null}
+      {market === 'stocks' ? stocks.place === 'here' ? <StockStrategiesPanel /> : <StocksElsewhere place={stocks.place} failed={stocks.failed} /> : null}
       {market === 'crypto' ? (
       <>
       {quiet && !offline ? (
@@ -104,7 +107,11 @@ export function StrategiesScreen() {
             list.length === 0 ? (
               <Card padded>
                 <Text style={text.name}>Nothing running yet</Text>
-                <Text style={[text.body, shared.gap4]}>Pick a strategy below to try it with pretend money. You choose how much and how it trades.</Text>
+                <Text style={[text.body, shared.gap4]}>
+                  {real
+                    ? 'Pick a strategy below to run it with real money. You choose how much and how it trades.'
+                    : 'Pick a strategy below to try it with pretend money. You choose how much and how it trades.'}
+                </Text>
               </Card>
             ) : (
               <Card style={styles.clip}>
@@ -141,7 +148,8 @@ export function StrategiesScreen() {
         <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={styles.filter} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
-            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter));
+            // Real money: only strategies whose coins are all real coins can run on it.
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && (!real || s.coins.every((c) => REAL_TRADE_COINS.includes(c))));
             if (!shown.length) {
               return filter === 'all' ? (
                 <Empty title="No strategies yet" body="Strategies show up here once the lab offers them." />

@@ -18,9 +18,12 @@ from sqlalchemy.orm import Session
 from .. import accounts, ledger, risklevels, scheduler
 from ..clock import get_clock
 from ..errors import bad_request, not_found
-from ..models import Fill, ModelAccount, SignalReceived, Subscription, User, iso, strategy_halted
+from ..models import Account, Fill, ModelAccount, Pool, SignalReceived, Subscription, User, iso, strategy_halted
 from ..money import qty, usd, value_cents
 from ..prices import get_prices
+from ..realcrypto import book as real_book
+from ..realcrypto import coins as real_coins
+from ..realcrypto import swaps as real_swaps
 from ..risklevels import TRADE_COINS
 from . import approvals, catchup, feebudget, signals
 from .intent import SubmitResult
@@ -71,6 +74,18 @@ def level_of(spec: StrategySpec, settings: dict[str, int]) -> str:
         raise bad_request("bad_settings", f"No risk level allows {mix_text(own_mix.targets_for(settings))}. Try "
                                           "less in any one coin.")
     return level
+
+
+def real_coins_only(user_key: str, spec: StrategySpec, settings: dict[str, int]) -> None:
+    """The owner's real book (realcrypto/) runs only strategies whose coins are all real coins (for Your own mix, the
+    coins its settings hold). Raises a 400 otherwise."""
+    if not accounts.is_real(user_key):
+        return
+    coins = own_mix.targets_for(settings) if spec.own else dict.fromkeys(spec.coins, 1.0)
+    other = [c for c, share in coins.items() if share > 0 and c != real_coins.CASH and not real_coins.is_tradable(c)]
+    if other:
+        raise bad_request("coin_not_real", f"{spec.name} would trade {', '.join(other)}, and real money trades only "
+                                           f"{', '.join(real_coins.tradable())} for now.")
 
 
 def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
@@ -132,6 +147,7 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         raise bad_request("strategy_halted", f"{spec.name} is on hold right now, so it can't be started.")
     full = _settings(spec, settings)
     level = level_of(spec, full)
+    real_coins_only(user.key, spec, full)
     limit = _loss_limit(level, loss_limit_pct)
     budget = None if fee_budget_pct is None else feebudget.checked(fee_budget_pct)
     if allocation_cents < MIN_ALLOCATION_CENTS:
@@ -139,8 +155,10 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
     acc = accounts.current_account(session, user.key, now)
     with accounts.account_lock(acc.id):
         free = accounts.free_pool(session, acc.id)
-        if allocation_cents > free.cash_cents:
-            raise bad_request("not_enough_cash", f"You have {_m(free.cash_cents)} of free cash.")
+        cash = _movable(session, free)
+        if allocation_cents > cash:
+            raise bad_request("not_enough_cash", f"You have {_m(cash)} of free cash"
+                                                 f"{_ON_WAY if cash != free.cash_cents else ''}.")
         sub = Subscription(user_key=user.key, account_id=acc.id, strategy=spec.slug, mode=mode,
                            allocation_cents=allocation_cents, settings=full,
                            custom_settings=_custom(spec, full), loss_limit_pct=limit,
@@ -153,7 +171,9 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
                          title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
-                                + ("Your own mix, not one of ours." if spec.own else "Pretend money."))
+                                + ("Your own mix, not one of ours." if spec.own else
+                                   "Real money: it swaps on Base." if accounts.is_real(user.key) else
+                                   "Pretend money."))
         session.commit()
     starting_position(session, sub, now)
     return sub
@@ -310,10 +330,16 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             trigger = "mode"
             sub.mode = mode
             changes.append(MODES[mode])
+            # real swaps not sent yet were decided in the old mode: owed, and made again in the new one
+            real_book.cancel_queued_for(session, user.key, source="strategy", source_id=sub.id, now=now,
+                                        code="source_changed", reason=f"Cancelled when you switched to {MODES[mode]}.")
         if settings is not None:
             full = _settings(spec, {**sub.settings, **settings})
             if full != sub.settings:  # what the old settings' decisions left owed no longer applies
                 level_of(spec, full)  # your own mix must still fit a level
+                real_coins_only(user.key, spec, full)
+                real_book.cancel_queued_for(session, user.key, source="strategy", source_id=sub.id, now=now,
+                                            code="source_changed", reason="Cancelled when you changed its settings.")
                 followed = not sub.custom_settings
                 sub.settings, sub.custom_settings = full, _custom(spec, full)
                 if followed and sub.custom_settings:
@@ -352,6 +378,18 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             catchup.catch_up(session, user.key, now, trigger, sub.id)
 
 
+_ON_WAY = ", counting buys on their way"
+
+
+def _movable(session: Session, pool: Pool) -> int:
+    """The cash that may move out of a pool: on the real book, less what its buys on their way will still spend
+    (booked only from their receipts), so the books never show more than the chain."""
+    acc = session.get(Account, pool.account_id)
+    if acc is None or not accounts.is_real(acc.user_key):
+        return pool.cash_cents
+    return max(pool.cash_cents - real_swaps.buy_cents(session, pool.account_id, pool.key), 0)
+
+
 def _sleeve_value(session: Session, sub: Subscription) -> int | None:
     pool = accounts.get_pool(session, sub.account_id, sub.id)
     return accounts.pool_value_cents(session, pool) if pool else None
@@ -365,11 +403,14 @@ def _reallocate(session: Session, sub: Subscription, cents: int) -> None:
     if sleeve is None:
         raise bad_request("not_found", "We couldn't find that strategy's money.")
     delta = cents - sub.allocation_cents
-    if delta > free.cash_cents:
-        raise bad_request("not_enough_cash", f"You have {_m(free.cash_cents)} of free cash.")
-    if -delta > sleeve.cash_cents:
-        raise bad_request("not_enough_cash", f"Only {_m(sleeve.cash_cents)} of this strategy's money is cash right "
-                                             "now, and nothing is sold to free up more.")
+    free_cash, sleeve_cash = _movable(session, free), _movable(session, sleeve)
+    if delta > free_cash:
+        raise bad_request("not_enough_cash", f"You have {_m(free_cash)} of free cash"
+                                             f"{_ON_WAY if free_cash != free.cash_cents else ''}.")
+    if -delta > sleeve_cash:
+        raise bad_request("not_enough_cash", f"Only {_m(sleeve_cash)} of this strategy's money is cash right "
+                                             f"now{_ON_WAY if sleeve_cash != sleeve.cash_cents else ''}, and nothing "
+                                             "is sold to free up more.")
     if delta > 0:
         accounts.move_cash(session, free, sleeve, delta)
     else:

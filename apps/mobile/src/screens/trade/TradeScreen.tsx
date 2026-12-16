@@ -1,4 +1,4 @@
-import { COIN_NAMES, TRADE_COINS, type Account, type Bank, type Quote, type RecurringBuy, type TradeCoin } from '@osprey/shared';
+import { COIN_NAMES, REAL_TRADE_COINS, TRADE_COINS, type Account, type Bank, type Quote, type RecurringBuy, type TradeCoin } from '@osprey/shared';
 import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -9,7 +9,7 @@ import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Sheet } from '../../components/Sheet';
-import { Appear, Card, CoinMark, Empty, Led, Loaded, Meta, MoneyText, PRETEND_TRADE, Row, Section, Segmented, Tap, TextButton, webOnly } from '../../components/ui';
+import { Appear, Card, CoinMark, Empty, Led, Loaded, Meta, MoneyText, PRETEND_TRADE, RealMoneyBadge, Row, Section, Segmented, Tap, TextButton, webOnly } from '../../components/ui';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
@@ -21,24 +21,29 @@ import { visibleCoins } from './coinList';
 import { useOrder } from './OrderPanel';
 import { MoneySkeleton, PriceMeta, PriceTag } from './parts';
 import { StocksPanel } from './StocksPanel';
+import { StocksElsewhere, useStocksPlace } from './stocksPlace';
 import { MARKETS, type Market } from './stocks';
 import { FEE_PCT, freeQty } from './tradeMath';
 
 // Buy and sell any coin with pretend money at the live price, and the ways to trade on a schedule or move cash. A
 // Crypto / Stocks switch on top shows stocks instead (StocksPanel): an Alpaca paper account, with its own cash.
 // A coin opens its order in a bottom sheet (a drawer on wider screens), with Buy or Sell in the sheet's footer.
+// In REAL MONEY mode (the owner only): the real coins only, each on its own page with Review (RealOrderPanel), and
+// your wallet on Base instead of the pretend bank.
 
 const DIALOG = webOnly({ 'aria-haspopup': 'dialog' });
 
 export function TradeScreen() {
   const account = useAccount();
   const recurring = useApi('recurring', api.getRecurring);
-  const bank = useApi('bank', api.getBank);
+  const { me, mode } = useSession();
+  const real = mode === 'real';
+  const bank = useApi(real ? null : 'bank', api.getBank);
+  const stocks = useStocksPlace();
   // Late or offline prices: the light above goes out and the shell's pill says why, with Try again.
   const { quotes } = usePrices();
   const health = usePriceHealth();
   const nav = useNav();
-  const { me } = useSession();
   const searchId = useId();
   const [market, setMarket] = useState<Market>('crypto');
   const [query, setQuery] = useState('');
@@ -59,9 +64,14 @@ export function TradeScreen() {
     account.refreshing || recurring.refreshing || bank.refreshing,
   );
 
-  const { shown, hidden } = visibleCoins(TRADE_COINS, query, expanded);
+  const { shown, hidden } = visibleCoins(real ? REAL_TRADE_COINS : TRADE_COINS, query, expanded);
   const a = account.data;
   const openCoin = (coin: TradeCoin) => {
+    // Real money: the coin's own page, where Review opens its own sheet.
+    if (real) {
+      nav.push({ name: 'coin', coin });
+      return;
+    }
     setSheetCoin(coin);
     setOpen(coin);
   };
@@ -69,16 +79,21 @@ export function TradeScreen() {
   return (
     <ScreenFrame title="Trade" refresh={refresh}>
       <Segmented options={MARKETS} value={market} onChange={setMarket} accessibilityLabel="Crypto or stocks" style={styles.switch} />
-      {market === 'stocks' ? <StocksPanel /> : null}
+      {market === 'stocks' ? stocks.place === 'here' ? <StocksPanel /> : <StocksElsewhere place={stocks.place} failed={stocks.failed} /> : null}
       {market === 'crypto' ? (
       <>
-      <Section n="01" title="Pretend money" hint={<Hint id="pretendMoney" />} meta={<Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+      <Section
+        n="01"
+        title={real ? 'Your money on Base' : 'Pretend money'}
+        hint={real ? undefined : <Hint id="pretendMoney" />}
+        meta={real ? <RealMoneyBadge /> : <Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}
+      >
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(acc) => <MoneyCard account={acc} quotes={quotes} onOpenCoin={(coin) => nav.push({ name: 'coin', coin })} />}
         </Loaded>
       </Section>
 
-      <Section n="02" title="Coins" hint={<Hint id="coins" />} meta={<PriceMeta />}>
+      <Section n="02" title="Coins" hint={real ? undefined : <Hint id="coins" />} meta={<PriceMeta />}>
         <SearchField label="Find a coin" nativeID={`coins${searchId}`} value={query} onChangeText={setQuery} placeholder="Name or symbol, like BTC" />
         <View style={styles.gap8}>
           {shown.length === 0 ? (
@@ -120,16 +135,29 @@ export function TradeScreen() {
             </Card>
           )}
         </View>
-        <Text style={[text.fine, styles.gap8]}>{`Live prices from Coinbase. Each trade pays a ${FEE_PCT} fee (a placeholder for swap costs). ${PRETEND_TRADE}.`}</Text>
+        <Text style={[text.fine, styles.gap8]}>
+          {real
+            ? "Live prices from Coinbase. Real money trades ETH (held as WETH) and BTC (as cbBTC): swaps on Base through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."
+            : `Live prices from Coinbase. Each trade pays a ${FEE_PCT} fee (a placeholder for swap costs). ${PRETEND_TRADE}.`}
+        </Text>
       </Section>
 
       <Section n="03" title="On a schedule" hint={<Hint id="recurring" />}>
         <ScheduleRows recurring={recurring} />
       </Section>
 
-      <Section n="04" title="Cash" hint={<Hint id="cash" />} meta={<Meta>Pretend bank</Meta>}>
-        <CashRows bank={bank} />
-      </Section>
+      {real ? (
+        <Section n="04" title="Cash" meta={<Meta>USDC on Base</Meta>}>
+          <Card style={styles.clip}>
+            <Row first label="Add cash" detail="Send USDC on Base to your wallet's address" onPress={() => nav.push({ name: 'realWallet' })} />
+            <Row label="Send USDC out" detail="From your wallet, signed by you in Privy" onPress={() => nav.push({ name: 'realWallet' })} />
+          </Card>
+        </Section>
+      ) : (
+        <Section n="04" title="Cash" hint={<Hint id="cash" />} meta={<Meta>Pretend bank</Meta>}>
+          <CashRows bank={bank} />
+        </Section>
+      )}
       </>
       ) : null}
 

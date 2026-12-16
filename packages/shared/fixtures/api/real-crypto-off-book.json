@@ -1,0 +1,9 @@
+{
+  "allowed": true,
+  "crypto": null,
+  "realBook": {
+    "unread": 0,
+    "approvals": 0,
+    "cryptoOn": false
+  }
+}

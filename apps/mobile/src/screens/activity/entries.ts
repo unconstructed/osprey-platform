@@ -27,7 +27,7 @@ const FILTER_NOUN: Record<Filter, string> = {
 /** Which filter (besides All) an entry belongs to. Trades include blocked and dropped ones, with the reason. */
 export function filterOf(kind: ActivityKind): Exclude<Filter, 'all'> {
   if (kind === 'trade' || kind === 'blocked' || kind === 'dropped' || kind.startsWith('stock_')) return 'trades';
-  if (kind === 'cash_in' || kind === 'cash_out') return 'cash';
+  if (kind === 'cash_in' || kind === 'cash_out' || kind === 'chain_in' || kind === 'chain_out') return 'cash';
   if (kind.startsWith('approval_')) return 'approvals';
   return 'controls';
 }
@@ -91,6 +91,10 @@ export function kindTag(e: Pick<ActivityEntry, 'kind' | 'fill'>): string {
       return 'God mode';
     case 'real_money':
       return 'Real money';
+    case 'chain_in':
+      return 'Received';
+    case 'chain_out':
+      return 'Sent';
     default:
       return 'Approval';
   }
@@ -156,8 +160,8 @@ export function poolLabel(
 export function amountText(e: Pick<ActivityEntry, 'kind' | 'amountUsd' | 'fill'>): string | null {
   if (e.amountUsd === null) return null;
   const amount = formatUsd(e.amountUsd);
-  if (e.kind === 'cash_in') return `+${amount}`;
-  if (e.kind === 'cash_out') return `−${amount}`;
+  if (e.kind === 'cash_in' || e.kind === 'chain_in') return `+${amount}`;
+  if (e.kind === 'cash_out' || e.kind === 'chain_out') return `−${amount}`;
   if (e.kind === 'trade' && e.fill) return e.fill.side === 'buy' ? `−${amount}` : `+${formatUsd(e.fill.usd - e.fill.fee)}`;
   return amount;
 }

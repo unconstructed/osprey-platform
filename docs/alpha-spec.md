@@ -19,8 +19,9 @@ A tester uses the app like a customer, with pretend money (10,000 USD to start) 
 - on the web, logs in with Privy and sees a real Base Sepolia wallet (address, test balances, receive, send test
   USDC).
 
-**Not in the alpha:** real money, mainnet, real swaps (0x has no Base Sepolia), real banks or ramps, push
-notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab strategies.
+**Not in the alpha:** real money, mainnet and real swaps for testers (0x has no Base Sepolia), real banks or ramps,
+push notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab
+strategies. The one exception is the owner's own real money, owner only and capped (section 15).
 
 **Placeholders are marked in data, not in the app** (owner, 2026-12-05: "don't say that in the damn app"). Every
 stand-in strategy, range and risk-level value keeps `placeholder: true` (or its level's `placeholderFields`) in data,
@@ -593,3 +594,34 @@ shows the Privy wallet (web).
   Postgres; the tester reaches the web app with an SSM port forward (`localhost:8000`, listed in Privy's allowed
   domains); for the phone, a free Cloudflare quick tunnel and `EXPO_PUBLIC_API_URL`. Tokens are generated on the
   box into `/opt/osprey/.env`, never in the repo. Memory budget: the box has 2 GB plus 2 GB swap.
+
+## 15. Real money (owner only)
+
+The owner (owner, 2026-12-16), and nobody else, may use real money; everyone else keeps the alpha exactly as above.
+Allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port forward (never
+the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
+`deploy/devbox/README.md`; the runbook: `docs/real-money-crypto.md`.
+
+- **Stocks:** the owner's own live Alpaca account behind a switch typed REAL MONEY (`realmoney.py`), capped by
+  `REAL_MONEY_MAX_TRADE_USD` (100) and `REAL_MONEY_MAX_TOTAL_USD` (500). Stock screens show under the mode their money
+  is in.
+- **Crypto:** a separate real book: the user `real:<did>` (kind `real`), its own account starting at $0 (never
+  pretend cash, never reset), chosen by the header `X-Osprey-Book: real`, which the app sends only in its REAL MONEY
+  mode and only to `main.REAL_ROUTES`; any other route refuses it (403 `not_on_real_money`). The switch is typed REAL
+  MONEY too, turns on only when the online check passes, and is turned off by the owner, the admin
+  (`POST /api/admin/real-money/crypto/off`; never on), the hourly health check, or a start without its settings.
+  - Coins: BTC as cbBTC, ETH as WETH, USDC as cash, on Base mainnet (chain 8453), in the owner's own Privy wallet.
+    Strategies, rules and recurring buys whose coins aren't all of these can't run on the real book (400
+    `coin_not_real`).
+  - Every trade (by hand, approvals, Osprey mixes, Your own mix, rules, recurring buys, catch-up, Auto-trade) goes
+    through the same router and risk checks, then Osprey's caps, and is queued as a swap: 0x quote checked in full,
+    signed by Osprey's key through Privy within Osprey's Privy policy, and booked only from its receipt.
+  - Caps: `REAL_MONEY_CRYPTO_MAX_TRADE_USD` 100 (a hand buy over it is refused, an automatic one cut, a sell split into
+    legs of at most 100 so a stop-loss sells everything), `_MAX_TOTAL_USD` 500 (coins at today's price, plus buys on
+    their way, plus this buy), `_MAX_DAY_USD` 1,000, `_SLIPPAGE_BPS` 50, `_MAX_GAP_PCT` 1.0 (from Coinbase's price),
+    `_MIN_GAS_ETH` 0.0005. Sells are never blocked by the buy caps.
+  - When crypto is first turned on, a 10% daily and 20% weekly loss limit is set on the real book if none is (they
+    pause automation and sell nothing; the owner can change them).
+  - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
+    transfer, and a shortfall pauses everything.
+  - `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it): everything up to the checked quote; nothing is signed.

@@ -1,13 +1,14 @@
 # Osprey on the AWS dev box
 
-The whole testnet alpha (pretend money only, except the owner's own real-money stocks: [Real money (owner
-only)](#real-money-owner-only)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
+The whole testnet alpha (pretend money only, except the owner's own real money: [stocks](#real-money-owner-only)
+and [crypto](#real-money-for-crypto-owner-only)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
 the stock mixes. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
 
 **Cost:** running, about 19 USD a month; stopped, about 5 (`infra/README.md`). Stop it when you are not using it:
-EC2, Instances, `osprey-dev`, Instance state, Stop. When you start it again, the app starts by itself.
+EC2, Instances, `osprey-dev`, Instance state, Stop. When you start it again, the app starts by itself. With real
+money for crypto set up, keeping it on all the time is the owner's call: see [Keep the box running](#keep-the-box-running).
 
 ## Install or update
 
@@ -56,7 +57,7 @@ Each time (the instance ID is printed by the install, shown in EC2, Instances, o
 aws ssm start-session --target <instance id> --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=8000" --profile osprey-dev --region us-east-1
 ```
 
-Leave that window open and go to http://localhost:8000. Ctrl-C ends it.
+Leave that window open and go to http://localhost:8000. Ctrl-C ends it. This is the only way to use real money.
 
 ## On a phone, or a browser without AWS tools
 
@@ -67,7 +68,11 @@ sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh        # prints an https://...
 sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh stop   # the address stops working
 ```
 
-It is a free Cloudflare quick tunnel (no account). Open the address on the phone: Demo works straight away. Live
+It is a free Cloudflare quick tunnel (no account). **Never use it for real money**: use the port forward above, and
+don't add a tunnel address to Privy's allowed domains while real money is set up. The API refuses real money (crypto
+and stocks) for any request that came through Cloudflare, or from an address other than localhost (403
+`real_money_local_only`). Open the address on the phone: Demo
+works straight away. Live
 login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
 time the tunnel starts, including after the box restarts (it starts again by itself until you stop it). Anyone
 with the address can use the app and make as many pretend accounts as they like (pretend money, dev tools on), so
@@ -131,7 +136,7 @@ tunnel's https address as above.
 ## Real money (owner only)
 
 Only you, the owner, can trade **stocks with real money**, in your own live Alpaca account, with hard caps (owner,
-2026-12-16). Nobody else sees it or can reach it; crypto stays test money. It stays off until the settings below are
+2026-12-16). Nobody else sees it or can reach it. Real money for crypto has [its own section](#real-money-for-crypto-owner-only). It stays off until the settings below are
 on the box. No App Store build is needed: the web app on the box is enough (the phone in Expo Go can't log in yet,
 so use the web). **Never paste the keys into chat, a message or a file in the repo**: only into `/opt/osprey/.env`
 on the box.
@@ -183,6 +188,97 @@ Check it worked: the card shows under Account only when you are logged in as you
 numbers above 0, that stocks are on (Trade shows Stocks), and that the install ran again. The keys never show in the app, the logs or Activity. Alpaca charges no commission on US stocks; sells pay
 small regulatory fees. *Not checked from here:* a real order with your live key (the tests use a stand-in account).
 
+## Real money for crypto (owner only)
+
+Only the owner can trade **crypto with real money** (owner, 2026-12-16): BTC (as cbBTC) and ETH (as WETH), with USDC
+as cash, on Base mainnet, from the owner's own Privy wallet. Every swap goes through 0x and is signed by Osprey's own
+key, which Privy lets sign only what Osprey's Privy policy allows, within Osprey's caps. Hand trades, approvals,
+Osprey mixes, Your own mix, rules, recurring buys and Auto-trade all work this way. Nobody else sees it; everyone
+else's crypto stays pretend money. Web only, through the port forward. Day to day, and when something goes wrong:
+the runbook, [docs/real-money-crypto.md](../../docs/real-money-crypto.md). **Never paste a key or secret into chat, a
+message or a file in the repo**: the install asks for each one on the screen and keeps it only in `/opt/osprey/.env`.
+
+First read the runbook's "Decided for the owner overnight" and "What it costs" (free plans only; two prices to
+check). Then, in this order:
+
+1. **The owner's Privy DID.** Already there if real-money stocks are set up. If not: Privy dashboard, the app,
+   **Users**, the owner's own row, copy its ID (`did:privy:...`); then in the Session Manager window
+   `sudo nano /opt/osprey/.env`, add `REAL_MONEY_PRIVY_DID=did:privy:...` at the end, save and leave (Ctrl-O, Enter,
+   Ctrl-X). Crypto doesn't need the live Alpaca key.
+2. **Privy dashboard** (the same app as the login):
+   1. Check that wallets run in TEE mode (wallet settings). If not, migrate: it is one-way.
+   2. Turn on signers (server-side access to wallets; under User management, Authentication, Advanced).
+   3. **Authorization keys** (Wallet infrastructure): create a key named `osprey-signer`. Note its **ID** (public).
+      Privy shows its **private key once** (it starts with `wallet-auth:`): keep that page open until step 5.
+   4. Create a second key, `osprey-policy-owner`. Note its **ID**. Keep its private key offline in a password
+      manager, or throw it away: it never goes on the box, so nothing on the box can change Osprey's policy.
+   5. App settings: copy the **App Secret** for step 5.
+   6. Allowed domains: `http://localhost:8000` must be listed (it is, if login works). Remove every tunnel address
+      (`https://...trycloudflare.com`) or `*.trycloudflare.com` entry added earlier, and stop the tunnel
+      (`tunnel.sh stop`), before you put money in the wallet. The API refuses real money through the tunnel anyway
+      (403 real_money_local_only); this keeps your login off it too.
+   7. Check privy.io/pricing: signers and policies must be on the free plan. If they cost money, stop: the owner
+      decides.
+3. **0x.** Check 0x.org/pricing for a fee on swaps (the free plan may add one on some pairs). Then sign up at
+   dashboard.0x.org (free plan, no card), create an app and copy its **API key**.
+4. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
+   mainnet: copy the endpoint URL. It holds a key, so treat it as a secret. (Alchemy's free plan works too.)
+5. **Run the install command again** ([above](#install-or-update)). With the DID set, it asks for the App Secret,
+   the `osprey-signer` private key and its ID, the `osprey-policy-owner` ID, the 0x key and the RPC URL. The secrets
+   stay hidden while pasted (right-click pastes); the two IDs show. Enter skips one (crypto stays off). It also sets
+   the caps (100 USD a swap, 500 in coins, 1,000 traded a day) and starts in a **dry run**
+   (`REAL_MONEY_CRYPTO_DRY_RUN=1`: nothing is signed). Change a cap later only as the runbook says (a new policy).
+6. **Make Osprey's Privy policy:** `sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh`. It shows the limits,
+   asks for MAKE, makes the policy (owned by `osprey-policy-owner`), saves `PRIVY_POLICY_ID` and restarts the API.
+7. **Check:** `cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.check`. Every line
+   must say OK, except two SKIPs until crypto is on (Osprey's key isn't on the wallet yet). Then
+   `sudo docker compose exec api python -m osprey_api.realcrypto.liquidity`: every line OK, and it prints any 0x fee.
+8. **Fund the wallet on Base mainnet.** Its address is the owner's Privy wallet's (the same as the test wallet's);
+   after step 9 the app shows it under Account, Your wallet on Base. Start with about **20 USD of USDC** and **5 USD
+   of ETH** (for network fees). From Coinbase, withdraw on the **Base** network, never Ethereum. Later keep the wallet
+   near the caps, not more (the runbook says why).
+9. **Turn it on, in the dry run.** Open http://localhost:8000 (the port forward), log in, switch the top to **Real**,
+   then Account, **Real money (crypto)**: turn it on and type REAL MONEY. Privy's window asks to allow Osprey's key on
+   the wallet: allow it. If anything isn't ready, the card says what and stays off. Run the check (step 7) again: now
+   every line must say OK, the last one being Privy refusing a call Osprey never makes.
+10. **Dry run for about a day, then go live** with a first 5 USD swap: the runbook's steps.
+
+Turn it **off** in the app (Account, Real money (crypto)): queued swaps are cancelled, a swap already sent is still
+followed and booked, nothing is sold, and Osprey's key comes off the wallet. Other ways to stop it (on the box, or in
+Privy's dashboard): the runbook, "Turning it off".
+
+**Warning: a settings mistake turns it off.** A missing key, a mistyped cap or a policy that doesn't match the caps
+turns crypto off at the next start or hourly check (the inbox says why; nothing is sold). After fixing it, turn it on
+and type REAL MONEY again.
+
+## Keep the box running
+
+Automatic trading needs the box on. While it is stopped, nothing automatic happens with real money: Auto-trade,
+approvals, rules (stop-losses too), recurring buys, the wallet check and the health check all wait, and nothing is
+sold; the coins stay in the wallet. A swap already sent still finishes on Base and is booked when the box is back.
+Trades that waited too long are skipped and caught up where the strategy allows. So if Auto-trade or stop-losses
+should work while the owner is away, keep it on (about 19 USD a month instead of 5): the owner's call.
+
+## Backups
+
+The install sets a copy of the whole database every night at 03:17 UTC (`deploy/devbox/backup.sh`, from
+`/etc/cron.d/osprey-backup`): `/opt/osprey/backups/osprey-<time>.dump`, readable by root only, the newest 14 kept.
+Strategies, rules and Activity live only in that database (the coins are on Base). The `.env` is never copied: if the
+box is lost, make new keys in Privy, 0x and the RPC provider.
+
+```sh
+sudo tail -3 /var/log/osprey-backup.log                          # last night's copy: "backup: ok ..."
+sudo bash /opt/osprey/src/deploy/devbox/backup.sh                # a copy now
+sudo bash /opt/osprey/src/deploy/devbox/backup.sh test           # prove a copy restores (a scratch database; once)
+```
+
+Restoring over the real database: the runbook, "Backups and restore". **A copy to S3 too** (off by default; a few
+cents a month, the owner's call): in the AWS console make an S3 bucket in us-east-1 (Block all public access on, the
+default), give it a lifecycle rule that deletes copies after 30 days, and give the box's role `osprey-dev-box` an
+inline policy allowing `s3:PutObject` on `arn:aws:s3:::<bucket>/osprey-dev/*`. Then add `BACKUP_S3_BUCKET=<bucket>`
+to `/opt/osprey/.env` and run `backup.sh` once: it says "copied to s3://...". *Not checked from here:* the copy to S3
+(it uses the AWS CLI's Docker image with the box's role).
+
 ## Everyday commands
 
 In the Session Manager window, always from `/opt/osprey/src` (not `/opt/osprey`):
@@ -196,6 +292,7 @@ sudo docker compose restart api                        # restart one part
 sudo docker compose --profile tunnel stop              # stop the app and the tunnel (the box still runs and costs money)
 sudo docker compose up -d                              # start it again
 sudo docker compose exec postgres psql -U osprey       # database shell
+sudo docker compose exec api python -m osprey_api.realcrypto.check   # real money for crypto: every line OK?
 ```
 
 An engine is "healthy" when it has reported to the API in the last 11 minutes (Your own mix's and engine-stocks,
@@ -206,7 +303,9 @@ install again.
 
 ## Reset the Demo data
 
-This deletes every pretend account, trade and setting on the box. There is no backup (the data is pretend).
+This deletes every account, trade and setting on the box. **With real money set up, don't**: it also deletes the
+owner's real-money books, strategies, rules and Activity (the coins stay on Base, but Osprey loses track of them). If
+it must be done, turn real money off first and make a copy (`sudo bash /opt/osprey/src/deploy/devbox/backup.sh`).
 
 ```sh
 cd /opt/osprey/src

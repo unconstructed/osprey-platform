@@ -38,7 +38,7 @@ export function BalanceDisplay({
 }) {
   const [width, setWidth] = useState(0);
   const demo = mode === 'demo';
-  const label = demo ? 'Demo' : 'Live';
+  const label = demo ? 'Demo' : mode === 'real' ? 'Real money' : 'Live';
   // A Live/Demo switch crossfades the numbers instead of counting from one to the other.
   const modeFade = useFadeIn(mode);
   // Pulsing shapes while it loads; a status (nothing to load) shows a dim dash instead.
@@ -63,7 +63,7 @@ export function BalanceDisplay({
             <Label n="01" title="Balance" dark />
             <Hint id="balance" dark />
           </View>
-          <Meta dark led={<Led on tint={demo ? color.mustard : color.accent} />}>
+          <Meta dark led={<Led on tint={demo ? color.mustard : mode === 'real' ? color.danger : color.accent} />}>
             {label}
           </Meta>
         </View>

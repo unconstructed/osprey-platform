@@ -1,0 +1,33 @@
+{
+  "approval": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-11-30T12:00:00Z",
+    "expiresAt": "2026-11-30T12:15:00Z",
+    "source": "strategy",
+    "sourceName": "Steady mix",
+    "coin": "BTC",
+    "side": "buy",
+    "usd": 90.0,
+    "priceAtDecision": 50000.0,
+    "why": "Starting position: 60% BTC, 40% ETH, the same as the strategy's model account.",
+    "status": "sending",
+    "subscriptionId": "00000000-0000-4000-8000-000000000002",
+    "ruleId": null
+  },
+  "fill": null,
+  "swap": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "coin": "BTC",
+    "side": "buy",
+    "usd": 90.0,
+    "qty": null,
+    "status": "queued",
+    "leg": 0,
+    "code": null,
+    "reason": null,
+    "txHash": null,
+    "fillIds": [],
+    "createdAt": "2026-11-30T12:00:00Z",
+    "doneAt": null
+  }
+}

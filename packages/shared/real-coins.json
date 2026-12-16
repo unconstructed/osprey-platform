@@ -1,0 +1,31 @@
+{
+  "about": "Real money for crypto, the owner only: the coins on Base mainnet. Checked first-hand on 2026-12-16. Python's copy: services/api/src/osprey_api/realcrypto/coins.py (a test keeps them the same). cbBTC's decimals are checked on chain before it is used.",
+  "chainId": 8453,
+  "cash": "USDC",
+  "coins": [
+    {
+      "coin": "USDC",
+      "token": "USDC",
+      "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "decimals": 6,
+      "source": "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json and https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "ETH",
+      "token": "WETH",
+      "address": "0x4200000000000000000000000000000000000006",
+      "decimals": 18,
+      "source": "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/optimism.tokenlist.json and https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "verifiedAt": "2026-12-16"
+    },
+    {
+      "coin": "BTC",
+      "token": "cbBTC",
+      "address": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+      "decimals": 8,
+      "source": "https://raw.githubusercontent.com/coinbase/agentkit/main/python/coinbase-agentkit/coinbase_agentkit/action_providers/erc20/constants.py",
+      "verifiedAt": "2026-12-16"
+    }
+  ]
+}

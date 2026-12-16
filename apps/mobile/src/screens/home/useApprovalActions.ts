@@ -9,7 +9,7 @@ import { approvalCards, approvalTitle, closesCard, type ApprovalCard, type Decid
 // Approve (after Face ID on the phone) and skip, for a list of SignalCards. The result or the error stays on the
 // card until the person dismisses it, for at most 5 minutes, and never past a Demo reset (a new account).
 
-const AFTER_DECISION: ApiKey[] = ['approvals', 'account', 'history', 'activity', 'inbox', 'subscriptions', 'rules', 'permission'];
+const AFTER_DECISION: ApiKey[] = ['approvals', 'account', 'history', 'activity', 'inbox', 'subscriptions', 'rules', 'permission', 'realCrypto'];
 /** How long a decided card stays without Done. */
 export const DECIDED_MS = 5 * 60_000;
 
@@ -73,6 +73,8 @@ export function useApprovalActions(pending: readonly Approval[] | undefined, acc
       }
       await decide(a, async () => {
         const r = await api.approve(a.id);
+        // Real money: the swap is on its way to Base; Activity shows how it ends.
+        if (r.swap) return { kind: 'sending', swap: r.swap };
         return r.fill ? { kind: 'approved', fill: r.fill } : { kind: 'failed', message: 'Nothing was traded.' };
       });
     },

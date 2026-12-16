@@ -10,7 +10,8 @@ from ..models import LedgerEntry, Permission, User
 from . import approvals, catchup
 
 TITLES = {"user": "You paused everything", "daily_loss_limit": "Paused: daily loss limit reached",
-          "weekly_loss_limit": "Paused: weekly loss limit reached"}
+          "weekly_loss_limit": "Paused: weekly loss limit reached",
+          "wallet_short": "Paused: your wallet holds less than Osprey's books"}  # the real book (realcrypto/)
 
 
 def revoke_permission(session: Session, user_key: str, now: datetime, detail: str) -> bool:
@@ -79,6 +80,8 @@ def loss_pct(session: Session, user_key: str, since: datetime, now: datetime) ->
     else:
         return None
     v = accounts.account_value_cents(session, acc.id)
+    if v is not None and base <= 0 < base + net and accounts.is_real(user_key):
+        return (base + net - v) / (base + net) * 100  # the real book opens at $0: of what came in since
     if v is None or base <= 0:
         return None
     return (base + net - v) / base * 100

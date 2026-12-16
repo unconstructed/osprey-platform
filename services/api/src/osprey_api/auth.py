@@ -1,5 +1,11 @@
 """Who is calling. Privy access token (ES256, Privy's JWKS) -> privy:<did>; else X-Device-Id (a UUID) ->
-device:<uuid>; else 401. Plus token checks for internal (engine), admin and dev routes."""
+device:<uuid>; else 401. With X-Osprey-Book: real, only the owner's verified Privy token, as the real book
+real:<did> (realcrypto/gate.py); anyone else 403. Plus token checks for internal (engine), admin and dev routes.
+
+Real money is only for the box's port forward (http://localhost:8000; infra/PROD.md), never the public tunnel: a
+request that came through Cloudflare (its cf-* or cdn-loop headers) or for any host but the box itself is refused
+the real book, and, while the owner's real money for stocks is on, any change on the stock routes (403
+real_money_local_only)."""
 
 import hmac
 import threading
@@ -13,15 +19,34 @@ import jwt
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from . import realmoney
 from .accounts import get_or_create_user
 from .clock import get_clock
 from .config import get_settings
 from .db import get_db
 from .errors import ApiError
 from .models import User
+from .realcrypto import gate as real_gate
 
 JWKS_URL = "https://auth.privy.io/api/v1/apps/{app_id}/jwks.json"
 SIGNED_OUT = ApiError(401, "signed_out", "Please sign in again.")
+NOT_REAL = ApiError(403, "real_money_not_allowed", "Real money isn't available for this account.")
+LOCAL_ONLY = ApiError(403, "real_money_local_only", "Real money works only through the port forward: "
+                                                    "http://localhost:8000.")
+CLOUDFLARE_HEADERS = ("cf-connecting-ip", "cf-ray", "cf-visitor", "cdn-loop")
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
+READS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def from_outside(request: Request) -> bool:
+    """Whether a request came through the public tunnel (Cloudflare adds its headers) or for a host other than the
+    box itself (the port forward reaches it as localhost). Fails closed: no Host is outside."""
+    headers = request.headers
+    if any(name in headers for name in CLOUDFLARE_HEADERS):
+        return True
+    host = headers.get("host", "").strip().lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+    return name not in LOCAL_HOSTS
 
 
 class PrivyVerifier:
@@ -66,17 +91,33 @@ def set_verifier(v: PrivyVerifier) -> None:
     _verifier = v
 
 
+def _verified_sub(header: str) -> str:
+    if _verifier is None:
+        raise SIGNED_OUT
+    try:
+        claims = _verifier.verify(header[7:].strip())
+    except (jwt.PyJWTError, httpx.HTTPError, ValueError):
+        raise SIGNED_OUT from None
+    return str(claims["sub"])
+
+
 def current_user(request: Request, session: Annotated[Session, Depends(get_db)]) -> User:
     now = get_clock().now()
     header = request.headers.get("authorization", "")
+    book = request.headers.get(real_gate.BOOK_HEADER, "").strip()
+    if book:
+        if book != real_gate.REAL_BOOK:
+            raise ApiError(400, "bad_book", "That book isn't known. Please reload the app.")
+        if from_outside(request):  # the tunnel, or another host: never real money
+            raise LOCAL_ONLY
+        if not header.lower().startswith("bearer "):  # a device never reaches real money
+            raise NOT_REAL
+        sub = _verified_sub(header)
+        if not real_gate.may_use(sub):
+            raise NOT_REAL
+        return get_or_create_user(session, real_gate.real_user_key(sub), "real", now)
     if header.lower().startswith("bearer "):
-        if _verifier is None:
-            raise SIGNED_OUT
-        try:
-            claims = _verifier.verify(header[7:].strip())
-        except (jwt.PyJWTError, httpx.HTTPError, ValueError):
-            raise SIGNED_OUT from None
-        return get_or_create_user(session, f"privy:{claims['sub']}", "privy", now)
+        return get_or_create_user(session, f"privy:{_verified_sub(header)}", "privy", now)
     device = request.headers.get("x-device-id", "")
     if device:
         try:
@@ -106,6 +147,28 @@ def require_engine(request: Request) -> None:
 
 def require_admin(request: Request) -> None:
     _bearer_is(request, get_settings().admin_token, "admin")
+
+
+def real_stocks_local_only(request: Request, session: Annotated[Session, Depends(get_db)]) -> None:
+    """The stock routes: while the owner's real money for stocks is on (realmoney.is_on), a change (any method but a
+    read) that came from outside the port forward is refused, as it would reach the live account. Turning real money
+    for stocks off is a safety step and works from anywhere: its own route refuses only turning it on from outside."""
+    if request.method in READS or not from_outside(request):
+        return
+    if request.method == "POST" and request.url.path.rstrip("/").endswith("/stocks/real-money"):
+        return  # routes/stocks.switch_real_money: on only through the port forward, off from anywhere
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        return  # a device user never has real money
+    key = f"privy:{_verified_sub(header)}"
+    if realmoney.is_owner(key) and realmoney.is_on(session, key):
+        raise LOCAL_ONLY
+
+
+def not_on_real_book(request: Request) -> None:
+    """Every route but main.REAL_ROUTES: the real book's header is refused (bank, dev, stocks, ...)."""
+    if request.headers.get(real_gate.BOOK_HEADER, "").strip():
+        raise ApiError(403, "not_on_real_money", "This isn't available with real money.")
 
 
 def require_dev(request: Request) -> None:

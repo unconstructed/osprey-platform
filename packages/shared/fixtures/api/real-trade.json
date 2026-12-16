@@ -1,0 +1,40 @@
+{
+  "status": "sending",
+  "swap": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "coin": "BTC",
+    "side": "buy",
+    "usd": 20.0,
+    "qty": null,
+    "status": "queued",
+    "leg": 0,
+    "code": null,
+    "reason": null,
+    "txHash": null,
+    "fillIds": [],
+    "createdAt": "2026-11-30T12:00:00Z",
+    "doneAt": null
+  },
+  "account": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "startedAt": "2026-11-30T12:00:00Z",
+    "startUsd": 0.0,
+    "free": {
+      "cash": 500.0,
+      "qty": {}
+    },
+    "sleeves": [],
+    "totalValueUsd": 500.0,
+    "dayChangeUsd": 500.0,
+    "dayStartUsd": 0.0,
+    "tradedTodayUsd": 0.0,
+    "pnlUsd": 500.0,
+    "pendingCashOutUsd": 0.0,
+    "holdings": [
+      {
+        "coin": "USDC",
+        "valueUsd": 500.0
+      }
+    ]
+  }
+}

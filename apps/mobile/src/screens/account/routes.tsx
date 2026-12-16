@@ -6,6 +6,7 @@ import { DevToolsScreen } from './DevToolsScreen';
 import { LimitsScreen } from './LimitsScreen';
 import { LossLimitsScreen } from './LossLimitsScreen';
 import { PermissionScreen } from './PermissionScreen';
+import { RealWalletScreen } from './RealWalletScreen';
 import { StockLevelScreen } from './StockLevelScreen';
 import { TaxExportScreen } from './TaxExportScreen';
 import { WalletScreen } from './WalletScreen';
@@ -15,6 +16,7 @@ import { WalletScreen } from './WalletScreen';
 export type AccountRoute =
   | { name: 'account' }
   | { name: 'wallet' }
+  | { name: 'realWallet' }
   | { name: 'limits' }
   | { name: 'lossLimits' }
   | { name: 'permission' }
@@ -27,6 +29,7 @@ export type AccountRoute =
 export const ACCOUNT_ROUTES = {
   account: true,
   wallet: true,
+  realWallet: true,
   limits: true,
   lossLimits: true,
   permission: true,
@@ -42,6 +45,8 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
       return <AccountScreen />;
     case 'wallet':
       return <WalletScreen />;
+    case 'realWallet':
+      return <RealWalletScreen />;
     case 'limits':
       return <LimitsScreen />;
     case 'lossLimits':

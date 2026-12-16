@@ -15,7 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..errors import bad_request
-from ..models import Approval, FeeBudget, Fill, Subscription
+from ..models import Approval, FeeBudget, Fill, RealSwap, Subscription
+from ..realcrypto import swaps as real_swaps
 
 DEFAULT_PCT = 1.0
 RANGE = (0.1, 10.0)  # percent, one decimal
@@ -82,8 +83,11 @@ def status(session: Session, sub: Subscription, pool_id: str | None, value_cents
         return Budget(pct, int(base * pct / 100), 0, None)
     bought = session.scalar(select(func.max(Fill.at)).where(Fill.pool_id == pool_id, Fill.side == "buy"))
     asked = session.scalar(select(func.max(Approval.created_at)).where(
-        Approval.pool_key == sub.id, Approval.side == "buy", Approval.status == "pending"))
-    last = max((t for t in (bought, asked) if t is not None), default=None)
+        Approval.pool_key == sub.id, Approval.side == "buy", Approval.status.in_(("pending", "sending"))))
+    # The real book: a buy on its way to Base counts from when it was accepted (it is booked from its receipt).
+    on_way = session.scalar(select(func.max(RealSwap.created_at)).where(
+        RealSwap.pool_key == sub.id, RealSwap.side == "buy", RealSwap.status.in_(real_swaps.ACTIVE)))
+    last = max((t for t in (bought, asked, on_way) if t is not None), default=None)
     return Budget(pct, int(base * pct / 100), fees_cents(session, pool_id, now), last)
 
 

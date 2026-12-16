@@ -1,0 +1,55 @@
+{
+  "allowed": true,
+  "crypto": {
+    "on": true,
+    "ready": true,
+    "reasons": [],
+    "caps": {
+      "maxTradeUsd": 100.0,
+      "maxTotalUsd": 500.0,
+      "maxDayUsd": 1000.0,
+      "slippagePct": 0.5,
+      "maxGapPct": 1.0
+    },
+    "coins": [
+      {
+        "coin": "USDC",
+        "token": "USDC",
+        "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      },
+      {
+        "coin": "ETH",
+        "token": "WETH",
+        "address": "0x4200000000000000000000000000000000000006"
+      },
+      {
+        "coin": "BTC",
+        "token": "cbBTC",
+        "address": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf"
+      }
+    ],
+    "chainId": 8453,
+    "dryRun": false,
+    "wallet": {
+      "address": "0xabababababababababababababababababababab",
+      "balances": null,
+      "ethForFees": null,
+      "lowOnFees": false,
+      "matchesBooks": null,
+      "status": null,
+      "diff": {},
+      "reconciledAt": null
+    },
+    "signer": {
+      "id": "auth-key-id-1",
+      "policyId": "policy-1",
+      "ok": true,
+      "checkedAt": "2026-11-30T12:00:00Z"
+    },
+    "changedAt": "2026-11-30T12:00:00Z",
+    "usedTotalUsd": 0.0,
+    "usedTodayUsd": 0.0,
+    "activeSwaps": [],
+    "recentSwaps": []
+  }
+}

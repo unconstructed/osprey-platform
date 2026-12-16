@@ -1,4 +1,7 @@
-"""Admin switches (Bearer ADMIN_TOKEN, checked in main.py): the kill switch and halting one strategy."""
+"""Admin switches (Bearer ADMIN_TOKEN, checked in main.py): the kill switch, halting one strategy, and turning real
+money for crypto off (never on)."""
+
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -8,6 +11,7 @@ from .. import ledger, stockmix
 from ..auth import Db
 from ..clock import get_clock
 from ..models import StockSubscription, Subscription, set_setting
+from ..realcrypto import gate as real_gate
 from .internal import known
 
 router = APIRouter()
@@ -51,3 +55,10 @@ def halt(slug: str, body: HaltBody, db: Db) -> dict[str, bool]:
                                "nothing was sold." if body.halted else again))
     db.commit()
     return {"ok": True}
+
+
+@router.post("/admin/real-money/crypto/off")
+def real_money_crypto_off(db: Db) -> dict[str, Any]:
+    """Turns real money for crypto off for every real wallet: nothing new is sent, nothing is sold. It can't turn it
+    on: only the owner can, in the app."""
+    return {"ok": True, "turnedOff": real_gate.admin_off(db, get_clock().now())}

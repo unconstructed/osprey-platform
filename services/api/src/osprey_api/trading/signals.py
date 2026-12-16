@@ -16,6 +16,7 @@ from .. import accounts
 from ..models import Account, ModelAccount, ModelAccountPoint, SignalReceived, Subscription, iso
 from ..money import MIN_ORDER_CENTS, qty_dec, to_cents, usd
 from ..prices import get_prices
+from ..realcrypto import swaps as real_swaps
 from . import approvals, catchup, router  # (approvals imports this module: used at call time only)
 from .intent import Side, SubmitResult, TradeIntent
 
@@ -67,7 +68,7 @@ def take(session: Session, signals: list[SignalIn], now: datetime, origin: str =
         for sub in list(session.scalars(q)):
             try:
                 r = act(session, sub, row, now)
-                if r is not None and r.status in ("filled", "pending") and not r.duplicate:
+                if r is not None and r.status in ("filled", "pending", "sending") and not r.duplicate:
                     catchup.with_this_buy(session, sub.id, now)  # buys the fee budget held back go with it
             except Exception:  # one subscription failing must not stop the others
                 log.exception("signal %s for subscription %s failed", s.id, sub.id)
@@ -94,7 +95,9 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
             session.commit()
             return None
         # Approve each trade: a buy may count on the cash of the sells asked beside it (a swap in a mix all in coins).
-        waiting = accounts.waiting_cash_cents(session, sub.account_id, sub.id) if sub.mode == "approve" else 0
+        # On the real book, in both modes, also on the cash its sells on their way to Base should bring.
+        real = accounts.is_real(sub.user_key)
+        waiting = accounts.waiting_cash_cents(session, sub.account_id, sub.id) if sub.mode == "approve" or real else 0
         sized = size_to_target(session, sub.account_id, sub.id, sig.coin, sig.target_share, price, waiting=waiting)
         if sized is None:
             catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, None, now, retry)
@@ -109,7 +112,7 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
             signal_id=sig.id, price_at_decision=sig.price_at_decision, expires_at=sig.expires_at, why=sig.reason,
             quiet_code=quiet_code), now)
         if not r.duplicate:
-            code = None if r.status in ("filled", "pending") else r.code
+            code = None if r.status in ("filled", "pending", "sending") else r.code  # a real swap: noted when it ends
             catchup.note(session, sub, sig.coin, sig.target_share, sig.reason, code, now, retry)
             session.commit()
         return r
@@ -128,12 +131,17 @@ def size_to_target(session: Session, account_id: str, pool_key: str, coin: str, 
     if value is None:
         return None
     held = qty_dec(held_e12) * price * 100
+    cash = pool.cash_cents
+    acc = session.get(Account, account_id)
+    if acc is not None and accounts.is_real(acc.user_key):  # the real book: swaps on their way count as made
+        on_way, held_back = real_swaps.toward(session, account_id, pool_key, coin, price)
+        held, cash = held + on_way, cash - held_back
     diff = Decimal(str(target)) * value - held
     side: Side
     if target <= 0:
-        side, cents = "sell", int(held.quantize(Decimal(1), ROUND_HALF_UP))
+        side, cents = "sell", int(max(held, Decimal(0)).quantize(Decimal(1), ROUND_HALF_UP))
     elif diff > 0:
-        side, cents = "buy", min(int(diff), pool.cash_cents + waiting) if cash_now else int(diff)
+        side, cents = "buy", min(int(diff), cash + waiting) if cash_now else int(diff)
     else:
         side, cents = "sell", int(-diff)
     return (side, cents) if cents >= MIN_ORDER_CENTS else None

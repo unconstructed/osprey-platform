@@ -8,6 +8,7 @@ import { useLayout } from '../../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { useNav } from '../../nav/nav';
 import { color, duration, ease, font, size, text } from '../../theme';
+import { useSession } from '../../state/session';
 import { startSteps, type StartStep } from './summary';
 
 // "Get started" on Home while nothing runs on its own: three steps, the first already done (the account is open), so
@@ -20,16 +21,17 @@ export function startMeta(steps: readonly StartStep[]): string {
 }
 
 export function GetStartedCard({ valueUsd, dailyLossLimitPct }: { valueUsd: number | null; dailyLossLimitPct: number | null }) {
+  const { mode } = useSession();
   const { push } = useNav();
   const { cardPad } = useLayout();
-  const steps = startSteps(valueUsd, dailyLossLimitPct);
+  const steps = startSteps(valueUsd, dailyLossLimitPct, mode === 'real');
   const done = steps.filter((s) => s.done).length;
   return (
     <Card style={styles.clip}>
       <View style={{ padding: cardPad }}>
         <View style={styles.header}>
           <Text style={[text.heading, styles.grow]} accessibilityRole="header">
-            Put your pretend money to work
+            {mode === 'real' ? 'Put your money to work' : 'Put your pretend money to work'}
           </Text>
           <ProgressRing value={done / steps.length} size={44} accessibilityLabel={`Getting started, ${done} of ${steps.length} done`}>
             <Text style={styles.ringText}>{`${done}/${steps.length}`}</Text>

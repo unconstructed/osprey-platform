@@ -522,6 +522,7 @@ export function Segmented<T extends string>({
   accessibilityLabel,
   shape = 'pill',
   disabled = false,
+  tint,
   style,
 }: {
   options: readonly { value: T; label: string }[];
@@ -530,6 +531,8 @@ export function Segmented<T extends string>({
   accessibilityLabel: string;
   shape?: 'pill' | 'key';
   disabled?: boolean;
+  /** One option in its own colour (REAL MONEY in the danger red): its label, and the thumb while it is chosen. */
+  tint?: { value: T; color: string };
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
@@ -571,6 +574,7 @@ export function Segmented<T extends string>({
           style={[
             styles.thumb,
             { borderRadius: thumbRadius },
+            tint && tint.value === value ? { backgroundColor: tint.color } : null,
             width ? { width: seg, transform: [{ translateX: x }] } : { width: `${100 / n}%`, left: `${(index * 100) / n}%` },
           ]}
         />
@@ -593,7 +597,7 @@ export function Segmented<T extends string>({
               aria-checked={on}
               style={[styles.segment, { borderRadius: thumbRadius }]}
             >
-              <Text style={[text.action, { color: on ? color.onDisplay : color.ink2 }]} numberOfLines={1}>
+              <Text style={[text.action, { color: on ? (tint?.value === o.value ? color.onDanger : color.onDisplay) : tint?.value === o.value ? tint.color : color.ink2 }]} numberOfLines={1}>
                 {o.label}
               </Text>
             </Tap>

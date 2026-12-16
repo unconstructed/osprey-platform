@@ -7,6 +7,7 @@ import { amountChange, approvalTitle, secondsLeft, type Outcome } from '../scree
 import { color, font, text } from '../theme';
 import { SuccessMark } from './Celebrate';
 import { Icon } from './Icon';
+import { useSession } from '../state/session';
 import { Appear, Button, Card, PRETEND_TRADE, TextButton } from './ui';
 
 // One suggested trade waiting for the person's yes or no (an approval from the API), with a countdown to its
@@ -14,15 +15,23 @@ import { Appear, Button, Card, PRETEND_TRADE, TextButton } from './ui';
 
 type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string };
 
-function closedView(approval: Approval, outcome: Outcome | null): Closed {
+function closedView(approval: Approval, outcome: Outcome | null, real: boolean): Closed {
   if (outcome?.kind === 'approved') {
     const f = outcome.fill;
     const changed = amountChange(approval, f);
     return {
       glyph: 'check',
       title: f.side === 'buy' ? 'Bought' : 'Sold',
-      body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}${PRETEND_TRADE}.`,
+      body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}${real ? 'Recorded on Base.' : `${PRETEND_TRADE}.`}`,
       meta: `${formatUsd(f.usd)} · fee ${formatUsd(f.fee)} · in Activity`,
+    };
+  }
+  if (outcome?.kind === 'sending') {
+    return {
+      glyph: 'check',
+      title: 'Sending',
+      body: "Approved. The swap is on its way to Base, signed by Osprey's key. Activity shows it once it's done, or why not.",
+      meta: `${formatUsd(outcome.swap.usd)} · ${approval.sourceName}`,
     };
   }
   if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: 'Nothing was traded.', meta: approval.sourceName };
@@ -67,11 +76,12 @@ export function SignalCard({
   primary?: boolean;
 }) {
   const narrow = useWindowDimensions().width < 340;
+  const real = useSession().mode === 'real';
   const now = useNow(outcome === null);
   const left = secondsLeft(approval, now);
 
   if (outcome !== null || left === 0) {
-    const closed = closedView(approval, outcome);
+    const closed = closedView(approval, outcome, real);
     // A trade you approved here draws its check with a light tap you can feel; the rest just show.
     const filled = outcome?.kind === 'approved';
     return (
@@ -108,7 +118,7 @@ export function SignalCard({
       </View>
       <Text style={[text.fine, styles.fine]}>
         {approval.priceAtDecision !== null ? `Suggested at ${formatPrice(approval.priceAtDecision)}. ` : ''}
-        Pretend money, filled at the live price once you approve.
+        {real ? "Real money: a swap on Base, signed by Osprey's key once you approve." : 'Pretend money, filled at the live price once you approve.'}
       </Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. Under 340 wide "Skip trade" won't fit. */}
       <View style={styles.actions}>

@@ -1,17 +1,12 @@
-import type { AccountMode } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useInbox } from '../api/hooks';
+import { useInbox, useRealBookWaiting } from '../api/hooks';
+import { modeOptions, REAL_BAR, REAL_BAR_DETAIL, realWaitingText } from '../lib/realMoney';
 import { useNav } from '../nav/nav';
 import { useSession } from '../state/session';
 import { color, font, radius, size } from '../theme';
 import { Icon } from './Icon';
 import { Segmented, Tap } from './ui';
-
-const MODES: readonly { value: AccountMode; label: string }[] = [
-  { value: 'live', label: 'Live' },
-  { value: 'demo', label: 'Demo' },
-];
 
 /** The orange mark: a dot in a thin ink ring (the logo, the one decorative orange). */
 export function Mark({ size: d = 12 }: { size?: number }) {
@@ -35,10 +30,39 @@ export function Wordmark() {
   );
 }
 
-/** Live or Demo: an ink thumb that slides, with a tick you can feel. */
+/** Live or Demo (the owner: Real, in red, or Demo): an ink thumb that slides, with a tick you can feel. While Demo
+ * shows, a red dot on Real says something waits there (an unread message or a trade to approve). */
 export function ModeSwitch() {
-  const { mode, setMode } = useSession();
-  return <Segmented options={MODES} value={mode} onChange={setMode} accessibilityLabel="Account mode" shape="pill" style={styles.mode} />;
+  const { mode, setMode, owner } = useSession();
+  const waiting = realWaitingText(useRealBookWaiting(owner && mode !== 'real'));
+  return (
+    <View>
+      <Segmented
+        options={modeOptions(owner, true)}
+        value={mode}
+        onChange={setMode}
+        accessibilityLabel={waiting ? `Account mode. Real money needs you: ${waiting}` : 'Account mode'}
+        shape="pill"
+        tint={owner ? { value: 'real', color: color.danger } : undefined}
+        style={styles.mode}
+      />
+      {waiting ? <View testID="real-waiting-dot" style={styles.realDot} /> : null}
+    </View>
+  );
+}
+
+/** Under the top bar of every screen in REAL MONEY mode: a red bar that says so, unmistakably. */
+export function RealBar() {
+  const { mode } = useSession();
+  if (mode !== 'real') return null;
+  return (
+    <View style={styles.real} accessibilityRole="header" accessibilityLabel="Real money mode: your own wallet on Base">
+      <Text style={styles.realText}>{REAL_BAR}</Text>
+      <Text style={styles.realDetail} numberOfLines={1}>
+        {REAL_BAR_DETAIL}
+      </Text>
+    </View>
+  );
 }
 
 /** The inbox bell. Its ink dot shows while something is unread (a notice, so ink, not orange). */
@@ -81,6 +105,19 @@ const styles = StyleSheet.create({
   wordmarkText: { fontFamily: font.monoMedium, fontSize: 16, lineHeight: 20, letterSpacing: -0.32, color: color.ink },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mode: { width: 136 },
+  real: {
+    marginTop: 4,
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    backgroundColor: color.danger,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  realText: { fontFamily: font.monoMedium, fontSize: 12, lineHeight: 16, letterSpacing: 0.96, textTransform: 'uppercase', color: color.onDanger },
+  realDetail: { flexShrink: 1, fontFamily: font.mono, fontSize: 11, lineHeight: 16, color: color.onDanger },
   bell: {
     width: 44,
     height: 44,
@@ -92,6 +129,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     // Keeps the hover wash inside the circle.
     overflow: 'hidden',
+  },
+  realDot: {
+    position: 'absolute',
+    top: 2,
+    left: 10,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: color.danger,
+    boxShadow: `0 0 0 2px ${color.surface}`,
   },
   badge: {
     position: 'absolute',

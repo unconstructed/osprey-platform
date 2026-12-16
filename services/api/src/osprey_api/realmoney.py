@@ -61,20 +61,32 @@ def set_live(broker: Broker | None) -> None:
     _live = broker
 
 
+def owner_did() -> str | None:
+    """REAL_MONEY_PRIVY_DID when it is set to a Privy DID ("did:privy:..."), else None."""
+    did = get_settings().real_money_privy_did
+    return did if did.startswith(DID_PREFIX) and len(did) > len(DID_PREFIX) else None
+
+
+def is_owner(user_key: str) -> bool:
+    """The owner's own Privy user, "privy:" + REAL_MONEY_PRIVY_DID (never a device user). Stocks and crypto
+    (realcrypto/gate.py) both start from this; each then needs its own config."""
+    did = owner_did()
+    return did is not None and user_key == "privy:" + did
+
+
 def configured() -> bool:
     """The keys, the DID and both caps are set, the live broker is made, and stocks are on (the price feed)."""
     from .stocks import get_stocks
 
     s = get_settings()
-    did = s.real_money_privy_did
     return (_live is not None and bool(s.alpaca_live_key_id) and bool(s.alpaca_live_secret_key)
-            and did.startswith(DID_PREFIX) and len(did) > len(DID_PREFIX)
+            and owner_did() is not None
             and s.real_money_max_trade_usd > 0 and s.real_money_max_total_usd > 0 and get_stocks().on)
 
 
 def allowed(user_key: str) -> bool:
-    """The one user who may use real money: the Privy user "privy:" + REAL_MONEY_PRIVY_DID (never a device user)."""
-    return user_key.startswith("privy:") and configured() and user_key == "privy:" + get_settings().real_money_privy_did
+    """The one user who may use real money for stocks: the owner (is_owner), with stocks' real money set up."""
+    return is_owner(user_key) and configured()
 
 
 def _switch_on(session: Session, user_key: str) -> bool:

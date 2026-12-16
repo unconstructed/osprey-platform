@@ -14,7 +14,10 @@ from .intent import TradeIntent
 
 def execute_fill(session: Session, intent: TradeIntent, price: Decimal, now: datetime, user_key: str,
                  approval_id: str | None = None) -> Fill:
-    """Moves cash and coins in the pool and records the fill. Raises FillError (nothing changed)."""
+    """Moves cash and coins in the pool and records the fill. Raises FillError (nothing changed). Never on the real
+    book: its trades are swaps on Base, booked from the receipt (realcrypto/)."""
+    if accounts.is_real(user_key):
+        raise FillError("not_on_real_money", "This trade can't be made with real money here, so nothing was traded.")
     pool = accounts.get_pool(session, intent.account_id, intent.pool)
     if pool is None:
         raise FillError("no_pool", "This money pot is closed.")

@@ -1,4 +1,4 @@
-import { ApiError, CANT_REACH, parseApiError, resolveApiBase, toApiError } from '../client';
+import { ApiError, BOOK_HEADER, bookHeaders, CANT_REACH, parseApiError, resolveApiBase, toApiError } from '../client';
 
 // Hoisted above the imports by babel-jest.
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -110,5 +110,69 @@ describe('requests', () => {
       'http://api.test/api/account/history?range=1w',
     ]);
     await expect(client.getTaxExportCsv()).resolves.toBe('pretend,csv\n');
+  });
+});
+
+describe('the book header', () => {
+  it('is sent only on the real book, and only to the routes the real book has', () => {
+    expect(BOOK_HEADER).toBe('X-Osprey-Book');
+    for (const path of ['/account', '/trades', '/real-money', '/real-money/crypto', '/activity?limit=20', '/tax-export.csv', '/me']) {
+      expect(bookHeaders('real', path)).toEqual({ 'X-Osprey-Book': 'real' });
+      expect(bookHeaders('demo', path)).toEqual({});
+    }
+  });
+
+  it('is never sent to stocks, which have their own real-money account', () => {
+    expect(bookHeaders('real', '/stocks/real-money')).toEqual({});
+    expect(bookHeaders('real', '/brokers/alpaca')).toEqual({});
+  });
+
+  it('refuses Demo-only routes on the real book before anything is sent', () => {
+    for (const path of ['/bank', '/bank/deposit', '/dev/prices', '/account-reset', '/unknown']) {
+      expect(() => bookHeaders('real', path)).toThrow(expect.objectContaining({ status: 403, code: 'not_on_real_money' }));
+    }
+    expect(bookHeaders('demo', '/bank')).toEqual({});
+  });
+});
+
+describe('requests on the real book', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  function loadClient(): typeof import('../client') {
+    process.env.EXPO_PUBLIC_API_URL = 'http://api.test/api';
+    let client!: typeof import('../client');
+    jest.isolateModules(() => {
+      client = jest.requireActual('../client');
+    });
+    return client;
+  }
+
+  it('keep the book they were started in, and never send the bank on the real book', async () => {
+    const client = loadClient();
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const started = client.inBook('real', () => client.getAccount());
+    expect(client.currentBook()).toBe('demo');
+    await started;
+    await client.getAccount();
+    expect(fetchMock.mock.calls[0][1].headers[BOOK_HEADER]).toBe('real');
+    expect(fetchMock.mock.calls[1][1].headers[BOOK_HEADER]).toBeUndefined();
+
+    client.setBook('real');
+    await client.realTrade({ coin: 'BTC', side: 'buy', usd: 25, idempotencyKey: '22222222-2222-4222-8222-222222222222' });
+    const [url, init] = fetchMock.mock.calls[2];
+    expect(url).toBe('http://api.test/api/trades');
+    expect(init.headers[BOOK_HEADER]).toBe('real');
+    expect(JSON.parse(init.body).idempotencyKey).toBe('22222222-2222-4222-8222-222222222222');
+    await client.getRealMoney();
+    expect(fetchMock.mock.calls[3][1].headers[BOOK_HEADER]).toBeUndefined();
+
+    await expect(client.getBank()).rejects.toMatchObject({ code: 'not_on_real_money' });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

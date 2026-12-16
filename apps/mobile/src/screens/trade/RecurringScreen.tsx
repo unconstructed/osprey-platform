@@ -8,13 +8,13 @@ import { Hint } from '../../components/Hint';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, Section, Skeleton } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, RealMoneyNote, Section, Skeleton } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import { runState, runText } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { describeBuy, describeSchedule, localOffsetMinutes } from './schedule';
+import { describeBuy, describeSchedule, localOffsetMinutes, recurringCopy } from './schedule';
 
 /** What changing a recurring buy changes. */
 export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'];
@@ -23,7 +23,9 @@ export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'
 export function RecurringScreen() {
   const q = useApi('recurring', api.getRecurring);
   const permission = useApi('permission', api.getPermission);
-  const { me } = useSession();
+  const { me, mode } = useSession();
+  const real = mode === 'real';
+  const copy = recurringCopy(real);
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<RecurringBuy | null>(null);
@@ -65,7 +67,7 @@ export function RecurringScreen() {
               <Empty
                 icon="refresh"
                 title="No recurring buys yet"
-                body="Buy a coin with pretend money every hour, day, week or month, on its own or after your OK each time."
+                body={copy.empty}
                 action={{ label: 'Set up a recurring buy', onPress: () => nav.push({ name: 'recurringEdit' }), variant: 'primary' }}
               />
             ) : (
@@ -91,10 +93,7 @@ export function RecurringScreen() {
         </Loaded>
       </Section>
 
-      <Text style={[text.fine, styles.gap16]}>
-        Pretend money. Each run is a buy at the live price with the 0.3% fee. Auto-trade needs the auto-trading permission in Account;
-        Approve each trade waits 30 minutes for your OK on Home.
-      </Text>
+      {real ? <RealMoneyNote body={copy.note} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.note}</Text>}
 
       <ConfirmSheet
         visible={deleting !== null}

@@ -1,28 +1,38 @@
-import type { AccountMode, Me } from '@osprey/shared';
+import { REAL_TRADE_COINS, TRADE_COINS, type AccountMode, type Me, type TradeCoin } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getMe, setAccessTokenGetter } from '../api/client';
-import { invalidate, POLL, resetApiCache, useApi } from '../api/hooks';
+import { currentBook, getMe, inBook, setAccessTokenGetter, toApiError, type Book } from '../api/client';
+import { invalidate, POLL, resetApiCache, switchBook, useApi, useBook } from '../api/hooks';
 import { Button, ErrorBox, Loading } from '../components/ui';
+import { useToast } from './toast';
 import { color, font } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
 
 // Who is using the app: this device (Demo, pretend money), or on the web also their Privy login. Loads GET /me
-// before showing the app; if the API can't be reached, says so plainly with a Retry.
+// before showing the app; if the API can't be reached, says so plainly with a Retry. The mode decides the book the
+// API answers for (client.ts): Real money (the owner only) is the real book; Demo and Live are the person's own. A
+// reload starts in Demo again.
 
 type Session = {
   /** The API's view of the user: level, limits, pause, devTools. */
   me: Me;
   /** Fetch /me again (or invalidate('me')). */
   refreshMe: () => Promise<void>;
-  /** Demo: pretend money through the API. Live: your own test wallet (web only, for now). */
+  /** Demo: pretend money through the API. Live: your own test wallet (web only, for now). Real: the owner's real
+   * money (the server is asked first; it refuses anyone else). */
   mode: AccountMode;
   setMode: (mode: AccountMode) => void;
   /** True when the API knows you by your Privy login (web), not only by this device. */
   loggedIn: boolean;
+  /** The owner, who may use real money: the top switch reads Real money instead of Live. */
+  owner: boolean;
 };
+
+const bookOf = (mode: AccountMode): Book => (mode === 'real' ? 'real' : 'demo');
+/** The latest switch asked for: an older one that answers late changes nothing. */
+let switchTicket = 0;
 
 const SessionContext = createContext<Session | null>(null);
 
@@ -49,16 +59,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!known) return;
     setAccessTokenGetter(getToken);
-    if (appliedIdentity.current !== null && appliedIdentity.current !== identity) resetApiCache(['me']);
+    if (appliedIdentity.current !== null && appliedIdentity.current !== identity) {
+      // Logged out (or in as someone else): never stay on the real book. Back to Demo, everything fetched again.
+      if (currentBook() === 'real') switchBook('demo');
+      else resetApiCache(['me']);
+    }
     appliedIdentity.current = identity;
   }, [known, getToken, identity]);
 
-  // Polled, so a pause made elsewhere (a loss limit, another device) shows here too.
+  // Polled, so a pause made elsewhere (a loss limit, another device) shows here too. One per book.
   const meQ = useApi(known ? 'me' : null, getMe, { pollMs: POLL.me });
-  const [mode, setMode] = useState<AccountMode>('demo');
+  const [chosen, setChosen] = useState<AccountMode>('demo');
+  // The mode follows the book: Real money exactly while the real book is shown (switchBook below), else Demo or Live.
+  const book = useBook();
+  const mode: AccountMode = book === 'real' ? 'real' : chosen === 'real' ? 'demo' : chosen;
+  const toast = useToast();
+  const setMode = useCallback(
+    (next: AccountMode) => {
+      const want = bookOf(next);
+      const ticket = ++switchTicket;
+      setChosen(next);
+      if (want === currentBook()) return;
+      void (async () => {
+        try {
+          // Ask the server first, in the book we go to: only the owner's login may use the real book (403 otherwise).
+          const nextMe = await inBook(want, getMe);
+          if (ticket === switchTicket) switchBook(want, { me: nextMe });
+        } catch (e) {
+          if (ticket === switchTicket) toast.show(toApiError(e).message, 'error');
+        }
+      })();
+    },
+    [toast],
+  );
   const refreshMe = useCallback(() => invalidate('me'), []);
   const me = meQ.data;
-  const value = useMemo(() => (me ? { me, refreshMe, mode, setMode, loggedIn: me.kind === 'privy' } : null), [me, refreshMe, mode]);
+  const value = useMemo(
+    () => (me ? { me, refreshMe, mode, setMode, loggedIn: me.kind === 'privy' || me.kind === 'real', owner: me.realMoney?.allowed === true } : null),
+    [me, refreshMe, mode, setMode],
+  );
 
   if (value) return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 
@@ -78,6 +117,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       {meQ.error.status === 401 && (wallet.status === 'in' || wallet.status === 'creating') ? (
         <Button label="Log out" variant="secondary" onPress={wallet.logout} style={styles.gap} />
       ) : null}
+      {/* The way out that needs no Osprey server: log in with Privy, then your wallet's key in Privy's own window. */}
+      {meQ.error.status === 0 && wallet.status === 'out' ? (
+        <Button label="Log in to your wallet" variant="secondary" onPress={wallet.login} style={styles.gap} />
+      ) : null}
+      {wallet.status === 'in' ? (
+        <Button label="Export your wallet's key" variant="secondary" onPress={() => void wallet.exportKey().catch(() => undefined)} style={styles.gap} />
+      ) : null}
     </View>
   );
 }
@@ -95,6 +141,11 @@ export function useSession(): Session {
   const session = useContext(SessionContext);
   if (!session) throw new Error('useSession needs a SessionProvider');
   return session;
+}
+
+/** The coins a form may offer: every coin we trade, or in REAL MONEY mode only the real coins (BTC and ETH). */
+export function useTradeCoins(): readonly TradeCoin[] {
+  return useSession().mode === 'real' ? REAL_TRADE_COINS : TRADE_COINS;
 }
 
 const styles = StyleSheet.create({

@@ -24,12 +24,14 @@ const RECTS = (() => {
 export const FOOTER_NOTE = {
   demo: 'Demo: pretend money at live prices, kept by Osprey. No real money. Prices can fall as well as rise.',
   live: 'Live: your own test wallet on Base Sepolia; your crypto stays in it. Test money only, not FDIC insured.',
+  real: "Real money: your own wallet on Base. Osprey's key makes swaps within your caps; your coins stay in your wallet. Prices can fall as well as rise. Not FDIC insured.",
 } as const;
 
 /** The same while real money for stocks is on (the owner only): crypto stays pretend or test money, stocks are real. */
 export const FOOTER_NOTE_REAL = {
   demo: 'Demo crypto: pretend money at live prices, kept by Osprey. Stocks: real money is on, in your own Alpaca account. Prices can fall as well as rise.',
   live: 'Live: your own test wallet on Base Sepolia; test money only. Stocks: real money is on, in your own Alpaca account. Not FDIC insured.',
+  real: 'Real money: crypto in your own wallet on Base, stocks in your own Alpaca account. Prices can fall as well as rise. Not FDIC insured.',
 } as const;
 
 export function Footer({ screen }: { screen: string }) {

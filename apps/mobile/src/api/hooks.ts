@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useToast } from '../state/toast';
-import { ApiError, getAccount, getApprovals, getInbox, getRealMoney, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockRules, getStockRuleTemplates, getStockSubscriptions, toApiError } from './client';
+import { ApiError, currentBook, getAccount, getApprovals, getInbox, getRealCrypto, getRealMoney, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockRules, getStockRuleTemplates, getStockSubscriptions, inBook, setBook, toApiError, type Book } from './client';
 
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
 // After a change, call run(fn, { invalidates }) from useRun(): it shows a failure as a toast.
+// Each answer belongs to a book (client.ts): Demo's and the real book's are kept under separate keys, each fetched in
+// its own book whenever it runs, and switching books (switchBook) forgets them all. So Demo never shows real numbers,
+// and REAL MONEY screens never show Demo numbers.
 
 /** What can be invalidated. A cache key is one of these, or one plus ':' and its parameters ('strategy:dip-buy-btc'). */
 export type ApiKey =
@@ -43,13 +46,16 @@ export type ApiKey =
   | 'stockRuleTemplates'
   | 'stockRuleTest'
   | 'broker'
-  | 'realMoney';
+  | 'realMoney'
+  | 'realCrypto';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 
-export const POLL = { prices: 15_000, approvals: 20_000, stockRebalances: 20_000, inbox: 20_000, account: 30_000, me: 30_000 } as const;
+export const POLL = { prices: 15_000, approvals: 20_000, stockRebalances: 20_000, inbox: 20_000, account: 30_000, me: 30_000, swaps: 4_000 } as const;
 
 export type Snapshot = { data: unknown; error: ApiError | undefined; fetching: boolean };
 type Entry = {
+  book: Book;
+  key: CacheKey;
   snap: Snapshot;
   fn: () => Promise<unknown>;
   subs: Set<() => void>;
@@ -62,12 +68,15 @@ const NOTHING: Snapshot = { data: undefined, error: undefined, fetching: false }
 const entries = new Map<string, Entry>();
 
 const baseOf = (key: string) => key.split(':', 1)[0];
+/** Where a book's answer is kept: Demo's under its key, the real book's under 'real|' + key. */
+const slotOf = (book: Book, key: CacheKey) => (book === 'demo' ? key : `real|${key}`);
 
-function entryFor(key: string): Entry {
-  let e = entries.get(key);
+function entryFor(key: CacheKey, book: Book): Entry {
+  const slot = slotOf(book, key);
+  let e = entries.get(slot);
   if (!e) {
-    e = { snap: NOTHING, fn: () => Promise.resolve(undefined), subs: new Set(), inflight: null, again: false, gen: 0 };
-    entries.set(key, e);
+    e = { book, key, snap: NOTHING, fn: () => Promise.resolve(undefined), subs: new Set(), inflight: null, again: false, gen: 0 };
+    entries.set(slot, e);
   }
   return e;
 }
@@ -81,18 +90,24 @@ function update(e: Entry, patch: Partial<Snapshot>) {
  * Fetch `key` now. A fetch already running is reused; with `fresh` (after a change) it then runs once more, since
  * it may have started before the change.
  */
-function load(key: string, fresh = true): Promise<void> {
-  const e = entries.get(key);
+function load(slot: string, fresh = true): Promise<void> {
+  const e = entries.get(slot);
   if (!e) return Promise.resolve();
   if (e.inflight) {
     if (!fresh) return e.inflight;
     e.again = true;
-    return e.inflight.then(() => entries.get(key)?.inflight ?? undefined);
+    return e.inflight.then(() => entries.get(slot)?.inflight ?? undefined);
   }
   const gen = e.gen;
   update(e, { fetching: true });
-  e.inflight = e
-    .fn()
+  // Always in the entry's own book, whichever book is shown when it runs (a poll may fire mid-switch).
+  let started: Promise<unknown>;
+  try {
+    started = inBook(e.book, e.fn);
+  } catch (err) {
+    started = Promise.reject(err);
+  }
+  e.inflight = started
     .then(
       (data) => {
         if (gen === e.gen) update(e, { data, error: undefined, fetching: false });
@@ -106,7 +121,7 @@ function load(key: string, fresh = true): Promise<void> {
       if (gen !== e.gen) update(e, { fetching: false });
       if (e.again) {
         e.again = false;
-        if (e.subs.size > 0) void load(key);
+        if (e.subs.size > 0) void load(slot);
       }
     });
   return e.inflight;
@@ -115,46 +130,77 @@ function load(key: string, fresh = true): Promise<void> {
 /** Refetch every shown hook whose key is one of `keys` ('strategy' also refetches 'strategy:<slug>'). */
 export function invalidate(...keys: ApiKey[]): Promise<void> {
   const jobs: Promise<void>[] = [];
-  for (const [key, e] of entries) if (keys.includes(baseOf(key) as ApiKey) && e.subs.size > 0) jobs.push(load(key));
+  for (const [slot, e] of entries) if (keys.includes(baseOf(e.key) as ApiKey) && e.subs.size > 0) jobs.push(load(slot));
   return Promise.all(jobs).then(() => undefined);
 }
 
 /** Refetch everything shown (after a Demo reset, say). */
 export function invalidateAll(): Promise<void> {
   const jobs: Promise<void>[] = [];
-  for (const [key, e] of entries) if (e.subs.size > 0) jobs.push(load(key));
+  for (const [slot, e] of entries) if (e.subs.size > 0) jobs.push(load(slot));
   return Promise.all(jobs).then(() => undefined);
 }
 
 /** Forget every answer (the user changed: logged in or out) and refetch what is shown. `keep` keeps showing those
  * keys' old answers until the new ones arrive. */
 export function resetApiCache(keep: CacheKey[] = []): void {
-  for (const [key, e] of entries) {
+  for (const [slot, e] of entries) {
     e.gen++;
     e.again = false;
-    if (!keep.includes(key as CacheKey)) update(e, { data: undefined, error: undefined });
+    if (!keep.includes(e.key)) update(e, { data: undefined, error: undefined });
     if (e.subs.size > 0) {
       // A request for the old user may still be running: start over once it is done.
       if (e.inflight) e.again = true;
-      else void load(key);
+      else void load(slot);
     }
   }
 }
 
+// The book shown (client.ts keeps it for the requests): screens follow it through useBook.
+const bookSubs = new Set<() => void>();
+const subscribeBook = (notify: () => void) => {
+  bookSubs.add(notify);
+  return () => {
+    bookSubs.delete(notify);
+  };
+};
+
+/** The book the screens show now. */
+export function useBook(): Book {
+  return useSyncExternalStore(subscribeBook, currentBook);
+}
+
+/**
+ * Show another book: every answer is forgotten (a request still running is dropped when it ends) and the screens
+ * fetch the new book's. `primed`: answers already fetched in the new book (the session's /me), shown at once.
+ */
+export function switchBook(next: Book, primed: Partial<Record<CacheKey, unknown>> = {}): void {
+  if (next === currentBook()) return;
+  setBook(next);
+  for (const e of entries.values()) {
+    e.gen++;
+    // A request still running is dropped when it ends; then, if still shown, it is fetched again.
+    e.again = e.inflight !== null;
+    update(e, { data: undefined, error: undefined, fetching: false });
+  }
+  for (const [key, data] of Object.entries(primed)) update(entryFor(key as CacheKey, next), { data });
+  bookSubs.forEach((notify) => notify());
+}
+
 /** Show `key` somewhere: fetches it now, and `notify` hears every change until the returned stop is called. */
-export function watch(key: CacheKey, fn: () => Promise<unknown>, notify: () => void): () => void {
-  const e = entryFor(key);
+export function watch(key: CacheKey, fn: () => Promise<unknown>, notify: () => void, book: Book = currentBook()): () => void {
+  const e = entryFor(key, book);
   e.subs.add(notify);
   e.fn = fn;
-  void load(key, false);
+  void load(slotOf(book, key), false);
   return () => {
     e.subs.delete(notify);
   };
 }
 
-/** The current answer for `key` (the same object until it changes). */
-export function snapshotOf(key: CacheKey): Snapshot {
-  return entries.get(key)?.snap ?? NOTHING;
+/** The current answer for `key` in `book` (the same object until it changes). */
+export function snapshotOf(key: CacheKey, book: Book = currentBook()): Snapshot {
+  return entries.get(slotOf(book, key))?.snap ?? NOTHING;
 }
 
 export type ApiQuery<T> = {
@@ -179,16 +225,17 @@ export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { po
     fnRef.current = fn;
   });
 
-  const subscribe = useCallback((notify: () => void) => (key ? watch(key, () => fnRef.current(), notify) : () => undefined), [key]);
-  const snap = useSyncExternalStore(subscribe, () => (key ? snapshotOf(key) : NOTHING));
+  const book = useBook();
+  const subscribe = useCallback((notify: () => void) => (key ? watch(key, () => fnRef.current(), notify, book) : () => undefined), [key, book]);
+  const snap = useSyncExternalStore(subscribe, () => (key ? snapshotOf(key, book) : NOTHING));
 
   useEffect(() => {
     if (!key || !pollMs) return;
-    const id = setInterval(() => void load(key, false), pollMs);
+    const id = setInterval(() => void load(slotOf(book, key), false), pollMs);
     return () => clearInterval(id);
-  }, [key, pollMs]);
+  }, [key, pollMs, book]);
 
-  const refresh = useCallback(() => (key ? load(key) : Promise.resolve()), [key]);
+  const refresh = useCallback(() => (key ? load(slotOf(book, key)) : Promise.resolve()), [key, book]);
   const data = snap.data as T | undefined;
   return {
     data,
@@ -224,6 +271,17 @@ export const useWaitingRebalances = () => useApi('stockRebalances:waiting', () =
 /** Real money for stocks: the owner's switch, caps and use ({ available: false } for everyone else). Refreshed
  * every 30 seconds, like the stock account it decides. */
 export const useRealMoney = () => useApi('realMoney', getRealMoney, { pollMs: POLL.account });
+/** Real money for crypto (REAL MONEY mode): the switch, the caps, the wallet and the swaps, refreshed every 30
+ * seconds, and every 4 while a swap is on its way. */
+export function useRealCrypto() {
+  const active = (useApi('realCrypto', getRealCrypto).data?.crypto?.activeSwaps.length ?? 0) > 0;
+  return useApi('realCrypto', getRealCrypto, { pollMs: active ? POLL.swaps : POLL.account });
+}
+/** For the owner while Demo shows (`on`): what waits on the real book (unread messages, trades to approve) and
+ * whether crypto is on, from Demo's GET /real-money, refreshed every 20 seconds. undefined otherwise. */
+export function useRealBookWaiting(on: boolean) {
+  return useApi(on ? 'realCrypto' : null, getRealCrypto, { pollMs: POLL.inbox }).data?.realBook;
+}
 /** Approvals waiting for a yes or no, refreshed every 20 seconds. */
 export const usePendingApprovals = () => useApi('approvals:pending', () => getApprovals('pending'), { pollMs: POLL.approvals });
 /** The inbox (newest 50), refreshed every 20 seconds. */
@@ -234,6 +292,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
 export const AFTER_INBOX_NEWS: ApiKey[] = [
   'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
   'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules', 'stockRecurring', 'realMoney',
+  'realCrypto',
 ];
 
 /** What connecting or disconnecting your own paper account changes: the stock account shown, and every stock mix and
@@ -247,6 +306,12 @@ export const AFTER_BROKER_CHANGE: ApiKey[] = [
 export const AFTER_REAL_MONEY_CHANGE: ApiKey[] = [
   'realMoney', 'stocks', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
   'stockRecurring',
+];
+
+/** What turning real money for crypto on or off changes: the switch, queued swaps cancelled, a catch-up after
+ * turning on, the loss limits preset the first time, and Activity. */
+export const AFTER_REAL_CRYPTO_CHANGE: ApiKey[] = [
+  'realCrypto', 'me', 'account', 'activity', 'inbox', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission',
 ];
 
 /** True when the newest inbox message is one not seen before (not on the first load). */
@@ -307,4 +372,5 @@ export function useRun() {
 /** For tests: forget every key. */
 export function clearApiCacheForTests(): void {
   entries.clear();
+  setBook('demo');
 }

@@ -15,12 +15,15 @@ export type ApiError = { error: { code: string; message: string } };
 
 export type Me = {
   userKey: string;
-  kind: 'privy' | 'device';
+  /** 'real': the owner's real book for crypto (the X-Osprey-Book: real header). */
+  kind: 'privy' | 'device' | 'real';
   email: string | null;
   accountId: string;
   limits: Limits;
   pause: PauseState;
   devTools: boolean;
+  /** allowed: this person may use real money for crypto (the owner only). */
+  realMoney: { allowed: boolean };
 };
 /** null is no limit: the default (owner decision, 2026-11-30). The customer may set either or both, and remove them. */
 export type Limits = {
@@ -72,9 +75,14 @@ export type Fill = {
   subscriptionId: string | null;
   ruleId: string | null;
 };
-/** POST /trades. `all: true` (sells only) sells everything held, valued at the server's price. */
-export type TradeRequest = { coin: TradeCoin; side: Side; usd: Usd; all?: boolean };
+/** POST /trades. `all: true` (sells only) sells everything held, valued at the server's price. On the real book
+ * (X-Osprey-Book: real) idempotencyKey is required: a new UUID per trade, the same one on a retry (else 400
+ * no_idempotency_key). */
+export type TradeRequest = { coin: TradeCoin; side: Side; usd: Usd; all?: boolean; idempotencyKey?: string };
 export type TradeResponse = { fill: Fill; account: Account };
+/** POST /trades on the real book: the trade is a swap on its way to Base ('sending'), booked once Base confirms it
+ * (poll GET /real-money's activeSwaps and recentSwaps). A retry with the same idempotencyKey answers the same swap. */
+export type RealTradeResponse = { status: 'sending'; swap: RealSwap; account: Account };
 
 export type ActivityKind =
   | 'trade' | 'blocked' | 'dropped'
@@ -85,7 +93,8 @@ export type ActivityKind =
   | 'permission_granted' | 'permission_revoked' | 'permission_expired'
   | 'paused' | 'resumed' | 'limits_changed' | 'level_changed' | 'account_reset'
   | 'stock_order' | 'stock_buy' | 'stock_sell'
-  | 'broker_connected' | 'broker_disconnected' | 'god_mode' | 'real_money';
+  | 'broker_connected' | 'broker_disconnected' | 'god_mode' | 'real_money'
+  | 'chain_in' | 'chain_out';
 export type ActivityEntry = {
   id: string;
   at: Iso;
@@ -176,20 +185,22 @@ export type Approval = {
   usd: Usd;
   priceAtDecision: number | null;
   why: string;
-  status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed';
+  /** sending: approved on the real book, its swap on its way to Base (then approved, or failed). */
+  status: 'pending' | 'sending' | 'approved' | 'skipped' | 'expired' | 'failed';
   subscriptionId: string | null;
   ruleId: string | null;
 };
 /** Approve and skip. An approve that fails or is late is a 400 ApiError instead (the approval is saved as failed or
- * expired, so fetch the list again). */
-export type ApprovalResult = { approval: Approval; fill: Fill | null };
-/** What one trade through the router became. */
+ * expired, so fetch the list again). On the real book an approve answers 'sending' with its swap and no fill yet. */
+export type ApprovalResult = { approval: Approval; fill: Fill | null; swap?: RealSwap };
+/** What one trade through the router became (sending: a swap on its way to Base, the real book only). */
 export type SubmitResult = {
-  status: 'filled' | 'pending' | 'blocked' | 'dropped';
+  status: 'filled' | 'pending' | 'sending' | 'blocked' | 'dropped';
   fill: Fill | null;
   approval: Approval | null;
   reason: string | null;
   duplicate: boolean;
+  swap?: RealSwap;
 };
 
 export type Rule = {
@@ -361,6 +372,79 @@ export type RealMoney = RealMoneyUnavailable | RealMoneyStatus;
 /** POST /stocks/real-money. Turning on needs confirm exactly "REAL MONEY" (400 real_money_confirm); anyone but the
  * owner gets 404. Turning off stops the real-money mixes, rules and recurring buys (nothing is sold). */
 export type RealMoneyRequest = { on: boolean; confirm?: string };
+
+/** Why real money for crypto can't be on: names what is missing, never a secret. */
+export type RealCryptoReason = { code: string; message: string };
+/** One trade on the real book: a swap on Base, signed by Osprey's key, in legs of at most the trade cap (sells).
+ * queued: waits its turn (one at a time per wallet); working: being quoted, signed or mined; then confirmed, failed,
+ * expired, cancelled, or dry_run (quoted only, nothing signed). usd: what was asked; qty: a sell's coins (null for a
+ * buy). txHash: the last transaction sent (on basescan.org); fillIds: one per leg booked. code and reason: why it
+ * ended without (all of) it. */
+export type RealSwap = {
+  id: string;
+  coin: TradeCoin;
+  side: Side;
+  usd: Usd;
+  qty: number | null;
+  status: 'queued' | 'working' | 'confirmed' | 'failed' | 'expired' | 'cancelled' | 'dry_run';
+  leg: number;
+  code: string | null;
+  reason: string | null;
+  txHash: string | null;
+  fillIds: string[];
+  createdAt: Iso;
+  doneAt: Iso | null;
+};
+/** The owner's wallet as the last reconciliation read it (every 5 minutes, nothing asked of the chain here). balances:
+ * in coins (USDC, ETH held as WETH, BTC as cbBTC), null before the first one; ethForFees: ETH for network fees,
+ * lowOnFees under the server's minimum; matchesBooks: the wallet and Osprey's books agree (null before the first
+ * one); status: ok, drift (a difference shown, nothing booked yet) or short (it holds less than the books: automatic
+ * trading is paused and no real swap is made); diff: what still differs per coin, in dollars (chain less books; null
+ * where it has no price now). */
+export type RealWallet = {
+  address: string;
+  balances: Partial<Record<Coin, number>> | null;
+  ethForFees: number | null;
+  lowOnFees: boolean;
+  matchesBooks: boolean | null;
+  status: 'ok' | 'drift' | 'short' | null;
+  diff: Partial<Record<Coin, Usd | null>>;
+  reconciledAt: Iso | null;
+};
+/** Real money for crypto, the owner only (owner, 2026-12-16): GET /real-money. crypto is null off the real book (the
+ * X-Osprey-Book: real header). Swaps on Base mainnet (chainId 8453) from the owner's own Privy wallet, signed by
+ * Osprey's key within the caps (the server's; the app can't change them) and a Privy policy. ready: the server's
+ * config is complete. POST /real-money/crypto (RealMoneyRequest) answers it too: turning on needs confirm exactly
+ * "REAL MONEY" (400 real_money_confirm), the config (503 real_money_off) and the server's check of the wallet and
+ * Osprey's key (409 real_money_not_ready). */
+export type RealCryptoStatus = {
+  allowed: boolean;
+  crypto: {
+    on: boolean;
+    ready: boolean;
+    reasons: RealCryptoReason[];
+    caps: { maxTradeUsd: Usd; maxTotalUsd: Usd; maxDayUsd: Usd; slippagePct: number; maxGapPct: number };
+    /** USDC (the cash), then the coins traded: ETH held as WETH, BTC as cbBTC. */
+    coins: { coin: Coin; token: string; address: string }[];
+    chainId: number;
+    dryRun: boolean;
+    wallet: RealWallet | null;
+    /** Osprey's key (the app adds it to the wallet with addSigners: signer id `id`, policy ids [policyId]); ok: on,
+     * and passed the last hourly check (checkedAt). null while the server isn't set up. */
+    signer: { id: string; policyId: string; ok: boolean; checkedAt: Iso | null } | null;
+    changedAt: Iso | null;
+    /** Of maxTotalUsd: coins at today's prices plus buys on their way. Of maxDayUsd: traded today plus swaps on their
+     * way. */
+    usedTotalUsd: Usd;
+    usedTodayUsd: Usd;
+    /** Swaps on their way, in the order they are sent; recentSwaps: those that ended in the last day, newest first. */
+    activeSwaps: RealSwap[];
+    recentSwaps: RealSwap[];
+  } | null;
+  /** Off the real book, for the owner only: what waits on the real book (unread messages, trades to approve) and
+   * whether crypto is on, so the app can show it while you look at Demo or Live. */
+  realBook?: { unread: number; approvals: number; cryptoOn: boolean };
+};
 
 // The stocks risk quiz, your stock level and the access tiers (docs/stocks-plan.md section 4). Stocks only: crypto
 // has no customer level (decision 18). These work without the Alpaca key.
