@@ -17,7 +17,7 @@ rely on.
 | Service | Status | What it does for us | How we use it | Why this one | Key or account, and where it lives |
 |---|---|---|---|---|---|
 | **Privy** | Built (web) | Login by email and a crypto wallet for each customer, without us ever holding a private key | The app signs people in with Privy's React SDK (`@privy-io/react-auth`) and Privy makes an embedded wallet on Base Sepolia. Every API request then carries Privy's login token; the API checks it with Privy's public keys (fetched from `auth.privy.io`, kept an hour). Later: Privy signs auto-trades under a policy that lives inside Privy | Easiest safe wallet: keys stay with Privy, customers never see a seed phrase, and a policy can limit what our own server may sign | Public App ID in `apps/mobile/src/config.ts` and `PRIVY_APP_ID`. The App Secret is not used yet; when it is, it goes in AWS Secrets Manager |
-| **Coinbase Exchange (public data)** | Built | Live crypto prices | The API asks `api.exchange.coinbase.com` for each coin's latest price every 15 seconds and 5-minute candles every 5 minutes, plus price history for the app's charts. The engines read prices from the API, not from Coinbase | Free, no key, reliable, and the closest big exchange to prices on Base | None |
+| **Coinbase Exchange (public data)** | Built | Live crypto prices | The API asks `api.exchange.coinbase.com` for each coin's latest price every 15 seconds and 5-minute candles every 5 minutes, plus price history for the app's charts. The six crypto engines also call Coinbase themselves: past candles over REST to warm up at start, and a live feed through NautilusTrader's Coinbase data client. engine-stocks never calls Coinbase | Free, no key, reliable, and the closest big exchange to prices on Base | None |
 | **Alpaca** | Built (paper only) | Stock trading and stock market data | Osprey's own **paper** account holds Demo stocks' cash, holdings and orders (`paper-api.alpaca.markets`). Market data (quotes, bars, market hours, the list of stocks) comes from `data.alpaca.markets`: the free IEX feed, and daily bars from SIP. Customers can connect their own paper account by Alpaca's sign-in (OAuth at `app.alpaca.markets` and `api.alpaca.markets`) | A broker made for apps, with free paper accounts and free data; the owner chose "Alpaca first" (`docs/stocks-plan.md`, decision 2) | Osprey's paper key and the OAuth app's client ID and secret in the dev box's root-only `/opt/osprey/.env`. Customers' tokens in Postgres, encrypted with `BROKER_TOKEN_KEY` |
 | **Base (blockchain), through a public RPC** | Built (testnet) | Where customers' real coins live | The web app reads test ETH and test USDC balances from `sepolia.base.org` with `viem`, and sends test USDC through Privy. Demo trades never touch the chain | Base is cheap and has USDC; the free public RPC is enough for testing | None today. A paid RPC provider (key in Secrets Manager) is planned for real money |
 | **Basescan, Circle faucet** | Built (links only) | A block explorer, and free test USDC | The app links to `sepolia.basescan.org` to show a transaction, and to `faucet.circle.com` so testers can get test USDC | Free and standard for Base Sepolia | None |
@@ -73,7 +73,9 @@ Not outside services (nothing is sent to them), but the main building blocks.
         ├─ postgres:5432      (only the API reads or writes it)
         ├─ valkey             (started by the box's own setup, unused)
         └─ 7 engines  ── call the API at http://api:8000/api with ENGINE_TOKEN; never touch the database
-    outbound only (https) ──> Coinbase, Alpaca, Privy keys, Base RPC; the engines reach nothing but the API
+    outbound only (https) ──> API: Coinbase, Alpaca, Privy keys
+                              crypto engines: Coinbase (warm-up candles, live feed)
+                              engine-stocks: nothing but the API
 ```
 
 - **Nothing comes in from the internet.** The server's firewall (security group) allows no inbound traffic. People
@@ -84,8 +86,9 @@ Not outside services (nothing is sent to them), but the main building blocks.
   reads and writes Postgres.
 - **Who proves who they are:** the app sends a device ID (Demo) and, when logged in, a Privy token the API checks.
   Engines send `ENGINE_TOKEN`. Admin actions use an admin token. All tokens live in the root-only `/opt/osprey/.env`.
-- **Calls out:** the API calls Coinbase (prices), Alpaca (stocks), Privy (its public keys). The web app calls Privy
-  and the Base RPC directly. No private subnet or NAT gateway in dev; prod will need one for its private services
+- **Calls out:** the API calls Coinbase (prices), Alpaca (stocks), Privy (its public keys). The six crypto engines
+  call Coinbase directly for their own price data (warm-up candles and a live feed); engine-stocks gets its bars from
+  the API. The web app calls Privy and the Base RPC directly. No private subnet or NAT gateway in dev; prod will need one for its private services
   (`infra/README.md`, "Network and the NAT gateway").
 - **Step-by-step flows** for each feature (a trade, a stock order, login, a signal) are in
   [architecture.md](architecture.md), "More detail".
