@@ -23,7 +23,8 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
    flow or who reads or writes what, or moves a piece from planned to built updates that page in the same commit.
    Its drawing (`docs/architecture/osprey-architecture.vsdx`, for Visio: page 1 Layers, page 2 Detailed, with an
    `.svg` preview of each) is made by `docs/architecture/build_diagram.py`: edit the script and run it, never the
-   drawing. On the detailed page every part sits inside a group box.
+   drawing. On the detailed page every part sits inside a group box. A change to an outside service also updates
+   `docs/third-party-services.md`. The `system-architect` agent (`.claude/agents/system-architect.md`) checks both.
 
 ## Layout
 
@@ -33,6 +34,7 @@ osprey-platform/
 ├── packages/shared/    # types shared by the app and, later, the services
 ├── docs/architecture.md  # how every piece fits together: layer drawing, flows, reads and writes (rule 6)
 ├── docs/architecture/  # the Visio drawing (2 pages), an .svg preview of each, and build_diagram.py, which makes them
+├── docs/third-party-services.md  # every outside service and tool: what, how, why; and how the backend network talks
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 ├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); Demo stocks, stock mixes, stock rules and recurring stock buys built
 └── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)

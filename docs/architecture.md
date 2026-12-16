@@ -7,7 +7,9 @@ the blockchain.
   `services/`, `compose.yaml`, `deploy/devbox/`) and the lab's plan (`unconstructed/osprey`, `docs/app/technical.md`
   and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the plan wins for the real
   product, `docs/alpha-spec.md` wins for the alpha, and this page gets fixed.
-- **Agents keep it current** (CLAUDE.md, rule 6). See [Keeping this page current](#keeping-this-page-current).
+- **Every outside service**, what it does, how and why we use it, is listed in
+  [third-party-services.md](third-party-services.md).
+- **Agents keep it current** (CLAUDE.md, rule 6; the `system-architect` agent checks it). See [Keeping this page current](#keeping-this-page-current).
 - **Shows the testnet alpha.** Pretend money at live prices: accounts, trades and the bank are pretend and kept by
   the App API in Postgres. Only the web wallet touches the blockchain (Base Sepolia). Demo stocks are the exception to
   "kept by the API": they run on an Alpaca paper account (Alpaca's pretend money), which keeps their cash, holdings
