@@ -3,7 +3,7 @@
   "mix": "stocks-steady",
   "name": "Steady mix",
   "own": false,
-  "version": 1,
+  "version": 2,
   "owner": "osprey",
   "ownerName": "Osprey's Demo account",
   "mode": "approve",
@@ -63,7 +63,7 @@
         "pct": 10
       }
     ],
-    "protectPct": 75,
+    "protectPct": 0,
     "dropGuardPct": 0,
     "bandPct": 25
   },

@@ -85,7 +85,7 @@ export const HINTS = {
   },
   gainProtection: {
     title: 'Gain protection',
-    body: 'When the S&P 500 closes below its 200-day average, part of the stocks moves to T-bills, and back when it closes above. It can sell after a fall and buy back higher.',
+    body: 'Moves part of the stocks to T-bills when the S&P 500 closes below its 200-day average. Osprey tested it on past prices and it did not pass: it cost about 2 points a year. Osprey’s mixes leave it off.',
   },
   ownStockMix: {
     title: 'Your own stock mix',

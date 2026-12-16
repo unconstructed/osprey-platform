@@ -26,6 +26,7 @@ import {
   newHoldingPct,
   normalisePoints,
   pointText,
+  oldProtectionNote,
   protectionText,
   rebalanceTitle,
   runStatusText,
@@ -73,7 +74,8 @@ describe('a mix split into stocks, bonds and T-bills', () => {
     expect(mixForLevel(mixes, null)).toBeUndefined();
   });
   it('says what gain protection does', () => {
-    expect(protectionText('Steady mix', steady.settings)).toBe(
+    expect(mixes.every((m) => m.settings.protectPct === 0 && m.placeholder)).toBe(true); // plain mixes since v2
+    expect(protectionText('Steady mix', { ...steady.settings, protectPct: 75 })).toBe(
       'When the S&P 500 closes below its 200-day average, 75% of the stocks part moves to T-bills. It moves back when the S&P 500 closes above it.',
     );
     expect(protectionText('Explorer mix', explorer.settings)).toBe('None: Explorer mix keeps its stocks part in stocks.');
@@ -183,6 +185,15 @@ describe('runStatusText', () => {
     expect(runStatusText({ ...run, status: 'paused', pausedReason: 'loss_limit' }, { now })).toBe('Paused: fell 20% from its high');
     expect(runStatusText({ ...run, status: 'paused', pausedReason: 'user' }, { now })).toBe('Paused');
     expect(runStatusText({ ...run, status: 'stopped' }, { now })).toBe('Stopped');
+  });
+});
+describe('oldProtectionNote', () => {
+  it('speaks only for a running Osprey mix that still has gain protection', () => {
+    const v1 = { ...run, own: false, version: 1, settings: { ...run.settings, protectPct: 75 } };
+    expect(oldProtectionNote(v1)).toContain('stop this mix and start it again');
+    expect(oldProtectionNote({ ...v1, status: 'stopped' as const })).toBeNull();
+    expect(oldProtectionNote({ ...v1, own: true })).toBeNull();
+    expect(oldProtectionNote({ ...v1, settings: { ...v1.settings, protectPct: 0 } })).toBeNull();
   });
 });
 

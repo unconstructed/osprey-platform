@@ -210,6 +210,12 @@ One ready-made mix per risk level, built in three layers:
      of it moves to T-bills until the trend recovers. Like a trailing stop for the whole mix.
    Both can sell into a dip that quickly recovers (whipsaw), so the lab must show they cost less in good years than
    they save in bad ones.
+   **Result (lab, 2026-12): neither passed.** The trend switch cut 2008 a lot but not 2000-02 enough, cost about 2
+   points a year, and sold again within 30 days after half its buy-backs (taxes would hurt). The best drop guard
+   (60% stocks) failed its one-time final exam on 2015-2019: 5.1% a year against 7.5% for a plain 60/40, and a lower
+   Sharpe. So Osprey's mixes are **plain mixes** (owner, 2026-12-15): fixed shares, rebalanced; the protection is
+   choosing a calmer level, and each card shows that mix's real worst past drops. Both switches stay options in Your
+   own stock mix, which says they did not pass.
 3. **Satellite:** the lab's approved strategies (for example momentum or quality). Small, and larger at higher
    levels.
 
@@ -217,12 +223,14 @@ One ready-made mix per risk level, built in three layers:
 
 | Level | Stocks / bonds / T-bills | Gain protection moves | Satellite |
 |---|---|---|---|
-| Cash-first | 30 / 50 / 20 | all of the stocks | 0% |
-| Steady | 50 / 40 / 10 | most of the stocks | 0% |
-| Balanced | 70 / 25 / 5 | half of the stocks | 10% |
-| Bold | 85 / 10 / 5 | a quarter of the stocks | 20% |
+| Cash-first | 30 / 50 / 20 | none (was all of the stocks) | 0% |
+| Steady | 50 / 40 / 10 | none (was most of the stocks) | 0% |
+| Balanced | 70 / 25 / 5 | none (was half of the stocks) | 10% |
+| Bold | 85 / 10 / 5 | none (was a quarter of the stocks) | 20% |
 | Explorer | 95 / 0 / 5 | none | 30% |
 | God mode | the customer's own | the customer's own | the customer's own |
+
+The lab is now sizing the plain mixes per level on all data from 1976 through 2026; its numbers replace these.
 
 **Each mix card shows:** its worst drop in history next to the S&P 500's (for example "2008: −18% vs. −51%"), its
 benchmark, its costs, and one plain line on how it works.
@@ -240,7 +248,8 @@ market opens, when spreads have narrowed.
 
 - Pick stocks and funds and their weights (up to about 30 holdings, placeholder).
 - Runs in Nautilus, as Your own mix does for crypto today.
-- Same rebalancing choices as Osprey mixes, and the same gain protection switches as options.
+- Same rebalancing choices as Osprey mixes, and the gain protection switches as options (the lab tested them and
+  they did not pass; the app says so).
 - **Test it first:** before it goes live, the customer sees how it would have done over the last 10 years against the
   S&P 500, with its worst drop.
 - Fractional shares where the broker has them; otherwise whole shares, and the app says so.
@@ -253,21 +262,23 @@ market opens, when spreads have narrowed.
   runs and customers can share one account; a hand order uses only the free cash and free shares (a sell goes by
   shares, so a lower fill never takes a mix's). A run starts with
   at least $100 of free stock cash; one run per Osprey mix, any number of your own.
-- **The five Osprey mixes** (placeholders, `placeholder: true` in the data, never said in the app), in SPY (US
-  stocks), VXUS (international stocks), BND (bonds) and BIL (T-bills). No satellite (the lab has approved none), and
-  no history figure until the lab's study S3:
+- **The five Osprey mixes** (placeholders, `placeholder: true` in the data; since 2026-12-15 the app says the shares
+  are placeholders), in SPY (US stocks), VXUS (international stocks), BND (bonds) and BIL (T-bills). No satellite
+  (the lab has approved none), and no history figure until the lab's sizing lands. Version 2, plain mixes: no gain
+  protection (version 1 moved all / 75% / half / a quarter / none of the stocks part):
 
   | Mix | SPY / VXUS / BND / BIL | Gain protection moves | Loss limit |
   |---|---|---|---|
-  | Cash-first | 21 / 9 / 50 / 20 | all of the stocks part | 10% |
-  | Steady | 35 / 15 / 40 / 10 | most (75%) | 20% |
-  | Balanced | 49 / 21 / 25 / 5 | half | 30% |
-  | Bold | 60 / 25 / 10 / 5 | a quarter | 40% |
+  | Cash-first | 21 / 9 / 50 / 20 | none | 10% |
+  | Steady | 35 / 15 / 40 / 10 | none | 20% |
+  | Balanced | 49 / 21 / 25 / 5 | none | 30% |
+  | Bold | 60 / 25 / 10 / 5 | none | 40% |
   | Explorer | 66 / 29 / 0 / 5 | none | 50% |
 
-- **Gain protection** (placeholder): the trend switch on SPY's close against its 200-day average, with no buffer.
-  The drop guard is off in Osprey's mixes and an option in your own (5 to 50%, 15% suggested); it holds for at
-  least 20 sessions and lets go once SPY has closed above its average for 20 sessions in a row.
+- **Gain protection** (an option in Your own stock mix, and in Osprey mixes started on version 1): the trend switch
+  on SPY's close against its 200-day average, with no buffer. The drop guard is an option in your own (5 to 50%, 15%
+  suggested); it holds for at least 20 sessions and lets go once SPY has closed above its average for 20 sessions in
+  a row. The lab tested both and neither passed (section 5); the builder says so.
 - **Rebalancing** (placeholder): the first session of each month, and when a holding drifts past 25% of its share
   (your own: 5 to 50%). engine-stocks decides once a session on the last session's close (after a holiday, the
   session before it, as in Test it first); a decision whose trades can't be planned is made again later. Trades go
@@ -506,9 +517,13 @@ an account-wide fall and moving money gradually after a level change are still t
 
 **Follow-ups from step 4:**
 - The **satellite** slice is left out until the lab approves one.
-- **Osprey mix figures** (worst drop, the S&P 500 comparison) and Test it first on Osprey's mixes wait for the lab's
-  study S3, which also replaces the five placeholder mixes.
-- **New versions** (decision 12): every run stores version 1; the upgrade flow comes when a v2 exists.
+- **Osprey mix figures** (worst drop, the S&P 500 comparison, for example "2008: −X% vs. −51%") and Test it first on
+  Osprey's mixes wait for the lab's sizing of the plain mixes (Step B), which also replaces the five placeholder
+  mixes.
+- **New versions** (decision 12): version 2 (2026-12-15) turned gain protection off in all five mixes. Runs started
+  on version 1 keep their own copy of the settings, trend switch included: nothing changes them without the
+  customer. Their page says so and that stopping and starting again moves to version 2. A one-tap upgrade flow is
+  still to build.
 - **A level change** does not touch running mixes; moving money gradually is not built.
 - **Running mixes inside Home's holdings** (and the stock part of Home's chart).
 - **Training wheels' account-wide fall pause** for hand orders (the mixes have their own loss limit).
@@ -519,7 +534,8 @@ an account-wide fall and moving money gradually after a level change are still t
   30-holding test runs (about 285 MB measured locally, against engine-stocks' 384 MB limit).
 - **Smaller gaps in the app:** the run page changes only Pause and Resume (the API also takes the mode and the loss
   limit); the builder's draft is lost when you leave it; Home's "Get started" card counts crypto only.
-- **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw).
+- **For the lab:** the trend switch has no buffer, so it can flip often around the average (whipsaw). Answered: it
+  failed the lab's tests, and Osprey's mixes no longer use it (section 5).
 
 **Follow-ups from step 5:**
 - **Splits:** a book's share count still doesn't follow a split (step 4's gap), so after a split a stop-loss sells

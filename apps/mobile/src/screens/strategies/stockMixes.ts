@@ -117,6 +117,24 @@ export function protectionText(name: string, settings: Pick<StockMixSettings, 'p
   return `When the S&P 500 closes below its 200-day average, ${moves.charAt(0).toLowerCase()}${moves.slice(1)}. It moves back when the S&P 500 closes above it.${guard}`;
 }
 
+/** Osprey's mixes since version 2: no gain protection, the calmer level is the protection. */
+export const OSPREY_PROTECTION =
+  'Off. Osprey tested rules that move stocks to T-bills in a fall, and none passed: they cost more in good years than they saved in bad ones. This mix keeps its shares. To fall less, pick a calmer mix.';
+
+/** Your own mix's gain protection and drop guard: the customer may still choose them. */
+export const OWN_PROTECTION_NOTE =
+  'Osprey tested this on past prices and it did not pass: it cost about 2 points a year and often sold, then bought back higher. Osprey’s own mixes leave it off.';
+
+/** Osprey's mixes' shares until the lab's sizing lands (StockMix.placeholder). */
+export const PLACEHOLDER_NOTE = 'Placeholder shares: Osprey is still setting each mix’s shares and its worst past drops.';
+
+/** A running Osprey mix started before version 2 keeps its gain protection (decision 12: you approve a new version).
+ * Null for your own mix, a stopped one, or one without it. */
+export function oldProtectionNote(run: Pick<StockSubscription, 'own' | 'status' | 'settings' | 'name'>): string | null {
+  if (run.own || run.status === 'stopped' || run.settings.protectPct <= 0) return null;
+  return `${run.name} started with gain protection on, and it stays on. Osprey has since turned it off in its mixes: it did not pass Osprey’s tests. To use the new version, stop this mix and start it again.`;
+}
+
 /** "Pauses the mix if it falls 20% from its high. Nothing is sold." */
 export function lossLimitText(pct: number): string {
   return `Pauses the mix if it falls ${formatPct(pct)} from its high. Nothing is sold.`;
