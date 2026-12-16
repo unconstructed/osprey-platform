@@ -65,6 +65,7 @@ from .stock_mix import MIN_LEG_USD
 SYMBOL = re.compile(r"[A-Z][A-Z0-9.]{0,9}")
 MAX_SYMBOLS = 10  # placeholder
 MIN_MONEY_USD = 100  # placeholder: the least money for a rule that buys
+MIN_AMOUNT_USD = 2  # the least a Price drop or Buy at a price buys: Alpaca's smallest order is $1 (owner, 2026-12-15)
 MAX_USD = 10_000_000  # only catches typos (the API's MAX_AMOUNT_USD)
 SESSIONS = 240  # the closes a look gets (engine-stocks' SPY_SESSIONS)
 SPLIT_MOVE = 0.2  # placeholder: a seen close that moved this much is a split (dividends never move it that far)
@@ -103,7 +104,7 @@ class Template:
 STOP_LOSS = Param("stopLossPct", "Stop-loss", "a stop-loss (how far below the buy price to sell)", 2, 50, "%", 10)
 TAKE_PROFIT = Param("takeProfitPct", "Take-profit (optional)", "a take-profit (how far above the buy price to sell)",
                     2, 100, "%", None, optional=True)
-AMOUNT = Param("usd", "Amount", "the amount to buy", 1, MAX_USD, "usd", 100)
+AMOUNT = Param("usd", "Amount", "the amount to buy", MIN_AMOUNT_USD, MAX_USD, "usd", 100)
 MONEY = Param("allocationUsd", "Money for this rule", "the money for this rule", MIN_MONEY_USD, MAX_USD, "usd", None)
 
 TEMPLATES: dict[str, Template] = {t.key: t for t in (
