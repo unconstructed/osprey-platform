@@ -5,7 +5,8 @@ Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2)
 levels for stocks and the three access tiers (step 3), the stock mixes in Demo: the five Osprey stock mixes and
 Your own stock mix with Test it first (step 4; section 6), and the five rules for stocks, checked once a day, with
 Test it first (step 5; section 7). Each build step still needs the owner's OK, and test money only (CLAUDE.md, rule 3) holds throughout: Alpaca paper accounts, no
-real money, with one exception: the owner's own real-money stock account (decision 24).
+real money, with two exceptions: the owner's own real-money stock account (decision 24), and invited customers' own
+real-money Alpaca accounts (decision 25).
 
 - **Agreed with the owner:** 2026-12-12, in one planning conversation. Every decision below is the owner's unless it
   is marked *proposal*.
@@ -42,6 +43,7 @@ real money, with one exception: the owner's own real-money stock account (decisi
 | 22 | **SnapTrade is a paid feature**, behind the customer subscription (2026-12-15, owner). It waits until the subscription is set up (its price and checkout are open questions in the lab repo, `docs/app/business.md`). |
 | 23 | **Test it first covers about 10 years** (from late 2016, Alpaca's free daily bars) for now (2026-12-15, owner). Older years would need a paid data plan and stand-ins for funds younger than the test; the lab's own studies cover 2000 and 2008. |
 | 24 | **Real money for stocks, the owner only, capped** (2026-12-16, owner: "i should be the only one with real money trading and access right now"; cleared under decision 15). The owner, and nobody else, trades stocks with real money in the owner's own live Alpaca account: an Account switch that needs REAL MONEY typed, kept on the server, at most `REAL_MONEY_MAX_TRADE_USD` a buy and `REAL_MONEY_MAX_TOTAL_USD` in stocks (100 and 500 USD by default, set on the server; sells are never capped). The key and the owner's Privy DID live only in the dev box's `.env`. Every other customer, and the owner's Demo, stays on paper; crypto stays testnet. The app is not published. Still to mention to the lawyer: God mode's 24-hour wait was dropped (2026-12-15). Built: `docs/architecture.md` (Real money for stocks), `deploy/devbox/README.md` (Real money, owner only). |
+| 25 | **Real money for stocks, invited customers, their own accounts, capped** (2026-12-20, owner: "I can change my own rule. Customers will need to trade real money soon anyway.", "there is no legal blocker we are not giving advice users are setting up their own trades", "building the ability for users to connect their own broker"; cleared under decision 15). A customer on the invite list (`REAL_MONEY_INVITED_DIDS`, their Privy DIDs, only in the dev box's `.env`) connects their own real-money (live) Alpaca account with Alpaca's sign-in on Stock broker, then turns real money on in Account (REAL MONEY typed, then Face ID or a fingerprint where the phone has one). Their orders, mixes, rules and recurring buys then go to their own live account, within the same server caps as the owner's (`REAL_MONEY_MAX_TRADE_USD` and `REAL_MONEY_MAX_TOTAL_USD`), or their own lower ones; sells are never capped. Osprey holds no customer money: Alpaca is the broker. Connecting another account, disconnecting, or leaving the invite list turns it off (nothing is sold). Not yet for everyone: Alpaca must approve Osprey's sign-in app for live accounts (the owner's task), and real customers wait for the fixed domain and the prod account (`infra/PROD.md`). Crypto stays the owner's only. Built: `docs/architecture.md` (Real money for stocks, invited customers), `deploy/devbox/README.md` (Real money for invited customers). |
 
 ## 2. Where stocks go in the app
 
@@ -572,5 +574,6 @@ an account-wide fall and moving money gradually after a level change are still t
 - A survivorship-free stock dataset.
 - A paid data plan for stock prices before 2016, if Test it first should reach further back (decision 23).
 - Any extra compute for research jobs beyond the dev box.
-- Real money of any kind: only after the lawyer's review (decision 15). The one exception so far: the owner's own
-  real-money stock account, owner only and capped (decision 24, 2026-12-16).
+- Real money of any kind: only after the lawyer's review (decision 15). The exceptions so far: the owner's own
+  real-money stock account, owner only and capped (decision 24, 2026-12-16), and invited customers' own real-money
+  Alpaca accounts, capped (decision 25, 2026-12-20).

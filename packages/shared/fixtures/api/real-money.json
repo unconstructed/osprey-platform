@@ -1,7 +1,10 @@
 {
   "available": true,
   "on": true,
+  "account": true,
   "maxTradeUsd": 100.0,
   "maxTotalUsd": 500.0,
+  "limitTradeUsd": 100.0,
+  "limitTotalUsd": 500.0,
   "usedUsd": 0.0
 }

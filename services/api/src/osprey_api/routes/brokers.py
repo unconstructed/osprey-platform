@@ -1,4 +1,5 @@
-"""Connect your own Alpaca paper account (connections.py): status, start, Alpaca's return, disconnect."""
+"""Connect your own Alpaca accounts (connections.py): status, start, Alpaca's return, disconnect. Paper for anyone;
+live (real money) for invited customers only."""
 
 import html
 import logging
@@ -34,6 +35,20 @@ def disconnect(db: Db, user: CurrentUser) -> dict[str, Any]:
     return connections.status(db, user.key)
 
 
+@router.post("/brokers/alpaca/live/connect")
+def connect_live(db: Db, user: CurrentUser) -> dict[str, str]:
+    """Where to send an invited customer: Alpaca's own sign-in page, for a live (real-money) account. Anyone else:
+    404."""
+    return {"url": connections.start(db, user.key, get_clock().now(), live=True)}
+
+
+@router.delete("/brokers/alpaca/live")
+def disconnect_live(db: Db, user: CurrentUser) -> dict[str, Any]:
+    """Disconnects the live account and turns real money off (its runs stop; nothing is sold)."""
+    connections.disconnect_live(db, user.key, get_clock().now())
+    return connections.status(db, user.key)
+
+
 @router.get("/brokers/alpaca/callback", response_class=HTMLResponse)
 def callback(db: Db, state: str = "", code: str = "", error: str = "") -> HTMLResponse:
     """Alpaca sends the customer back here (the redirect address registered with Alpaca). No login header comes
@@ -41,12 +56,15 @@ def callback(db: Db, state: str = "", code: str = "", error: str = "") -> HTMLRe
     if error or not code or not state:
         return _page("Not connected", "The sign-in at Alpaca was cancelled or didn't finish. Try again from Osprey.")
     try:
-        connections.finish(db, state, code, get_clock().now())
+        live = connections.finish(db, state, code, get_clock().now())
     except ApiError as e:
         return _page("Not connected", e.message, 400)
     except BrokerError as e:
         log.warning("alpaca sign-in failed: %s", e.status)
         return _page("Not connected", e.message, 400)
+    if live:
+        return _page("Connected", "Your real-money Alpaca account is connected. Close this page to go back to Osprey. "
+                                  "Real money stays off until you turn it on in Account and type REAL MONEY.")
     return _page("Connected", "Your Alpaca paper account is connected. Close this page to go back to Osprey: your "
                               "stock orders now go to your own paper account.")
 

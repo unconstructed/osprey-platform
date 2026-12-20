@@ -21,7 +21,7 @@ def _standard_access(user: TestClient) -> None:
 
 def test_connect_trade_in_your_own_account_and_disconnect(env: Env, user: TestClient) -> None:
     s = user.get("/api/brokers/alpaca").json()
-    assert s == {"available": True, "connected": False, "connectedAt": None}
+    assert s == {"available": True, "connected": False, "connectedAt": None, "live": {"available": False}}
     r = sign_in(env, user)
     assert r.status_code == 200 and "is connected" in r.text
     s = user.get("/api/brokers/alpaca").json()

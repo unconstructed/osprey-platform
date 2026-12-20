@@ -39,6 +39,7 @@ from osprey_api.alpaca import LIVE_URL, PAPER_URL, AlpacaBroker, AlpacaLiveBroke
 from osprey_api.broker import BrokerError, Order
 from osprey_api.clock import FixedClock
 from osprey_api.config import Settings, _usd, from_env, get_settings, set_settings
+from osprey_api.db import new_session
 from osprey_api.errors import ApiError
 from osprey_api.main import create_app
 from osprey_api.models import RealMoneySwitch, StockOrder, StockRecurringBuy
@@ -213,7 +214,8 @@ def test_only_the_owner_ever_reaches_real_money(env: Env, owner: TestClient, liv
                 stocks.send(s, key, "real", live, "SPY", "buy", 1000, None, env.clock.now())
     assert live.placed == [] and len(env.alpaca.placed) == 2
 
-    assert status(owner) == {"available": True, "on": False, "maxTradeUsd": 100, "maxTotalUsd": 500, "usedUsd": None}
+    assert status(owner) == {"available": True, "on": False, "account": True, "maxTradeUsd": 100,
+                             "maxTotalUsd": 500, "limitTradeUsd": 100, "limitTotalUsd": 500, "usedUsd": None}
 
 
 # --- the switch ---
@@ -230,7 +232,8 @@ def test_turning_on_needs_the_words_and_a_working_key(env: Env, owner: TestClien
     live.down = False
 
     on = turn_on(owner)
-    assert on == {"available": True, "on": True, "maxTradeUsd": 100, "maxTotalUsd": 500, "usedUsd": 0}
+    assert on == {"available": True, "on": True, "account": True, "maxTradeUsd": 100, "maxTotalUsd": 500,
+                  "limitTradeUsd": 100, "limitTotalUsd": 500, "usedUsd": 0}
     save_fixture("real-money", on)
     e = activity(owner)[0]
     assert (e["kind"], e["title"]) == ("real_money", "Turned on real money for stocks")
@@ -753,7 +756,8 @@ def test_taking_the_config_away_turns_real_money_off_for_good(env: Env, owner: T
     assert titles["Stopped Steady mix"].startswith("Real money isn't set up on the server any more, so Steady mix")
 
     restart(env, live, real_money_privy_did=OWNER_DID, alpaca_live_key_id="AKLIVEKEYID00002")  # back, a new key
-    assert status(owner) == {"available": True, "on": False, "maxTradeUsd": 100, "maxTotalUsd": 500, "usedUsd": None}
+    assert status(owner) == {"available": True, "on": False, "account": True, "maxTradeUsd": 100,
+                             "maxTotalUsd": 500, "limitTradeUsd": 100, "limitTotalUsd": 500, "usedUsd": None}
     at(env, live, 1, 9, 40)
     scheduler.run_job("stock_recurring_buys", env.clock.now())
     at(env, live, 1, 10, 5)
@@ -802,7 +806,8 @@ def test_turning_off_stops_real_runs_and_skips_their_approvals(env: Env, owner: 
     sold_before = len(live.placed)
 
     off = ok(owner.post("/api/stocks/real-money", json={"on": False}))
-    assert off == {"available": True, "on": False, "maxTradeUsd": 100, "maxTotalUsd": 500, "usedUsd": None}
+    assert off == {"available": True, "on": False, "account": True, "maxTradeUsd": 100, "maxTotalUsd": 500,
+                   "limitTradeUsd": 100, "limitTotalUsd": 500, "usedUsd": None}
     mine = owner.get("/api/stocks/subscriptions").json()["subscriptions"]
     assert [(s["id"], s["status"], s["pausedReason"]) for s in mine] == [(run["id"], "stopped", "real_money_off")]
     skipped = owner.get("/api/stocks/rebalances", params={"status": "skipped"}).json()["rebalances"]
@@ -896,9 +901,11 @@ def test_the_app_makes_the_live_broker_only_from_the_live_key(tmp_path: Path) ->
     create_app(s, FixedClock(T0), FakeFeed(), privy.jwks)
     paper = stocks.get_stocks().osprey
     assert isinstance(paper, AlpacaBroker) and paper.client.base_url.host == "paper-api.alpaca.markets"
-    assert realmoney.follower(OWNER_KEY) is None and not realmoney.configured()
+    with new_session() as db:
+        assert realmoney.follower(db, OWNER_KEY) is None and not realmoney.configured()
     create_app(dataclasses.replace(s, alpaca_live_key_id=LIVE_KEY_ID, alpaca_live_secret_key=LIVE_SECRET,
                                    real_money_privy_did=OWNER_DID), FixedClock(T0), FakeFeed(), privy.jwks)
-    live = realmoney.follower(OWNER_KEY)
-    assert isinstance(live, AlpacaLiveBroker) and live.client.base_url.host == "api.alpaca.markets"
-    assert isinstance(stocks.get_stocks().osprey, AlpacaBroker) and realmoney.follower("device:x") is None
+    with new_session() as db:
+        live = realmoney.follower(db, OWNER_KEY)
+        assert isinstance(live, AlpacaLiveBroker) and live.client.base_url.host == "api.alpaca.markets"
+        assert isinstance(stocks.get_stocks().osprey, AlpacaBroker) and realmoney.follower(db, "device:x") is None

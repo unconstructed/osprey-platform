@@ -2,10 +2,11 @@ import type { AccountMode, ActivityEntry, RealCryptoStatus, RealMoney, RealMoney
 
 import { formatUsd } from './format';
 
-// Real money, the owner only (owner, 2026-12-16): for stocks (the owner's Alpaca account) and for crypto (swaps on
-// Base mainnet from the owner's own Privy wallet, REAL MONEY mode). The words and checks the screens share. The
-// server decides who may use it and where each order goes (GET /stocks/real-money, the stock account's owner, GET
-// /real-money); the app only shows what it says. Everyone else sees nothing of it. Pure, for tests.
+// Real money: for stocks, the owner's Alpaca account (owner, 2026-12-16) and invited customers' own real-money Alpaca
+// accounts (owner, 2026-12-20); for crypto, the owner only (swaps on Base mainnet from the owner's own Privy wallet,
+// REAL MONEY mode). The words and checks the screens share. The server decides who may use it and where each order
+// goes (GET /stocks/real-money, the stock account's owner, GET /real-money); the app only shows what it says. Everyone
+// else sees nothing of it. Pure, for tests.
 
 /** What the owner types to turn real money on. The server checks the same words. */
 export const REAL_MONEY_CONFIRM = 'REAL MONEY';
@@ -13,7 +14,8 @@ export const REAL_MONEY_CONFIRM = 'REAL MONEY';
 /** True for the owner's real-money stock account: the stock account, a run, a rebalance or an order on owner "real". */
 export const isReal = (owner: StockOwner | null | undefined): boolean => owner === 'real';
 
-/** The switch's status when this person may use real money (the owner, on a server set up for it), else null. */
+/** The switch's status when this person may use real money for stocks (the owner, or an invited customer, on a
+ * server set up for it), else null. */
 export function realMoneyFor(q: RealMoney | undefined): RealMoneyStatus | null {
   return q && q.available ? q : null;
 }
@@ -35,6 +37,40 @@ export function capsText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>
 
 /** What the card says it is, in two sentences. */
 export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own Alpaca account. Only you can see this.';
+
+/** The card's line while there is no real-money account to trade in (a customer connects their own first). */
+export const NO_ACCOUNT_TEXT =
+  'First connect your own real-money Alpaca account on Stock broker. Real money stays off until then, and Osprey only trades it while this is on.';
+
+/** The note under the caps: the most Osprey allows, whether yours are lower, and what counts. */
+export function capsNote(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' | 'limitTradeUsd' | 'limitTotalUsd'>): string {
+  const lower = s.maxTradeUsd < s.limitTradeUsd || s.maxTotalUsd < s.limitTotalUsd;
+  return (
+    `Osprey allows at most ${capDollars(s.limitTradeUsd)} a trade and ${capDollars(s.limitTotalUsd)} in stocks` +
+    `${lower ? '; you set yours lower' : ''}. In stocks: what you hold plus buys waiting to fill, also ones placed in ` +
+    'Alpaca’s own app. Sells are never capped, and your own limits and Pause everything still apply.'
+  );
+}
+
+/**
+ * A cap typed in the caps sheet, in dollars: more than 0 and at most Osprey's (`limitUsd`), rounded to cents. Empty
+ * means Osprey's own cap (null). `what`: "a trade" or "in stocks", for the message.
+ */
+export function readCap(typed: string, limitUsd: number, what: 'a trade' | 'in stocks'): { usd: number | null; problem: string | null } {
+  const t = typed.trim().replace(/^\$/, '').replace(/,/g, '').trim();
+  if (t === '') return { usd: null, problem: null };
+  const n = Number(t);
+  if (!/^\d*\.?\d+$/.test(t) || !Number.isFinite(n) || n <= 0) return { usd: null, problem: 'Type an amount in dollars, like 50.' };
+  const usd = Math.round(n * 100) / 100;
+  if (usd <= 0) return { usd: null, problem: 'Type an amount in dollars, like 50.' };
+  if (usd > limitUsd + 0.005) return { usd: null, problem: `The most you can set is ${capDollars(limitUsd)} ${what}.` };
+  return { usd, problem: null };
+}
+
+/** A cap as the sheet shows it to edit: "100", "612.5"; empty while it is Osprey's own. */
+export function capField(usd: number, limitUsd: number): string {
+  return usd >= limitUsd - 0.005 ? '' : String(Math.round(usd * 100) / 100);
+}
 
 /** How much is in stocks now (positions plus buys waiting to fill), shown only while on; null while off. */
 export function usedValue(s: Pick<RealMoneyStatus, 'on' | 'usedUsd'>): string | null {
@@ -112,6 +148,18 @@ export function ownPaperWords(owner: StockOwner | null | undefined): { connected
           "Osprey forgets its access to your paper account. Nothing there is sold or moved. Demo stocks use Osprey's shared paper account again. To remove Osprey at Alpaca too, do it in Alpaca's dashboard.",
       };
 }
+
+/** The Stock broker screen's words about your own real-money (live) Alpaca account, for invited customers. */
+export const LIVE_ACCOUNT_WORDS = {
+  connect:
+    'Trade stocks with real dollars in your own Alpaca account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
+  connected:
+    'Your real-money Alpaca account is connected. Osprey only trades it while Real money is on in Account, within your caps.',
+  fine: 'Osprey never sees your Alpaca password, and the app never holds the access. Connecting another account, or disconnecting this one, turns real money off first.',
+  disconnected: 'Disconnected. Real money is off. Nothing was sold.',
+  disconnectBody:
+    'Real money turns off first: your real-money stock mixes, rules and recurring buys stop. Nothing is sold: your shares stay in your Alpaca account, and orders already sent still go through there. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
+};
 
 /** Reset Demo's line about stocks, which Reset never touches. */
 export function resetStocksText(owner: StockOwner | null | undefined): string {

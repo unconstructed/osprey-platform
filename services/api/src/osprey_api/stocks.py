@@ -3,8 +3,9 @@ broker through the plug (broker.py). Demo stocks run on an Alpaca paper account,
 and fills come back from it; Osprey keeps only each order it sent (StockOrder) and its Activity.
 
 Stock cash is the paper account's own, separate from crypto Demo cash (owner, 2026-12-14): nothing moves between them.
-The one exception to paper is the owner's own real-money account (owner "real", realmoney.py; owner, 2026-12-16): only
-for the allowlisted owner with real money switched on, capped in send(), and never a fallback either way.
+The one exception to paper is a user's own real-money account (owner "real", realmoney.py): the owner's (owner,
+2026-12-16) or an invited customer's own live account (owner, 2026-12-20), only with real money switched on, capped in
+send(), and never a fallback either way.
 Every order passes the same platform and customer checks as a crypto hand trade (kill switch, your limits) first,
 and your stock access: the quiz's level or God mode (stocklevels.py; Training wheels until the quiz is taken).
 Answers from Alpaca are kept a few seconds, to stay well inside its rate limit (200 requests a minute).
@@ -234,9 +235,8 @@ SIGN_IN_AGAIN = "Sign in to Alpaca again in Account."
 
 
 def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
-    """Which stock account a customer's new stock orders, mixes, rules and recurring buys go to, and its broker: the
-    owner's real-money account while real money is on for them (realmoney.is_on), else their paper account
-    (paper_for)."""
+    """Which stock account a customer's new stock orders, mixes, rules and recurring buys go to, and its broker: their
+    own real-money account while real money is on for them (realmoney.is_on), else their paper account (paper_for)."""
     svc = get_stocks()
     if svc.osprey is None:
         raise ApiError(503, "stocks_off", OFF)
@@ -259,7 +259,7 @@ def paper_for(session: Session, user_key: str) -> tuple[str, Broker]:
 
 def broker_at(session: Session, owner: str, user_key: str) -> Broker:
     """The broker of one stock account: Osprey's shared Demo paper account ("osprey"), the customer's own paper
-    account ("own") or the owner's real-money account ("real": the allowlisted owner with real money on, else 503
+    account ("own") or the user's own real-money account ("real": realmoney.broker, with real money on, else 503
     real_money_off), with no fallback to another (a stock mix keeps the account it started on)."""
     from .connections import own_broker
 
@@ -288,7 +288,7 @@ def broker_of(session: Session, order: StockOrder) -> Broker | None:
     if order.owner == "own":
         return own_broker(session, order.user_key)
     if order.owner == realmoney.OWNER:
-        return realmoney.follower(order.user_key)
+        return realmoney.follower(session, order.user_key)
     return None
 
 
@@ -570,6 +570,8 @@ DISCONNECTED = ("You disconnected the paper account it was sent to, so Osprey no
                 "it shows in that account at Alpaca.")
 NOT_CONNECTED = ("The paper account it was sent to isn't the one connected now, so Osprey no longer follows it. If "
                  "it fills, it shows in that account at Alpaca.")
+DISCONNECTED_REAL = ("You disconnected the real-money account it was sent to, so Osprey no longer follows it. If it "
+                     "fills, it shows in that account at Alpaca.")
 NOT_FOUND_REAL = ("Alpaca no longer finds it in your real-money account, so Osprey no longer follows it. Check your "
                   "orders at Alpaca.")
 
@@ -588,10 +590,20 @@ def untrack(session: Session, order: StockOrder, now: datetime, reason: str) -> 
 def untrack_own(session: Session, user_key: str, now: datetime) -> None:
     """The customer's own paper account is being disconnected: its orders not final yet are no longer followed.
     Does not commit; hold the account's lock."""
+    _untrack_all(session, "own", user_key, now, DISCONNECTED)
+
+
+def untrack_real(session: Session, user_key: str, now: datetime) -> None:
+    """A customer's live connection is being disconnected (connections.disconnect_live): its orders not final yet are
+    no longer followed. Does not commit; hold the account's lock."""
+    _untrack_all(session, realmoney.OWNER, user_key, now, DISCONNECTED_REAL)
+
+
+def _untrack_all(session: Session, owner: str, user_key: str, now: datetime, reason: str) -> None:
     for order in list(session.scalars(select(StockOrder).where(
-            StockOrder.owner == "own", StockOrder.user_key == user_key,
+            StockOrder.owner == owner, StockOrder.user_key == user_key,
             StockOrder.status.not_in(stocklevels.NOT_OPEN)))):
-        untrack(session, order, now, DISCONNECTED)
+        untrack(session, order, now, reason)
 
 
 def record(session: Session, order: StockOrder, sent: Order, now: datetime) -> None:

@@ -1,0 +1,10 @@
+{
+  "available": true,
+  "connected": false,
+  "connectedAt": null,
+  "live": {
+    "available": true,
+    "connected": true,
+    "connectedAt": "2026-11-30T12:00:00Z"
+  }
+}
