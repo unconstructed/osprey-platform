@@ -497,7 +497,7 @@ sequenceDiagram
   API->>DB: strategy_bands, one row per strategy and version
   loop once a day per model account (the scheduler checks hourly)
     API->>DB: the model account's points since it started, its version and its trades (model_account_fills)
-    API->>API: four checks against the band: return, worst fall, trades per 30 days, cost per trade. Grey for the first 14 days
+    API->>API: four checks against the band: return, worst fall, trades per 30 days, cost per trade. Judged from day 1 (marked early until day 14)
     API->>DB: drift_checks: the colour, each check and the days in a row below p1
     alt turned amber or red
       API->>DB: an inbox message to the owner (and a log warning)
@@ -507,7 +507,7 @@ sequenceDiagram
 ```
 
 Nothing pauses on its own: the owner decides. The engine starts its model account again on every restart, so the
-14 days start again too.
+"early" mark starts again too.
 
 #### Turn on Auto-trade (built as a pretend permission; Privy's signer and policy built for the owner's real money)
 

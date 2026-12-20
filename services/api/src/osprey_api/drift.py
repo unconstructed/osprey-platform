@@ -25,7 +25,7 @@ from .models import DriftCheck, ModelAccount, ModelAccountFills, ModelAccountPoi
 from .money import usd
 from .risklevels import get_level
 
-TOO_EARLY_DAYS = 14
+EARLY_DAYS = 14  # judged from day 1; before this the summary says the colour is early (owner, 2026-12-20)
 HORIZON_DAYS = 365
 RED_BELOW_P1_DAYS = 7  # red: below the 1st percentile this many daily checks in a row
 TRADES_AMBER, TRADES_RED = 2.0, 4.0  # live trades a month against expected
@@ -87,7 +87,8 @@ def judge(band: Mapping[str, Any], live: Live, below_p1_before: int = 0) -> dict
     start_trades = int(band.get("startTrades", 0))  # the first day's buys of the start position
     expected = start_trades + per30 * max(live.days - 1, 0.0) / 30
     live30 = max(live.trades - start_trades, 0) * 30 / live.days if live.days > 0 else 0.0
-    ratio = live.trades / expected if expected > 0 else (math.inf if live.trades else 1.0)
+    # At least one trade is always allowed for: in the first days a single trade is not twice too many.
+    ratio = live.trades / max(expected, 1.0) if expected > 0 else (math.inf if live.trades else 1.0)
     if ratio > TRADES_RED:
         c = _check("trades", "red", f"More than {TRADES_RED:g}x the expected {per30:.1f} a month")
     elif ratio > TRADES_AMBER:
@@ -112,13 +113,13 @@ def judge(band: Mapping[str, Any], live: Live, below_p1_before: int = 0) -> dict
             c = _check("cost", "green", f"Within the modelled {modelled:.2f}% a trade")
     checks.append(c | {"live": None if cost is None else round(cost, 4), "expected": modelled})
 
-    if day < TOO_EARLY_DAYS:
-        colour, summary = "grey", f"Too early to tell: day {day} of {TOO_EARLY_DAYS}"
-    else:
-        colour = max((c["colour"] for c in checks), key=RANK.__getitem__)
-        summary = {"green": "Running as expected", "amber": "Doing worse than its test suggested: worth a look",
-                   "red": "Far from its test: check it"}[colour]
-    return {"colour": colour, "day": day, "checks": checks, "betterThanExpected": better and day >= TOO_EARLY_DAYS,
+    colour = max((c["colour"] for c in checks), key=RANK.__getitem__)
+    summary = {"grey": "Not enough to judge yet", "green": "Running as expected",
+               "amber": "Doing worse than its test suggested: worth a look",
+               "red": "Far from its test: check it"}[colour]
+    if day < EARLY_DAYS:
+        summary += f" (early: day {day}, so less certain)"
+    return {"colour": colour, "day": day, "checks": checks, "betterThanExpected": better,
             "belowP1Days": below_p1, "summary": summary}
 
 

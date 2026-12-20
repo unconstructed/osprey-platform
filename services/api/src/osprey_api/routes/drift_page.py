@@ -24,8 +24,8 @@ PAGE = """<!DOCTYPE html>
 </style></head>
 <body><main>
 <h1>Live vs backtest</h1>
-<p class="note">Each model account against the range its backtest expected after the same number of days. Grey: too
-early (under 14 days) or no band yet. Thresholds are placeholders.</p>
+<p class="note">Each model account against the range its backtest expected after the same number of days. Judged from
+day 1 (marked early until day 14); grey: no band yet. Thresholds are placeholders.</p>
 <form id="f"><input id="t" type="password" placeholder="Admin token" autocomplete="off"><button>Show</button></form>
 <div id="out" class="muted">Enter the admin token.</div>
 </main>
