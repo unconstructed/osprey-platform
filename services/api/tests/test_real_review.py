@@ -2,9 +2,9 @@
 Auto-trade permission's caps go out in legs; only the port forward reaches real money; a strategy, rule or recurring
 buy changed in time cancels its swaps not sent yet; no DID in logs; an unclear answer from Privy is never read as
 'nothing was sent'; a swap is never signed long after it was asked for and never blocks the queue for good; Privy's
-use of the pinned nonce is read back; Osprey's 24-hour buys stay inside Privy's; money moved into a strategy counts
-buys on their way; a sell under way finishes through a loss limit's pause; a dry run ending turns crypto off; alerts
-reach the owner's own inbox.
+use of the pinned nonce is read back; Osprey's 24-hour buys stay inside the day limits; money moved into a strategy
+counts buys on their way; a sell under way finishes through a loss limit's pause; a dry run ending turns crypto off;
+alerts reach the owner's own inbox.
 """
 
 import dataclasses
@@ -341,9 +341,9 @@ def test_a_late_swap_at_another_nonce_is_booked_and_turns_crypto_off(w: World,
         assert off is not None and "another transaction number" in off.body
 
 
-# --- Osprey's 24 hours inside Privy's ---
+# --- Osprey's 24 hours inside the policy's day limits ---
 
-def test_buys_across_midnight_stay_inside_privys_24_hours(w: World) -> None:
+def test_buys_across_midnight_stay_inside_the_day_limits(w: World) -> None:
     usdc = by_coin("USDC")
     assert usdc is not None
     w.chain.state.allowances[(usdc.address.lower(), WALLET.lower(), AH)] = 0  # each buy approves its amount
@@ -352,7 +352,6 @@ def test_buys_across_midnight_stay_inside_privys_24_hours(w: World) -> None:
     w.env.advance(seconds=(now.replace(hour=22, minute=0) + timedelta(days=1) - now).total_seconds())
 
     def trade(side: str, usd: float, **body: Any) -> str:
-        w.privy.now = w.env.clock.now().timestamp()  # Privy's 24 hours on the same clock
         r = w.owner.post("/api/trades", json={"coin": "BTC", "side": side, "usd": usd,
                                               "idempotencyKey": str(uuid.uuid4())} | body)
         out = r.json()

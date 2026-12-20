@@ -610,12 +610,10 @@ def test_failures_log_no_secret(w: World, caplog: pytest.LogCaptureFixture) -> N
         assert secret not in text
 
 
-def test_osprey_stops_a_coins_approvals_at_the_day_limit_even_if_privy_doesnt(w: World) -> None:
+def test_osprey_stops_a_coins_approvals_at_the_day_limit(w: World) -> None:
     """Osprey counts each token's approvals over 24 hours itself (the sign log), coins as well as USDC, against the
-    policy's per-token day limit. So the day cap holds even if Privy's grouped 24-hour sum didn't (here: every request
-    in a bucket of its own, as if Privy spelled the token differently each time)."""
-    buckets = iter(range(10**6))
-    w.privy._group = lambda agg, tx: f"bucket-{next(buckets)}"  # type: ignore[method-assign]
+    policy's per-token day limit. Privy can't (it refuses a 24-hour sum on eth_sendTransaction), so this is the day
+    cap."""
     w.hold("BTC", 4 * BTC // 1000)  # $200
     lim = next(x for x in policy.limits(REF) if x.coin == "BTC")
     now = w.env.clock.now()

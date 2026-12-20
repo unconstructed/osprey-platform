@@ -29,8 +29,8 @@ their way: one swap per wallet at a time, first accepted first sent, hand and au
   never leaves a swap waiting to be signed days later, or blocks the wallet's queue.
 - Approvals are counted: before an approve is signed, what Osprey's key approved of that token (USDC or any coin) in
   the last 24 hours (every attempt, from the sign log) plus this one must stay under 95% of that token's day limit in
-  the policy. Otherwise a buy ends (real_day_cap) and a sell leg waits. This is Osprey's own per-token day cap: it
-  holds whatever Privy's grouped 24-hour sum does.
+  the policy. Otherwise a buy ends (real_day_cap) and a sell leg waits. This is the per-token day cap: Privy can't
+  hold one (it refuses a 24-hour sum on eth_sendTransaction), so only Osprey does.
 - 30 minutes with a transaction pending at n: the swap is stuck. The owner is told once, and that wallet's queue
   waits (it may still run).
 - Privy's policy refusing a swap, or another coin leaving the wallet in a swap, turns real money for crypto off.
@@ -76,13 +76,13 @@ MAX_ATTEMPTS = 3  # signings of one step of one leg
 POLICY_TTL = timedelta(hours=1)
 LEG_SHARE = (9, 10)  # a sell leg is at most 90% of the policy's per-approve limit
 DAY_SHARE = (19, 20)  # an approve keeps the token's 24-hour approvals under 95% of the policy's day limit
-APPROVED_WINDOW = timedelta(hours=24, minutes=10)  # Privy's 24 hours, with room for the clocks to differ
+APPROVED_WINDOW = timedelta(hours=24, minutes=10)  # 24 hours, with room to spare
 HOLD = {"prices_offline": "live prices are offline",
         "chain_offline": "the Base network can't be reached",
         "signer_offline": "Privy can't be reached",
         "wallet_busy": "another transaction of your wallet is still waiting on Base",
         "settler_paused": "0x has paused its Settler",
-        "policy_day": "Osprey's Privy policy allows no more of this coin in 24 hours"}
+        "policy_day": "Osprey's 24-hour limit for this coin is used up"}
 OWED_AS = {"wallet_busy": "swap_expired", "settler_paused": "swap_expired",
            "policy_day": "swap_expired"}  # the catch-up code of an expiry
 NOT_SENT = {"policy_denied": ("policy_denied", "Privy's policy for Osprey's key refused this swap, so nothing was "
@@ -354,14 +354,14 @@ def _plan(session: Session, swap: RealSwap, price: Decimal, snap: Snapshot, limi
                                                     "books, so nothing was swapped.")
         sell, buy = coin, cash
     step = "approve" if snap.allowances.get(cd.address(sell.address), 0) < amount else "swap"
-    if step == "approve":  # Privy counts approvals over 24 hours: Osprey stops before its policy would
+    if step == "approve":  # Osprey counts approvals over 24 hours: its per-token day cap
         lim = limits[cd.address(sell.address)]
         used = swaps.approved_units(session, swap.user_key, cd.address(sell.address), now - APPROVED_WINDOW)
         if used + amount > lim.per_day * DAY_SHARE[0] // DAY_SHARE[1]:
             log.warning("real swap %s: the policy's 24-hour limit for %s is nearly used", swap.id, sell.coin)
             if swap.side == "sell":
                 return Wait("policy_day")
-            return End("failed", "real_day_cap", "Osprey's Privy policy allows no more buys in these 24 hours, so "
+            return End("failed", "real_day_cap", "Osprey's 24-hour limit allows no more buys right now, so "
                                                  "nothing was swapped.")
     return Plan(step, sell, buy, amount, price)
 

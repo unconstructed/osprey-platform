@@ -87,7 +87,7 @@ def with_policy(fake: FakePrivyApi, signer: bool = True) -> str:
     """Osprey's policy made in the fake Privy (as privy-policy.sh does), set as PRIVY_POLICY_ID, and Osprey's key on
     the owner's wallet with it (as the app does when the owner turns crypto on)."""
     configure(fake)
-    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, TODAY)
     configure(fake, privy_policy_id=policy_id)
     if signer:
         fake.add_signer(policy_ids=[policy_id])
@@ -268,7 +268,8 @@ def test_the_policy_limits_come_from_the_caps_and_sit_above_them() -> None:
         price = REF.get(lim.coin, Decimal(1)) / (4 if lim.coin != "USDC" else 1)
         assert Decimal(lim.per_approve) / 10**lim.decimals * price >= Decimal(str(trade))
     assert policy.name(TODAY) == f"Osprey real crypto {TODAY.isoformat()}"
-    assert policy.approve_name(policy.limits(REF)[1]) == "Approve cbBTC for 0x AllowanceHolder (BTC=50000.00)"
+    assert policy.approve_name(policy.limits(REF)[1]) == "Approve cbBTC (BTC=50000.00)"
+    assert policy.swap_name(policy.limits(REF)[1]) == "Swap cbBTC via 0x"
 
 
 def test_the_policy_allows_only_the_exact_approve_and_exec() -> None:
@@ -298,49 +299,45 @@ def test_the_policy_allows_only_the_exact_approve_and_exec() -> None:
     assert all(c["value"] == "0" for r in policy_json["rules"] for c in r["conditions"] if c["field"] == "value")
 
 
-def test_a_days_approvals_stop_at_the_policys_day_limit() -> None:
+def test_the_policy_holds_no_day_limit_osprey_does() -> None:
+    """Privy refuses a 24-hour sum (a 'reference' condition) on eth_sendTransaction, the method Osprey sends with, so
+    the policy limits each approve and swap and Osprey's worker holds the day limits (test_real_worker.py)."""
     fake = FakePrivyApi()
     with_policy(fake)
+    rules = next(iter(fake.policies.values()))["rules"]
+    assert all(c["field_source"] != "reference" for r in rules for c in r["conditions"])
     privy = fake.privy()
-    allowed = 0
-    for i in range(20):
-        try:
-            send(privy, approve(USDC, 100_000_000), key=f"k-{i}")
-            allowed += 1
-        except pv.PrivyError as e:
-            assert e.code == "policy_denied"
-            break
-    # The sum checked is the day's before this request: at most one approve past $1,100.
-    assert 11 <= allowed <= 12 and allowed * 100 <= 1_100 + 110
-    assert refused(privy, approve(USDC, 1), key="k-later") == "policy_denied"
-    send(privy, approve(CBBTC, 800_000), key="k-btc")  # each token has its own day
-    fake.now += 86_401
-    send(privy, approve(USDC, 100_000_000), key="k-tomorrow")
+    for i in range(12):  # past $1,100 of USDC in a day: Privy allows each one under the per-approve limit
+        send(privy, approve(USDC, 100_000_000), key=f"k-{i}")
+    configure(fake)
+    sum_rule = {"name": "Day", "method": "eth_sendTransaction", "action": "ALLOW", "conditions": [
+        {"field_source": "reference", "field": "aggregation.agg-1", "operator": "lte", "value": "1"}]}
+    with pytest.raises(pv.PrivyError):
+        fake.privy(auth_key="").create_policy(policy.policy_body("Osprey real crypto 2026-12-20", [sum_rule],
+                                                                 POLICY_OWNER_ID))
 
 
-def test_every_real_coin_fits_one_grouped_aggregation_with_its_own_day_limit() -> None:
-    """35 coins: one aggregation per token (the old design) would pass Privy's 10 an app; one grouped sum fits."""
+def test_every_real_coin_fits_the_policy_and_privys_rule_names() -> None:
+    """Every real coin: two rules a token, each name under Privy's 50 characters."""
     fake = FakePrivyApi()
     every = [c.coin for c in REAL_COINS if c.coin != "USDC"]
     prices = {c: Decimal(1) for c in every}
     configure(fake, real_money_crypto_coins=",".join(every))
-    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY)
     configure(fake, privy_policy_id=policy_id, real_money_crypto_coins=",".join(every))
     fake.add_signer(policy_ids=[policy_id])
-    assert len(fake.aggregations) == 1 and len(fake.policies[policy_id]["rules"]) == 2 * 36
-    (agg,) = fake.aggregations.values()
-    assert len(next(c for c in agg["conditions"] if c["field"] == "to")["value"]) == 72  # at most 100
+    made = fake.policies[policy_id]["rules"]
+    assert len(made) == 2 * 36 and max(len(r["name"]) for r in made) <= policy.MAX_RULE_NAME == 49
     info = fake.privy().policy(policy_id)
     assert policy.problems(info) == [] and policy.prices_in(info) == {c: Decimal("1.00") for c in every}
     assert len(policy.name(TODAY)) <= 100  # Privy's limit on a policy's name
     aero = next(lim for lim in policy.limits(prices) if lim.coin == "AERO")
     privy = fake.privy()
-    for i in range(6):  # 2,000 AERO a day (4x $500 at $1), the sum checked before the request
-        send(privy, approve(aero.address, aero.per_approve), key=f"aero-{i}")
-    assert refused(privy, approve(aero.address, 1), key="aero-more") == "policy_denied"
-    send(privy, approve(USDC, 100_000_000), key="usdc")  # its own bucket
-    with pytest.raises(ValueError, match="at most 100"):
-        policy.token_spellings([aero] * 51)
+    send(privy, approve(aero.address, aero.per_approve), key="aero")
+    assert refused(privy, approve(aero.address, aero.per_approve + 1), key="aero-more") == "policy_denied"
+    long_name = {"name": "x" * 50, "method": "eth_sendTransaction", "action": "ALLOW", "conditions": []}
+    with pytest.raises(pv.PrivyError):  # as Privy refused 50 to 56 characters on 2026-12-20
+        fake.privy(auth_key="").create_policy(policy.policy_body(policy.name(TODAY), [long_name], POLICY_OWNER_ID))
 
 
 def test_a_coin_under_a_cent_keeps_six_figures_of_its_price_and_its_limits() -> None:
@@ -356,9 +353,9 @@ def test_a_coin_under_a_cent_keeps_six_figures_of_its_price_and_its_limits() -> 
     for coin in ("TOSHI", "DEGEN", "B3"):  # within 0.001% of the limits at the exact price, never looser
         exact = Decimal(4 * 100) / prices[coin] * 10**18
         assert exact * Decimal("0.99999") <= lims[coin].per_approve <= exact * Decimal("1.00001")
-    assert policy.approve_name(lims["TOSHI"]) == "Approve TOSHI for 0x AllowanceHolder (TOSHI=0.000412345)"
+    assert policy.approve_name(lims["TOSHI"]) == "Approve TOSHI (TOSHI=0.000412345)"
     assert all(len(policy.approve_name(lim)) <= policy.MAX_RULE_NAME for lim in lims.values())
-    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY, say=lambda _: None)
+    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY)
     configure(fake, privy_policy_id=policy_id, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
     info = fake.privy().policy(policy_id)
     assert policy.problems(info) == [] and policy.prices_in(info) == policy.reference(prices)
@@ -415,16 +412,13 @@ def test_the_policy_cli_makes_it_with_the_app_secret_only() -> None:
     assert policy.main(["show"], fake.privy(auth_key=""), quote, out.append) == 0
     shown = json.loads(out[0])
     assert shown["policy"]["owner_id"] == POLICY_OWNER_ID and len(shown["policy"]["rules"]) == 6
-    assert shown["aggregation"]["group_by"] == [{"field_source": "ethereum_transaction", "field": "to"}]
     assert fake.requests == []
     out.clear()
     assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 0
     policy_id = out[-1].removeprefix("PRIVY_POLICY_ID=")
     made = fake.policies[policy_id]
     assert made["owner_id"] == POLICY_OWNER_ID and made["name"].startswith("Osprey real crypto ")
-    # One 24-hour sum, grouped by token, whatever the number of coins (Privy: at most 10 an app).
-    assert [a["owner_id"] for a in fake.aggregations.values()] == [POLICY_OWNER_ID]
-    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/aggregations"), ("POST", "/v1/policies")]
+    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/policies")]  # the policy alone
     assert fake.rpc_requests() == []  # nothing signed
     for bad in ({"privy_policy_owner_id": ""}, {"privy_policy_owner_id": AUTH_KEY_ID},
                 {"privy_policy_owner_id": PRIVY_APP_ID}, {"real_money_crypto_max_trade_usd": 0.0}):
@@ -437,6 +431,17 @@ def test_the_policy_cli_makes_it_with_the_app_secret_only() -> None:
     out.clear()
     assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 1
     assert policy.main(["delete"], fake.privy(auth_key=""), quote, out.append) == 2
+    # A coin Coinbase doesn't price now is named (BAL and YGG on 2026-12-20); no price at all says so; nothing made.
+    out.clear()
+    made_before = len(fake.policies)
+    assert policy.main(["create"], fake.privy(auth_key=""), {"BTC": Decimal(50_000)}.__getitem__, out.append) == 1
+    assert out == ["Stopped: Coinbase has no price for ETH right now. Take them out of REAL_MONEY_CRYPTO_COINS in "
+                   "/opt/osprey/.env, or try again in a minute."]
+    out.clear()
+    no_prices: dict[str, Decimal] = {}
+    assert policy.main(["plan"], fake.privy(auth_key=""), no_prices.__getitem__, out.append) == 1
+    assert out == ["Stopped: Coinbase's prices can't be read right now. Try again in a minute."]
+    assert len(fake.policies) == made_before
 
 
 # --- the online check and the smoke test ---

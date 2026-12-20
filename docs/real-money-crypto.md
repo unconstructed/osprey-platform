@@ -34,7 +34,7 @@ The owner asked for everything to be approved overnight. These were decided then
 | 4 | **Where:** the dev box through the port forward, never the tunnel | `infra/PROD.md` |
 | 5 | **Go live slowly:** a day of dry run, then 5 USD swaps, then at most about 100 USD in the wallet until the owner decides on an independent security review; afterwards keep the wallet near the caps, not more | The owner's call, any time |
 | 6 | **Free plans only, no card:** 0x's free plan (no Osprey fee), a free-tier RPC provider, Privy's free plan. If 0x shows a fee on these pairs or Privy charges for signers, the owner decides before go-live | [What it costs](#what-it-costs) |
-| 7 | **Caps:** 100 USD a swap (a hand buy over it is refused, an automatic buy cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins (coins at today's price, plus buys on their way, plus this buy); 1,000 USD traded a UTC day, and buys at most 1,000 USD in any 24 hours (Privy's policy counts a rolling 24 hours); slippage at most 0.5%; at most 1% worse than Coinbase's price (a sell may be up to 5% better); 0.0005 ETH kept for network fees. Sells are never blocked by the buy caps, nor by the Auto-trade permission's caps | `.env`, then [a new policy](#a-new-policy) |
+| 7 | **Caps:** 100 USD a swap (a hand buy over it is refused, an automatic buy cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins (coins at today's price, plus buys on their way, plus this buy); 1,000 USD traded a UTC day, and buys at most 1,000 USD in any 24 hours; slippage at most 0.5%; at most 1% worse than Coinbase's price (a sell may be up to 5% better); 0.0005 ETH kept for network fees. Sells are never blocked by the buy caps, nor by the Auto-trade permission's caps | `.env`, then [a new policy](#a-new-policy) |
 | 8 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on the real book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Real money, Account, Limits |
 | 9 | **Backups:** a copy every night on the box; a copy to S3 only when the owner sets a bucket (a few cents a month) | [deploy/devbox/README.md, Backups](../deploy/devbox/README.md#backups) |
 | 10 | **One signing path:** Osprey's key signs every real swap: after the owner's tap (Review, then Confirm, or Approve) or under the owner's real Auto-trade permission. The owner keeps the box on all the time once crypto is live (owner, 2026-12-16: "Yes to all"), so stop-losses and Auto-trade work while the owner is away | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
@@ -60,13 +60,13 @@ The owner asked for everything to be approved overnight. These were decided then
 Plainly, because this is what a break-in could reach:
 
 - **Can:** approve an exact amount of USDC or a traded coin's token (WETH, cbBTC...) to 0x's AllowanceHolder, and
-  run 0x swaps through it, on Base, with no ETH sent. Privy's policy caps each approve (110 USD of USDC; each coin 4 times the swap cap at the
-  policy's price) and each 24 hours (1,100 USD of USDC; each coin 4 times the coin cap). Osprey's own caps sit inside
-  those: before it signs an approve, Osprey adds up what it approved of that token in the last 24 hours (every try,
-  from its own sign log; USDC and every coin alike) and stays under 95% of that token's day limit (a buy is refused,
-  a sell waits). That check doesn't depend on Privy's 24-hour sum, so each token's day cap holds even if Privy
-  counted its grouped sum differently from what its docs imply ([below](#the-day-limit-per-token)). The hourly check warns once a day when a
-  coin's price is under half the policy's price: then make [a new policy](#a-new-policy).
+  run 0x swaps through it, on Base, with no ETH sent. Privy's policy caps each approve and each swap (110 USD of
+  USDC; each coin 4 times the swap cap at the policy's price). The day limits are Osprey's own (1,100 USD of USDC;
+  each coin 4 times the coin cap): before it signs an approve, Osprey adds up what it approved of that token in the
+  last 24 hours (every try, from its own sign log; USDC and every coin alike) and stays under 95% of that token's day
+  limit (a buy is refused, a sell waits). Privy can't hold a day limit here ([below](#the-day-limit-per-token)). The
+  hourly check warns once a day when a coin's price is under half the policy's price: then make
+  [a new policy](#a-new-policy).
 - **Can't:** send a plain transfer, move ETH, sign messages, export the wallet's key, change the policy (its owner key
   is not on the box) or add or remove signers. Privy denies everything the policy doesn't allow.
 - **A stolen box** holds the App Secret and Osprey's key. Privy can't see where a 0x swap's coins end up (that is
@@ -136,15 +136,12 @@ A coin whose price is too small or too large for the policy's limits fails here 
 limit ..."), so it never reaches the line. Reference prices keep 6 significant figures (0.000412345 for a coin under a
 cent), never fewer than the cents.
 
-<a id="the-day-limit-per-token"></a>**Before trading coins beyond BTC and ETH: the day limit per token.** Privy's policy
-holds each token's 24-hour approvals in one shared sum grouped by token; Privy's docs imply, but don't say, that a rule
-reads its own token's bucket. A live test that Privy refuses one more approve of a token past its day limit while
-another token is still allowed **can't be done from the app**: Osprey's own check stops every approve at 95% of the
-day limit, before Privy's limit is reached, and a test-only way for Osprey's key to sign past that would itself be a
-new way to sign. So Osprey's own check, not Privy's, is what holds the day cap per token (tested with a Privy that
-puts each request in a bucket of its own). Privy's sum stays as a second line that can only refuse sooner if Privy
-reads it differently: a swap Privy refuses turns crypto off ([Privy refused a swap](#privy-refused-a-swap-or-another-coin-left-the-wallet)),
-and then tell the session.
+<a id="the-day-limit-per-token"></a>**The day limit per token is Osprey's, not Privy's.** Privy's 24-hour sums
+(aggregations) work only on transactions Privy signs without sending, and Osprey has Privy sign and send
+(`eth_sendTransaction`): Privy refused the first policy for that on 2026-12-20. So the policy caps each approve and
+each swap, and Osprey's own check holds every token's day cap at 95% of its day limit (tested). Keep the wallet near the caps (about 500 USD), so the most a break-in could approve
+past a day's limit stays small. Having Privy hold the day limit too means Osprey asking Privy only to sign, then
+sending to Base itself: a bigger change, for before the wallet holds much more.
 
 Run it again before adding coins later: liquidity on Base moves. A coin taken out stays readable in the wallet (its
 balance is still reconciled while the wallet or Osprey's books hold any), but Osprey no longer trades it, not even to
@@ -304,11 +301,9 @@ limits are counted in coins at that price, so after a big rise they are looser t
 4. In the app, turn crypto on (type REAL MONEY, allow Osprey's key with the new policy).
 5. Run the check: every line OK. The old policy stays in Privy unused.
 
-The policy has one 24-hour sum (a Privy "aggregation") for every token, grouped by token, so each token keeps its own
-day limit; Privy allows at most 10 aggregations an app, so one per token would not fit 35 coins. Each new policy makes
-one more aggregation: after about 9 policies, delete old aggregations in Privy's dashboard (Policies, Aggregations)
-that no policy in use refers to, or `create` fails. A policy made before 2026-12-16's coin update (one aggregation per
-token, reference prices in its name) isn't recognised any more: make a new one before turning crypto on.
+The policy is rules only, two a token, each named in under 50 characters (Privy's limit). A policy made before
+2026-12-20 (with 24-hour sums, which Privy refuses, or longer rule names) isn't recognised: make a new one before
+turning crypto on. An aggregation left in Privy from an earlier try is unused; leave it or delete it.
 
 ## Rotating keys
 
@@ -392,10 +387,7 @@ nothing, so it shows none of Privy's sending.
   every swap stops before signing); any fee on the free plan.
 - **Privy:** the key format (`wallet-auth:` and base64), the user-by-DID lookup, that a nonce Osprey sets is used
   as is (read back from every mined swap: a mismatch turns crypto off; nothing relies on it, since a step is never
-  signed twice), that a repeated idempotency key answers the first result, the policy's aggregation path and how it counts (one aggregation grouped by the transaction's `to`: that a rule reads
-  the bucket of its own token; if Privy summed every token together, approvals would be refused sooner, never allowed
-  more),
-  the field names in the policy's conditions, the refusal code (`policy_violation`), the wallet's owner field,
+  signed twice), that a repeated idempotency key answers the first result, the field names in the policy's conditions, the refusal code (`policy_violation`), the wallet's owner field,
   pricing, and the dashboard menus named here. In the app: that `addSigners` adds exactly Osprey's key and that
   `removeSigners` removes it.
 - **The RPC provider:** whether its free tier allows the 500-block log searches Osprey uses (if not, an unknown swap
