@@ -166,6 +166,29 @@ def test_the_command_writes_the_band(tmp_path: Any, monkeypatch: pytest.MonkeyPa
         band.main(["--strategy", "own-mix", "--out", str(out)])
 
 
+def test_all_makes_every_missing_band_and_one_failure_never_stops_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[str] = []
+    monkeypatch.setattr(band, "has_band", lambda slug, version: slug == "steady-mix")
+
+    def make_one(entry: Any, days: int, end_day: Any, out: Any) -> int:
+        made.append(entry.spec.slug)
+        if entry.spec.slug == "dip-buy-btc":
+            raise RuntimeError("Coinbase down")
+        return 0
+
+    monkeypatch.setattr(band, "make_one", make_one)
+    assert band.main(["--strategy", "all", "--if-missing", "--days", "90"]) == 1  # one failed
+    assert made == ["cash-first-mix", "dip-buy-btc", "momentum-bold", "momentum-explorer"]  # never own-mix
+    made.clear()
+    assert band.main(["--strategy", "all", "--days", "90"]) == 1
+    assert "steady-mix" in made  # without --if-missing every one is made again
+
+
+def test_has_band_counts_an_unreachable_api_as_no(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:9/api")
+    assert band.has_band("steady-mix", "abc") is False
+
+
 # --- the strategy version and the live status ------------------------------------------------------------------------
 
 def test_the_version_follows_the_code_and_the_defaults() -> None:

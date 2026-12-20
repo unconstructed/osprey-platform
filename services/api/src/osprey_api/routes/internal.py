@@ -20,6 +20,7 @@ from ..auth import Db
 from ..broker import BrokerError
 from ..clock import get_clock
 from ..errors import ApiError, bad_request, not_found
+from ..models import StrategyBand
 from ..prices import tradable
 from ..stocks import DAILY_MAX_SESSIONS, NEW_YORK, get_stocks
 from ..trading import decisions, signals
@@ -174,6 +175,13 @@ def post_band(slug: str, body: BandBody, db: Db) -> dict[str, bool]:
     drift.store_band(db, slug, body.model_dump(), get_clock().now())
     db.commit()
     return {"ok": True}
+
+
+@router.get("/internal/bands/{slug}/{version}")
+def has_band(slug: str, version: str, db: Db) -> dict[str, bool]:
+    """Whether this strategy version has its band: the engine's band command skips one that has (--if-missing)."""
+    known(slug)
+    return {"exists": db.get(StrategyBand, (slug, version)) is not None}
 
 
 @router.get("/internal/strategies/{slug}/work")

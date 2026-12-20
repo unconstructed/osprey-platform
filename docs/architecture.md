@@ -490,8 +490,8 @@ sequenceDiagram
   participant API as App API and scheduler
   participant DB as Postgres
   actor O as Owner
-  O->>N: python -m osprey_engine.band --strategy <slug> (on the dev box, by hand, after a strategy changes)
-  C->>N: up to 3 years of 5-minute candles over REST
+  Note over N: the install starts a one-off bands container after every update; it skips a strategy version that has its band (GET /api/internal/bands/<slug>/<version>)
+  C->>N: 90 days of 5-minute candles over REST (by hand: up to 3 years)
   N->>N: backtest the strategy's model account in a Nautilus BacktestEngine, then 2,000 block-bootstrap paths: the expected band for days 1 to 365
   N->>API: the band, with the engine token (POST /api/internal/bands/<slug>)
   API->>DB: strategy_bands, one row per strategy and version
