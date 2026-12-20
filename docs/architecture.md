@@ -140,11 +140,12 @@ sequenceDiagram
   A->>API: start
   API->>DB: a sign-in with a random state (15 minutes)
   API-->>A: Alpaca's sign-in address (paper accounts only)
-  A->>AL: opens Alpaca's own page, where the customer signs in and picks a paper account
+  A->>AL: opens Alpaca's own page over the app (a sheet on iPhone, a Chrome tab on Android, a small window on the web), where the customer signs in and picks a paper account
   AL->>API: back to the registered redirect address (/api/brokers/alpaca/callback) with a code and the state
   API->>AL: code + client secret for a token (api.alpaca.markets/oauth/token)
   API->>AL: the token reads the paper account (it must work)
   API->>DB: the token, encrypted with BROKER_TOKEN_KEY, and Activity: connected
+  A->>API: checks every 5 seconds; once connected, the app closes the sheet (iPhone) or window (web); on Android the customer closes the tab
   Note over A,AL: From now on this customer's stock orders, cash and holdings use their own paper account. Prices still come from Osprey's key (one feed). Disconnect deletes the token.
 ```
 

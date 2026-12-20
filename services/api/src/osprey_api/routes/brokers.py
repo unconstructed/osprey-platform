@@ -47,8 +47,8 @@ def callback(db: Db, state: str = "", code: str = "", error: str = "") -> HTMLRe
     except BrokerError as e:
         log.warning("alpaca sign-in failed: %s", e.status)
         return _page("Not connected", e.message, 400)
-    return _page("Connected", "Your Alpaca paper account is connected. Go back to Osprey: your stock orders now go "
-                              "to your own paper account.")
+    return _page("Connected", "Your Alpaca paper account is connected. Close this page to go back to Osprey: your "
+                              "stock orders now go to your own paper account.")
 
 
 def _page(title: str, body: str, status: int = 200) -> HTMLResponse:

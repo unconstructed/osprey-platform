@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import * as api from '../../api/client';
 import { AFTER_BROKER_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
@@ -7,6 +7,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { isReal, ownPaperWords } from '../../lib/realMoney';
+import { closeSignIn, openSignIn } from '../../lib/signInSheet';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { marketText, stocksAreOff } from '../trade/stocks';
@@ -32,11 +33,13 @@ export function BrokerScreen() {
   if (s && s.connected !== seen) {
     setSeen(s.connected);
     if (seen !== null) void invalidate(...AFTER_BROKER_CHANGE.filter((k) => k !== 'broker'));
+    // The sign-in just finished: put the app back in front.
+    if (seen === false && s.connected) closeSignIn();
   }
 
   const connect = async () => {
     const r = await run(api.startAlpacaConnect);
-    if (r) await Linking.openURL(r.url);
+    if (r) openSignIn(r.url);
   };
   const disconnect = async () => {
     await run(api.disconnectAlpaca, { invalidates: AFTER_BROKER_CHANGE, success: words.disconnected });
@@ -89,7 +92,7 @@ export function BrokerScreen() {
           ) : (
             <Card padded>
               <Text style={text.body}>
-                Trade stocks in your own Alpaca paper account instead of Osprey&apos;s shared one. You sign in on Alpaca&apos;s own page and pick a paper account; then come back here.
+                Trade stocks in your own Alpaca paper account instead of Osprey&apos;s shared one. Alpaca&apos;s own page opens over the app: sign in there and pick a paper account.
               </Text>
               <Button label="Connect with Alpaca" variant="primary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
             </Card>

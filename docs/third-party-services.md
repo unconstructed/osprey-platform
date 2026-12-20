@@ -50,7 +50,7 @@ Not outside services (nothing is sent to them), but the main building blocks.
 
 | Tool | Where | What for |
 |---|---|---|
-| **Expo, React Native, React** | App | One codebase for iPhone, Android and web. EAS Build (Expo's cloud builder) is planned for the phone build |
+| **Expo, React Native, React** | App | One codebase for iPhone, Android and web. EAS Build (Expo's cloud builder) is planned for the phone build. `expo-web-browser` shows Alpaca's sign-in over the app instead of leaving it |
 | **viem** | App | Reads the Base blockchain |
 | **FastAPI, Uvicorn, SQLAlchemy, psycopg, Pydantic, PyJWT, httpx** | App API | The web API, the database layer, checking Privy tokens, calling outside services |
 | **eth-abi, eth-hash (pycryptodome)** | App API | Real-money crypto: encoding and decoding Base transactions and keccak, to check every 0x quote before signing |
