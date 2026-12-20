@@ -10,28 +10,28 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+The repo uses pnpm workspaces; run these from `apps/mobile`.
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
+npx expo install <package>  # ALWAYS use instead of pnpm add: resolves SDK-compatible versions
+npx expo start              # dev server (--tunnel for the phone, --web for the browser)
+pnpm lint                   # eslint
+pnpm typecheck              # tsc --noEmit
+pnpm test                   # jest
 npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run lint, typecheck and tests before declaring any task done.
 
-## Navigation & Routing
+## Navigation
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+No Expo Router. `App.tsx` mounts a small in-house navigator in `src/nav/`: five tabs, each with its own stack
+(`stack.ts`), routes collected from each tab's `src/screens/<tab>/routes.ts` into `routes.ts`, browser history on web
+(`webHistory.ts`). Add a screen by adding a route to its tab's `routes.ts`; push it with `useNav()`.
 
 ## Building with EAS
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
+Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `npx eas-cli@latest <command>`.
 Docs: https://docs.expo.dev/eas/index.md
 
 ## Rules
