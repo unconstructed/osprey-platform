@@ -47,7 +47,9 @@ docker run --rm -e STRATEGY=dip-buy-btc -e API_URL=http://api:8000/api -e ENGINE
   `id`, `strategy`, `coin`, `direction`, `targetShare`, `reason`, `priceAtDecision`, `createdAt`,
   `expiresAt` (created + 15 minutes).
 - `POST {API_URL}/internal/model-accounts/{slug}` every 5 minutes with
-  `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }`.
+  `{ startedAt, startUsd, valueUsd, maxDrawdownPct, targets, at }`, plus the model account's trades since start for the
+  live vs backtest check: `version` (the strategy's version, `version.py`), `trades` (orders filled), `tradedUsd`,
+  `feesUsd` and `slippageUsd` (what the fill prices cost against the price each order was sized at).
 
 The API may be down: signals wait in memory until they expire and are retried with backoff (2 s doubling, at most
 60 s); only the newest status is kept. A 4xx other than 408/429 is logged and dropped (retrying won't fix a wrong
@@ -72,6 +74,23 @@ token or body). The engine never stops because of the API.
   from the next list. With no engine running, these subscriptions do not trade.
 - **First trade.** The warm-up decision trades as soon as every coin has a live price (normally within a second).
   A refused model-account order is tried again at the next bar close.
+
+## The expected band (live vs backtest check)
+
+`python -m osprey_engine.band --strategy <slug>` backtests a crypto strategy's model account on its default settings
+over past 5-minute Coinbase candles (`backtest.py`: the same `ModelAccountStrategy`, timing and 0.3% fee as live, in
+a Nautilus `BacktestEngine`), then resamples its daily returns into 2,000 one-year paths (stationary block bootstrap,
+blocks of about 20 days, fixed seed). For each day 1 to 365 it keeps the 1st, 5th, 50th and 95th percentile of the
+return since start and the 95th percentile of the worst fall so far (on daily closes; the API measures the live
+fall the same way), plus the trades of the first day (the start position, `startTrades`), the expected trades after
+it and fees per 30 days, and the cost of a trade. It POSTs that band to `{API_URL}/internal/bands/{slug}` (`ENGINE_TOKEN`), or writes it to
+a file with `--out`. Only candles that closed before `--end` (default: the start of today, UTC) are used.
+
+Options: `--days` (default 1,095, three years), `--end YYYY-MM-DD`, `--out band.json`. Run it once per strategy
+version (`version.py`: a hash of the strategy's code and default settings): after a change to a strategy, run it again
+for that strategy. Three years take about a minute for a two-coin strategy and a few minutes for momentum (9 coins),
+plus about 1,000 Coinbase requests a coin. The API judges each model account against its version's band once a day
+(`services/api`, `drift.py`).
 
 ## engine-stocks (`--strategy stock-mix`)
 

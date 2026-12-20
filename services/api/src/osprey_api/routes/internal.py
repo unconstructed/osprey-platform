@@ -15,7 +15,7 @@ from osprey_strategies import by_slug
 from osprey_strategies import stock_rules as sr
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import stockmix, stocktests
+from .. import drift, stockmix, stocktests
 from ..auth import Db
 from ..broker import BrokerError
 from ..clock import get_clock
@@ -50,6 +50,36 @@ class ModelAccountBody(BaseModel):
     maxDrawdownPct: float = Field(ge=0, le=100)
     targets: dict[str, float]
     at: datetime
+    # The model account's trades since start and its strategy version (the live vs backtest check, drift.py).
+    # Optional: an engine from before the check sends none.
+    version: str | None = Field(default=None, min_length=1, max_length=20)
+    trades: int | None = Field(default=None, ge=0)
+    tradedUsd: float | None = Field(default=None, ge=0)
+    feesUsd: float | None = Field(default=None, ge=0)
+    slippageUsd: float | None = None
+
+
+BandSeries = Annotated[list[float], Field(min_length=drift.HORIZON_DAYS, max_length=drift.HORIZON_DAYS)]
+
+
+class BandBody(BaseModel):
+    """A strategy version's expected band (osprey_engine.band). Other keys the engine adds are kept."""
+
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
+    slug: str
+    version: str = Field(min_length=1, max_length=20)
+    testFrom: str
+    testTo: str
+    testDays: int = Field(gt=0)
+    testReturnPct: float
+    tradesPer30d: float = Field(ge=0)
+    feesPer30dPct: float = Field(ge=0)
+    costPerTradePct: float = Field(ge=0)
+    p1: BandSeries
+    p5: BandSeries
+    p50: BandSeries
+    p95: BandSeries
+    fallP95: BandSeries
 
 
 class ActionBody(BaseModel):
@@ -127,6 +157,21 @@ def post_model_account(slug: str, body: ModelAccountBody, db: Db) -> dict[str, b
                                  value_usd=body.valueUsd, max_drawdown_pct=body.maxDrawdownPct,
                                  targets={c: t for c, t in body.targets.items() if tradable(c)},
                                  at=utc(body.at))
+    if body.version is not None and body.trades is not None:
+        drift.record_fills(db, slug, {"version": body.version, "trades": body.trades,
+                                      "tradedUsd": body.tradedUsd or 0.0, "feesUsd": body.feesUsd or 0.0,
+                                      "slippageUsd": body.slippageUsd or 0.0}, utc(body.at))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/internal/bands/{slug}")
+def post_band(slug: str, body: BandBody, db: Db) -> dict[str, bool]:
+    """A strategy version's expected band for the live vs backtest check, made by `python -m osprey_engine.band`."""
+    known(slug)
+    if body.slug != slug:
+        raise bad_request("wrong_strategy", "The band is for another strategy.")
+    drift.store_band(db, slug, body.model_dump(), get_clock().now())
     db.commit()
     return {"ok": True}
 

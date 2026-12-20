@@ -713,3 +713,45 @@ def strategy_halted(session: Session, slug: str) -> bool:
 def halted_strategies(session: Session) -> set[str]:
     rows = session.scalars(select(PlatformSetting).where(PlatformSetting.key.like("halted:%"))).all()
     return {r.key.removeprefix("halted:") for r in rows if r.value}
+
+
+# --- the live vs backtest check (drift.py) ---
+
+class StrategyBand(Base):
+    """A strategy version's expected band, made by the engine from a backtest (osprey_engine.band): per day 1 to 365
+    since start, percentiles of the return and of the worst fall, plus expected trades and costs."""
+
+    __tablename__ = "strategy_bands"
+    slug: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[str] = mapped_column(String(20), primary_key=True)
+    band: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class ModelAccountFills(Base):
+    """A model account's trades since it started, from the engine's status: the strategy version it runs, orders
+    filled, their value, the fees, and the fill prices' cost against the price at the decision."""
+
+    __tablename__ = "model_account_fills"
+    slug: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[str] = mapped_column(String(20))
+    trades: Mapped[int]
+    traded_usd: Mapped[float]
+    fees_usd: Mapped[float]
+    slippage_usd: Mapped[float]
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class DriftCheck(Base):
+    """The newest live vs backtest check of one model account (drift.py), once a day. Starts again with a new run of
+    the model account (started_at) or a new strategy version."""
+
+    __tablename__ = "drift_checks"
+    slug: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[str | None] = mapped_column(String(20))
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    checked_on: Mapped[str] = mapped_column(String(10))  # the UTC day of the check
+    colour: Mapped[str] = mapped_column(String(8))  # grey | green | amber | red
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+    below_p1_days: Mapped[int] = mapped_column(default=0)  # days in a row below the band's 1st percentile
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)

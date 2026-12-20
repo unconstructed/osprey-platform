@@ -24,6 +24,7 @@ from osprey_strategies import Bar, StrategyEntry
 from .api import build_signals, status_body
 from .bars import GRACE_S, STEP, BarBook, closed_boundary
 from .desk import Desk
+from .version import strategy_version
 
 VENUE = Venue("COINBASE")
 USD = Currency.from_str("USD")
@@ -106,6 +107,15 @@ class ModelAccountStrategy(Strategy):
         self.rebalance_due = False  # new targets not traded yet: waiting for live prices, or a refused order
         self.live_seen: set[str] = set()  # coins with a live bar since start: the market has a price for them
         self.problems: deque[str] = deque(maxlen=100)  # refused orders and failed steps, newest last
+        # The model account's trades since start, for the live vs backtest check: orders filled, their value, the
+        # fees, and what the fill prices cost against the price the order was sized at (the price at the decision).
+        self.version = strategy_version(entry)
+        self.trades = 0
+        self.traded_usd = 0.0
+        self.fees_usd = 0.0
+        self.slippage_usd = 0.0
+        self.order_refs: dict[Any, tuple[OrderSide, float]] = {}  # open orders: side and the price they were sized at
+        self.counted: set[Any] = set()  # open orders already counted as a trade (an order may fill in parts)
 
     # ------------------------------------------------------------------------------------------- lifecycle
 
@@ -275,18 +285,45 @@ class ModelAccountStrategy(Strategy):
         order = self.order_factory.market(
             instrument_id(coin), side, Quantity.from_str(f"{units:.{instrument.size_precision}f}")
         )
+        self.order_refs[order.client_order_id] = (side, price)
         self.submit_order(order)
         return order
 
     def _order_done(self, client_order_id: Any) -> None:
         order = self.cache.order(client_order_id)
+        if order is None or order.is_closed:
+            self.order_refs.pop(client_order_id, None)
+            self.counted.discard(client_order_id)
         if client_order_id in self.pending_sells and (order is None or order.is_closed):
             self.pending_sells.discard(client_order_id)
             if not self.pending_sells and self.buys_waiting:
                 self._buy()
 
     def on_order_filled(self, event: Any) -> None:
+        self._count_fill(event)
         self._order_done(event.client_order_id)
+
+    def _count_fill(self, event: Any) -> None:
+        ref = self.order_refs.get(event.client_order_id)
+        if ref is None:
+            return
+        side, sized_at = ref
+        qty, px = _float(event.last_qty), _float(event.last_px)
+        if event.client_order_id not in self.counted:
+            self.counted.add(event.client_order_id)
+            self.trades += 1
+        self.traded_usd += qty * px
+        fee = event.commission
+        if fee is not None:
+            amount = _float(fee)
+            self.fees_usd += amount if fee.currency == USD else amount * px  # a fee taken in the coin, at the fill
+        worse = px - sized_at if side == OrderSide.BUY else sized_at - px
+        self.slippage_usd += worse * qty
+
+    def fill_stats(self) -> dict[str, Any]:
+        """The trades since start, as sent with the model account's status."""
+        return {"version": self.version, "trades": self.trades, "tradedUsd": round(self.traded_usd, 2),
+                "feesUsd": round(self.fees_usd, 4), "slippageUsd": round(self.slippage_usd, 4)}
 
     def on_order_rejected(self, event: Any) -> None:
         self.problems.append(f"rejected: {event.reason}")
@@ -310,5 +347,6 @@ class ModelAccountStrategy(Strategy):
             self.max_drawdown_pct = max(self.max_drawdown_pct, (self.peak - value) / self.peak * 100)
         if self.sink is not None and self.started_at is not None:
             now = datetime.fromtimestamp(self.clock.timestamp(), UTC)
-            body = status_body(self.started_at, self.start_usd, value, self.max_drawdown_pct, self.targets, now)
+            body = status_body(self.started_at, self.start_usd, value, self.max_drawdown_pct, self.targets, now,
+                               self.fill_stats())
             self.sink.set_status(body)
