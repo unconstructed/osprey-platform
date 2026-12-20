@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
-from osprey_strategies import Bar, StrategyEntry, by_slug
+from osprey_strategies import ALL, Bar, StrategyEntry, by_slug
 
 from . import backtest
 from .api import iso
@@ -165,43 +165,80 @@ def fetch(client: httpx.Client, coins: Sequence[str], start: int, end: int) -> d
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m osprey_engine.band",
-                                     description="Backtest a strategy and make its expected band.")
-    parser.add_argument("--strategy", required=True)
-    parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="days of backtest (default 3 years)")
-    parser.add_argument("--end", help="YYYY-MM-DD, UTC; candles that closed before it (default: today)")
-    parser.add_argument("--out", help="write the band to this file instead of sending it to the API")
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    entry = by_slug(args.strategy)
-    if entry.spec.own:
-        parser.error("Your own mix has no model account, so it has no band.")
-    end_day = date.fromisoformat(args.end) if args.end else datetime.now(UTC).date()
+def _api() -> tuple[str, dict[str, str]]:
+    api_url = os.environ.get("API_URL", "http://localhost:8000/api").rstrip("/")
+    token = os.environ.get("ENGINE_TOKEN", "")
+    return api_url, {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def has_band(slug: str, version: str) -> bool:
+    """Whether the API already holds this version's band. An API that can't say counts as no."""
+    api_url, headers = _api()
+    try:
+        r = httpx.get(f"{api_url}/internal/bands/{slug}/{version}", headers=headers, timeout=10.0)
+        return r.status_code == 200 and bool(r.json().get("exists"))
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
+def make_one(entry: StrategyEntry, days: int, end_day: date, out: str | None) -> int:
     end_t = int(datetime(end_day.year, end_day.month, end_day.day, tzinfo=UTC).timestamp())
-    start_t = end_t - args.days * DAY
+    start_t = end_t - days * DAY
     warm_t = start_t - (entry.spec.history_hours + 1) * 3600
-    log.info("Backtesting %s from %s to %s", entry.spec.slug, end_day - timedelta(days=args.days), end_day)
+    log.info("Backtesting %s from %s to %s", entry.spec.slug, end_day - timedelta(days=days), end_day)
     with httpx.Client(timeout=30.0) as client:
         bars = fetch(client, entry.spec.coins, warm_t, end_t)
     band = make_band(entry, bars, start_t, end_t)
-    log.info("%s version %s: %d days, %.1f%% return, %.1f trades a month, p5/p50/p95 at 90 days %.1f/%.1f/%.1f%%",
+    del bars
+    log.info("%s version %s: %d days, %.1f%% return, %.1f trades a month, p5/p50/p95 at 60 days %.1f/%.1f/%.1f%%",
              band["slug"], band["version"], band["testDays"], band["testReturnPct"], band["tradesPer30d"],
-             band["p5"][89], band["p50"][89], band["p95"][89])
-    if args.out:
-        with open(args.out, "w") as f:
+             band["p5"][59], band["p50"][59], band["p95"][59])
+    if out:
+        with open(out, "w") as f:
             json.dump(band, f)
         return 0
-    api_url = os.environ.get("API_URL", "http://localhost:8000/api").rstrip("/")
-    token = os.environ.get("ENGINE_TOKEN", "")
-    r = httpx.post(f"{api_url}/internal/bands/{entry.spec.slug}", json=band,
-                   headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30.0)
+    api_url, headers = _api()
+    r = httpx.post(f"{api_url}/internal/bands/{entry.spec.slug}", json=band, headers=headers, timeout=30.0)
     if r.status_code >= 400:
         log.error("The API refused the band: HTTP %d", r.status_code)
         return 1
     log.info("Band sent to the API")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m osprey_engine.band",
+                                     description="Backtest a strategy and make its expected band.")
+    parser.add_argument("--strategy", required=True, help="a strategy's slug, or 'all' (every model account)")
+    parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="days of backtest (default 3 years)")
+    parser.add_argument("--end", help="YYYY-MM-DD, UTC; candles that closed before it (default: today)")
+    parser.add_argument("--out", help="write the band to this file instead of sending it to the API")
+    parser.add_argument("--if-missing", action="store_true",
+                        help="skip a strategy whose current version already has its band in the API")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.strategy == "all":
+        if args.out:
+            parser.error("--out takes one strategy.")
+        entries = [e for e in ALL if not e.spec.own]
+    else:
+        entry = by_slug(args.strategy)
+        if entry.spec.own:
+            parser.error("Your own mix has no model account, so it has no band.")
+        entries = [entry]
+    end_day = date.fromisoformat(args.end) if args.end else datetime.now(UTC).date()
+    failed = 0
+    for entry in entries:
+        if args.if_missing and not args.out and has_band(entry.spec.slug, strategy_version(entry)):
+            log.info("%s: this version already has its band", entry.spec.slug)
+            continue
+        try:
+            failed += make_one(entry, args.days, end_day, args.out)
+        except Exception:  # one strategy failing never stops the others
+            log.exception("%s: no band", entry.spec.slug)
+            failed += 1
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

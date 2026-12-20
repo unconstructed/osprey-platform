@@ -156,6 +156,9 @@ def test_the_band_route_needs_the_engine_token_and_a_full_band(env: Env) -> None
     assert env.client.post("/api/internal/bands/own-mix", headers=ENGINE,
                            json=band(slug="own-mix")).status_code == 404
     assert env.client.post("/api/internal/bands/steady-mix", headers=ENGINE, json=band()).json() == {"ok": True}
+    assert env.client.get("/api/internal/bands/steady-mix/v1").status_code == 401
+    assert env.client.get("/api/internal/bands/steady-mix/v1", headers=ENGINE).json() == {"exists": True}
+    assert env.client.get("/api/internal/bands/steady-mix/v2", headers=ENGINE).json() == {"exists": False}
 
 
 def test_the_daily_job_colours_a_model_account_once_a_day(env: Env) -> None:

@@ -159,6 +159,20 @@ services:
     mem_limit: 384m
     healthcheck: *alive
 
+  # The live vs backtest check's bands (python -m osprey_engine.band): a one-off run, started by the install after
+  # every update. It backtests 90 days of each crypto strategy whose current version has no band yet, then stops.
+  # About 350 MB at most (12 coins of 5-minute candles). By hand: docker compose --profile bands run --rm bands
+  bands:
+    image: osprey-engine
+    pull_policy: never
+    profiles: [bands]
+    restart: "no"
+    depends_on: { api: { condition: service_healthy } }
+    mem_limit: 600m
+    logging: *logging
+    environment: *engine-env
+    command: [python, -m, osprey_engine.band, --strategy, all, --if-missing, --days, "90"]
+
   # Optional public https address for the web app (a free Cloudflare quick tunnel; a new address each start).
   # Start it with: docker compose --profile tunnel up -d tunnel   (deploy/devbox/tunnel.sh prints the address)
   tunnel:

@@ -86,7 +86,9 @@ fall the same way), plus the trades of the first day (the start position, `start
 it and fees per 30 days, and the cost of a trade. It POSTs that band to `{API_URL}/internal/bands/{slug}` (`ENGINE_TOKEN`), or writes it to
 a file with `--out`. Only candles that closed before `--end` (default: the start of today, UTC) are used.
 
-Options: `--days` (default 1,095, three years), `--end YYYY-MM-DD`, `--out band.json`. Run it once per strategy
+On the dev box the install does this after every update: a one-off `bands` container runs `--strategy all
+--if-missing --days 90` (each crypto strategy whose current version has no band yet). Options: `--strategy all`,
+`--if-missing`, `--days` (default 1,095, three years), `--end YYYY-MM-DD`, `--out band.json`. Run it once per strategy
 version (`version.py`: a hash of the strategy's code and default settings): after a change to a strategy, run it again
 for that strategy. Three years take about a minute for a two-coin strategy and a few minutes for momentum (9 coins),
 plus about 1,000 Coinbase requests a coin. The API judges each model account against its version's band once a day

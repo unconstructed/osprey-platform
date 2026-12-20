@@ -81,6 +81,10 @@ main() {
   for _ in $(seq 1 60); do
     if curl -fsS --noproxy '*' --max-time 5 "http://$addr/api/health" >/dev/null 2>&1; then
       docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+      # The live vs backtest check needs each strategy version's band: make the missing ones in the background.
+      docker rm -f osprey-bands >/dev/null 2>&1 || true
+      docker compose --profile bands run -d --name osprey-bands bands >/dev/null &&
+        say "Making the live vs backtest bands in the background (a few minutes): sudo docker logs -f osprey-bands"
       next_steps "${addr##*:}"
       return 0
     fi
@@ -233,6 +237,7 @@ then open http://localhost:8000 and keep that window open while you use it.
 
 For a phone, or a browser without AWS tools:  sudo bash $PWD/deploy/devbox/tunnel.sh
 Logs:    cd $PWD && sudo docker compose logs -f api
+Bands:   live vs backtest ranges are made after each update: sudo docker logs -f osprey-bands
 Backups: every night at 03:17 UTC into ${ENV_FILE%/.env}/backups; a copy now: sudo bash $PWD/deploy/devbox/backup.sh
 Update:  run the same install command again.
 MSG
