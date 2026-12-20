@@ -5,9 +5,8 @@
 #
 #   sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh
 #
-# It uses the Privy App Secret only (never Osprey's signing key). The policy and its 24-hour limits are owned by
-# PRIVY_POLICY_OWNER_ID (the osprey-policy-owner key quorum, whose private key never comes to this box), so nothing on
-# the box can change them. It allows only exact approvals to 0x's AllowanceHolder and AllowanceHolder.exec on Base,
+# It uses the Privy App Secret only (never Osprey's signing key). The policy is owned by PRIVY_POLICY_OWNER_ID (the
+# osprey-policy-owner key quorum, whose private key never comes to this box), so nothing on the box can change it. It allows only exact approvals to 0x's AllowanceHolder and AllowanceHolder.exec on Base,
 # with value 0, within limits made from the caps and Coinbase's prices now (realcrypto/policy.py). To change the caps
 # or after a big price move: turn crypto off in the app first, change the caps in .env, run this, then turn crypto on
 # again. It starts the API from .env as it is now first, so the policy is made from the caps you just set.

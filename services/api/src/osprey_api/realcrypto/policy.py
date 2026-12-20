@@ -3,7 +3,7 @@ request Osprey's key (PRIVY_AUTH_KEY_ID) makes on the owner's wallet, and denies
 
 It allows only eth_sendTransaction on Base mainnet (chain_id 8453) with value 0, and only:
 - approve(AllowanceHolder, amount) on a listed token (USDC and the token of each coin traded: WETH, cbBTC...), the
-  amount at most the per-approve limit, and while the token's approvals in the last 24 hours are at most its day limit;
+  amount at most the per-approve limit;
 - AllowanceHolder.exec(operator, token, amount, target, data) with a listed token and the amount at most the same
   limit. An ABI with exec alone means no other AllowanceHolder call (transferFrom above all) decodes, so none matches.
 Everything else is denied: transfer, transferFrom, permit, other contracts, ETH, typed data, messages, export, other
@@ -16,29 +16,26 @@ kept to 6 significant figures and at least the cents: rounded()):
 Osprey's own caps sit inside these. Addresses are listed in both spellings (EIP-55 and lower case), so Privy's
 comparison matches either way without allowing anything else.
 
-Privy allows at most 10 aggregations (24-hour sums) an app, and an 'in' list of at most 100 values, so the policy
-has ONE aggregation for every token: the sum of approve amounts, grouped by the transaction's `to` (the token), so
-each token has its own bucket. Each token's approve rule compares that aggregation with the token's own day limit.
-That keeps every per-token limit with any number of coins (up to 50 tokens: 2 spellings each in one 'in' list).
-Rules: two a token; Privy's docs state no limit on rules.
+Privy enforces the per-approve limits. The day limits are Osprey's own: the worker holds each token's approvals in
+the last 24 hours under 95% of them, from its own sign log (worker._plan). Privy can't hold them: a 24-hour sum (an
+aggregation, read by a 'reference' condition) works only for eth_signTransaction and eth_signUserOperation, and
+Osprey sends with eth_sendTransaction (Privy signs and broadcasts). Privy refused such a policy on 2026-12-20.
 
-The policy's owner is PRIVY_POLICY_OWNER_ID, a key quorum whose private key never touches the box, and so is its
-24-hour sum (aggregation). Changing it means a new policy (deploy/devbox/privy-policy.sh), then crypto off and on.
-Its name says when it was made ("Osprey real crypto 2026-12-16") and each coin's approve rule carries the coin's
-reference price ("Approve WETH for 0x AllowanceHolder (ETH=2000.00)"), so problems() can rebuild it and check, at
-every turn-on, that the policy on the signer is exactly this one for today's caps and coins.
+Privy takes a rule's name only under 50 characters (MAX_RULE_NAME; it refused 50 to 56 on 2026-12-20). Rules: two a
+token; Privy's docs state no limit on rules.
+
+The policy's owner is PRIVY_POLICY_OWNER_ID, a key quorum whose private key never touches the box. Changing it means
+a new policy (deploy/devbox/privy-policy.sh), then crypto off and on. Its name says when it was made ("Osprey real
+crypto 2026-12-16") and each coin's approve rule carries the coin's reference price ("Approve WETH (ETH=2000.00)"), so
+problems() can rebuild it and check, at every turn-on, that the policy on the signer is exactly this one for today's
+caps and coins.
 
   python -m osprey_api.realcrypto.policy plan     the limits it would set (Coinbase's prices now); nothing is made
   python -m osprey_api.realcrypto.policy show     the same as the JSON it would send
   python -m osprey_api.realcrypto.policy create   makes it in Privy with the app secret only; prints PRIVY_POLICY_ID
 
-Unverified (fail closed; the owner's check and first $5 swap prove them): the calldata field names ('approve.amount'),
-aggregations' method ('eth_signTransaction' is all Privy's types list) and whether they count eth_sendTransaction,
-whether a sum includes the request being checked, the POST /v1/aggregations path, and that a rule's reference to a
-grouped aggregation reads the bucket of the request's own group (Privy's docs imply it but don't say it; if Privy
-compared the sum over every token instead, approvals would be refused sooner, never allowed more) and how it spells
-the `to` it groups by (Osprey always sends a token's address the same way). Osprey doesn't rely on it: the worker
-holds every token's approvals under 95% of its day limit from its own sign log (worker._plan).
+Unverified (fail closed; the owner's check and first $5 swap prove them): the calldata field names
+('approve.amount').
 """
 
 import hashlib
@@ -61,15 +58,13 @@ from .privy import PolicyInfo, Privy, PrivyError, canonical_json, without_key
 NAME = "Osprey real crypto"
 VERSION = "1.0"
 METHOD = "eth_sendTransaction"
-AGGREGATION_METHOD = "eth_signTransaction"  # the only Ethereum method Privy's AggregationMethod type lists
-DAY_SECONDS = 86_400
 CASH_MARGIN = Decimal("1.1")
 COIN_MARGIN = Decimal(4)
 _NAME = re.compile(r"^Osprey real crypto \d{4}-\d{2}-\d{2}$")
-_PRICED = re.compile(r"^Approve \S+ for 0x AllowanceHolder \(([A-Z0-9]{1,15})=(\d+\.\d{2,})\)$")
+_PRICED = re.compile(r"^Approve \S+ \(([A-Z0-9]{1,15})=(\d+\.\d{2,})\)$")
 SIG_FIGS = 6  # a reference price keeps at least 6 significant figures (and at least the cents)
 MAX_ROUNDING = Decimal("0.01")  # a reference more than 1% under the price is refused
-MAX_RULE_NAME = 100  # Privy's limit on a policy's name; rule names are held to it too (Privy's docs give none)
+MAX_RULE_NAME = 49  # Privy: a rule's name must be fewer than 50 characters
 
 APPROVE_ABI: list[dict[str, Any]] = [{
     "type": "function", "name": "approve", "stateMutability": "nonpayable",
@@ -131,8 +126,8 @@ def _coin_limit(name: str, price: Decimal, trade: Decimal, total: Decimal) -> Li
                 _units(COIN_MARGIN * total / ref, coin.decimals), ref)
     if lim.per_approve <= 0 or lim.per_day <= 0:
         raise ValueError(f"Osprey's Privy policy can't limit {name} at ${ref:f}: its limits round to nothing.")
-    if len(approve_name(lim)) > MAX_RULE_NAME:
-        raise ValueError(f"Osprey's Privy policy can't name {name}'s approve rule at ${ref:f}.")
+    if max(len(approve_name(lim)), len(swap_name(lim))) > MAX_RULE_NAME:
+        raise ValueError(f"Osprey's Privy policy can't name {name}'s rules at ${ref:f}.")
     return lim
 
 
@@ -178,8 +173,13 @@ def name(day: date) -> str:
 
 
 def approve_name(lim: Limit) -> str:
+    """The approve rule's name: the token and, for a coin, its reference price (under 50 characters)."""
     price = "" if lim.reference is None else f" ({lim.coin}={lim.reference:f})"
-    return f"Approve {lim.token} for 0x AllowanceHolder{price}"
+    return f"Approve {lim.token}{price}"
+
+
+def swap_name(lim: Limit) -> str:
+    return f"Swap {lim.token} via 0x"
 
 
 def prices_in(info: PolicyInfo) -> dict[str, Decimal] | None:
@@ -217,44 +217,17 @@ def _base() -> list[dict[str, Any]]:
     return [_tx("chain_id", "eq", str(CHAIN_ID)), _tx("value", "lte", "0")]
 
 
-MAX_IN = 100  # Privy: at most 100 values in an 'in' condition
-
-
-def token_spellings(lims: Sequence[Limit]) -> list[str]:
-    """Every listed token's address, both spellings (the aggregation's 'in' list)."""
-    out = [a for lim in lims for a in spellings(lim.address)]
-    if len(out) > MAX_IN:
-        raise ValueError(f"{len(lims)} tokens: Privy's 'in' list takes at most {MAX_IN} addresses")
-    return out
-
-
-def aggregation(lims: Sequence[Limit], owner_id: str) -> dict[str, Any]:
-    """The 24-hour sum of approve amounts on the listed tokens, one bucket a token (grouped by the transaction's `to`;
-    AggregationInput), owned like the policy."""
-    return {"name": "Osprey approvals in 24 hours, per token", "method": AGGREGATION_METHOD,
-            "metric": {"field_source": "ethereum_calldata", "field": "approve.amount", "function": "sum",
-                       "abi": APPROVE_ABI},
-            "window": {"type": "rolling", "seconds": DAY_SECONDS},
-            "conditions": [*_base(), _tx("to", "in", token_spellings(lims))],
-            "group_by": [{"field_source": "ethereum_transaction", "field": "to"}],
-            "owner_id": owner_id}
-
-
-def rules(lims: Sequence[Limit], aggregation_id: str) -> list[dict[str, Any]]:
-    """Two ALLOW rules a token: its approve to AllowanceHolder (its bucket of the 24-hour sum `aggregation_id` at most
-    its day limit), and AllowanceHolder.exec selling it."""
-    token_spellings(lims)  # refuses more tokens than Privy can list
+def rules(lims: Sequence[Limit]) -> list[dict[str, Any]]:
+    """Two ALLOW rules a token: its approve to AllowanceHolder, and AllowanceHolder.exec selling it, each at most its
+    per-approve limit."""
     out = []
     holder = spellings(cd.ALLOWANCE_HOLDER)
     for lim in lims:
         out.append({"name": approve_name(lim), "method": METHOD, "action": "ALLOW",
                     "conditions": [*_base(), _tx("to", "in", spellings(lim.address)),
                                    _call(APPROVE_ABI, "approve.spender", "in", holder),
-                                   _call(APPROVE_ABI, "approve.amount", "lte", str(lim.per_approve)),
-                                   {"field_source": "reference",
-                                    "field": f"aggregation.{aggregation_id}",
-                                    "operator": "lte", "value": str(lim.per_day)}]})
-        out.append({"name": f"Swap {lim.token} through 0x AllowanceHolder", "method": METHOD, "action": "ALLOW",
+                                   _call(APPROVE_ABI, "approve.amount", "lte", str(lim.per_approve))]})
+        out.append({"name": swap_name(lim), "method": METHOD, "action": "ALLOW",
                     "conditions": [*_base(), _tx("to", "in", holder),
                                    _call(EXEC_ABI, "exec.token", "in", spellings(lim.address)),
                                    _call(EXEC_ABI, "exec.amount", "lte", str(lim.per_approve))]})
@@ -302,18 +275,6 @@ def rules_hash(info: PolicyInfo) -> str:
     return hashlib.sha256(canonical_json({"owner_id": info.owner_id, "rules": _norm(info.rules)})).hexdigest()
 
 
-def _aggregation_id(policy_rules: Sequence[Mapping[str, Any]]) -> str:
-    """The 24-hour sum the approve rules refer to (the first one found; problems() rebuilds every rule with it, so
-    rules that refer to another don't match)."""
-    for r in policy_rules:
-        for c in r.get("conditions") or []:
-            if isinstance(c, dict) and c.get("field_source") == "reference":
-                ref = str(c.get("field"))
-                if ref.startswith("aggregation."):
-                    return ref.removeprefix("aggregation.")
-    return ""
-
-
 def problems(info: PolicyInfo) -> list[gate.Reason]:
     """Why this policy isn't the one Osprey's key may use (empty when it is): its owner must be PRIVY_POLICY_OWNER_ID
     (never none, the app or Osprey's own key), and its rules exactly what rules() makes for the coins and caps now,
@@ -331,9 +292,7 @@ def problems(info: PolicyInfo) -> list[gate.Reason]:
         return [*out, gate.Reason("policy_rules", f"PRIVY_POLICY_ID isn't a policy Osprey made. {remake}")]
     if sorted(prices) != sorted(tradable()):
         return [*out, gate.Reason("policy_rules", f"Osprey's Privy policy is for other coins. {remake}")]
-    lims = limits(prices)
-    agg = _aggregation_id(info.rules)
-    if not agg or _norm(info.rules) != _norm(rules(lims, agg)):
+    if _norm(info.rules) != _norm(rules(limits(prices))):
         out.append(gate.Reason("policy_rules", f"Osprey's Privy policy doesn't match the caps and coins now. {remake}"))
     return out
 
@@ -348,14 +307,9 @@ def limits_of(info: PolicyInfo) -> list[Limit]:
 
 # --- making it (the CLI; app secret only) ---
 
-def create(privy: Privy, prices: Mapping[str, Decimal], owner_id: str, day: date,
-           say: Callable[[str], None] = print) -> str:
-    """Makes the 24-hour sum (one bucket a token), then the policy, owned by `owner_id`. Returns the policy's ID."""
-    prices = reference(prices)
-    lims = limits(prices)
-    agg = privy.create_aggregation(aggregation(lims, owner_id))
-    say(f"Made the 24-hour limits for {', '.join(lim.token for lim in lims)}.")
-    return privy.create_policy(policy_body(name(day), rules(lims, agg), owner_id))
+def create(privy: Privy, prices: Mapping[str, Decimal], owner_id: str, day: date) -> str:
+    """Makes the policy, owned by `owner_id`. Returns its ID."""
+    return privy.create_policy(policy_body(name(day), rules(limits(reference(prices))), owner_id))
 
 
 def plan_lines(prices: Mapping[str, Decimal]) -> list[str]:
@@ -393,23 +347,31 @@ def main(argv: list[str] | None = None, privy: Privy | None = None,
         return 2
     s = get_settings()
     quote = coinbase or CoinbaseFeed().quoter()
-    try:
-        prices = reference({c: Decimal(quote(c)) for c in tradable()})
-    except Exception:  # any failure of the price feed: nothing is made
+    found: dict[str, Decimal] = {}
+    for c in tradable():
+        try:
+            found[c] = rounded(Decimal(quote(c)))
+        except Exception:  # no price for this coin (not on Coinbase now, or the feed failed)
+            pass
+    missing = [c for c in tradable() if c not in found]
+    if len(missing) == len(tradable()):
         say("Stopped: Coinbase's prices can't be read right now. Try again in a minute.")
         return 1
+    if missing:
+        say(f"Stopped: Coinbase has no price for {', '.join(missing)} right now. Take them out of "
+            "REAL_MONEY_CRYPTO_COINS in /opt/osprey/.env, or try again in a minute.")
+        return 1
+    prices = reference(found)
     if cmd == "show":
-        lims = limits(prices)
-        body = policy_body(name(datetime.now(UTC).date()), rules(lims, "<the 24-hour sum's ID>"),
-                           s.privy_policy_owner_id)
-        say(json.dumps({"aggregation": aggregation(lims, s.privy_policy_owner_id), "policy": body}, indent=2))
+        body = policy_body(name(datetime.now(UTC).date()), rules(limits(prices)), s.privy_policy_owner_id)
+        say(json.dumps({"policy": body}, indent=2))
         return 0
     for line in plan_lines(prices):
         say(line)
     if cmd == "plan":
         return 0
     try:
-        policy_id = create(privy or without_key(s), prices, s.privy_policy_owner_id, datetime.now(UTC).date(), say)
+        policy_id = create(privy or without_key(s), prices, s.privy_policy_owner_id, datetime.now(UTC).date())
     except PrivyError as e:
         say(f"Stopped: {e.message} Nothing is used until PRIVY_POLICY_ID is set.")
         return 1

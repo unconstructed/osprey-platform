@@ -13,8 +13,7 @@ Osprey's signing key (the 'osprey-signer' key quorum, PRIVY_AUTH_KEY_ID).
   idempotency key goes in reference_id. A timeout or a 5xx is retried with the identical request and key, so Privy
   answers a repeat with its first answer and never sends twice. Once a try may have been sent, any later answer that
   isn't a transaction hash (a refusal, a 409, nonce too low) is reported as timeout: the chain decides.
-- The policy's setup writes (POST /v1/aggregations and /v1/policies) use the app secret only, never this key
-  (policy.py).
+- The policy's setup write (POST /v1/policies) uses the app secret only, never this key (policy.py).
 
 Errors are PrivyError(code) with a plain sentence, raised without the URL, the headers, the key, the DID or Privy's
 own words. Codes: policy_denied (Privy's policy refused it; nothing was sent), rejected (Privy refused it; nothing was
@@ -304,10 +303,6 @@ class Privy:
         return PolicyInfo(policy_id, name, owner, str(body.get("chain_type", "")), rules)
 
     # --- the policy's setup (app secret only; policy.py) ---
-
-    def create_aggregation(self, body: Mapping[str, Any]) -> str:
-        """POST /v1/aggregations: a 24-hour sum the policy's rules refer to. Returns its ID."""
-        return _created(self._json("POST", "/v1/aggregations", "aggregation", body))
 
     def create_policy(self, body: Mapping[str, Any]) -> str:
         """POST /v1/policies. Returns its ID."""

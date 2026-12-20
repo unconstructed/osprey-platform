@@ -156,7 +156,7 @@ def make(env: Env, **settings: Any) -> World:
         "privy_app_secret": fake.secret, "privy_auth_key": fake.auth_key, "privy_auth_key_id": AUTH_KEY_ID,
         "privy_policy_owner_id": POLICY_OWNER_ID, "real_money_privy_did": OWNER_DID, "zerox_api_key": ZEROX_KEY,
         "base_mainnet_rpc_url": RPC_URL, "privy_policy_id": "none-yet", **settings}))
-    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, date(2026, 11, 30), say=lambda _: None)
+    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, date(2026, 11, 30))
     set_settings(dataclasses.replace(get_settings(), privy_policy_id=policy_id))
     fake.add_signer(policy_ids=[policy_id])  # what the app's addSigners does
     privy, rpc = fake.privy(), chain.client()

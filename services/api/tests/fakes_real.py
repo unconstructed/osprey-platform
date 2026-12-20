@@ -9,7 +9,7 @@
 - FakeZeroEx: 0x's Swap API v2 (AllowanceHolder /quote and /price), answering with real-shaped calldata encoded with
   eth-abi from the signatures in 0x-settler's source (written out here on their own, not taken from calldata.py),
   plus malicious variants (VARIANTS).
-- FakePrivyApi: Privy's server API (users, wallets, signers, aggregations, policies and eth_sendTransaction), checking
+- FakePrivyApi: Privy's server API (users, wallets, signers, policies and eth_sendTransaction), checking
   Osprey's P-256 authorization signature with the public key, evaluating the signer's policy (default deny), replaying
   idempotency keys, and failing on demand (timeouts, lost answers, 5xx, 429).
 
@@ -525,7 +525,6 @@ WALLET_ID = "wallet-1"
 _PRIVY_PATHS = [("GET", re.compile(r"^/v1/users/([^/]+)$"), "user"),
                 ("GET", re.compile(r"^/v1/wallets/([^/]+)$"), "wallet"),
                 ("GET", re.compile(r"^/v1/policies/([^/]+)$"), "policy"),
-                ("POST", re.compile(r"^/v1/aggregations$"), "new_aggregation"),
                 ("POST", re.compile(r"^/v1/policies$"), "new_policy"),
                 ("POST", re.compile(r"^/v1/wallets/([^/]+)/rpc$"), "rpc")]
 
@@ -544,14 +543,15 @@ class FakePrivyApi:
     - Basic auth and privy-app-id on every request (401 otherwise).
     - The owner's user (OWNER_DID) with an embedded wallet (WALLET_ID at WALLET, owned by the owner's own quorum);
       add_signer() is what the app's addSigners does when the owner turns crypto on.
-    - Aggregations and policies made with POST, read with GET (with rule IDs added, as Privy answers).
+    - Policies made with POST, read with GET (with rule IDs added, as Privy answers). A policy is refused as Privy
+      refused Osprey's on 2026-12-20: a rule name of 50 characters or more, or a 'reference' condition (a 24-hour
+      sum) on a method other than eth_signTransaction and eth_signUserOperation.
     - eth_sendTransaction: checks the privy-authorization-signature with Osprey's public key (401 when it doesn't
       verify), that Osprey's key is a signer on the wallet (403), then the signer's override policy: default deny, an
       ALLOW rule whose conditions all hold lets it through (400 policy_violation otherwise). Conditions are read the
       way Osprey's policy assumes Privy reads them: ethereum_transaction fields, calldata decoded with the rule's ABI
-      ('fn.arg'; no match when the selector differs), 'in' and 'eq' on exact text, numbers compared as integers, and
-      'aggregation.<id>' as the 24-hour sum before this request (approves counted when allowed). Allowed ones go to
-      the FakeChain (send) at the pinned nonce, or at the pending nonce when honour_nonce is off.
+      ('fn.arg'; no match when the selector differs), 'in' and 'eq' on exact text, numbers compared as integers.
+      Allowed ones go to the FakeChain (send) at the pinned nonce, or at the pending nonce when honour_nonce is off.
     - The privy-idempotency-key: a repeat gets the first answer, nothing is sent again.
     - fail_next: 'connect', 'timeout' (before Privy reads it), 'lost' (sent, then the answer is lost), '500' (sent,
       then a 500), '429'.
@@ -567,9 +567,6 @@ class FakePrivyApi:
             "owner_id": USER_QUORUM_ID, "additional_signers": [], "policy_ids": [], "exported_at": None,
             "imported_at": None}}
         self.policies: dict[str, dict[str, Any]] = {}
-        self.aggregations: dict[str, dict[str, Any]] = {}
-        self.counted: list[tuple[float, str, str, int]] = []  # (when, aggregation ID, group, amount)
-        self.now = 1_000_000.0  # seconds; tests move it on
         self.replies: dict[str, tuple[int, dict[str, Any]]] = {}  # idempotency key -> the first answer
         self.requests: list[tuple[str, str, Any]] = []  # (method, path, JSON body) of each request
         self.sent: list[dict[str, Any]] = []  # each transaction that reached the chain
@@ -644,30 +641,18 @@ class FakePrivyApi:
         p = self.policies.get(policy_id)
         return (200, copy.deepcopy(p)) if p else (404, {"error": "No policy.", "code": "not_found"})
 
-    def _new_aggregation(self, request: httpx.Request, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        window = body.get("window") or {}
-        if (body.get("method") not in ("eth_signTransaction", "eth_signUserOperation")
-                or (body.get("metric") or {}).get("function") != "sum"
-                or not 3_600 <= int(window.get("seconds", 0)) <= 72 * 3_600 or len(body.get("group_by") or []) > 2
-                or len(body.get("conditions") or []) > 100 or not _short_lists(body.get("conditions") or [])):
-            return 400, {"error": "Invalid aggregation.", "code": "invalid_data"}
-        if len(self.aggregations) >= 10:
-            return 400, {"error": "At most 10 aggregations.", "code": "invalid_data"}
-        self._n += 1
-        agg_id = f"agg-{self._n}"
-        self.aggregations[agg_id] = {"id": agg_id, "created_at": 1, **body}
-        return 200, self.aggregations[agg_id]
-
     def _new_policy(self, request: httpx.Request, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         if body.get("version") != "1.0" or body.get("chain_type") != "ethereum" or not body.get("name"):
             return 400, {"error": "Invalid policy.", "code": "invalid_policy_format"}
         for rule in body.get("rules", []):
             if not _short_lists(rule.get("conditions", [])):
                 return 400, {"error": "At most 100 values in 'in'.", "code": "invalid_policy_format"}
-            for c in rule.get("conditions", []):
-                ref = str(c.get("field", ""))
-                if c.get("field_source") == "reference" and ref.removeprefix("aggregation.") not in self.aggregations:
-                    return 400, {"error": "Unknown aggregation.", "code": "invalid_policy_format"}
+            if len(str(rule.get("name", ""))) >= 50:
+                return 400, {"error": "Rule name must be fewer than 50 characters.", "code": "invalid_policy_format"}
+            if (any(c.get("field_source") == "reference" for c in rule.get("conditions", []))
+                    and rule.get("method") not in ("eth_signTransaction", "eth_signUserOperation")):
+                return 400, {"error": "The 'reference' field_source is only supported for the 'eth_signTransaction' "
+                                      "and 'eth_signUserOperation' methods.", "code": "invalid_policy_format"}
         self._n += 1
         policy_id = f"policy-{self._n}"
         rules = [{"id": f"rule-{self._n}-{i}", **r} for i, r in enumerate(body.get("rules", []))]
@@ -716,7 +701,6 @@ class FakePrivyApi:
         except ValueError as e:
             return 400, {"error": f"{e} at {request.url}", "code": "transaction_broadcast_failure"}
         self.sent.append({**tx, "nonce_used": nonce})
-        self._count(tx)
         self._n += 1
         data: dict[str, Any] = {"hash": tx_hash, "caip2": body["caip2"], "transaction_id": f"tx-{self._n}",
                                 "reference_id": body.get("reference_id")}
@@ -739,11 +723,6 @@ class FakePrivyApi:
                         "data_byte_length": len(str(tx.get("data", "0x"))) // 2 - 1}.get(name)
         elif source == "ethereum_calldata":
             got = _decoded(c.get("abi") or [], name, str(tx.get("data", "0x")))
-        elif source == "reference" and name.startswith("aggregation."):
-            agg = name.removeprefix("aggregation.")
-            group = self._group(self.aggregations[agg], tx)
-            got = sum(a for t, i, g, a in self.counted
-                      if i == agg and g == group and t > self.now - self.aggregations[agg]["window"]["seconds"])
         else:
             return False
         if got is None:
@@ -757,20 +736,6 @@ class FakePrivyApi:
         except ValueError:
             return False
         return {"lte": a <= b, "lt": a < b, "gte": a >= b, "gt": a > b}.get(str(op), False)
-
-    def _count(self, tx: Mapping[str, Any]) -> None:
-        for agg_id, agg in self.aggregations.items():
-            if all(self._holds(c, tx) for c in agg.get("conditions", [])):
-                amount = _decoded(agg["metric"].get("abi") or [], agg["metric"]["field"], str(tx.get("data", "0x")))
-                if amount is not None:
-                    self.counted.append((self.now, agg_id, self._group(agg, tx), int(amount)))
-
-    @staticmethod
-    def _group(agg: Mapping[str, Any], tx: Mapping[str, Any]) -> str:
-        """The request's bucket in a grouped aggregation (the reading Osprey's policy assumes: a rule compares the
-        bucket of the request's own group; addresses in lower case). One bucket when it isn't grouped."""
-        fields = [g.get("field") for g in agg.get("group_by") or [] if g.get("field_source") == "ethereum_transaction"]
-        return "|".join(str(tx.get(f, "")).lower() for f in fields)
 
 
 def _short_lists(conditions: list[Any]) -> bool:
