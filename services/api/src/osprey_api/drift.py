@@ -84,8 +84,9 @@ def judge(band: Mapping[str, Any], live: Live, below_p1_before: int = 0) -> dict
     checks.append(c | {"live": round(live.fall_pct, 2), "expected": fall95, "budget": budget})
 
     per30 = float(band["tradesPer30d"])
-    expected = per30 * live.days / 30
-    live30 = live.trades * 30 / live.days if live.days > 0 else 0.0
+    start_trades = int(band.get("startTrades", 0))  # the first day's buys of the start position
+    expected = start_trades + per30 * max(live.days - 1, 0.0) / 30
+    live30 = max(live.trades - start_trades, 0) * 30 / live.days if live.days > 0 else 0.0
     ratio = live.trades / expected if expected > 0 else (math.inf if live.trades else 1.0)
     if ratio > TRADES_RED:
         c = _check("trades", "red", f"More than {TRADES_RED:g}x the expected {per30:.1f} a month")
@@ -131,7 +132,9 @@ def live_of(session: Session, ma: ModelAccount, fills: ModelAccountFills | None,
     budget = get_level(spec.level).get("drawdownBudgetPct")
     days = max((now - ma.started_at).total_seconds() / 86_400, 0.0)
     ret = (ma.value_cents - ma.start_cents) / ma.start_cents * 100 if ma.start_cents else 0.0
-    return Live(days=days, return_pct=ret, fall_pct=ma.max_drawdown_pct,
+    # The band's worst fall is measured on daily closes, so the live one is too (a dip and recovery inside a day
+    # is in neither).
+    return Live(days=days, return_pct=ret, fall_pct=daily_fall_pct(live_series(session, ma)),
                 trades=fills.trades if fills else 0, traded_usd=fills.traded_usd if fills else 0.0,
                 fees_usd=fills.fees_usd if fills else 0.0, slippage_usd=fills.slippage_usd if fills else 0.0,
                 budget_pct=float(budget) if isinstance(budget, int | float) else None)
@@ -213,6 +216,16 @@ def record_fills(session: Session, slug: str, fills: Mapping[str, Any], at: date
     row.version, row.trades = str(fills["version"]), int(fills["trades"])
     row.traded_usd, row.fees_usd = float(fills["tradedUsd"]), float(fills["feesUsd"])
     row.slippage_usd, row.updated_at = float(fills["slippageUsd"]), at
+
+
+def daily_fall_pct(series: list[dict[str, float]]) -> float:
+    """The worst fall, in %, from a peak to a later daily close, counting the start (0%) as the first close."""
+    peak, worst = 1.0, 0.0
+    for p in series:
+        v = 1 + p["returnPct"] / 100
+        peak = max(peak, v)
+        worst = max(worst, (peak - v) / peak * 100)
+    return worst
 
 
 def live_series(session: Session, ma: ModelAccount) -> list[dict[str, float]]:

@@ -121,7 +121,8 @@ def test_flat_prices_give_the_known_answer() -> None:
     assert b["costPerTradePct"] == pytest.approx(FEE_RATE * 100, abs=1e-3)
     bought = -b["testReturnPct"] / (FEE_RATE * 100)  # the share of the money bought
     assert 0.3 < bought < 0.7  # Steady holds 20-60% in coins
-    assert b["tradesPer30d"] == pytest.approx(2 * 30 / days, abs=1e-4)  # BTC and ETH, bought once each
+    # BTC and ETH, bought once each on the first day: the start position, kept apart from the monthly turnover.
+    assert b["startTrades"] == 2 and b["tradesPer30d"] == 0.0
     assert b["p50"][0] in (0.0, pytest.approx(b["testReturnPct"]))  # day 1 is the fee day or a flat day
     assert b["p50"][-1] <= 0 and b["p95"][-1] <= 0  # nothing but fees: no path ends up
     assert b["slug"] == "steady-mix" and b["version"] == strategy_version(entry)

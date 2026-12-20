@@ -81,8 +81,9 @@ token or body). The engine never stops because of the API.
 over past 5-minute Coinbase candles (`backtest.py`: the same `ModelAccountStrategy`, timing and 0.3% fee as live, in
 a Nautilus `BacktestEngine`), then resamples its daily returns into 2,000 one-year paths (stationary block bootstrap,
 blocks of about 20 days, fixed seed). For each day 1 to 365 it keeps the 1st, 5th, 50th and 95th percentile of the
-return since start and the 95th percentile of the worst fall so far, plus the expected trades and fees per 30 days
-and the cost of a trade. It POSTs that band to `{API_URL}/internal/bands/{slug}` (`ENGINE_TOKEN`), or writes it to
+return since start and the 95th percentile of the worst fall so far (on daily closes; the API measures the live
+fall the same way), plus the trades of the first day (the start position, `startTrades`), the expected trades after
+it and fees per 30 days, and the cost of a trade. It POSTs that band to `{API_URL}/internal/bands/{slug}` (`ENGINE_TOKEN`), or writes it to
 a file with `--out`. Only candles that closed before `--end` (default: the start of today, UTC) are used.
 
 Options: `--days` (default 1,095, three years), `--end YYYY-MM-DD`, `--out band.json`. Run it once per strategy

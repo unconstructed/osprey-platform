@@ -126,6 +126,11 @@ def make_band(entry: StrategyEntry, bars: Mapping[str, Sequence[Bar]], start_t: 
     days = len(returns)
     start_usd = backtest.START_USD
     per30 = 30 / days
+    # Buying the first position is not turnover: the trades of the first day are kept apart, so a live account that
+    # buys the same start position is not judged against them as if they recurred every month.
+    first_day = [n for t, n in result.trade_counts if t - GRACE_S - 1 < start_t + 86_400]
+    start_trades = first_day[-1] if first_day else 0
+    later = 30 / (days - 1)
     band = paths_band(returns, paths=paths, seed=seed)
     return {
         "slug": entry.spec.slug,
@@ -139,7 +144,8 @@ def make_band(entry: StrategyEntry, bars: Mapping[str, Sequence[Bar]], start_t: 
         "paths": paths,
         "blockDays": BLOCK_DAYS,
         "seed": seed,
-        "tradesPer30d": round(result.trades * per30, 4),
+        "startTrades": start_trades,
+        "tradesPer30d": round((result.trades - start_trades) * later, 4),
         "feesPer30dPct": round(result.fees_usd / start_usd * 100 * per30, 4),
         "costPerTradePct": round((result.fees_usd + result.slippage_usd) / result.traded_usd * 100, 4)
         if result.traded_usd else FEE_RATE * 100,

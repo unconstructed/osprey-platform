@@ -78,15 +78,25 @@ def test_worst_fall_edges() -> None:
 
 
 def test_trades_edges() -> None:
-    # 4 a month expected; 30 days in: 4 expected by now.
-    assert colours(judge(band(), live(trades=8)))["trades"] == "green"  # exactly 2x
-    assert colours(judge(band(), live(trades=9)))["trades"] == "amber"
-    assert colours(judge(band(), live(trades=16)))["trades"] == "amber"  # exactly 4x
-    assert colours(judge(band(), live(trades=17)))["trades"] == "red"
-    assert colours(judge(band(), live(trades=0, traded_usd=0)))["trades"] == "amber"  # none, where 4 were expected
-    rare = band(tradesPer30d=0.5)  # 0.5 expected by day 30: none is fine
-    assert colours(judge(rare, live(trades=0, traded_usd=0)))["trades"] == "green"
-    assert colours(judge(band(tradesPer30d=0.0), live(trades=1)))["trades"] == "red"  # trades where it never did
+    # 4 a month expected after the first day; 31 days in: 4 expected by now.
+    def t(b: dict[str, Any], **over: Any) -> str:
+        return colours(judge(b, live(days=31.0, **over)))["trades"]
+
+    assert t(band(), trades=8) == "green"  # exactly 2x
+    assert t(band(), trades=9) == "amber"
+    assert t(band(), trades=16) == "amber"  # exactly 4x
+    assert t(band(), trades=17) == "red"
+    assert t(band(), trades=0, traded_usd=0) == "amber"  # none, where 4 were expected
+    rare = band(tradesPer30d=0.5)  # 0.5 expected by day 31: none is fine
+    assert t(rare, trades=0, traded_usd=0) == "green"
+    assert t(band(tradesPer30d=0.0), trades=1) == "red"  # trades where it never did
+    # The start position's buys are expected on day 1, not spread over the test: 2 first buys and nothing after.
+    held = band(tradesPer30d=0.0, startTrades=2)
+    assert colours(judge(held, live(days=14.0, trades=2)))["trades"] == "green"
+    assert t(held, trades=2) == "green"
+    assert t(held, trades=5) == "amber"  # 2.5x the 2 expected
+    # With the start buys: 2 + 4 by day 31.
+    assert t(band(startTrades=2), trades=12) == "green" and t(band(startTrades=2), trades=13) == "amber"
 
 
 def test_cost_per_trade_edges() -> None:
@@ -215,7 +225,7 @@ def test_amber_or_red_notifies_the_owner_when_it_gets_worse(env: Env, monkeypatc
     run_check(env)
     assert len(notices()) == 1  # still amber: no second notice
     env.clock.advance(days=1)
-    status_post(env, 0, 10_000, started=start, drawdown=40.0)  # past the Steady budget of 35%
+    status_post(env, 0, 5_800, started=start)  # a daily close 42% under the start: past the Steady budget of 35%
     run_check(env)
     assert notices()[-1] == "Steady mix is red against its backtest"
 
@@ -248,3 +258,22 @@ def test_the_owner_page_holds_no_data(env: Env) -> None:
     r = env.client.get("/api/drift-check")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     assert "/api/admin/drift" in r.text and ADMIN_TOKEN not in r.text
+
+
+def test_the_live_fall_is_measured_on_daily_closes_as_the_band_is() -> None:
+    assert drift.daily_fall_pct([]) == 0.0
+    assert drift.daily_fall_pct([{"day": 1, "returnPct": -10.0}]) == pytest.approx(10.0)  # from the start
+    series = [{"day": 1, "returnPct": 10.0}, {"day": 2, "returnPct": -1.0}, {"day": 3, "returnPct": 20.0},
+              {"day": 4, "returnPct": 8.0}]
+    assert drift.daily_fall_pct(series) == pytest.approx(11 / 1.1)  # 110 to 99, deeper than 120 to 108
+
+
+def test_a_dip_inside_a_day_is_not_a_fall(env: Env) -> None:
+    """The engine's own worst fall sees every 5-minute status; the check uses the daily closes, as the band does."""
+    env.client.post("/api/internal/bands/steady-mix", headers=ENGINE, json=band())
+    start = env.clock.now() - timedelta(days=20)
+    status_post(env, 0, 10_000, started=start, drawdown=40.0)
+    run_check(env)
+    with env.session() as s:
+        row = s.get(drift.DriftCheck, "steady-mix")
+        assert row is not None and colours(row.result)["fall"] == "green"

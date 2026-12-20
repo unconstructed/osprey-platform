@@ -46,6 +46,7 @@ class Recorder:
     """Stands in for the API: keeps every status the model account posts, and serves no customers."""
 
     values: list[tuple[int, float]] = field(default_factory=list)  # (unix seconds, value in USD)
+    trades: list[tuple[int, int]] = field(default_factory=list)  # (unix seconds, trades so far)
     last: dict[str, Any] = field(default_factory=dict)
 
     def add_signals(self, signals: list[dict[str, Any]]) -> None: ...
@@ -53,6 +54,7 @@ class Recorder:
     def set_status(self, body: dict[str, Any]) -> None:
         self.last = body
         self.values.append((_unix(body["at"]), float(body["valueUsd"])))
+        self.trades.append((_unix(body["at"]), int(body.get("trades", 0))))
 
     def work(self) -> tuple[int, list[dict[str, Any]]]:
         return 0, []
@@ -69,6 +71,7 @@ class Result:
     slippage_usd: float
     problems: list[str]
     strategy: ModelAccountStrategy
+    trade_counts: list[tuple[int, int]] = field(default_factory=list)  # (unix seconds, trades so far) per status
 
 
 def _unix(iso: str) -> int:
@@ -157,8 +160,9 @@ def run(
     finally:
         engine.dispose()
     values = recorder.values if isinstance(recorder, Recorder) else []
+    counts = recorder.trades if isinstance(recorder, Recorder) else []
     return Result(values, strategy.trades, strategy.traded_usd, strategy.fees_usd, strategy.slippage_usd,
-                  list(strategy.problems), strategy)
+                  list(strategy.problems), strategy, counts)
 
 
 def _bar(coin: str, b: Bar, dp: int) -> NautilusBar:
