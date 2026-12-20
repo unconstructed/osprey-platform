@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import ledger, stockmix
+from .. import drift, ledger, stockmix
 from ..auth import Db
 from ..clock import get_clock
 from ..models import StockSubscription, Subscription, set_setting
@@ -23,6 +23,13 @@ class OnBody(BaseModel):
 
 class HaltBody(BaseModel):
     halted: bool
+
+
+@router.get("/admin/drift")
+def get_drift(db: Db) -> dict[str, Any]:
+    """The live vs backtest check of every crypto model account (drift.py): its colour, the four checks, its live
+    line and its expected band. The page at /api/drift-check draws it."""
+    return {"strategies": drift.status(db, get_clock().now())}
 
 
 @router.post("/admin/kill-switch")

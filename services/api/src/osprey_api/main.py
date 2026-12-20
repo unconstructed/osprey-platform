@@ -32,11 +32,12 @@ from .realcrypto import worker as real_worker
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
                "trading.subscriptions", "trading.catchup", "freepool.rules",
-               "freepool.recurring", "stocks", "stockmix", "stockrecurring"]
+               "freepool.recurring", "stocks", "stockmix", "stockrecurring", "drift"]
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
                    "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
-                   "stock_levels", "stockmixes", "stockrules", "stock_recurring", "stocks", "brokers", "real_money"]
+                   "stock_levels", "stockmixes", "stockrules", "stock_recurring", "stocks", "brokers", "real_money",
+                   "drift_page"]
 # The routes the owner's real book (X-Osprey-Book: real; realcrypto/gate.py) may use. Every other route refuses that
 # header (403 not_on_real_money): the bank, dev tools and stocks.
 REAL_ROUTES = {"health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "tax_export",

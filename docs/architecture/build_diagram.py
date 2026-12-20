@@ -22,7 +22,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-CHECKED = '2026-12-16'
+CHECKED = '2026-12-20'
 
 BUILT, PARTLY, PLANNED = 'built', 'partly', 'planned'
 
@@ -198,7 +198,8 @@ GROUPS = [
       ]),
     G('admin', None, 'ADMIN DASHBOARD', 'for you; no screens yet', (22.5, 6.3, 13.0, 3.1), 5, [
         I('adm_lookup', 'User lookup', "a customer's account, trades and permissions", PLANNED),
-        I('adm_health', 'Strategy health', "live results against each risk level's range", PLANNED),
+        I('adm_health', 'Strategy health', 'live vs backtest: a colour a day per model account; a page at '
+          '/api/drift-check with the admin token', PARTLY),
         I('adm_halt', 'Halt a strategy', 'stops new trades for that strategy; works through the API today, with '
           'the admin token', PARTLY),
         I('adm_revoke', 'Revoke', 'remove auto-trading for one customer, or for everyone', PLANNED),
@@ -230,7 +231,7 @@ GROUPS = [
             BUILT),
           I('api_limits', 'Controls', 'limits, loss limits, Pause everything', BUILT),
           I('api_prices', 'Live prices', "in the API's memory: every 15 s, 5-minute candles, chart history", BUILT),
-          I('api_sched', 'Scheduler', 'a thread: rules, recurring buys, stock mixes, expiries, retries', BUILT),
+          I('api_sched', 'Scheduler', 'a thread: rules, buys, mixes, drift check', BUILT),
           I('api_web', 'Web app', 'serves the web build at /; the API is under /api', BUILT),
           I('api_stockmix', 'Stock mixes, rules', "each run's book from its fills; trades: Approve or Auto", BUILT),
           I('api_stocktests', 'Test it first', 'keeps each test; engine-stocks runs it and posts the result', BUILT),
