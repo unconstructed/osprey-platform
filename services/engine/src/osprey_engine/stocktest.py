@@ -13,9 +13,10 @@ engine-stocks' worker thread: rc9 can't run a backtest inside a LiveNode callbac
 from __future__ import annotations
 
 import math
+import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -44,6 +45,8 @@ from nautilus_trader.model import (
 )
 from nautilus_trader.trading import Strategy
 from osprey_strategies import stock_mix, stock_rules
+
+from . import testextras
 
 START_USD = 10_000.0  # a mix's start money, and the shares a Take profit or Trailing stop test starts with
 YEARS = 10
@@ -102,8 +105,8 @@ def parse_bars(raw: Mapping[str, Sequence[Sequence[Any]]]) -> dict[str, list[Day
     return out
 
 
-def fee_of(symbol: str) -> float:
-    return (INDEX_FEE_BPS if symbol in INDEX_FUNDS else FEE_BPS) / 10_000
+def fee_of(symbol: str, cost_mult: float = 1.0) -> float:
+    return (INDEX_FEE_BPS if symbol in INDEX_FUNDS else FEE_BPS) * cost_mult / 10_000
 
 
 def _months(first: date, last: date) -> str:
@@ -133,6 +136,7 @@ class Plan:
     bars: dict[str, list[Day]] = field(repr=False, default_factory=dict)  # the filled bars, per session
     history: dict[str, list[tuple[str, float]]] = field(repr=False, default_factory=dict)  # each symbol's last
     # SPY_SESSIONS (day, close) before sessions[0], oldest first: what a rule's first look sees before the test
+    cost_mult: float = 1.0  # every trading cost times this ("what if fees double?": 2)
 
 
 def prepare(settings: Mapping[str, Any], bars: Mapping[str, Sequence[Day]], end: date) -> Plan:
@@ -212,10 +216,11 @@ def book_view(shares: Mapping[str, float], cash: float, closes: Mapping[str, flo
     return weights, round(value, 2)
 
 
-def size_buys(buys: Sequence[tuple[str, float]], cash: float, prices: Mapping[str, float]) -> dict[str, float]:
+def size_buys(buys: Sequence[tuple[str, float]], cash: float, prices: Mapping[str, float],
+              cost_mult: float = 1.0) -> dict[str, float]:
     """Shares to buy for each (symbol, USD) leg, scaled down so the legs and their costs fit in the cash (a cent a
     leg kept back for the costs' rounding), in whole billionths. Legs under $1 are skipped."""
-    cost = sum(usd * (1 + fee_of(sym)) for sym, usd in buys)
+    cost = sum(usd * (1 + fee_of(sym, cost_mult)) for sym, usd in buys)
     room = max(cash - 0.01 * len(buys), 0.0)
     scale = min(1.0, room / cost) if cost > 0 else 0.0
     out: dict[str, float] = {}
@@ -350,7 +355,7 @@ class MixTestStrategy(Strategy):
             return
         _, cash = self._book()
         prices = {sym: self._price(sym) for sym, _ in buys}
-        for sym, qty in size_buys(buys, cash, prices).items():
+        for sym, qty in size_buys(buys, cash, prices, self.plan.cost_mult).items():
             self._market(sym, OrderSide.BUY, qty)
 
     def _market(self, sym: str, side: OrderSide, qty: float) -> Any:
@@ -423,8 +428,8 @@ def backtest(plan: Plan, make: Callable[[Plan, Mapping[str, str], float], MixTes
     )
     try:
         strategy = make(plan, codes, start_usd)
-        fee = Decimal(str(FEE_BPS / 10_000))
-        index_fee = Decimal(str(INDEX_FEE_BPS / 10_000))
+        fee = Decimal(str(FEE_BPS * plan.cost_mult / 10_000))
+        index_fee = Decimal(str(INDEX_FEE_BPS * plan.cost_mult / 10_000))
         overrides = {strategy.ids[s]: (index_fee, index_fee) for s in plan.symbols if s in INDEX_FUNDS}
         engine.add_venue(
             VENUE,
@@ -519,15 +524,100 @@ def result_of(plan: Plan, values: Sequence[float], trades: int, start_usd: float
     }
 
 
-def run_test(settings: Mapping[str, Any], bars: Mapping[str, Sequence[Day]], end: date) -> dict[str, Any]:
-    """Test it first for these settings on these daily bars, up to `end`: the result the API stores. Raises TestError
-    (shown to the customer) when it can't run, and ValueError for settings decide() refuses."""
-    plan = prepare(settings, bars, end)
+def _mix_run(plan: Plan) -> tuple[list[float], int]:
+    """A mix's values at each close and its fills. Raises RuntimeError when the backtest broke."""
     strategy = backtest(plan)
     if strategy.errors or len(strategy.values) != len(plan.sessions):
         raise RuntimeError(f"the backtest failed after {len(strategy.values)} of {len(plan.sessions)} sessions: "
                            f"{strategy.errors[:1]}")
-    return result_of(plan, strategy.values, strategy.fills)
+    return strategy.values, strategy.fills
+
+
+def run_test(settings: Mapping[str, Any], bars: Mapping[str, Sequence[Day]], end: date,
+             extras: bool = True) -> dict[str, Any]:
+    """Test it first for these settings on these daily bars, up to `end`: the result the API stores, with the power
+    tools' extras (add_extras) unless `extras` is False. Raises TestError (shown to the customer) when it can't run,
+    and ValueError for settings decide() refuses."""
+    plan = prepare(settings, bars, end)
+    values, fills = _mix_run(plan)
+    result = result_of(plan, values, fills)
+    if extras:
+        add_extras(result, plan, values, _mix_run, mix_knobs(plan.settings), _mix_check)
+    return result
+
+
+# ------------------------------------------------------------------------------------- the power tools' extras
+
+DOUBLE = 2.0  # "What if fees double?"
+EXTRAS_BUDGET_S = 60.0  # placeholder: the nearby settings stop being run after this long; the rest show as skipped
+
+
+def mix_knobs(s: Mapping[str, Any]) -> list[testextras.Knob]:
+    """A mix's numbers the nearby check nudges: the points band when on (else the drift band), and the drop guard
+    when on. The holdings and gain protection (a choice of five) are left as they are."""
+    knobs = []
+    if s["bandPoints"]:
+        knobs.append(testextras.Knob("bandPoints", "Points band", s["bandPoints"], *stock_mix.POINTS_RANGE, True))
+    else:
+        knobs.append(testextras.Knob("bandPct", "Drift band", s["bandPct"], *stock_mix.BAND_RANGE, True))
+    if s["dropGuardPct"]:
+        knobs.append(testextras.Knob("dropGuardPct", "Drop guard", s["dropGuardPct"], *stock_mix.GUARD_RANGE, True))
+    return knobs
+
+
+def _mix_check(settings: Mapping[str, Any], cell: Mapping[str, Any]) -> dict[str, Any] | str:
+    try:
+        return stock_mix.validate_stock_settings({**settings, **cell})
+    except ValueError as e:
+        return str(e)
+
+
+def rule_knobs(r: Mapping[str, Any]) -> list[testextras.Knob]:
+    """A rule's numbers the nearby check nudges: every setting it has but a dollar amount."""
+    t = stock_rules.TEMPLATES[r["template"]]
+    return [testextras.Knob(p.key, p.label, float(r["params"][p.key]), p.lo, p.hi, p.whole,
+                            4 if p.unit == "price" else 2)
+            for p in t.params if p.unit != "usd" and p.key in r["params"]]
+
+
+def _rule_check(settings: Mapping[str, Any], cell: Mapping[str, Any]) -> dict[str, Any] | str:
+    try:
+        return stock_rules.validate({**settings, "params": {**settings["params"], **cell}})
+    except ValueError as e:
+        return str(e)
+
+
+def add_extras(result: dict[str, Any], plan: Plan, values: Sequence[float],
+               run: Callable[[Plan], tuple[list[float], int]], knobs: Sequence[testextras.Knob],
+               check: Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any] | str],
+               start_usd: float = START_USD) -> None:
+    """Adds the power tools to a result (docs/power-user-tools.md): `range` (testextras.outcome_range), `doubleCosts`
+    (the same test with every trading cost doubled) and `nearby` (the settings nudged 20% each way, each a test of
+    its own on the same sessions, until EXTRAS_BUDGET_S is spent)."""
+    started = time.monotonic()
+    days, years = plan.sessions, result["years"]
+    result["range"] = testextras.outcome_range(values, sp500_values(plan, start_usd), years)
+    v2, t2 = run(replace(plan, cost_mult=DOUBLE))
+    result["doubleCosts"] = {"mix": _measures(days, v2, years), "trades": t2, "costBps": FEE_BPS * DOUBLE}
+    checked: dict[str, dict[str, Any]] = {}
+
+    def why_not(cell: dict[str, int | float]) -> str | None:
+        got = check(plan.settings, cell)
+        if isinstance(got, str):
+            return got
+        checked[repr(sorted(cell.items()))] = got
+        return None
+
+    def one(cell: dict[str, int | float]) -> tuple[float, float] | str:
+        try:
+            v, _ = run(replace(plan, settings=checked[repr(sorted(cell.items()))]))
+        except TestError:
+            return "trades too often to test"
+        m = _measures(days, v, years)
+        return m["yearlyPct"], m["worstDropPct"]
+
+    result["nearby"] = testextras.nearby(knobs, result["mix"]["yearlyPct"], why_not, one,
+                                         lambda: time.monotonic() - started > EXTRAS_BUDGET_S)
 
 
 # ------------------------------------------------------------------------------------------- stock rules
@@ -679,18 +769,29 @@ class RuleTestStrategy(MixTestStrategy):
         super().on_order_rejected(event)
 
 
-def run_rule_test(rule: Mapping[str, Any], bars: Mapping[str, Sequence[Day]], end: date) -> dict[str, Any]:
-    """Test it first for a stock rule (StockRuleSettings) on these daily bars, up to `end`: the result the API stores,
-    with startUsd the rule's money (or START_USD for Take profit and Trailing stop) and the S&P 500 bought with the
-    same money. `trades` counts the rule's own orders. Raises TestError (shown to the customer) when it can't run or
-    trades more than MAX_RULE_TRADES times, and ValueError for settings validate() refuses."""
-    plan = prepare_rule(rule, bars, end)
-    start = rule_start_usd(plan.settings)
-    strategy = backtest(plan, RuleTestStrategy, start)
+def _rule_run(plan: Plan) -> tuple[list[float], int]:
+    """A rule's values at each close and its own trades. Raises TestError past MAX_RULE_TRADES, RuntimeError when the
+    backtest broke."""
+    strategy = backtest(plan, RuleTestStrategy, rule_start_usd(plan.settings))
     assert isinstance(strategy, RuleTestStrategy)
     if strategy.too_many:
         raise TestError(TOO_MANY_TRADES)
     if strategy.errors or len(strategy.values) != len(plan.sessions):
         raise RuntimeError(f"the backtest failed after {len(strategy.values)} of {len(plan.sessions)} sessions: "
                            f"{strategy.errors[:1]}")
-    return result_of(plan, strategy.values, len(strategy.own), start)
+    return strategy.values, len(strategy.own)
+
+
+def run_rule_test(rule: Mapping[str, Any], bars: Mapping[str, Sequence[Day]], end: date,
+                  extras: bool = True) -> dict[str, Any]:
+    """Test it first for a stock rule (StockRuleSettings) on these daily bars, up to `end`: the result the API stores,
+    with startUsd the rule's money (or START_USD for Take profit and Trailing stop) and the S&P 500 bought with the
+    same money. `trades` counts the rule's own orders. Raises TestError (shown to the customer) when it can't run or
+    trades more than MAX_RULE_TRADES times, and ValueError for settings validate() refuses."""
+    plan = prepare_rule(rule, bars, end)
+    start = rule_start_usd(plan.settings)
+    values, trades = _rule_run(plan)
+    result = result_of(plan, values, trades, start)
+    if extras:
+        add_extras(result, plan, values, _rule_run, rule_knobs(plan.settings), _rule_check, start)
+    return result

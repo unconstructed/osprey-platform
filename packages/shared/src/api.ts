@@ -594,6 +594,40 @@ export type StockTestResult = {
   shortHistory: { symbol: string; since: Iso }[];
   trades: number;
   costBps: number;
+  /** The power tools (docs/power-user-tools.md). Left out of tests run before they shipped. */
+  range?: StockTestRange;
+  doubleCosts?: StockTestDoubleCosts;
+  nearby?: StockTestNearby;
+};
+/** A range of outcomes instead of one line: the test's daily returns resampled into `paths` other paths (blocks of
+ * `blockSessions` sessions, a fixed seed). Yearly returns at the 50th (typical), 10th (bad) and 5th (worst 1 in 20)
+ * percentile, and the worst fall a 1-in-20 bad path has (95th percentile). sharpe: return per bump, a year (the
+ * Sharpe ratio), of the test and of the S&P 500. */
+export type StockTestRange = {
+  typicalYearlyPct: number;
+  badYearlyPct: number;
+  worst20YearlyPct: number;
+  worstDropPct: number;
+  sharpe: number;
+  sp500Sharpe: number;
+  paths: number;
+  blockSessions: number;
+};
+/** The same test with every trading cost doubled (costBps: the doubled cost). */
+export type StockTestDoubleCosts = { mix: StockTestMeasures; trades: number; costBps: number };
+/** Nearby settings: each number the customer set nudged 20% down and up, each a test of its own. mode grid: every
+ * combination of one or two settings (up to 3 x 3 with the pick in the middle); each: with three or more, each
+ * setting alone; none: nothing to nudge. A cell's values hold every nudged setting; skipped says why it didn't run
+ * (outside the allowed range, refused, out of time). keptPct: its yearly return as a percent of the pick's (null when
+ * the pick makes no money). verdict: solid when every neighbour keeps at least keepPct, fragile when one doesn't,
+ * no_gain when the pick makes no money, none when no neighbour ran. */
+export type StockTestNearby = {
+  mode: 'grid' | 'each' | 'none';
+  settings: { key: string; label: string; value: number }[];
+  pick: Record<string, number>;
+  cells: { values: Record<string, number>; yearlyPct: number | null; worstDropPct: number | null; keptPct: number | null; skipped: string | null }[];
+  verdict: 'solid' | 'fragile' | 'no_gain' | 'none';
+  keepPct: number;
 };
 /** Test it first (POST /stocks/tests {settings}, GET /stocks/tests/{id}): Your own stock mix's settings run on real
  * past prices, in about a minute. The same settings asked again within a day give the same test back. result is set

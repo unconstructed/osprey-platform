@@ -37,6 +37,19 @@ RESULT: dict[str, Any] = {
     "trades": 141, "costBps": 5.0,
 }
 
+# The power tools' extras (docs/power-user-tools.md), as engine-stocks adds them.
+EXTRAS: dict[str, Any] = {
+    "range": {"typicalYearlyPct": 6.1, "badYearlyPct": 1.2, "worst20YearlyPct": -0.4, "worstDropPct": 28.5,
+              "sharpe": 0.71, "sp500Sharpe": 0.82, "paths": 2000, "blockSessions": 20},
+    "doubleCosts": {"mix": {**RESULT["mix"], "endUsd": 16900.0, "yearlyPct": 7.01}, "trades": 141, "costBps": 10.0},
+    "nearby": {"mode": "grid", "settings": [{"key": "bandPct", "label": "Drift band", "value": 25}],
+               "pick": {"bandPct": 25}, "verdict": "solid", "keepPct": 70.0,
+               "cells": [{"values": {"bandPct": 20}, "yearlyPct": 7.1, "worstDropPct": 18.2, "keptPct": 96.5,
+                          "skipped": None},
+                         {"values": {"bandPct": 30}, "yearlyPct": None, "worstDropPct": None, "keptPct": None,
+                          "skipped": "out of time"}]},
+}
+
 
 def ask(user: TestClient, settings: dict[str, Any] | None = None) -> httpx.Response:
     return user.post("/api/stocks/tests", json={"settings": settings or SETTINGS})
@@ -95,10 +108,10 @@ def test_a_test_runs_on_the_engine_and_unlocks_the_start(env: Env, user: TestCli
     assert claim(env) is None  # one claim at a time: it is leased
     assert look(user, t["id"])["status"] == "running"
 
-    r = answer(env, t["id"], result=RESULT)
+    r = answer(env, t["id"], result=RESULT | EXTRAS)
     assert r.status_code == 200 and r.json() == {"ok": True}
     done = look(user, t["id"])
-    assert done["status"] == "done" and done["result"] == RESULT and done["error"] is None
+    assert done["status"] == "done" and done["result"] == RESULT | EXTRAS and done["error"] is None
     save_fixture("stock-test", done)
 
     assert answer(env, t["id"], error="Something else.").json() == {"ok": False}  # done stays done
@@ -165,6 +178,17 @@ def test_the_engines_error_is_shown_as_it_is(env: Env, user: TestClient) -> None
     assert answer(env, t["id"], error=text).json() == {"ok": True}
     got = look(user, t["id"])
     assert (got["status"], got["error"], got["result"]) == ("failed", text, None)
+
+
+def test_the_power_tools_extras_are_kept_and_an_older_answer_has_none(env: Env, user: TestClient) -> None:
+    t = asked(user)
+    assert claim(env) is not None
+    assert answer(env, t["id"], result=RESULT | {"nearby": {**EXTRAS["nearby"], "verdict": "lucky"}}).status_code == 422
+    assert answer(env, t["id"], result=RESULT | EXTRAS).json() == {"ok": True}
+    assert look(user, t["id"])["result"] == RESULT | EXTRAS
+    other = asked(user, OTHER)
+    assert claim(env) is not None and answer(env, other["id"], result=RESULT).json() == {"ok": True}
+    assert look(user, other["id"])["result"] == RESULT  # no nulls added for the extras an older engine leaves out
 
 
 def test_the_engines_answers_are_checked(env: Env, user: TestClient) -> None:
