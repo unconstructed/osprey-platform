@@ -109,11 +109,12 @@ def test_cost_per_trade_edges() -> None:
     assert colours(r)["cost"] == "grey"
 
 
-def test_nothing_is_judged_in_the_first_14_days() -> None:
+def test_it_is_judged_from_day_1_and_marked_early_before_day_14() -> None:
     bad = {"return_pct": -50.0, "fall_pct": 60.0, "trades": 40}
-    r = judge(band(), live(days=13.99, **bad), below_p1_before=10)
-    assert r["colour"] == "grey" and r["summary"].startswith("Too early") and not r["betterThanExpected"]
-    assert judge(band(), live(days=14.0, **bad))["colour"] == "red"
+    r = judge(band(), live(days=1.0, **bad), below_p1_before=10)
+    assert r["colour"] == "red" and r["summary"].endswith("(early: day 1, so less certain)")
+    r = judge(band(), live(days=14.0, **bad))
+    assert r["colour"] == "red" and "early" not in r["summary"]
 
 
 def test_the_band_day_follows_the_days_since_start() -> None:
@@ -189,10 +190,10 @@ def test_a_new_run_or_version_starts_again(env: Env) -> None:
     start = env.clock.now() - timedelta(days=20)
     status_post(env, 0, 8_500, started=start)
     assert run_check(env).below_p1_days == 1
-    # the engine restarted: a new run, too early to tell, the streak gone (same UTC day, judged again)
+    # the engine restarted: a new run, marked early, the streak gone (same UTC day, judged again)
     status_post(env, 2, 10_000)
     row = run_check(env)
-    assert row.colour == "grey" and row.below_p1_days == 0 and row.result["summary"].startswith("Too early")
+    assert row.below_p1_days == 0 and "(early: day" in row.result["summary"]
     # a new version with no band yet: grey, with the reason
     status_post(env, 30, 8_500, version="v2")
     row = run_check(env)
@@ -252,7 +253,7 @@ def test_the_admin_status_shows_the_check_the_live_line_and_the_band(env: Env) -
     run_check(env)
     [s] = env.client.get("/api/admin/drift", headers=ADMIN).json()["strategies"]
     assert s["slug"] == "steady-mix" and s["name"] == "Steady mix" and s["version"] == "v1"
-    assert s["check"]["colour"] == "grey" and s["check"]["checkedOn"] == env.clock.now().date().isoformat()
+    assert s["check"]["colour"] == "amber" and s["check"]["checkedOn"] == env.clock.now().date().isoformat()
     assert s["live"] == [{"day": 3, "returnPct": 1.0}, {"day": 4, "returnPct": 1.0}]  # the last value each day
     assert len(s["band"]["p5"]) == 60 and s["band"]["costPerTradePct"] == 0.3 and s["bands"] == ["v1"]
 
@@ -280,3 +281,10 @@ def test_a_dip_inside_a_day_is_not_a_fall(env: Env) -> None:
     with env.session() as s:
         row = s.get(drift.DriftCheck, "steady-mix")
         assert row is not None and colours(row.result)["fall"] == "green"
+
+
+def test_one_trade_is_always_allowed_for_in_the_first_days() -> None:
+    def t(trades: int) -> str:
+        return colours(judge(band(), live(days=2.0, trades=trades)))["trades"]
+
+    assert t(1) == "green" and t(2) == "green" and t(3) == "amber" and t(5) == "red"
