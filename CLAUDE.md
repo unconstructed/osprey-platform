@@ -42,7 +42,11 @@ osprey-platform/
 ├── docs/third-party-services.md  # every outside service and tool: what, how, why; and how the backend network talks
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
 ├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); Demo stocks, stock mixes, stock rules and recurring stock buys built
-└── services/           # later: API, trade router, risk engine, rules (Python), engine (Python)
+├── docs/alpha-spec.md  # the alpha's contract: screens, API, engine, strategies (the source of truth for what is built)
+├── docs/real-money-crypto.md  # the owner-only real-money crypto path and its caps
+├── services/           # Python: api (FastAPI), engine (one NautilusTrader process per strategy), strategies
+├── deploy/devbox/      # one command installs or updates the whole alpha on the AWS dev box
+└── infra/              # Terraform for AWS (dev box now; PROD.md for later)
 ```
 
 pnpm workspaces. Add a tool only when a task needs it.

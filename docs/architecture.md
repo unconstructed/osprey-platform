@@ -3,10 +3,11 @@
 The system in layers: what people use, where it runs, our services, the data, the outside services we call, and
 the blockchain.
 
-- **Last checked:** 2026-12-16 (real money for crypto, the owner only, built in seven parts and not set up on the box yet, so nothing has been sent to Base mainnet: the owner's real book behind the X-Osprey-Book: real header and the crypto switch; the API's Base mainnet reader and its 0x quote checks; its Privy client, Osprey's Privy policy and the check command; the swap engine; reconciliation, the hourly health check and every automated path on the real book; the app's REAL MONEY mode on the web; and last the owner's runbook ([real-money-crypto.md](real-money-crypto.md)), the nightly database copy on the box (`deploy/devbox/backup.sh`) and the drawing; before that real money for stocks, the owner only: the owner's own live Alpaca account, the switch and its two tables, the caps, and the app's REAL MONEY marks; before that the app's stock rule screens: Your stock rules on Strategies, Stocks, make one, Test it first, its page; before that stock rules checked once a day: engine-stocks decides them on daily closes and the API trades them; before that their runs, money and Test it first; before that the stock mixes: Osprey's five, Your own stock mix, Test it first and engine-stocks), against this repo's code (the testnet alpha: `docs/alpha-spec.md`, `apps/mobile`,
+- **Last checked:** 2026-12-16, after real money for crypto (the owner only; built, not set up on the box yet, so
+  nothing has been sent to Base mainnet). Checked against this repo's code (`docs/alpha-spec.md`, `apps/mobile`,
   `services/`, `compose.yaml`, `deploy/devbox/`) and the lab's plan (`unconstructed/osprey`, `docs/app/technical.md`
-  and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the plan wins for the real
-  product, `docs/alpha-spec.md` wins for the alpha, and this page gets fixed.
+  and `repos.md`, commit `a407f7b`). If they disagree, the plan wins for the real product, `docs/alpha-spec.md` wins
+  for the alpha, and this page gets fixed. Earlier checks follow the build order in `git log`.
 - **Every outside service**, what it does, how and why we use it, is listed in
   [third-party-services.md](third-party-services.md).
 - **Agents keep it current** (CLAUDE.md, rule 6; the `system-architect` agent checks it). See [Keeping this page current](#keeping-this-page-current).
