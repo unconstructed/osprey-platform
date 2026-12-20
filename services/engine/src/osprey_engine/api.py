@@ -61,9 +61,11 @@ def build_signals(
 def status_body(
     started_at: datetime, start_usd: float, value_usd: float, max_drawdown_pct: float, targets: Mapping[str, float],
     now: datetime,
+    fills: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The body of POST /internal/model-accounts/{slug} (spec section 12)."""
-    return {
+    """The body of POST /internal/model-accounts/{slug} (spec section 12). `fills`: the model account's trades since
+    start and the strategy version (`ModelAccountStrategy.fill_stats`), for the live vs backtest check."""
+    body: dict[str, Any] = {
         "startedAt": iso(started_at),
         "startUsd": round(start_usd, 2),
         "valueUsd": round(value_usd, 2),
@@ -71,6 +73,9 @@ def status_body(
         "targets": dict(targets),
         "at": iso(now),
     }
+    if fills is not None:
+        body.update(fills)
+    return body
 
 
 def _utcnow() -> datetime:
