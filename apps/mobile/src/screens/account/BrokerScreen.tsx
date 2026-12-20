@@ -4,10 +4,11 @@ import { StyleSheet, Text } from 'react-native';
 import * as api from '../../api/client';
 import { AFTER_BROKER_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
+import { Notice } from '../../components/StateView';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { isReal, ownPaperWords } from '../../lib/realMoney';
-import { closeSignIn, openSignIn } from '../../lib/signInSheet';
+import { closeSignIn, connectWithSignIn, openSignInWindow, type SignInOutcome } from '../../lib/signInSheet';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { marketText, stocksAreOff } from '../trade/stocks';
@@ -23,6 +24,7 @@ export function BrokerScreen() {
   const status = useApi('broker', api.getBrokerStatus, { pollMs: STATUS_POLL_MS });
   const { run, busy } = useRun();
   const [confirm, setConfirm] = useState(false);
+  const [outcome, setOutcome] = useState<SignInOutcome | null>(null);
   const off = stocksAreOff(account.error);
   const a = account.data;
   const s = status.data;
@@ -37,9 +39,13 @@ export function BrokerScreen() {
     if (seen === false && s.connected) closeSignIn();
   }
 
+  // Straight from the tap: on the web the sign-in window has to open before the request goes out.
   const connect = async () => {
-    const r = await run(api.startAlpacaConnect);
-    if (r) openSignIn(r.url);
+    setOutcome(null);
+    setOutcome(await connectWithSignIn(() => run(api.startAlpacaConnect)));
+  };
+  const continueToAlpaca = (url: string) => {
+    if (openSignInWindow(url)) setOutcome({ kind: 'opened' });
   };
   const disconnect = async () => {
     await run(api.disconnectAlpaca, { invalidates: AFTER_BROKER_CHANGE, success: words.disconnected });
@@ -95,6 +101,16 @@ export function BrokerScreen() {
                 Trade stocks in your own Alpaca paper account instead of Osprey&apos;s shared one. Alpaca&apos;s own page opens over the app: sign in there and pick a paper account.
               </Text>
               <Button label="Connect with Alpaca" variant="primary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
+              {outcome?.kind === 'link' ? (
+                <Notice
+                  tone="info"
+                  body="Your browser didn't open Alpaca's window. Continue to Alpaca to sign in there."
+                  action={{ label: 'Continue to Alpaca', onPress: () => continueToAlpaca(outcome.url) }}
+                  style={styles.gap16}
+                />
+              ) : outcome?.kind === 'failed' ? (
+                <Notice tone="error" body={outcome.message} action={{ label: 'Try again', onPress: () => void connect(), loading: busy }} style={styles.gap16} />
+              ) : null}
             </Card>
           )}
         </Section>
