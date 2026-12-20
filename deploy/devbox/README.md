@@ -191,7 +191,8 @@ small regulatory fees. *Not checked from here:* a real order with your live key 
 
 ## Real money for invited customers
 
-Customers you invite can trade **stocks with real money in their own live Alpaca account** (owner, 2026-12-20).
+Your customers can trade **stocks with real money in their own live Alpaca account** (owner, 2026-12-20): every
+customer who logs in, or only the ones you list.
 Alpaca is their broker and holds their money; Osprey only places their orders, within the same caps as yours (they
 can set lower ones). Crypto stays yours only. It stays off until all of this is done:
 
@@ -200,21 +201,23 @@ can set lower ones). Crypto stays yours only. It stays off until all of this is 
    `BROKER_TOKEN_KEY`).
 2. **Alpaca approves Osprey's OAuth app for live accounts.** In Alpaca's dashboard, open the OAuth app and ask for
    live access (Alpaca reviews it). Until then Alpaca's sign-in won't offer a live account.
-3. **Invite them.** Ask each customer for their Privy ID (Privy dashboard, **Users**, their row: `did:privy:...`).
-   Add one line to `/opt/osprey/.env` (`sudo nano /opt/osprey/.env`), the IDs separated by commas, then run the
+3. **Turn it on for customers.** Add one line to `/opt/osprey/.env` (`sudo nano /opt/osprey/.env`), then run the
    install command again:
 
    ```
-   REAL_MONEY_INVITED_DIDS=did:privy:...,did:privy:...
+   REAL_MONEY_INVITED_DIDS=all
    ```
 
-   Not your own ID: you keep your own path above.
+   `all` lets every customer who logs in connect their own account. To let in only some people instead, list their
+   Privy IDs (Privy dashboard, **Users**, their row: `did:privy:...`), separated by commas. Either way you keep your
+   own path above, never this one.
 4. **They connect and turn it on.** Through the tunnel (or the web app), logged in: Account, **Stock broker**,
    **Connect real-money account**, sign in at Alpaca and pick their live account (a paper one is refused). Then
    Account, **Real money (stocks)**, switch on, type REAL MONEY (and Face ID or a fingerprint on a phone that has
    one). The tunnel address must be on Privy's allowed domains and Alpaca's redirect list, as for paper.
 
-To take someone off, remove their ID and run the install again: their switch turns off and their real-money mixes,
+To turn it off for everyone, remove the line (or, with a list, remove someone's ID) and run the install again: their
+switch turns off and their real-money mixes,
 rules and recurring buys stop (nothing is sold; their shares stay in their Alpaca account). Disconnecting their
 account in the app does the same. *Not checked from here:* a real customer's live sign-in (the tests use a stand-in).
 

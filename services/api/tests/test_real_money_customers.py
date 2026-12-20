@@ -105,6 +105,26 @@ def test_the_invite_list_reads_only_privy_dids() -> None:
     assert realmoney.invited_dids() == {"did:privy:a", "did:privy:b", "did:privy:c"}
     set_settings(dataclasses.replace(get_settings(), real_money_invited_dids="did:privy:a nonsense did:privy:"))
     assert realmoney.invited_dids() == {"did:privy:a"}
+    assert not realmoney.everyone_invited() and not realmoney.invited("privy:did:privy:b")
+
+
+def test_all_invites_every_privy_user_but_never_the_owner_or_a_device(env: Env) -> None:
+    invite("ALL", real_money_privy_did=OWNER_DID)
+    assert realmoney.everyone_invited() and realmoney.invited_dids() == frozenset()
+    assert realmoney.invited("privy:" + ANN) and realmoney.invited("privy:" + BEN)
+    assert not realmoney.invited("privy:" + OWNER_DID)
+    for key in ("device:" + ANN, "real:" + ANN, "privy:", "privy:did:privy:", "privy:someone"):
+        assert not realmoney.invited(key)
+    ann = customer(env, ANN)  # nobody listed by name: Ann connects, turns on and trades in her own account
+    assert ann.get("/api/brokers/alpaca").json()["live"]["available"] is True
+    connect_live(env, ann)
+    ok(ann.post("/api/stocks/real-money", json=ON))
+    assert ok(buy(ann, 50, realMoney=True))["owner"] == "real"
+    assert [p[1] for p in live_of(env, "ann").placed] == ["SPY"]
+    assert error(buy(ann, 150, realMoney=True))[1] == "real_money_cap"  # the same caps
+
+    invite()  # nobody again: it reads as off at once (and is turned off for good at the next start, as below)
+    assert money(ann) == {"available": False}
 
 
 def test_an_invited_customer_connects_turns_on_and_trades_in_their_own_live_account(env: Env,

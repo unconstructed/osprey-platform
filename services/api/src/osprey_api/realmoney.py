@@ -7,7 +7,8 @@ money. Nobody has it unless the server's git-ignored .env says so; keys and toke
 
 - Who (`allowed`): the owner, the Privy user "privy:" + REAL_MONEY_PRIVY_DID, in the account of the owner's live key
   (ALPACA_LIVE_KEY_ID, ALPACA_LIVE_SECRET_KEY: `configured`); and each invited customer, a Privy user whose DID is in
-  REAL_MONEY_INVITED_DIDS, in their own live account connected with Alpaca's sign-in (connections.py; no key of theirs
+  REAL_MONEY_INVITED_DIDS, or every Privy user when it says `all` (owner, 2026-12-20: "I have to add every individual
+  customer?!"), in their own live account connected with Alpaca's sign-in (connections.py; no key of theirs
   on the server: `customers_configured`). The owner is never on the invite path. A device (Demo) user never is
   either. Every real-money route and every real-money broker lookup checks it, and each user's orders only ever go to
   their own live account (check_send).
@@ -97,17 +98,29 @@ def configured() -> bool:
             and owner_did() is not None and _caps_and_stocks())
 
 
+def _invite_words() -> list[str]:
+    return get_settings().real_money_invited_dids.replace(",", " ").split()
+
+
 def invited_dids() -> frozenset[str]:
     """REAL_MONEY_INVITED_DIDS: the Privy DIDs in it ("did:privy:..."), split at commas or spaces; anything else is
     left out."""
-    words = get_settings().real_money_invited_dids.replace(",", " ").split()
-    return frozenset(w for w in words if w.startswith(DID_PREFIX) and len(w) > len(DID_PREFIX))
+    return frozenset(w for w in _invite_words() if w.startswith(DID_PREFIX) and len(w) > len(DID_PREFIX))
+
+
+def everyone_invited() -> bool:
+    """REAL_MONEY_INVITED_DIDS says `all` (any case): every Privy user is invited, without a list."""
+    return any(w.lower() == "all" for w in _invite_words())
 
 
 def invited(user_key: str) -> bool:
-    """An invited customer: a Privy user whose DID is on the invite list. Never the owner (the owner's own key)."""
-    return (not is_owner(user_key) and user_key.startswith("privy:")
-            and user_key.removeprefix("privy:") in invited_dids())
+    """An invited customer: a Privy user whose DID is on the invite list, or any Privy user when the list says `all`.
+    Never the owner (the owner's own key), a device (Demo) user or the real crypto book."""
+    did = user_key.removeprefix("privy:")
+    if is_owner(user_key) or not user_key.startswith("privy:") or not (did.startswith(DID_PREFIX)
+                                                                         and len(did) > len(DID_PREFIX)):
+        return False
+    return everyone_invited() or did in invited_dids()
 
 
 def customers_configured() -> bool:

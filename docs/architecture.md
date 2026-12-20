@@ -442,7 +442,7 @@ sequenceDiagram
   participant DB as Postgres
   participant AL as Alpaca (live)
   A->>API: GET /brokers/alpaca, GET /stocks/real-money
-  API-->>A: for a Privy user on REAL_MONEY_INVITED_DIDS (server set up): live { available, connected }, and the switch, the caps and whether there is an account. Anyone else: live { available: false } and { available: false }
+  API-->>A: for a Privy user on REAL_MONEY_INVITED_DIDS, or any when it says all (server set up): live { available, connected }, and the switch, the caps and whether there is an account. Anyone else: live { available: false } and { available: false }
   C->>A: Account, Stock broker, Connect real-money account
   A->>API: POST /brokers/alpaca/live/connect
   API->>DB: a sign-in with a random state marked live (15 minutes)
@@ -462,7 +462,8 @@ sequenceDiagram
   API->>DB: stock_orders (owner "real", this user) and Activity
 ```
 
-- **Who:** a Privy user whose DID is in `REAL_MONEY_INVITED_DIDS` (comma-separated, only in `/opt/osprey/.env`), on
+- **Who:** every Privy user when `REAL_MONEY_INVITED_DIDS` is `all` (owner, 2026-12-20), or a Privy user whose DID is
+  in it (comma-separated; only in `/opt/osprey/.env`), on
   a server with real money set up (the caps, Osprey's paper key for prices, the OAuth app and `BROKER_TOKEN_KEY`). A
   device (Demo) user never is. Taken off the list, a customer's switch is turned off at the next start, their
   real-money runs stop (nothing is sold), and a sign-in that comes back later is refused.
