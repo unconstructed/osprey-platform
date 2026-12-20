@@ -595,7 +595,8 @@ def add_extras(result: dict[str, Any], plan: Plan, values: Sequence[float],
     (the same test with every trading cost doubled) and `nearby` (the settings nudged 20% each way, each a test of
     its own on the same sessions, until EXTRAS_BUDGET_S is spent)."""
     started = time.monotonic()
-    days, years = plan.sessions, result["years"]
+    days = plan.sessions
+    years = (days[-1] - days[0]).days / 365.25  # as result_of, unrounded: the "years" field is for display
     result["range"] = testextras.outcome_range(values, sp500_values(plan, start_usd), years)
     v2, t2 = run(replace(plan, cost_mult=DOUBLE))
     result["doubleCosts"] = {"mix": _measures(days, v2, years), "trades": t2, "costBps": FEE_BPS * DOUBLE}

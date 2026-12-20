@@ -175,3 +175,13 @@ def test_a_nudged_rule_the_settings_refuse_is_skipped() -> None:
     full = stocktest.stock_rules.validate(r)
     assert isinstance(stocktest._rule_check(full, {"maxPctOfCash": 40}), str)
     assert isinstance(stocktest._rule_check(full, {"maxPctOfCash": 60}), dict)
+
+
+def test_the_extras_annualise_over_the_exact_span_not_the_rounded_one() -> None:
+    """A rising SPY over about four years: at double costs the mix can't do better than at normal costs, which a
+    rounded span could make it seem to."""
+    spy = series(RISING, lambda i: 100 + i * 0.05)
+    result = stocktest.run_test(ALL_SPY, {"SPY": spy}, END)
+    assert result["years"] != (RISING[-1] - stocktest.prepare(ALL_SPY, {"SPY": spy}, END).sessions[0]).days / 365.25
+    assert result["doubleCosts"]["mix"]["endUsd"] < result["mix"]["endUsd"]
+    assert result["doubleCosts"]["mix"]["yearlyPct"] <= result["mix"]["yearlyPct"]
