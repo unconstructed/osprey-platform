@@ -65,7 +65,63 @@
       }
     ],
     "trades": 141,
-    "costBps": 5.0
+    "costBps": 5.0,
+    "range": {
+      "typicalYearlyPct": 6.1,
+      "badYearlyPct": 1.2,
+      "worst20YearlyPct": -0.4,
+      "worstDropPct": 28.5,
+      "sharpe": 0.71,
+      "sp500Sharpe": 0.82,
+      "paths": 2000,
+      "blockSessions": 20
+    },
+    "doubleCosts": {
+      "mix": {
+        "endUsd": 16900.0,
+        "yearlyPct": 7.01,
+        "worstDropPct": 17.9,
+        "worstDropFrom": "2020-02-19",
+        "worstDropTo": "2020-03-23"
+      },
+      "trades": 141,
+      "costBps": 10.0
+    },
+    "nearby": {
+      "mode": "grid",
+      "settings": [
+        {
+          "key": "bandPct",
+          "label": "Drift band",
+          "value": 25.0
+        }
+      ],
+      "pick": {
+        "bandPct": 25.0
+      },
+      "cells": [
+        {
+          "values": {
+            "bandPct": 20.0
+          },
+          "yearlyPct": 7.1,
+          "worstDropPct": 18.2,
+          "keptPct": 96.5,
+          "skipped": null
+        },
+        {
+          "values": {
+            "bandPct": 30.0
+          },
+          "yearlyPct": null,
+          "worstDropPct": null,
+          "keptPct": null,
+          "skipped": "out of time"
+        }
+      ],
+      "verdict": "solid",
+      "keepPct": 70.0
+    }
   },
   "error": null
 }

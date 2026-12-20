@@ -3,7 +3,7 @@
 The system in layers: what people use, where it runs, our services, the data, the outside services we call, and
 the blockchain.
 
-- **Last checked:** 2026-12-16 (real money for crypto, the owner only, built in seven parts and not set up on the box yet, so nothing has been sent to Base mainnet: the owner's real book behind the X-Osprey-Book: real header and the crypto switch; the API's Base mainnet reader and its 0x quote checks; its Privy client, Osprey's Privy policy and the check command; the swap engine; reconciliation, the hourly health check and every automated path on the real book; the app's REAL MONEY mode on the web; and last the owner's runbook ([real-money-crypto.md](real-money-crypto.md)), the nightly database copy on the box (`deploy/devbox/backup.sh`) and the drawing; before that real money for stocks, the owner only: the owner's own live Alpaca account, the switch and its two tables, the caps, and the app's REAL MONEY marks; before that the app's stock rule screens: Your stock rules on Strategies, Stocks, make one, Test it first, its page; before that stock rules checked once a day: engine-stocks decides them on daily closes and the API trades them; before that their runs, money and Test it first; before that the stock mixes: Osprey's five, Your own stock mix, Test it first and engine-stocks), against this repo's code (the testnet alpha: `docs/alpha-spec.md`, `apps/mobile`,
+- **Last checked:** 2026-12-20 (the power tools on Test it first: the range of outcomes, the doubled-cost run and the nearby settings, computed by engine-stocks in the same test; before that real money for crypto, the owner only, built in seven parts and not set up on the box yet, so nothing has been sent to Base mainnet: the owner's real book behind the X-Osprey-Book: real header and the crypto switch; the API's Base mainnet reader and its 0x quote checks; its Privy client, Osprey's Privy policy and the check command; the swap engine; reconciliation, the hourly health check and every automated path on the real book; the app's REAL MONEY mode on the web; and last the owner's runbook ([real-money-crypto.md](real-money-crypto.md)), the nightly database copy on the box (`deploy/devbox/backup.sh`) and the drawing; before that real money for stocks, the owner only: the owner's own live Alpaca account, the switch and its two tables, the caps, and the app's REAL MONEY marks; before that the app's stock rule screens: Your stock rules on Strategies, Stocks, make one, Test it first, its page; before that stock rules checked once a day: engine-stocks decides them on daily closes and the API trades them; before that their runs, money and Test it first; before that the stock mixes: Osprey's five, Your own stock mix, Test it first and engine-stocks), against this repo's code (the testnet alpha: `docs/alpha-spec.md`, `apps/mobile`,
   `services/`, `compose.yaml`, `deploy/devbox/`) and the lab's plan (`unconstructed/osprey`, `docs/app/technical.md`
   and `repos.md`, commit `a407f7b`). The plan has the full design; if they disagree, the plan wins for the real
   product, `docs/alpha-spec.md` wins for the alpha, and this page gets fixed.
@@ -257,18 +257,22 @@ sequenceDiagram
   N->>API: daily bars: the holdings (a rule's stocks), SPY (and BIL with gain protection), about 11 years
   API->>AL: daily bars (SIP feed, free when over 15 minutes old, from 2016, or IEX if refused, Osprey's key), fetched once a New York day, kept in memory
   N->>N: a Nautilus BacktestEngine in its worker thread: decide() after each close, trades at the next open, 0.05% costs (0.01% for SPY, QQQ and DIA), 10,000 USD at the start (a rule: its money, or 10,000 USD of the shares it watches), the S&P 500 beside it
-  N->>API: the result (up to 10 years: end value, yearly return, worst drop, weekly points, trades), or why it couldn't run
+  N->>N: the power tools, in the same job: the range of outcomes (2,000 block-resampled paths, fixed seed), the test again with every cost doubled, and each setting nudged 20% down and up (a grid for one or two settings, each alone for more; one minute at most)
+  N->>API: the result (up to 10 years: end value, yearly return, worst drop, weekly points, trades; the range, the doubled-cost result and the nearby settings), or why it couldn't run
   API->>DB: done, or failed (a test not back after two tries, or within 10 minutes, fails too)
   loop every 2.5 seconds while it runs
     A->>API: the test
   end
-  A-->>U: a chart against the S&P 500, said to be hypothetical, and Start this mix
+  A-->>U: a chart against the S&P 500, said to be hypothetical, a Deeper look (the range, "what if trading costs twice as much?", nearby settings), and Start this mix
   U->>A: Start: the amount, the mode, the loss limit
   A->>API: start Your own stock mix with the same settings and the test's ID (a rule: POST /stocks/rules)
   API->>DB: stock_subscriptions: the run (a rule: mix "rule:<template>", its settings fixed, its money kept from free stock cash under the account's lock)
 ```
 
-The start needs a finished test (done or failed) of exactly those settings: a data gap never blocks a customer. The
+The start needs a finished test (done or failed) of exactly those settings: a data gap never blocks a customer.
+The power tools (`services/engine/src/osprey_engine/testextras.py`, docs/power-user-tools.md) add nothing new to
+the system: engine-stocks computes them inside the same test, the API stores them in the same stock_tests row, and
+a test run before they shipped simply has none. The
 five Osprey mixes have no Test it first and show no history figure until the lab's study (S3) gives them one.
 
 A **stock rule** (Buy the dip, Price drop, Buy at a price, Take profit, Trailing stop; `stockrules.py`) is a run in

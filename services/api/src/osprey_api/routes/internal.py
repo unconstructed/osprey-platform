@@ -224,6 +224,49 @@ class StockTestShort(_Strict):
     since: date
 
 
+class StockTestRange(_Strict):
+    """The range of outcomes (engine testextras.outcome_range): yearly returns at the 50th, 10th and 5th percentile of
+    the resampled paths, and the 95th percentile of their worst falls."""
+
+    typicalYearlyPct: float
+    badYearlyPct: float
+    worst20YearlyPct: float
+    worstDropPct: float = Field(ge=0, le=100)
+    sharpe: float
+    sp500Sharpe: float
+    paths: int = Field(ge=1)
+    blockSessions: int = Field(ge=1)
+
+
+class StockTestDoubleCosts(_Strict):
+    mix: StockTestMeasures
+    trades: int = Field(ge=0)
+    costBps: float = Field(ge=0)
+
+
+class StockTestNearbySetting(_Strict):
+    key: str = Field(min_length=1, max_length=40)
+    label: str = Field(min_length=1, max_length=80)
+    value: float
+
+
+class StockTestNearbyCell(_Strict):
+    values: dict[str, float] = Field(max_length=10)
+    yearlyPct: float | None
+    worstDropPct: float | None = Field(ge=0, le=100)
+    keptPct: float | None
+    skipped: str | None = Field(max_length=200)
+
+
+class StockTestNearby(_Strict):
+    mode: Literal["grid", "each", "none"]
+    settings: list[StockTestNearbySetting] = Field(max_length=10)
+    pick: dict[str, float] = Field(max_length=10)
+    cells: list[StockTestNearbyCell] = Field(max_length=40)
+    verdict: Literal["solid", "fragile", "no_gain", "none"]
+    keepPct: float = Field(ge=0, le=100)
+
+
 class StockTestResultBody(_Strict):
     """StockTestResult in packages/shared/src/api.ts. Dates are New York session dates (YYYY-MM-DD)."""
 
@@ -237,6 +280,9 @@ class StockTestResultBody(_Strict):
     shortHistory: list[StockTestShort] = Field(max_length=40)
     trades: int = Field(ge=0)
     costBps: float = Field(ge=0)
+    range: StockTestRange | None = None  # the power tools (docs/power-user-tools.md); left out by older engines
+    doubleCosts: StockTestDoubleCosts | None = None
+    nearby: StockTestNearby | None = None
 
 
 class StockTestAnswer(_Strict):
@@ -257,5 +303,5 @@ def post_test(test_id: str, body: StockTestAnswer, db: Db) -> dict[str, bool]:
     """A claimed test's result, or its error. ok false: the test was never claimed or is already done."""
     if (body.result is None) == (body.error is None):
         raise bad_request("bad_answer", "Send the test's result or its error, not both.")
-    result = body.result.model_dump(mode="json", by_alias=True) if body.result is not None else None
+    result = body.result.model_dump(mode="json", by_alias=True, exclude_unset=True) if body.result is not None else None
     return {"ok": stocktests.finish(db, test_id, get_clock().now(), result=result, error=body.error)}

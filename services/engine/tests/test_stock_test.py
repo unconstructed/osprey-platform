@@ -218,7 +218,8 @@ def test_runs_in_a_worker_thread_while_a_live_node_ticks() -> None:
 
 # ------------------------------------------------------------------------------------------- stock rules
 
-KEYS = {"from", "to", "years", "startUsd", "mix", "sp500", "points", "shortHistory", "trades", "costBps"}
+KEYS = {"from", "to", "years", "startUsd", "mix", "sp500", "points", "shortHistory", "trades", "costBps", "range",
+        "doubleCosts", "nearby"}
 RISING = weekdays(date(2023, 1, 2), END)  # about four years: under 10, so the test starts at the first price
 
 
