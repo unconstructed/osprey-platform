@@ -8,7 +8,7 @@ import type {
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
-  RealMoneyStatus, RealMoneyUnavailable, RealCryptoStatus, RealTradeResponse,
+  RealMoneyStatus, RealMoneyUnavailable, RealCryptoStatus, RealTradeResponse, LiveBroker,
 } from './api';
 import account from '../fixtures/api/account.json';
 import activity from '../fixtures/api/activity.json';
@@ -35,6 +35,7 @@ import subscriptions from '../fixtures/api/subscriptions.json';
 import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
 import broker from '../fixtures/api/broker.json';
+import brokerLive from '../fixtures/api/broker-live.json';
 import stockAccount from '../fixtures/api/stock-account.json';
 import stockLevels from '../fixtures/api/stock-levels.json';
 import stockMarket from '../fixtures/api/stock-market.json';
@@ -54,6 +55,7 @@ import stockRule from '../fixtures/api/stock-rule.json';
 import stockRuleTest from '../fixtures/api/stock-rule-test.json';
 import realMoney from '../fixtures/api/real-money.json';
 import realMoneyUnavailable from '../fixtures/api/real-money-unavailable.json';
+import realMoneyOwnCaps from '../fixtures/api/real-money-own-caps.json';
 import stockAccountReal from '../fixtures/api/stock-account-real.json';
 import meReal from '../fixtures/api/me-real.json';
 import realCrypto from '../fixtures/api/real-crypto.json';
@@ -134,6 +136,9 @@ stockSearch satisfies Wide<StockQuote[]>;
 true satisfies NoExtra<typeof stockSearch, StockQuote[]>;
 broker satisfies Wide<BrokerStatus>;
 true satisfies NoExtra<typeof broker, BrokerStatus>;
+brokerLive satisfies Wide<BrokerStatus>;
+// LiveBroker is a union, whose keyof is only the shared `available`: check the connected side by itself.
+true satisfies NoExtra<typeof brokerLive, Omit<BrokerStatus, 'live'> & { live: Extract<LiveBroker, { available: true }> }>;
 stockLevels satisfies Wide<StockLevels>;
 true satisfies NoExtra<typeof stockLevels, StockLevels>;
 stockProfile satisfies Wide<StockProfile>;
@@ -162,6 +167,8 @@ stockRecurring satisfies Wide<StockRecurringBuy[]>;
 true satisfies NoExtra<typeof stockRecurring, StockRecurringBuy[]>;
 realMoney satisfies Wide<RealMoneyStatus>;
 true satisfies NoExtra<typeof realMoney, RealMoneyStatus>;
+realMoneyOwnCaps satisfies Wide<RealMoneyStatus>;
+true satisfies NoExtra<typeof realMoneyOwnCaps, RealMoneyStatus>;
 realMoneyUnavailable satisfies Wide<RealMoneyUnavailable>;
 true satisfies NoExtra<typeof realMoneyUnavailable, RealMoneyUnavailable>;
 stockAccountReal satisfies Wide<StockAccount>;

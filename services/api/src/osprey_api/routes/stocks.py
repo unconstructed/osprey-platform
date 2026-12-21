@@ -1,6 +1,6 @@
 """Stocks in Demo (stocks.py): the market's hours, search, quotes, a stock's price history, the stock account, and
-orders; and the owner's real-money switch (realmoney.py). Every answer is 503 stocks_off while the server has no Alpaca
-key, except GET /stocks/real-money."""
+orders; and the real-money switch and caps (realmoney.py: the owner and invited customers). Every answer is 503
+stocks_off while the server has no Alpaca key, except GET /stocks/real-money."""
 
 import logging
 from typing import Any, Literal
@@ -110,7 +110,7 @@ def place(body: OrderBody, db: Db, user: CurrentUser) -> dict[str, Any]:
 
 @router.get("/stocks/real-money")
 def real_money(db: Db, user: CurrentUser) -> dict[str, Any]:
-    """The owner's real-money switch for stocks. Anyone else: {available: false}, nothing more."""
+    """Your real-money switch and caps for stocks. Anyone who can't use real money: {available: false}, nothing more."""
     out = realmoney.status_json(db, user, get_clock().now())
     db.commit()  # the user row, on a first call
     return out
@@ -123,12 +123,27 @@ class RealMoneyBody(BaseModel):
 
 @router.post("/stocks/real-money")
 def switch_real_money(body: RealMoneyBody, request: Request, db: Db, user: CurrentUser) -> dict[str, Any]:
-    """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone but the owner: 404. On only through
-    the port forward (auth.from_outside); off from anywhere."""
+    """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone who can't use real money: 404. The
+    owner's (the server's own live key) on only through the port forward (auth.from_outside); off from anywhere. An
+    invited customer's own live account works through the tunnel, like the rest of their account."""
     if body.on and realmoney.is_owner(user.key) and from_outside(request):
         raise LOCAL_ONLY
     now = get_clock().now()
     realmoney.switch(db, user, body.on, body.confirm, now)
+    return realmoney.status_json(db, user, now)
+
+
+class RealMoneyCapsBody(BaseModel):
+    maxTradeUsd: float | None = Field(default=None, gt=0, le=MAX_AMOUNT_USD)  # None: the server's
+    maxTotalUsd: float | None = Field(default=None, gt=0, le=MAX_AMOUNT_USD)
+
+
+@router.post("/stocks/real-money/caps")
+def real_money_caps(body: RealMoneyCapsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
+    """Your own caps for real money, never above the server's. Anyone who can't use real money: 404."""
+    now = get_clock().now()
+    realmoney.set_caps(db, user, None if body.maxTradeUsd is None else to_cents(body.maxTradeUsd),
+                       None if body.maxTotalUsd is None else to_cents(body.maxTotalUsd), now)
     return realmoney.status_json(db, user, now)
 
 

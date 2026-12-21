@@ -18,6 +18,7 @@ import type {
   Coins,
   RealCryptoStatus,
   RealMoney,
+  RealMoneyCapsRequest,
   RealMoneyRequest,
   RealMoneyStatus,
   RealTradeResponse,
@@ -322,10 +323,17 @@ export const getBrokerStatus = () => request<BrokerStatus>('GET', '/brokers/alpa
 /** Where to send you: Alpaca's own sign-in page (paper accounts). Alpaca brings you back to the server. */
 export const startAlpacaConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/connect');
 export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/alpaca');
-/** Real money for stocks: the owner only (anyone else gets { available: false } and nothing more). */
+/** Invited customers: where to send you to connect your own real-money (live) Alpaca account. 404 if not invited. */
+export const startAlpacaLiveConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/live/connect');
+/** Forgets your real-money Alpaca account, and turns real money off first. */
+export const disconnectAlpacaLive = () => request<BrokerStatus>('DELETE', '/brokers/alpaca/live');
+/** Real money for stocks: the owner and invited customers (anyone else gets { available: false } and nothing more). */
 export const getRealMoney = () => request<RealMoney>('GET', '/stocks/real-money');
 /** Turns it on (confirm must be exactly "REAL MONEY") or off. Off stops the real-money mixes, rules and recurring buys. */
 export const setRealMoney = (body: RealMoneyRequest) => request<RealMoneyStatus>('POST', '/stocks/real-money', body);
+/** Your own caps, at most the server's; a cap left out or null goes back to the server's. */
+export const setRealMoneyCaps = (body: RealMoneyCapsRequest) =>
+  request<RealMoneyStatus>('POST', '/stocks/real-money/caps', body);
 /** Real money for crypto: on the real book its switch, caps, wallet and swaps; elsewhere { allowed, crypto: null }. */
 export const getRealCrypto = () => request<RealCryptoStatus>('GET', '/real-money');
 /** Turns real money for crypto on (confirm exactly "REAL MONEY"; the server checks the wallet and Osprey's key) or off. */

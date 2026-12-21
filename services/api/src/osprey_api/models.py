@@ -115,7 +115,8 @@ class StockOrder(Base):
     """A stock order sent to a broker (docs/stocks-plan.md). The broker's record wins: status and fill are copied from
     it (stocks.sync_orders). `id` is the broker's client order id, so a retry never trades twice. `owner` is whose
     broker account: "osprey" (the shared Demo paper account), "own" (the customer's connected paper account) or "real"
-    (the owner's real-money account, realmoney.py)."""
+    (the user's real-money account, realmoney.py: the owner's by the server's key, an invited customer's own live
+    account by its connection)."""
 
     __tablename__ = "stock_orders"
     __table_args__ = (Index("ix_stock_orders_user_at", "user_key", "at"),)
@@ -160,6 +161,17 @@ class BrokerSignIn(Base):
     state: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_key: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class LiveBrokerConnection(Base):
+    """An invited customer's own LIVE (real-money) Alpaca account, connected with Alpaca's sign-in set to live
+    (connections.py; owner, 2026-12-20). Beside the paper connection, never instead of it. The token is encrypted and
+    never leaves the server. Disconnecting deletes the row and turns real money off."""
+
+    __tablename__ = "live_broker_connections"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    token_enc: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class TradeIntentRecord(Base):
@@ -513,13 +525,24 @@ class StockRecurringBuy(Base):
 
 
 class RealMoneySwitch(Base):
-    """Real money for stocks (realmoney.py): the owner's own switch, kept on the server. Only the allowlisted owner
-    ever has a row. While `is_on`, the owner's new stock orders, mixes, rules and recurring buys use the real-money
-    account (owner "real")."""
+    """Real money for stocks (realmoney.py): a user's own switch, kept on the server. Only the owner and invited
+    customers (realmoney.allowed) ever have a row. While `is_on`, their new stock orders, mixes, rules and recurring
+    buys use their real-money account (owner "real")."""
 
     __tablename__ = "real_money_switches"
     user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
     is_on: Mapped[bool] = mapped_column(default=False)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class RealMoneyCaps(Base):
+    """A user's own lower caps for real money in stocks (realmoney.caps_cents): None keeps the server's. Never above
+    the server's REAL_MONEY_MAX_TRADE_USD and REAL_MONEY_MAX_TOTAL_USD."""
+
+    __tablename__ = "real_money_caps"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    max_trade_cents: Mapped[int | None] = mapped_column(Cents, default=None)
+    max_total_cents: Mapped[int | None] = mapped_column(Cents, default=None)
     changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

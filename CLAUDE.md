@@ -11,12 +11,15 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
    tokens or run longer than about 15 minutes, give a rough token estimate and wait for an OK. Do small things
    directly. Read only the files you need.
 3. **Test money only for now.** Base Sepolia (testnet) only. No real funds, no mainnet transactions, and nothing
-   that costs money (AWS, paid plans, paid APIs) without the owner's OK first. Two exceptions, both owner only and
-   capped: the owner's own real-money Alpaca stock account (owner, 2026-12-16; `REAL_MONEY_MAX_*`), and real-money
-   crypto on Base mainnet from the owner's own Privy wallet, signed by Osprey's key within its caps and a Privy
-   policy, on free plans only (owner, 2026-12-16: "I want real money in crypto as wel", "We want to get to production
-   ready so do what gets us there no shortcuts"; this sentence: "Yes to all"; `REAL_MONEY_CRYPTO_*`,
-   `docs/real-money-crypto.md`). Everything else stays test money.
+   that costs money (AWS, paid plans, paid APIs) without the owner's OK first. Three exceptions, all capped: the
+   owner's own real-money Alpaca stock account (owner, 2026-12-16; `REAL_MONEY_MAX_*`); invited customers' own
+   real-money Alpaca stock accounts, connected with Alpaca's sign-in, for the Privy users on `REAL_MONEY_INVITED_DIDS`
+   (`all`: everyone who logs in), within the same caps or their own lower ones (owner, 2026-12-20: "I can change my own rule. Customers will need to
+   trade real money soon anyway."; `docs/stocks-plan.md` decision 25); and real-money crypto on Base mainnet from the
+   owner's own Privy wallet, owner only, signed by Osprey's key within its caps and a Privy policy, on free plans only
+   (owner, 2026-12-16: "I want real money in crypto as wel", "We want to get to production ready so do what gets us
+   there no shortcuts"; this sentence: "Yes to all"; `REAL_MONEY_CRYPTO_*`, `docs/real-money-crypto.md`). Everything
+   else stays test money.
 4. **No secrets in code, chat or logs.** Public config (for example the Privy App ID) goes in app config or
    `.env.example`; real secrets (the Privy App Secret, keys) go in a git-ignored `.env` or a secure store, and the
    mobile app never holds one.

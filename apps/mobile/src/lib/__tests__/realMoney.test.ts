@@ -5,6 +5,7 @@ import realCryptoFixture from '../../../../../packages/shared/fixtures/api/real-
 import reconciledFixture from '../../../../../packages/shared/fixtures/api/real-crypto-reconciled.json';
 import unavailableFixture from '../../../../../packages/shared/fixtures/api/real-money-unavailable.json';
 import offBookFixture from '../../../../../packages/shared/fixtures/api/real-crypto-off-book.json';
+import ownCapsFixture from '../../../../../packages/shared/fixtures/api/real-money-own-caps.json';
 import {
   accountWords,
   fillCash,
@@ -13,6 +14,8 @@ import {
   reviewKey,
   unclearAnswer,
   capDollars,
+  capField,
+  capsNote,
   capsText,
   coinsText,
   cryptoCapLines,
@@ -28,6 +31,7 @@ import {
   ownPaperWords,
   realCapProblem,
   realMoneyFor,
+  readCap,
   realOrderLine,
   resetStocksText,
   sellLegsText,
@@ -41,7 +45,16 @@ import {
   usedValue,
 } from '../realMoney';
 
-const on: RealMoneyStatus = { available: true, on: true, maxTradeUsd: 100, maxTotalUsd: 500, usedUsd: 450 };
+const on: RealMoneyStatus = {
+  available: true,
+  on: true,
+  account: true,
+  maxTradeUsd: 100,
+  maxTotalUsd: 500,
+  limitTradeUsd: 100,
+  limitTotalUsd: 500,
+  usedUsd: 450,
+};
 
 describe('who sees real money', () => {
   it('shows it only when the server says it is available', () => {
@@ -82,6 +95,34 @@ describe('turning it on', () => {
     expect(usedValue(on)).toBe('$450');
     expect(usedValue({ ...on, usedUsd: null })).toBe("Can't read it now");
     expect(usedValue({ ...on, on: false, usedUsd: null })).toBeNull();
+  });
+});
+
+describe('your own caps', () => {
+  it('says the most Osprey allows, and when yours are lower', () => {
+    expect(capsNote(on)).toMatch(/^Osprey allows at most \$100 a trade and \$500 in stocks\. In stocks:/);
+    const own = ownCapsFixture as RealMoneyStatus;
+    expect(capsNote(own)).toMatch(/^Osprey allows at most \$100 a trade and \$500 in stocks; you set yours lower\./);
+    expect(capsText(own)).toBe('Up to $20 a trade and $50 in stocks.');
+  });
+
+  it('reads a typed cap: dollars above 0, at most Osprey’s, empty for Osprey’s own', () => {
+    expect(readCap('', 100, 'a trade')).toEqual({ usd: null, problem: null });
+    expect(readCap('  ', 100, 'a trade')).toEqual({ usd: null, problem: null });
+    expect(readCap('50', 100, 'a trade')).toEqual({ usd: 50, problem: null });
+    expect(readCap('$1,000.505', 5000, 'in stocks')).toEqual({ usd: 1000.51, problem: null });
+    expect(readCap('100', 100, 'a trade')).toEqual({ usd: 100, problem: null });
+    expect(readCap('100.01', 100, 'a trade')).toEqual({ usd: null, problem: 'The most you can set is $100 a trade.' });
+    expect(readCap('600', 500, 'in stocks')).toEqual({ usd: null, problem: 'The most you can set is $500 in stocks.' });
+    for (const bad of ['0', '-5', 'abc', '1e3', '0.001', '5.', 'NaN']) {
+      expect(readCap(bad, 100, 'a trade').problem).toBe('Type an amount in dollars, like 50.');
+    }
+  });
+
+  it('shows a cap to edit, empty while it is Osprey’s own', () => {
+    expect(capField(100, 100)).toBe('');
+    expect(capField(20, 100)).toBe('20');
+    expect(capField(612.5, 1000)).toBe('612.5');
   });
 });
 

@@ -143,7 +143,7 @@ def create(session: Session, user: User, now: datetime, *, symbol: str, cents: i
         return _save_new(session, user, now, symbol, cents, every, weekday, mode, real)
     with accounts.account_lock(stocks.lock_key(stocks.cache_key(realmoney.OWNER, user.key))):
         stocks.broker_at(session, realmoney.OWNER, user.key)  # again, under the lock: real money may have just gone off
-        realmoney.check_trade_cap(cents)  # else every run would be refused
+        realmoney.check_trade_cap(session, user.key, cents)  # else every run would be refused
         return _save_new(session, user, now, symbol, cents, every, weekday, mode, real)
 
 
@@ -168,7 +168,7 @@ def update(session: Session, user: User, rb: StockRecurringBuy, now: datetime,
     if status not in LIVE:
         raise bad_request("bad_status", "A recurring buy can be active or paused.")
     if status == "active" and realmoney.recurring_is_real(session, rb.id):
-        realmoney.check_trade_cap(changes.get("cents", rb.usd_cents))
+        realmoney.check_trade_cap(session, user.key, changes.get("cents", rb.usd_cents))
     every = changes.get("every", rb.every)
     symbol, weekday = _validate(session, user, now, changes.get("symbol", rb.symbol),
                                 changes.get("cents", rb.usd_cents), every, changes.get("weekday", rb.weekday),

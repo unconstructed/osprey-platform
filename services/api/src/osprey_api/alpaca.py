@@ -2,12 +2,13 @@
 
 Paper by default: AlpacaBroker (Osprey's shared Demo account and every customer's own connected account) is fixed to
 paper-api.alpaca.markets and refuses any other trading address, so none of its orders can reach a real-money account
-(CLAUDE.md, rule 3). The one exception is AlpacaLiveBroker, a separate class for the owner's own real-money account
-(owner, 2026-12-16; realmoney.py): it is made only from the owner's live key (ALPACA_LIVE_KEY_ID), is the only thing
-that uses the live trading address api.alpaca.markets, and is reached only for stock account owner "real" and the one
-allowlisted user. Market data stays on Osprey's paper key (AlpacaMarket). Keys come from the environment (config.py)
-and travel only in request headers; they are never logged or put in an error message. Tests use a fake
-(tests/fakes.py) or an httpx mock transport; no network.
+(CLAUDE.md, rule 3). The one exception is AlpacaLiveBroker, a separate class for real-money accounts (realmoney.py):
+the owner's, made only from the owner's live key (ALPACA_LIVE_KEY_ID; owner, 2026-12-16), and an invited customer's
+own, made only from their own live sign-in's token (owner, 2026-12-20). It is the only thing that uses the live trading
+address api.alpaca.markets, and is reached only for stock account owner "real" and that one user. Market data stays
+on Osprey's paper key (AlpacaMarket). Keys and tokens come from the environment (config.py) or a sign-in, and travel
+only in request headers; they are never logged or put in an error message. Tests use a fake (tests/fakes.py) or an
+httpx mock transport; no network.
 """
 
 import logging
@@ -43,7 +44,8 @@ FEED = "iex"  # the free feed: live prices and charts
 # years. If Alpaca refuses SIP for this key, IEX is asked instead.
 HISTORY_FEED = "sip"
 # Alpaca's sign-in for outside apps (OAuth, "Alpaca Connect"). The token is asked of api.alpaca.markets (the only host
-# with /oauth/token); env=paper makes the customer pick a paper account, and orders still go only to PAPER_URL.
+# with /oauth/token); env=paper makes the customer pick a paper account, and its orders go only to PAPER_URL. An
+# invited customer's real-money sign-in asks env=live, and its orders go only to LIVE_URL (AlpacaOAuth.live_broker).
 AUTHORIZE_URL = "https://app.alpaca.markets/oauth/authorize"
 TOKEN_URL = "https://api.alpaca.markets/oauth/token"
 SCOPE = "account:write trading"
@@ -145,11 +147,13 @@ class AlpacaBroker(_AlpacaAccount):
 
 
 class AlpacaLiveBroker(_AlpacaAccount):
-    """The owner's own real-money Alpaca account (realmoney.py): api.alpaca.markets, with the owner's live key. Made
-    only in main.create_app from ALPACA_LIVE_KEY_ID and ALPACA_LIVE_SECRET_KEY; never for anyone else's orders."""
+    """A real-money Alpaca account (realmoney.py): api.alpaca.markets. The owner's is made only in main.create_app
+    from ALPACA_LIVE_KEY_ID and ALPACA_LIVE_SECRET_KEY; an invited customer's only from their own live sign-in's token
+    (AlpacaOAuth.live_broker). Each only ever gets its own user's orders (realmoney.check_send)."""
 
     name = "Alpaca"
     url = LIVE_URL
+    real_money = True  # realmoney.is_live: a paper account's order is never sent here
 
 
 def _order(o: dict[str, Any]) -> Order:
@@ -233,17 +237,20 @@ class AlpacaMarket:
 
 
 class AlpacaOAuth:
-    """Connecting a customer's own paper account. The client secret and the tokens stay on the server."""
+    """Connecting a customer's own paper account, or an invited customer's live one. The client secret and the tokens
+    stay on the server."""
 
     def __init__(self, client_id: str, client_secret: str, redirect_uri: str,
                  client: httpx.Client | None = None) -> None:
         self.client_id, self._secret, self.redirect_uri = client_id, client_secret, redirect_uri
         self.client = client or httpx.Client(timeout=TIMEOUT)
 
-    def authorize_url(self, state: str) -> str:
+    def authorize_url(self, state: str, live: bool = False) -> str:
+        """Alpaca's sign-in page: a paper account, or with `live` (an invited customer's real-money account,
+        realmoney.py) a live one."""
         return AUTHORIZE_URL + "?" + urlencode({"response_type": "code", "client_id": self.client_id,
                                                "redirect_uri": self.redirect_uri, "state": state, "scope": SCOPE,
-                                               "env": "paper"})
+                                               "env": "live" if live else "paper"})
 
     def exchange(self, code: str) -> str:
         """The access token for a sign-in's code. Raises BrokerError (the code and secret are never in it)."""
@@ -257,3 +264,8 @@ class AlpacaOAuth:
 
     def broker(self, token: str) -> AlpacaBroker:
         return AlpacaBroker(token_headers(token))
+
+    def live_broker(self, token: str) -> AlpacaLiveBroker:
+        """A live sign-in's account: api.alpaca.markets, with that customer's own token (never the owner's key). A
+        paper token can't read it, so connections.finish refuses a paper account signed in as live."""
+        return AlpacaLiveBroker(token_headers(token))

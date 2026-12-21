@@ -25,7 +25,7 @@ class Settings:
     alpaca_client_secret: str = field(default="", repr=False)
     alpaca_redirect_uri: str = "http://localhost:8000/api/brokers/alpaca/callback"
     broker_token_key: str = field(default="", repr=False)
-    # Real money for stocks, the owner only (realmoney.py; owner, 2026-12-16): the owner's own LIVE Alpaca key, the
+    # Real money for stocks, the owner (realmoney.py; owner, 2026-12-16): the owner's own LIVE Alpaca key, the
     # owner's Privy DID ("did:privy:..."), and the hard caps. Off unless the key id, secret and DID are all set. Secret:
     # only in the git-ignored .env, never printed (the DID neither: it names the one account that trades real money).
     alpaca_live_key_id: str = field(default="", repr=False)
@@ -33,6 +33,10 @@ class Settings:
     real_money_privy_did: str = field(default="", repr=False)
     real_money_max_trade_usd: float = 100.0
     real_money_max_total_usd: float = 500.0
+    # Real money for stocks for invited customers (realmoney.py; owner, 2026-12-20): their Privy DIDs, comma-separated.
+    # Each connects their own LIVE Alpaca account with Alpaca's sign-in (no key of theirs on the server) and trades
+    # within the caps above. Empty: nobody. Not printed (the DIDs name who trades real money).
+    real_money_invited_dids: str = field(default="", repr=False)
     # Real money for crypto, the owner only (realcrypto/; owner, 2026-12-16): Base mainnet, from the owner's own Privy
     # wallet, signed by Osprey's Privy key within these caps and a Privy policy. Off unless all of it is set
     # (realcrypto.gate.config_reasons). The secrets only in the git-ignored .env, never printed; the RPC URL holds the
@@ -77,6 +81,7 @@ def from_env() -> Settings:
         real_money_privy_did=env("REAL_MONEY_PRIVY_DID", "").strip(),
         real_money_max_trade_usd=_usd(env("REAL_MONEY_MAX_TRADE_USD"), Settings.real_money_max_trade_usd),
         real_money_max_total_usd=_usd(env("REAL_MONEY_MAX_TOTAL_USD"), Settings.real_money_max_total_usd),
+        real_money_invited_dids=env("REAL_MONEY_INVITED_DIDS", "").strip(),
         privy_app_secret=env("PRIVY_APP_SECRET", "").strip(),
         privy_auth_key=env("PRIVY_AUTH_KEY", "").strip(),
         zerox_api_key=env("ZEROX_API_KEY", "").strip(),

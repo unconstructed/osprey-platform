@@ -70,7 +70,8 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
     ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
-    ('Alpaca', "paper stock trading; the owner's own real-money stocks (capped); free prices (IEX), daily bars (SIP)", BUILT, 'box'),
+    ('Alpaca', "paper stock trading; real-money stocks in your own account (owner, invited; capped); free prices",
+     BUILT, 'box'),
     ('RPC provider', "the public Base Sepolia RPC (test balances); a free-tier Base mainnet one for the owner", BUILT,
      'box'),
     ('0x Swap API', "the best swap route: the owner's real swaps; customers later", PARTLY, 'box'),
@@ -364,13 +365,14 @@ GROUPS = [
         I('db_models', 'model_accounts', "each engine's pretend record, with its points", BUILT, store=True),
     ]),
     G('pg_stocks', 'postgres', 'Stock mixes', "each run keeps its own book of shares and cash on its stock account: "
-      "paper, or the owner's real-money one", (1.25, 28.25, 14.5, 1.85), 6, [
+      "paper, or a real-money one", (1.25, 28.25, 14.5, 1.85), 6, [
           I('db_stock_subs', 'stock_subscriptions', 'each mix or rule', BUILT, store=True),
           I('db_stock_mix_orders', 'stock_mix_orders', "a run's orders: its book", BUILT, store=True),
           I('db_stock_rebalances', 'stock_rebalances', "a run's trades; they expire", BUILT, store=True),
           I('db_stock_tests', 'stock_tests', 'Test it first results', BUILT, store=True),
           I('db_stock_recurring', 'stock_recurring_buys', 'buys at the open', BUILT, store=True),
-          I('db_real_money', 'real_money_switches', "the owner's switch; real_money_recurring", BUILT, store=True),
+          I('db_real_money', 'real_money_switches', 'switch, caps, recurring; '
+            'live_broker_connections (encrypted)', BUILT, store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 on the dev box; unused', (16.5, 22.0, 5.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
@@ -397,14 +399,14 @@ GROUPS = [
           BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('alpaca', 'cash', 'Alpaca', "a stock broker: paper accounts (pretend money), and one real-money account",
+    G('alpaca', 'cash', 'Alpaca', "a stock broker: paper accounts (pretend money), and real-money ones",
       (36.75, 22.75, 10.0, 2.25), 3, [
           I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record. "
             'Orders by hand and from stock mixes', BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
-          I('alp_live', 'Live trading', "the owner's own real-money account (api.alpaca.markets): the owner only, with the "
-            'switch on, capped', BUILT),
+          I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
+            'sign-in); with the switch on, capped', BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
@@ -468,7 +470,7 @@ FLOWS = [
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'coins and prices every 15 seconds; candles of coins in use; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
     F('customer:bottom:0.97', 'alpaca:left', 'trade',
-      "stock orders, holdings (paper; the owner's real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),
+      "stock orders, holdings (paper; real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),
       at=(24.3, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',

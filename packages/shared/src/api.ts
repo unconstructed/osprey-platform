@@ -362,20 +362,37 @@ export type StockOrder = {
  * (409 real_money_changed). The same field is on POST /stocks/subscriptions, /stocks/rules and /stocks/recurring. */
 export type StockOrderRequest = { symbol: string; side: Side; usd: Usd; all?: boolean; realMoney?: boolean };
 export type StockHistory = { symbol: string; range: PriceRange; points: PricePoint[] };
-/** Your own Alpaca paper account, connected with Alpaca's sign-in. `available` is false while the server isn't set
- * up for it. The token stays on the server. */
-export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null };
-/** GET /stocks/real-money for anyone but the owner, or while the server isn't set up for it. */
+/** Your own Alpaca accounts, connected with Alpaca's sign-in: the paper one (`available` is false while the server
+ * isn't set up for it), and `live`, your real-money one, for invited customers only (owner, 2026-12-20; anyone else
+ * sees { available: false }). POST /brokers/alpaca/live/connect gives Alpaca's sign-in page for a live account; DELETE
+ * /brokers/alpaca/live disconnects it and turns real money off. The tokens stay on the server. */
+export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null; live: LiveBroker };
+export type LiveBroker = { available: false } | { available: true; connected: boolean; connectedAt: Iso | null };
+/** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };
-/** Real money for stocks, the owner only (owner, 2026-12-16): GET /stocks/real-money, and POST /stocks/real-money
- * (RealMoneyRequest) answers it too. While on, new stock orders, mixes, rules and recurring buys use the owner's own
- * real-money Alpaca account. The caps are the server's (the app can't change them); usedUsd: the account's positions
- * plus its open buys, null when off or it can't be read. */
-export type RealMoneyStatus = { available: true; on: boolean; maxTradeUsd: Usd; maxTotalUsd: Usd; usedUsd: Usd | null };
+/** Real money for stocks, the owner (owner, 2026-12-16) and invited customers (owner, 2026-12-20): GET
+ * /stocks/real-money, and POST /stocks/real-money (RealMoneyRequest) and /stocks/real-money/caps (RealMoneyCapsRequest)
+ * answer it too. While on, new stock orders, mixes, rules and recurring buys use your own real-money Alpaca account.
+ * `account`: it is there to trade in (a customer connects it first, on Stock broker; turning on without it is 409
+ * real_money_no_account). maxTradeUsd and maxTotalUsd are your caps; limitTradeUsd and limitTotalUsd the server's, the
+ * most you can set. usedUsd: the account's positions plus its open buys, null when off or it can't be read. */
+export type RealMoneyStatus = {
+  available: true;
+  on: boolean;
+  account: boolean;
+  maxTradeUsd: Usd;
+  maxTotalUsd: Usd;
+  limitTradeUsd: Usd;
+  limitTotalUsd: Usd;
+  usedUsd: Usd | null;
+};
 export type RealMoney = RealMoneyUnavailable | RealMoneyStatus;
-/** POST /stocks/real-money. Turning on needs confirm exactly "REAL MONEY" (400 real_money_confirm); anyone but the
- * owner gets 404. Turning off stops the real-money mixes, rules and recurring buys (nothing is sold). */
+/** POST /stocks/real-money. Turning on needs confirm exactly "REAL MONEY" (400 real_money_confirm); anyone who can't
+ * use real money gets 404. Turning off stops the real-money mixes, rules and recurring buys (nothing is sold). */
 export type RealMoneyRequest = { on: boolean; confirm?: string };
+/** POST /stocks/real-money/caps: your own caps, null or left out for the server's. Above the server's is 400
+ * real_money_cap_limit. A lower cap only stops new buys; nothing is sold. */
+export type RealMoneyCapsRequest = { maxTradeUsd?: Usd | null; maxTotalUsd?: Usd | null };
 
 /** Why real money for crypto can't be on: names what is missing, never a secret. */
 export type RealCryptoReason = { code: string; message: string };

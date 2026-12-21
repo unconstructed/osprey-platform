@@ -1,7 +1,8 @@
 # Osprey on the AWS dev box
 
 The whole testnet alpha (pretend money only, except the owner's own real money: [stocks](#real-money-owner-only)
-and [crypto](#real-money-for-crypto-owner-only)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
+and [crypto](#real-money-for-crypto-owner-only), and [invited customers' own real-money stock
+accounts](#real-money-for-invited-customers)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
 the stock mixes. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
@@ -68,10 +69,10 @@ sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh        # prints an https://...
 sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh stop   # the address stops working
 ```
 
-It is a free Cloudflare quick tunnel (no account). **Never use it for real money**: use the port forward above, and
-don't add a tunnel address to Privy's allowed domains while real money is set up. The API refuses real money (crypto
-and stocks) for any request that came through Cloudflare, or from an address other than localhost (403
-`real_money_local_only`). Open the address on the phone: Demo
+It is a free Cloudflare quick tunnel (no account). **Never use it for your own real money**: use the port forward
+above. The API refuses the owner's real money (crypto and stocks) for any request that came through Cloudflare, or
+from an address other than localhost (403 `real_money_local_only`). Invited customers' real money (their own Alpaca
+accounts, [below](#real-money-for-invited-customers)) is the one thing that works through it, with their own login. Open the address on the phone: Demo
 works straight away. Live
 login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
 time the tunnel starts, including after the box restarts (it starts again by itself until you stop it). Anyone
@@ -162,8 +163,8 @@ on the box.
 
    The caps are the most one buy may spend and the most that may be in stocks (positions plus buys waiting to fill,
    also ones you place in Alpaca's own app). Left out, they are 100 and 500 USD. Write them as plain numbers such as
-   100 or 500: no `$`, commas or words (see the warning below). Change them only here: the app can't. Sells are
-   never capped. A recurring buy over the cap a trade can't be saved with real money, and a stock mix or rule
+   100 or 500: no `$`, commas or words (see the warning below). These are the most anyone may use; in the app you
+   (and each invited customer) can only set lower ones, under Real money, Lower your caps. Sells are never capped. A recurring buy over the cap a trade can't be saved with real money, and a stock mix or rule
    doesn't start with real money when its money would go past the total or its biggest buy past the cap a trade.
 4. **Run the install command again** (above), so the API starts with them.
 5. **Turn it on.** Open the web app at http://localhost:8000 (the port forward, above) and **log in** with your
@@ -187,6 +188,38 @@ Check it worked: the card shows under Account only when you are logged in as you
 (the whole `did:privy:...`), that all three of the key, secret and DID lines are there, that the caps are plain
 numbers above 0, that stocks are on (Trade shows Stocks), and that the install ran again. The keys never show in the app, the logs or Activity. Alpaca charges no commission on US stocks; sells pay
 small regulatory fees. *Not checked from here:* a real order with your live key (the tests use a stand-in account).
+
+## Real money for invited customers
+
+Your customers can trade **stocks with real money in their own live Alpaca account** (owner, 2026-12-20): every
+customer who logs in, or only the ones you list.
+Alpaca is their broker and holds their money; Osprey only places their orders, within the same caps as yours (they
+can set lower ones). Crypto stays yours only. It stays off until all of this is done:
+
+1. **Real money for stocks is set up** (the section above: the caps, and Osprey's paper key), and **customers can
+   already connect their own paper account** (the Stocks section: the OAuth app's client ID and secret, and
+   `BROKER_TOKEN_KEY`).
+2. **Alpaca approves Osprey's OAuth app for live accounts.** In Alpaca's dashboard, open the OAuth app and ask for
+   live access (Alpaca reviews it). Until then Alpaca's sign-in won't offer a live account.
+3. **Turn it on for customers.** Add one line to `/opt/osprey/.env` (`sudo nano /opt/osprey/.env`), then run the
+   install command again:
+
+   ```
+   REAL_MONEY_INVITED_DIDS=all
+   ```
+
+   `all` lets every customer who logs in connect their own account. To let in only some people instead, list their
+   Privy IDs (Privy dashboard, **Users**, their row: `did:privy:...`), separated by commas. Either way you keep your
+   own path above, never this one.
+4. **They connect and turn it on.** Through the tunnel (or the web app), logged in: Account, **Stock broker**,
+   **Connect real-money account**, sign in at Alpaca and pick their live account (a paper one is refused). Then
+   Account, **Real money (stocks)**, switch on, type REAL MONEY (and Face ID or a fingerprint on a phone that has
+   one). The tunnel address must be on Privy's allowed domains and Alpaca's redirect list, as for paper.
+
+To turn it off for everyone, remove the line (or, with a list, remove someone's ID) and run the install again: their
+switch turns off and their real-money mixes,
+rules and recurring buys stop (nothing is sold; their shares stay in their Alpaca account). Disconnecting their
+account in the app does the same. *Not checked from here:* a real customer's live sign-in (the tests use a stand-in).
 
 ## Real money for crypto (owner only)
 

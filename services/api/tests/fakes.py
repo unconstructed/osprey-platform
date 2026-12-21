@@ -55,6 +55,7 @@ def _weekday_at(day: datetime, at: time, after: datetime) -> datetime:
 
 class FakeAlpaca:
     name = "Alpaca paper"
+    real_money = False  # a live account (FakeOAuth.live_broker) is marked True, as alpaca.AlpacaLiveBroker
     capabilities = Capabilities()
 
     def __init__(self, cash: str = "100000") -> None:
@@ -186,13 +187,16 @@ class FakeAlpaca:
 
 
 class FakeOAuth:
-    """Alpaca's sign-in: each code gives a token, and each token its own paper account."""
+    """Alpaca's sign-in: each code gives a token, and each token its own paper account, or with a live sign-in its own
+    live account (a FakeAlpaca marked real_money, with $1,000 of cash). A paper token can't read a live account: a
+    code starting "paper" signed in as live fails there, as Alpaca's live address refuses a paper token."""
 
     def __init__(self) -> None:
         self.accounts: dict[str, FakeAlpaca] = {}
+        self.live_accounts: dict[str, FakeAlpaca] = {}
 
-    def authorize_url(self, state: str) -> str:
-        return f"https://app.alpaca.markets/oauth/authorize?env=paper&state={state}"
+    def authorize_url(self, state: str, live: bool = False) -> str:
+        return f"https://app.alpaca.markets/oauth/authorize?env={'live' if live else 'paper'}&state={state}"
 
     def exchange(self, code: str) -> str:
         if code == "bad":
@@ -201,3 +205,12 @@ class FakeOAuth:
 
     def broker(self, token: str) -> FakeAlpaca:
         return self.accounts.setdefault(token, FakeAlpaca(cash="5000"))
+
+    def live_broker(self, token: str) -> FakeAlpaca:
+        if token.startswith("token-paper"):
+            raise BrokerError(401, "Alpaca said no: this sign-in can't reach a live account.")
+        if token not in self.live_accounts:
+            live = FakeAlpaca(cash="1000")
+            live.name, live.real_money = "Alpaca", True
+            self.live_accounts[token] = live
+        return self.live_accounts[token]
