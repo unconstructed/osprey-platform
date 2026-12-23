@@ -82,7 +82,11 @@ export function StockStrategiesPanel() {
         </Loaded>
       </Section>
 
-      {off ? <StocksOff /> : null}
+      {off ? (
+        <View style={styles.top16}>
+          <StocksOff />
+        </View>
+      ) : null}
 
       {showRunning ? (
         <Section

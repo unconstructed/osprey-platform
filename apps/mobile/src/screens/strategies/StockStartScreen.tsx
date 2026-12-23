@@ -117,7 +117,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
       <Loaded q={mixes} label="Loading the mix" skeleton={<FormSkeleton label="Loading the mix" />}>
         {() =>
           (!own && !mix) || (own && !settings) ? (
-            <Empty title="We don’t have that stock mix" body="Pick a mix under Strategies, Stocks." action={{ label: 'Back', onPress: nav.back }} />
+            <Empty title="We don’t have that stock mix" body="Pick a mix under Strategies." action={{ label: 'Back', onPress: nav.back }} />
           ) : (
             <>
               {real ? (

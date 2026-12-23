@@ -76,7 +76,7 @@ describe('what is locked', () => {
   it('says why Buy is off', () => {
     expect(lockedReason('stock', steady, guide, NOW)).toBe('Single stocks and other funds unlock at Balanced. Change your stock level or unlock God mode in Account.');
     expect(lockedReason('stock', notTaken, guide, NOW)).toBe(
-      'Training wheels: funds on Osprey’s list only until you take the quiz (Strategies, Stocks). Single stocks and other funds unlock at Balanced, or in God mode (Account).',
+      'Training wheels: funds on Osprey’s list only until you take the quiz (Strategies). Single stocks and other funds unlock at Balanced, or in God mode (Account).',
     );
     expect(lockedReason('leveraged', bold, guide, NOW)).toBe('Leveraged and inverse funds need God mode (Account).');
     expect(lockedReason('leveraged', steady, guide, NOW)).toBe('Leveraged and inverse funds need God mode (Account).');
@@ -87,7 +87,7 @@ describe('what is locked', () => {
 
   it('adds a footnote only when something shown is locked', () => {
     expect(accessNote(notTaken, guide, ['fund', 'stock'], NOW)).toBe(
-      'Training wheels: funds on Osprey’s list only until you take the quiz (Strategies, Stocks). Single stocks and other funds unlock at Balanced, or in God mode (Account).',
+      'Training wheels: funds on Osprey’s list only until you take the quiz (Strategies). Single stocks and other funds unlock at Balanced, or in God mode (Account).',
     );
     expect(accessNote(steady, guide, ['fund', 'stock'], NOW)).toBe('Steady holds funds on Osprey’s list only. Single stocks and other funds unlock at Balanced, or in God mode (Account).');
     expect(accessNote(steady, guide, ['leveraged'], NOW)).toBe('Leveraged and inverse funds need God mode (Account).');

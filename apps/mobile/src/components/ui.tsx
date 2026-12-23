@@ -1361,7 +1361,7 @@ const styles = StyleSheet.create({
   label: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelRule: { width: 12, height: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', height: 16, marginBottom: 8 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: 16, marginBottom: 8 },
   leader: { flex: 1, height: 1, marginHorizontal: 12, opacity: 0.4 },
   button: {
     height: 48,

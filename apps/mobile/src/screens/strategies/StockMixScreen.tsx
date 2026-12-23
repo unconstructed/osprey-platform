@@ -38,7 +38,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
       <Loaded q={mixes} label="Loading the mix" skeleton={<StrategySkeleton />}>
         {() =>
           !mix ? (
-            <Empty title="We don’t have that stock mix" body="It may have been renamed. The stock mixes are under Strategies, Stocks." action={{ label: 'Back', onPress: nav.back }} />
+            <Empty title="We don’t have that stock mix" body="It may have been renamed. The stock mixes are under Strategies." action={{ label: 'Back', onPress: nav.back }} />
           ) : (
             <>
               <Section n="01" title="Mix">
