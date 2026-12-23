@@ -80,6 +80,37 @@ with the address can use the app and make as many pretend accounts as they like 
 stop it when you are done. Expo Go can use it too: start Expo with
 `EXPO_PUBLIC_API_URL=<the address>`.
 
+## A fixed web address (your own domain)
+
+The quick tunnel's address changes at every start, so Privy and Alpaca need it re-entered each time. A **named
+tunnel** on your own domain is the same Cloudflare tool with an address that never changes (for example
+`https://app.<your domain>`): for the phone, any browser, Privy login and Alpaca's sign-in, and the address Alpaca
+needs for its review of live accounts. The domain costs about 10 USD a year (owner, 2026-12-22); the tunnel is free.
+As with the quick tunnel, no inbound port opens on the box, and the owner's own real money still works only through
+the port forward (403 `real_money_local_only`).
+
+Once, at dash.cloudflare.com:
+
+1. **Domain Registration, Register Domains:** buy a domain.
+2. **Zero Trust, Networks, Tunnels, Create a tunnel:** choose **Cloudflared**, name it `osprey`. The next page shows
+   an install command with a long token (starts with `eyJ`). Copy only the token; skip Cloudflare's install steps.
+   The token is a secret: only on the box, never in chat or a file in the repo.
+3. **Public hostname:** subdomain `app`, your domain, type **HTTP**, URL `api:8000`. Save.
+
+Then one paste in the Session Manager window. It asks for the address and the token (hidden), stops the quick
+tunnel, and updates the box, which starts the named tunnel and points Alpaca's sign-in at the new address:
+
+```sh
+sudo bash -c 'f=/opt/osprey/.env; read -r -p "Your address, e.g. https://app.example.com: " u; u=${u%/}; case "$u" in https://?*) ;; *) echo "It must start with https://. Nothing saved."; exit 1;; esac; read -r -s -p "Cloudflare tunnel token (hidden): " t; echo; [ -n "$t" ] || { echo "No token. Nothing saved."; exit 1; }; for kv in "PUBLIC_URL=$u" "CLOUDFLARE_TUNNEL_TOKEN=$t"; do sed -i "/^${kv%%=*}=/d" $f; printf "%s\n" "$kv" >> $f; done; echo Saved.; bash /opt/osprey/src/deploy/devbox/tunnel.sh stop >/dev/null 2>&1 || true' && curl -fsSL https://raw.githubusercontent.com/unconstructed/osprey-platform/refs/heads/main/deploy/devbox/install.sh | sudo bash
+```
+
+Then add the address in two dashboards:
+- **Privy**, allowed domains: `https://app.<your domain>`. Remove any `trycloudflare.com` entries.
+- **Alpaca**, Alpaca Connect, My Developed Apps, your app: redirect URI `https://app.<your domain>/api/brokers/alpaca/callback`,
+  and the same address as the app's website.
+
+Anyone with the address can open the app (Demo, pretend money), as with the quick tunnel.
+
 ## Stocks: put Osprey's Alpaca paper key on the box
 
 Stocks in Demo run on an Alpaca **paper** account (Alpaca's pretend money, real prices) and need Osprey's own paper

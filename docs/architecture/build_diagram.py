@@ -38,7 +38,7 @@ LAYERS = [
     ])]),
     ('2', 'HOSTING', 'where it runs', [('', [
         ('Dev box', 'an AWS server: the whole alpha in Docker', BUILT, 'box'),
-        ('Ways in', 'a port forward (real money only this way), or a tunnel for a phone', BUILT, 'box'),
+        ('Ways in', 'a port forward, a tunnel, or our fixed address', BUILT, 'box'),
         ('Web hosting', 'the API serves the web app on the dev box', PARTLY, 'box'),
         ('App stores', 'App Store and Google Play, via Expo EAS', PLANNED, 'box'),
         ('Front door', 'domain, HTTPS, firewall', PLANNED, 'box'),
@@ -170,7 +170,7 @@ GROUPS = [
     G('frontdoor', None, 'FRONT DOOR', 'how requests reach our servers', (1.0, 9.9, 11.5, 1.8), 5, [
         I('fd_ssm', 'Port forward', 'AWS Session Manager: localhost:8000; the only way in for real money', BUILT),
         I('fd_tunnel', 'Cloudflare tunnel', 'a free https address for a phone; new at each start', BUILT),
-        I('fd_domain', 'Domain and HTTPS', 'one address, encrypted', PLANNED),
+        I('fd_domain', 'Domain and HTTPS', 'one fixed address on our domain (Cloudflare named tunnel), once set up', PARTLY),
         I('fd_lb', 'Load balancer', 'spreads requests across servers', PLANNED),
         I('fd_waf', 'Firewall (WAF)', 'blocks attacks and floods', PLANNED),
     ]),

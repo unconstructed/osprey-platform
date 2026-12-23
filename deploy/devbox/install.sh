@@ -64,6 +64,7 @@ main() {
   echo "Tokens are set; Privy App ID, web address and dev tools are set."
   ask_alpaca_key_if_missing
   ask_real_crypto_if_missing
+  use_public_url
   add_backup_cron
 
   cd "$src"
@@ -72,6 +73,7 @@ main() {
 
   say "Starting Postgres, the API and the engines"
   docker compose up -d
+  if named_tunnel_set; then docker compose --profile named-tunnel up -d named-tunnel; fi
   docker image prune -f >/dev/null                    # old images from earlier updates
   docker builder prune -f --filter until=168h >/dev/null # build steps not used for a week
 
@@ -92,6 +94,18 @@ main() {
   done
   docker compose ps
   die "the API did not answer within 5 minutes. See: cd $src && sudo docker compose logs api"
+}
+
+named_tunnel_set() {
+  grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.' "$ENV_FILE" && grep -q '^PUBLIC_URL=https://.' "$ENV_FILE"
+}
+
+use_public_url() { # with a fixed address, Alpaca's sign-in returns there (README: "A fixed web address")
+  named_tunnel_set || return 0
+  local url
+  url=$(sed -n 's|^PUBLIC_URL=\(https://[^/]*\).*|\1|p' "$ENV_FILE" | tail -n 1)
+  set_value ALPACA_REDIRECT_URI "$url/api/brokers/alpaca/callback"
+  echo "Fixed address: $url (Alpaca's sign-in returns to $url/api/brokers/alpaca/callback)."
 }
 
 add_secret_if_missing() {
@@ -219,6 +233,12 @@ set_value() {
   fi
 }
 
+public_line() {
+  if named_tunnel_set; then
+    echo "Fixed address (phone, any browser): $(sed -n 's|^PUBLIC_URL=||p' "$ENV_FILE" | tail -n 1)"
+  fi
+}
+
 next_steps() {
   local port="$1" id=""
   # This box's instance ID, for the port-forward command (AWS instance metadata; empty elsewhere).
@@ -235,6 +255,7 @@ Next, on your computer (needs the AWS CLI and its Session Manager plugin; see de
   aws ssm start-session --target ${id:-<instance id>} --document-name AWS-StartPortForwardingSession --parameters "portNumber=$port,localPortNumber=8000" --profile osprey-dev --region us-east-1
 then open http://localhost:8000 and keep that window open while you use it.
 
+$(public_line)
 For a phone, or a browser without AWS tools:  sudo bash $PWD/deploy/devbox/tunnel.sh
 Logs:    cd $PWD && sudo docker compose logs -f api
 Bands:   live vs backtest ranges are made after each update: sudo docker logs -f osprey-bands

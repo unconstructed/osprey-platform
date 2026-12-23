@@ -185,5 +185,19 @@ services:
     mem_limit: 128m
     logging: *logging
 
+  # The fixed public address (PUBLIC_URL, e.g. https://app.<domain>): a Cloudflare named tunnel on the owner's own
+  # domain, run with its token. Its public hostname points at http://api:8000 in Cloudflare's dashboard. The install
+  # starts it when CLOUDFLARE_TUNNEL_TOKEN is set. Like the quick tunnel, no inbound port opens on the box.
+  named-tunnel:
+    image: cloudflare/cloudflared:2026.11.0
+    profiles: [named-tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [api]
+    mem_limit: 128m
+    logging: *logging
+
 volumes:
   pgdata:
