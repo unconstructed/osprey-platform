@@ -1,6 +1,6 @@
 # Osprey on the AWS dev box
 
-The whole testnet alpha (pretend money only, except the owner's own real money: [stocks](#real-money-owner-only)
+The whole app, real money only (pretend money is off since 2026-12-23: `PRETEND_MONEY`): the owner's own real money ([stocks](#real-money-owner-only)
 and [crypto](#real-money-for-crypto-owner-only), and [invited customers' own real-money stock
 accounts](#real-money-for-invited-customers)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
@@ -72,12 +72,10 @@ sudo bash /opt/osprey/src/deploy/devbox/tunnel.sh stop   # the address stops wor
 It is a free Cloudflare quick tunnel (no account). **Never use it for your own real money**: use the port forward
 above. The API refuses the owner's real money (crypto and stocks) for any request that came through Cloudflare, or
 from an address other than localhost (403 `real_money_local_only`). Invited customers' real money (their own Alpaca
-accounts, [below](#real-money-for-invited-customers)) is the one thing that works through it, with their own login. Open the address on the phone: Demo
-works straight away. Live
-login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
+accounts, [below](#real-money-for-invited-customers)) is the one thing that works through it, with their own login. Open the address on the phone and log in.
+Login works only after the address is added in the Privy dashboard (allowed domains), and the address changes every
 time the tunnel starts, including after the box restarts (it starts again by itself until you stop it). Anyone
-with the address can use the app and make as many pretend accounts as they like (pretend money, dev tools on), so
-stop it when you are done. Expo Go can use it too: start Expo with
+with the address can open the login screen, so stop it when you are done. Expo Go can use it too: start Expo with
 `EXPO_PUBLIC_API_URL=<the address>`.
 
 ## A fixed web address (your own domain)
@@ -109,12 +107,12 @@ Then add the address in two dashboards:
 - **Alpaca**, Alpaca Connect, My Developed Apps, your app: redirect URI `https://app.<your domain>/api/brokers/alpaca/callback`,
   and the same address as the app's website.
 
-Anyone with the address can open the app (Demo, pretend money), as with the quick tunnel.
+Anyone with the address can open the app and log in, as with the quick tunnel.
 
 ## Stocks: put Osprey's Alpaca paper key on the box
 
-Stocks in Demo run on an Alpaca **paper** account (Alpaca's pretend money, real prices) and need Osprey's own paper
-key. Until it is on the box, the app says stocks aren't switched on. The key never goes in the code, in chat or in a
+Stock prices, market hours and the list of stocks come with the free key of an Alpaca **paper** account. No order goes to
+that account while `PRETEND_MONEY` is off. Until the key is on the box, the app says stocks aren't switched on. The key never goes in the code, in chat or in a
 log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
 
 1. Sign up or log in at alpaca.markets (free). At the top left, make sure you are in **Paper Trading** (not Live).
@@ -124,23 +122,21 @@ log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
    the **Key** (starts with PK) and then the **Secret** (hidden as you paste; right-click pastes), saves them in
    `/opt/osprey/.env` and carries on. Press Enter at the first question to skip. It only asks once; it accepts paper
    keys only.
-4. When it finishes, open the app: Trade, Stocks.
+4. When it finishes, open the app: Stocks, Trade.
 
 To change the key later: `sudo nano /opt/osprey/.env`, delete the two `ALPACA_API_` lines (Ctrl-O, Enter, Ctrl-X),
 and run the install again. Or edit them in place and restart the API: `cd /opt/osprey/src && sudo docker compose up
 -d api`. The code always uses Alpaca's paper trading address.
 
-Check it worked: `sudo docker compose logs --tail 30 api` shows no "alpaca ... 401" lines, and Account, Stock broker
-shows the paper account's cash (100,000 USD at first, unless you changed it in Alpaca). To reset the stock side, use
-**Reset account** in Alpaca's paper dashboard; Osprey's Reset Demo only resets crypto. Lost the secret? Regenerate
-the keys in Alpaca and replace both lines. Every Demo user shares this one paper account until each customer can
-connect their own.
+Check it worked: `sudo docker compose logs --tail 30 api` shows no "alpaca ... 401" lines, and Trade shows stock prices.
+Lost the secret? Regenerate the keys in Alpaca and replace both lines.
 
 ## Stocks: let customers connect their own Alpaca paper account
 
-Without this, everyone's Demo stocks use Osprey's paper account (above). With it, Account, Stock broker shows
-**Connect with Alpaca**: the customer signs in on Alpaca's own page, picks a paper account, and their stock orders
-go there instead. Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
+This is how to test Alpaca's sign-in before Alpaca approves the app for real accounts. With dev tools on, Account,
+Stock broker shows a paper connection marked as testing: sign in on Alpaca's own page and pick a paper account. No
+order goes to it while `PRETEND_MONEY` is off. The real-money connection uses the same app and settings
+([below](#real-money-for-invited-customers)). Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
 by itself) and never reaches the app.
 
 1. In Alpaca's dashboard, open **OAuth Apps** (under your profile or the Connect / developer section) and create an
@@ -203,7 +199,7 @@ on the box.
    on every stock screen says **REAL MONEY** in red, and new stock orders, mixes, rules and recurring buys use real
    dollars. Turning it on first reads your live account: a wrong key says so and stays off.
 
-Turn the switch **off** to go back to paper: your real-money mixes, rules and recurring buys stop and trades waiting
+Turn the switch **off** to stop trading stocks: your real-money mixes, rules and recurring buys stop and trades waiting
 for your OK are skipped; nothing is sold (your shares stay in your Alpaca account).
 
 **Warning: a settings mistake turns real money off.** If `.env` has a mistyped cap (not a plain number above 0), is
@@ -257,8 +253,8 @@ account in the app does the same. *Not checked from here:* a real customer's liv
 Only the owner can trade **crypto with real money** (owner, 2026-12-16): BTC (as cbBTC) and ETH (as WETH), with USDC
 as cash, on Base mainnet, from the owner's own Privy wallet. Every swap goes through 0x and is signed by Osprey's own
 key, which Privy lets sign only what Osprey's Privy policy allows, within Osprey's caps. Hand trades, approvals,
-Osprey mixes, Your own mix, rules, recurring buys and Auto-trade all work this way. Nobody else sees it; everyone
-else's crypto stays pretend money. Web only, through the port forward. Day to day, and when something goes wrong:
+Osprey mixes, Your own mix, rules, recurring buys and Auto-trade all work this way. Nobody else sees it or has
+crypto. Web only, through the port forward. Day to day, and when something goes wrong:
 the runbook, [docs/real-money-crypto.md](../../docs/real-money-crypto.md). **Never paste a key or secret into chat, a
 message or a file in the repo**: the install asks for each one on the screen and keeps it only in `/opt/osprey/.env`.
 
@@ -368,7 +364,7 @@ logs each Test it first it runs (`sudo docker compose logs --tail 50 engine-stoc
 (`sudo nano /opt/osprey/.env`, then `sudo docker compose up -d`). To make a new token, delete its line and run the
 install again.
 
-## Reset the Demo data
+## Delete all data
 
 This deletes every account, trade and setting on the box. **With real money set up, don't**: it also deletes the
 owner's real-money books, strategies, rules and Activity (the coins stay on Base, but Osprey loses track of them). If
@@ -384,7 +380,6 @@ The API makes empty tables when it starts, and the engines report their model ac
 While an engine is stopped, subscriptions on their own settings for its strategy (and Your own mix, for its
 engine) do not trade; they carry on when it is back. Without engine-stocks, stock mixes are not decided and Test it
 first waits (a test not run in 10 minutes fails with "The test didn't finish. Try again.").
-A browser keeps its device ID, so it gets a fresh 10,000 pretend USD.
 
 ## What runs, and how much memory it uses
 

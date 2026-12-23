@@ -1,8 +1,8 @@
 # osprey-api
 
-The testnet alpha's API: pretend accounts (10,000 USD to start) at live Coinbase prices, the trade router and risk
-checks, the scheduler, the pretend bank, the ledger, inbox and tax export. **Pretend money only.** The contract is
-`docs/alpha-spec.md`.
+The app's API: accounts, the trade router and risk checks, the scheduler, the ledger, inbox and tax export, real-money
+stocks (Alpaca) and the owner's real-money crypto (Base). The pretend account and bank are still here but off:
+`PRETEND_MONEY=1` turns them on, for tests. The contract is `docs/alpha-spec.md`.
 
 ## Run
 
@@ -15,7 +15,7 @@ uv run uvicorn osprey_api.main:create_app --factory --port 8000
 ```
 
 Without `DATABASE_URL` it uses `sqlite:///./osprey-dev.db`. In deployment, PostgreSQL 17
-(`postgresql+psycopg://user:pass@host/db`). Tables are created at start; there are no migrations (dev data is pretend).
+(`postgresql+psycopg://user:pass@host/db`). Tables are created at start; there are no migrations.
 One worker only: the scheduler thread and the per-account locks live in the process.
 
 ## Test

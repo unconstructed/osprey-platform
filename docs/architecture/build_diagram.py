@@ -22,7 +22,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-CHECKED = '2026-12-20'
+CHECKED = '2026-12-23'
 
 BUILT, PARTLY, PLANNED = 'built', 'partly', 'planned'
 
@@ -32,7 +32,7 @@ BUILT, PARTLY, PLANNED = 'built', 'partly', 'planned'
 LAYERS = [
     ('1', 'APPLICATION', 'what people use', [('', [
         ('Mobile app', 'iOS and Android with Expo; in Expo Go for now, no login yet', PARTLY, 'box'),
-        ('Web app', "in a browser: login, and the owner's REAL MONEY mode", BUILT, 'box'),
+        ('Web app', "in a browser: login; stocks, and the owner's crypto", BUILT, 'box'),
         ('Device storage', 'a device ID and the hints switch; the money is kept by the API', BUILT, 'store'),
         ('Admin dashboard', 'no screens yet; the kill switch and halt work through the API', PLANNED, 'box'),
     ])]),
@@ -46,14 +46,14 @@ LAYERS = [
     ('3', 'OUR SERVICES', 'code we write and run', [
         ('Customer side: what the app asks for', [
             ('App API', "FastAPI: the app's only way in; checks the login", BUILT, 'box'),
-            ('Permissions', "a pretend permission; for the owner's real money, Privy's signer and policy", PARTLY, 'box'),
-            ('Ramps service', 'a pretend bank for now; real cash later', PARTLY, 'box'),
+            ('Permissions', "what Auto-trade may do; for the owner's crypto, Privy's signer and policy", PARTLY, 'box'),
+            ('Ramps service', 'real cash in and out, later; the pretend bank is off', PLANNED, 'box'),
             ('Notifications', 'an in-app inbox; push and email later', PARTLY, 'box'),
         ]),
         ('Trading side: from a decision to a trade', [
             ('Nautilus engine', "5 crypto stand-ins, customers' own settings, the stock mixes", BUILT, 'box'),
             ('Rules', 'customer rules and recurring buys; in the API', BUILT, 'box'),
-            ('Trade router', "pretend fills, stock orders, the owner's real swaps; in the API", BUILT, 'box'),
+            ('Trade router', "stock orders, the owner's real swaps; in the API", BUILT, 'box'),
             ('Risk engine', 'checks every trade; fails closed; in the API', BUILT, 'box'),
             ('Chain watcher', "the swap worker: the owner's swaps and wallet; customers later", PARTLY, 'box'),
         ]),
@@ -70,16 +70,16 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
     ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
-    ('Alpaca', "paper stock trading; real-money stocks in your own account (owner, invited; capped); free prices",
+    ('Alpaca', "real-money stocks in your own account (owner, invited; capped); free prices",
      BUILT, 'box'),
-    ('RPC provider', "the public Base Sepolia RPC (test balances); a free-tier Base mainnet one for the owner", BUILT,
+    ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
     ('0x Swap API', "the best swap route: the owner's real swaps; customers later", PARTLY, 'box'),
     ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
     ('Expo push', 'notifications to Apple and Google', PLANNED, 'box'),
 ])
 CHAIN = ('6', 'BLOCKCHAIN', '', [
-    ('Base', 'wallets and coins; testnet, mainnet for the owner', BUILT, 'store'),
+    ('Base', 'wallets and coins; mainnet, for the owner', BUILT, 'store'),
 ])
 # Arrows between layers: (from, to, label, happens today?).
 LINKS = [
@@ -143,11 +143,11 @@ GROUPS = [
     G('device', None, "CUSTOMER'S PHONE OR BROWSER", 'the Osprey app: one Expo codebase for iOS, Android and web '
       '(apps/mobile)', (1.0, 2.8, 11.5, 6.6)),
     G('screens', 'device', 'Screens', 'the five tabs, all on the API', (1.25, 3.55, 11.0, 1.75), 5, [
-        I('scr_home', 'Home', 'one total of crypto and stocks, chart, holdings, approvals and stock rebalances, '
+        I('scr_home', 'Home', 'your crypto or your stocks, chart, holdings, approvals and stock rebalances, '
           'automations', BUILT),
         I('scr_strategies', 'Strategies', 'Crypto / Stocks: strategy cards, your own mix, rules; the quiz, '
           'stock mixes and rules, Test it first', BUILT),
-        I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell, recurring buys, the bank; stocks by access', BUILT),
+        I('scr_trade', 'Trade', 'Crypto / Stocks: buy and sell, recurring buys; stocks by access', BUILT),
         I('scr_activity', 'Activity', 'every ledger entry with its why; filters', BUILT),
         I('scr_account', 'Account', 'limits, pause, permission, stock broker and level, God mode; wallet and real '
           'money (web)', BUILT),
@@ -156,14 +156,14 @@ GROUPS = [
         I('st_api', 'API client', 'every request carries the device ID; on the web, also the Privy token', BUILT),
         I('st_poll', 'Refreshing', 'prices every 15 s; approvals and inbox every 20 s; the account every 30 s',
           BUILT),
-        I('st_modes', 'Demo, Live, Real money', 'Demo: pretend money, kept by the API. Live: your Privy wallet (web). '
-          "Real money: the owner's real book (web)", BUILT),
-        I('st_wallet', 'Wallet (Live)', 'Privy login, address, test balances, send test USDC; web only for now',
+        I('st_modes', 'Crypto, Stocks', "Crypto: the owner's wallet on Base (web, the owner only). Stocks: your own "
+          'real-money Alpaca account', BUILT),
+        I('st_wallet', 'Login and wallet', 'Privy login; the app opens only after it; web only for now',
           PARTLY),
     ]),
     G('ondevice', 'device', 'Kept on the device', '', (1.25, 7.45, 11.0, 1.7), 2, [
         I('dev_storage', 'Device storage',
-          'osprey.device.v1: a device ID that names your Demo account to the API; osprey.hints: hints on or off. '
+          'osprey.device.v1: a device ID, sent with every request; osprey.hints: hints on or off. '
           'Money, trades and settings are on the server', BUILT, store=True),
         I('dev_session', 'Privy session', "the login, kept by Privy's SDK on the web; keys stay inside Privy", PARTLY),
     ]),
@@ -210,8 +210,8 @@ GROUPS = [
     G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
         I('pv_login', 'Login', 'email on the web today; Apple and Google later; the phone needs the development '
           'build', PARTLY),
-        I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; test USDC sends on the web; the '
-          "owner's also on Base mainnet; keys never leave Privy", PARTLY),
+        I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; only the '
+          "owner's is used, on Base mainnet; keys never leave Privy", PARTLY),
         I('pv_token', 'Public keys', 'the App API checks each login token against them (kept for an hour)', BUILT),
         I('pv_passkey', 'Face ID passkey', 'the customer adds our signer, approves trades and cashes out', PLANNED),
         I('pv_policy', 'Signer and policy', "Osprey's key on the owner's wallet (the app adds and removes it); its "
@@ -224,7 +224,7 @@ GROUPS = [
     G('customer', None, 'OUR SERVICES: CUSTOMER SIDE', '', (1.0, 12.2, 11.5, 8.6)),
     G('api', 'customer', 'App API', "services/api: Python (FastAPI); the app's only way in",
       (1.25, 12.95, 7.0, 4.5), 3, [
-          I('api_auth', 'Login check', 'the Privy token, checked on every request; or a device ID for Demo', BUILT),
+          I('api_auth', 'Login check', 'the Privy token, checked on every request', BUILT),
           I('api_portfolio', 'Portfolio and trades', 'coins, stocks (broker plug, access), Activity', BUILT),
           I('api_subs', 'Strategies', 'subscribe; Auto or Approve; own settings; a sleeve of cash each', BUILT),
           I('api_rules', 'Automations', 'rules and recurring buys', BUILT),
@@ -240,13 +240,13 @@ GROUPS = [
       ]),
     G('perms', 'customer', 'Permissions', 'Auto-trade on and off', (8.5, 12.95, 3.75, 4.5), 1, [
         I('perm_summary', 'Plain-English summary', 'what Auto-trade would allow, before Face ID or a confirm', BUILT),
-        I('perm_policy', 'Pretend permission', "allowed coins, optional caps, 90 days; Privy's real policy later",
+        I('perm_policy', 'Auto-trade permission', "allowed coins, optional caps, 90 days; Privy's real policy later",
           PARTLY),
         I('perm_record', 'Record and revoke', 'grants, revokes and expiry, in the ledger; a reminder 7 days before',
           BUILT),
     ]),
     G('ramps', 'customer', 'Ramps', 'cash in and cash out', (1.25, 17.7, 5.35, 2.85), 1, [
-        I('ramp_bank', 'Pretend bank', 'link a made-up bank; ACH takes 20 seconds, a card is instant', BUILT),
+        I('ramp_bank', 'Pretend bank (off)', 'server code for tests only: PRETEND_MONEY=1', BUILT),
         I('ramp_session', 'Real cash in and out', 'a Coinbase session or a signed MoonPay link; webhooks back',
           PLANNED),
         I('ramp_cashout', 'Cash-out address', 'the customer sends USDC there with Face ID', PLANNED),
@@ -290,7 +290,7 @@ GROUPS = [
           I('rk_level', '2 Strategy and level', "halted strategy; the level's coins, max per coin, cash floor",
             BUILT),
           I('rk_customer', '3 Customer', 'Pause everything, loss-limit pause, their own limits', BUILT),
-          I('rk_wallet', '4 Wallet', "pretend permission; the real book: Osprey's caps, then Privy's policy",
+          I('rk_wallet', '4 Wallet', "the permission; the real book: Osprey's caps, then Privy's policy",
             PARTLY),
       ]),
     G('watcher', 'money', 'Swap worker', "in the API; the owner's real swaps", (31.5, 12.95, 3.75, 3.6), 1, [
@@ -306,7 +306,7 @@ GROUPS = [
           I('tr_size', '3 Size', "the sleeve to the strategy's target; skip under 1 USD", BUILT),
           I('tr_check', '4 Check', 'the risk engine says yes, or the trade stops', BUILT),
           I('tr_quote', '5 Price', "Coinbase's latest price; the owner's real swaps: a 0x quote", BUILT),
-          I('tr_execute', '6 Fill', "a pretend fill (0.3% fee); on the owner's real book, a swap for the worker",
+          I('tr_execute', '6 Fill', "on the owner's real book, a swap for the worker; pretend fills are off",
             BUILT),
       ]),
     G('market', None, 'OUTSIDE SERVICES: MARKET AND CHAIN', '', (36.5, 12.2, 10.5, 8.6)),
@@ -315,11 +315,10 @@ GROUPS = [
         I('cb_candles', 'Candles', "5-minute bars, only for coins in use: the API's charts and rules, the engines' warm-up", BUILT),
         I('cb_feed', 'Live feed', 'WebSocket candles into each Nautilus node', BUILT),
     ]),
-    G('rpc', 'market', 'RPC provider', 'the public Base Sepolia RPC; a free-tier Base mainnet provider',
-      (36.75, 16.15, 10.0, 2.3), 2, [
+    G('rpc', 'market', 'RPC provider', 'a free-tier Base mainnet provider',
+      (36.75, 16.15, 10.0, 2.3), 1, [
           I('rpc_send', 'Read (mainnet)', "the owner's wallet: balances, nonces, receipts, logs; key in the URL",
             BUILT),
-          I('rpc_read', 'Read (Sepolia)', 'the web app reads test ETH and USDC every 30 seconds', BUILT),
       ]),
     G('zerox', 'market', '0x Swap API', 'api.0x.org, free plan', (36.75, 18.7, 10.0, 1.85), 1, [
         I('zx_quote', 'Quote', "the best route on Base for the owner's real swaps (AllowanceHolder); customers later",
@@ -336,7 +335,7 @@ GROUPS = [
         I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
           BUILT, store=True),
         I('db_rules', 'rules', 'with their lots; and recurring_buys', BUILT, store=True),
-        I('db_perms', 'permissions', 'the pretend permission: coins, caps, expiry', BUILT, store=True),
+        I('db_perms', 'permissions', 'the Auto-trade permission: coins, caps, expiry', BUILT, store=True),
         I('db_bank', 'bank', 'bank_links and transfers (pretend; real for chain deposits)', BUILT, store=True),
     ]),
     G('pg_records', 'postgres', 'Records', '', (5.25, 22.75, 2.9, 5.3), 1, [
@@ -360,12 +359,12 @@ GROUPS = [
         I('db_signals', 'signals', "the engines' signals and their decisions for each customer; unique ID", BUILT, store=True),
         I('db_intents', 'trade_intents', 'one per signal and pool: never twice', BUILT, store=True),
         I('db_approvals', 'approvals', 'waiting for an OK; they expire', BUILT, store=True),
-        I('db_fills', 'fills', 'every pretend trade: price, fee, why', BUILT, store=True),
+        I('db_fills', 'fills', 'every crypto trade: price, fee, why', BUILT, store=True),
         I('db_catchups', 'catch_ups', 'trades owed, made when the cause clears', BUILT, store=True),
         I('db_models', 'model_accounts', "each engine's pretend record, with its points", BUILT, store=True),
     ]),
     G('pg_stocks', 'postgres', 'Stock mixes', "each run keeps its own book of shares and cash on its stock account: "
-      "paper, or a real-money one", (1.25, 28.25, 14.5, 1.85), 6, [
+      "a real-money one", (1.25, 28.25, 14.5, 1.85), 6, [
           I('db_stock_subs', 'stock_subscriptions', 'each mix or rule', BUILT, store=True),
           I('db_stock_mix_orders', 'stock_mix_orders', "a run's orders: its book", BUILT, store=True),
           I('db_stock_rebalances', 'stock_rebalances', "a run's trades; they expire", BUILT, store=True),
@@ -399,10 +398,10 @@ GROUPS = [
           BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('alpaca', 'cash', 'Alpaca', "a stock broker: paper accounts (pretend money), and real-money ones",
+    G('alpaca', 'cash', 'Alpaca', "a stock broker: each person's own real-money account",
       (36.75, 22.75, 10.0, 2.25), 3, [
-          I('alp_paper', 'Paper trading', "Osprey's Demo account, or a customer's own (Alpaca sign-in); the record. "
-            'Orders by hand and from stock mixes', BUILT),
+          I('alp_paper', 'Paper trading', "off: no order goes to a paper account (PRETEND_MONEY=0). Its key still "
+            'reads the prices', BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
           I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
@@ -434,13 +433,13 @@ GROUPS = [
         I('rec_monitor', 'Monitoring', "today: Docker health checks, logs, and the inbox for the owner's swaps. "
           'Later: alerts that page you', PARTLY),
     ]),
-    G('base', None, 'BASE BLOCKCHAIN', "Sepolia testnet; mainnet (chain 8453) for the owner's crypto only. The truth "
-      'for every real balance. Demo trades never touch it', (22.5, 30.9, 24.5, 4.3)),
+    G('base', None, 'BASE BLOCKCHAIN', "mainnet (chain 8453), for the owner's crypto only. The truth "
+      'for every real balance', (22.5, 30.9, 24.5, 4.3)),
     G('ch_wallets', 'base', 'Wallets', 'made by Privy, owned by each customer (the owner too); we never hold their '
       'money', (22.75, 31.65, 15.0, 3.3), 4, [
-          I('ch_usdc', 'USDC', "cash, shown as dollars: test USDC on Sepolia; the owner's real cash on mainnet", BUILT,
+          I('ch_usdc', 'USDC', "cash, shown as dollars: the owner's real cash", BUILT,
             store=True),
-          I('ch_eth', 'ETH', "test ETH; on mainnet, the owner's network fees", BUILT, store=True),
+          I('ch_eth', 'ETH', "the owner's network fees", BUILT, store=True),
           I('ch_cbbtc', 'cbBTC and WETH', "the owner's real BTC and ETH (the default coins), 1:1 on Base", BUILT,
             store=True),
           I('ch_weth', 'Other Base coins', "35 checked in real-coins.json (cbXRP, AERO, SOL...): traded once the "
@@ -453,9 +452,7 @@ GROUPS = [
 ]
 
 FLOWS = [
-    # The app's own calls to outside services, over the top of the page (web only)
-    F('scr_account:right', 'rpc_read:right', 'app', 'test ETH and USDC balances, every 30 seconds (web)', BUILT,
-      (12.7, 2.3, 47.4), at=(17.5, 2.3)),
+    # The app's own call to an outside service, over the top of the page (web only)
     F('dev_session:right', 'pv_login:left', 'app', 'log in with email; wallet address (web)', BUILT,
       (13.1, 2.66, 36.2), at=(31.5, 2.66)),
     # Requests to the API
@@ -470,7 +467,7 @@ FLOWS = [
     F('customer:right:0.08', 'coinbase:left:0.3', 'app', 'coins and prices every 15 seconds; candles of coins in use; chart history', BUILT,
       via=(13.0, 11.2, 36.2), at=(25.0, 11.2)),
     F('customer:bottom:0.97', 'alpaca:left', 'trade',
-      "stock orders, holdings (paper; real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),
+      "stock orders, holdings (real money); prices, daily bars, hours, search; sign-in tokens", BUILT, via=(21.7, 36.2),
       at=(24.3, 21.7)),
     F('customer:left', 'postgres:left', 'data', 'reads and\nwrites', BUILT, via=(0.5,), both=True, at=(0.5, 21.6)),
     F('ramps:left', 'cash_partners:left', 'cash', 'sessions and signed links; webhooks back',
@@ -504,7 +501,7 @@ FLOWS = [
     F('sec_key:top', 'tr_execute:bottom', 'trade', 'signing key', at=(34.17, 21.4)),
     F('privy:right:0.95', 'base:right:0.6', 'trade', "sends the\nowner's\nswaps", BUILT, via=(47.8,),
       at=(47.8, 30.0)),
-    F('privy:right:0.4', 'base:right:0.2', 'app', 'test\nUSDC\nsends', BUILT, via=(48.3,), at=(48.3, 12.0)),
+    F('privy:right:0.4', 'base:right:0.2', 'app', 'the\nowner\'s\nsends', BUILT, via=(48.3,), at=(48.3, 12.0)),
     F('rpc:right:0.8', 'base:right:0.3', 'app', 'reads', BUILT, via=(47.6,), at=(47.6, 24.0)),
     F('router:bottom:0.05', 'pg_trading:right', 'data', "signals, intents, approvals, fills, ledger, real swaps", BUILT,
       via=(21.15, 16.15)),
@@ -635,7 +632,7 @@ def build_layers():
     d = Drawing(PAGE_W, PAGE_H)
     d.text(0.5, 0.42, 12, 0.42, [line('Osprey: system architecture', 20, True, INK)])
     d.text(0.5, 0.86, 12, 0.3, [line(
-        "Testnet alpha: pretend money at live prices, wallets on Base Sepolia; the owner's own real money apart. Each "
+        "Real money only: stocks in your own Alpaca account, and the owner's crypto on Base. Each "
         'layer, from the app people use down to the blockchain.', 10.5, False, SOFT)])
 
     bands = {}  # layer number -> (x, y, w, h)
@@ -772,8 +769,8 @@ def build_detailed():
     d.text(1.0, 0.5, 24, 0.7, [line('Osprey: detailed architecture', 34, True, INK)])
     d.text(1.0, 1.3, 24, 0.75, [
         line('Every part of the system, grouped, with what flows between them. Zoom in to read it.', 14, False, SOFT),
-        line("Testnet alpha: pretend money at live prices, except the owner's own real money (stocks on Alpaca, crypto "
-             'on Base mainnet). The overview is on the Layers page.', 14, False, SOFT)])
+        line("Real money only: stocks in your own Alpaca account, and the owner's crypto on Base mainnet. "
+             'The overview is on the Layers page.', 14, False, SOFT)])
     _detail_legend(d, 25.5, 0.35, 21.5, 1.7)
 
     children = {}

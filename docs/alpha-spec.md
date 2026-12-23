@@ -5,6 +5,11 @@ the product plan (`unconstructed/osprey`, `docs/app/`) to what the alpha needs. 
 differ, this file wins for the alpha. Owner decisions for the alpha (2026-11-30): pretend money at live prices,
 a pretend bank, the backend on the AWS dev box, the full build.
 
+**Changed 2026-12-23 (owner: "i want all this pretend shit in my app off"):** the app is real money only. Log in to use
+it. The owner has two sides, Crypto (the wallet on Base, section 15) and Stocks (Alpaca); everyone else has Stocks.
+Where the sections below say pretend money, pretend bank, Demo, Live, test balances or developer tools, that part is out
+of the app, and the server refuses it unless `PRETEND_MONEY=1` (tests only; `services/api/src/osprey_api/pretend.py`).
+
 ## 1. What "working" means
 
 A tester uses the app like a customer, with pretend money (10,000 USD to start) at live Coinbase prices:
@@ -460,7 +465,7 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   limits every 5 min (rules every minute); recurring buys, approval expiry, bank transfers and permission expiry every
   30 s.
 - **Env:** `DATABASE_URL`, `PRIVY_APP_ID`, `ENGINE_TOKEN`, `ADMIN_TOKEN`, `DEV_TOOLS`, `ALLOWED_ORIGINS` (CORS for
-  the Expo dev server), `WEB_DIST`, `PRETEND_ACH_SECONDS`; engine: `API_URL`, `ENGINE_TOKEN`, `STRATEGY`.
+  the Expo dev server), `WEB_DIST`, `PRETEND_ACH_SECONDS`, `PRETEND_MONEY` (0; 1 turns the pretend account back on, for tests); engine: `API_URL`, `ENGINE_TOKEN`, `STRATEGY`.
 
 ## 12. API
 
@@ -597,17 +602,16 @@ shows the Privy wallet (web).
 
 ## 15. Real money (owner only)
 
-The owner (owner, 2026-12-16), and nobody else, may use real money; everyone else keeps the alpha exactly as above.
+The owner (owner, 2026-12-16), and nobody else, may use real money; invited customers may use real money for stocks only.
 Allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port forward (never
 the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
 `deploy/devbox/README.md`; the runbook: `docs/real-money-crypto.md`.
 
 - **Stocks:** the owner's own live Alpaca account behind a switch typed REAL MONEY (`realmoney.py`), capped by
-  `REAL_MONEY_MAX_TRADE_USD` (100) and `REAL_MONEY_MAX_TOTAL_USD` (500). Stock screens show under the mode their money
-  is in.
+  `REAL_MONEY_MAX_TRADE_USD` (100) and `REAL_MONEY_MAX_TOTAL_USD` (500). The app's Stocks side.
 - **Crypto:** a separate real book: the user `real:<did>` (kind `real`), its own account starting at $0 (never
-  pretend cash, never reset), chosen by the header `X-Osprey-Book: real`, which the app sends only in its REAL MONEY
-  mode and only to `main.REAL_ROUTES`; any other route refuses it (403 `not_on_real_money`). The switch is typed REAL
+  pretend cash, never reset), chosen by the header `X-Osprey-Book: real`, which the app sends only on its Crypto
+  side and only to `main.REAL_ROUTES`; any other route refuses it (403 `not_on_real_money`). The switch is typed REAL
   MONEY too, turns on only when the online check passes, and is turned off by the owner, the admin
   (`POST /api/admin/real-money/crypto/off`; never on), the hourly health check, or a start without its settings.
   - Coins: BTC as cbBTC, ETH as WETH, USDC as cash, on Base mainnet (chain 8453), in the owner's own Privy wallet.

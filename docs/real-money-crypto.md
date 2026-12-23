@@ -1,7 +1,7 @@
 # Real money for crypto: the owner's runbook
 
-How the owner sets up, runs, stops and recovers real-money crypto. The owner only: everyone else keeps pretend-money
-crypto exactly as before.
+How the owner sets up, runs, stops and recovers real-money crypto. The owner only: nobody else has
+crypto in the app.
 
 - **What it is:** swaps of coins on Base against USDC (the cash) on Base mainnet (chain 8453): BTC (held as cbBTC)
   and ETH (held as WETH) by default, and any of the 35 checked Base coins in `packages/shared/real-coins.json` (XRP as
@@ -29,13 +29,13 @@ The owner asked for everything to be approved overnight. These were decided then
 | # | Decided | To change it |
 |---|---|---|
 | 1 | **Consent:** the owner's words above. CLAUDE.md rule 3 names real-money crypto as its second exception (owner, 2026-12-16: "Yes to all"; [below](#claudemd-rule-3)) | Edit rule 3 |
-| 2 | **A separate real book:** its own account starting at $0 (never pretend cash, never reset), shown only in the app's Real money mode, with its own limits, pause, Activity and inbox | Not a setting |
+| 2 | **A separate real book:** its own account starting at $0 (never pretend cash, never reset), shown only on the app's Crypto side, with its own limits, pause, Activity and inbox | Not a setting |
 | 3 | **Coins:** USDC as cash; the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 in `packages/shared/real-coins.json` (each checked on 2026-12-16; BTC as cbBTC, ETH as WETH); unset, BTC and ETH only, never the whole list. Strategies whose coins aren't all traded can't run on real money | Set it from [the liquidity check's last line](#choosing-the-coins), then [a new policy](#a-new-policy); a coin not in the file needs code |
 | 4 | **Where:** the dev box through the port forward, never the tunnel | `infra/PROD.md` |
 | 5 | **Go live slowly:** a day of dry run, then 5 USD swaps, then at most about 100 USD in the wallet until the owner decides on an independent security review; afterwards keep the wallet near the caps, not more | The owner's call, any time |
 | 6 | **Free plans only, no card:** 0x's free plan (no Osprey fee), a free-tier RPC provider, Privy's free plan. If 0x shows a fee on these pairs or Privy charges for signers, the owner decides before go-live | [What it costs](#what-it-costs) |
 | 7 | **Caps:** 100 USD a swap (a hand buy over it is refused, an automatic buy cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins (coins at today's price, plus buys on their way, plus this buy); 1,000 USD traded a UTC day, and buys at most 1,000 USD in any 24 hours; slippage at most 0.5%; at most 1% worse than Coinbase's price (a sell may be up to 5% better); 0.0005 ETH kept for network fees. Sells are never blocked by the buy caps, nor by the Auto-trade permission's caps | `.env`, then [a new policy](#a-new-policy) |
-| 8 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on the real book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Real money, Account, Limits |
+| 8 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on the real book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Crypto, Account, Limits |
 | 9 | **Backups:** a copy every night on the box; a copy to S3 only when the owner sets a bucket (a few cents a month) | [deploy/devbox/README.md, Backups](../deploy/devbox/README.md#backups) |
 | 10 | **One signing path:** Osprey's key signs every real swap: after the owner's tap (Review, then Confirm, or Approve) or under the owner's real Auto-trade permission. The owner keeps the box on all the time once crypto is live (owner, 2026-12-16: "Yes to all"), so stop-losses and Auto-trade work while the owner is away | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
 
@@ -165,7 +165,7 @@ is signed or booked. Run it for about a day:
 
 ## Go live: the first 5 USD swaps
 
-1. In Real money mode: Pause everything (Account) and revoke Auto-trade, so the dry run's strategies, rules and
+1. On the Crypto side: Pause everything (Account) and revoke Auto-trade, so the dry run's strategies, rules and
    recurring buys don't start trading real money before the first hand swap.
 2. On the box: `sudo nano /opt/osprey/.env`, set `REAL_MONEY_CRYPTO_DRY_RUN=0`, save, then
    `cd /opt/osprey/src && sudo docker compose up -d api`. Crypto turned on during the dry run turns itself off at this
@@ -176,7 +176,7 @@ is signed or booked. Run it for about a day:
    transaction number Osprey set.
 4. Sell it all the same way.
 5. Resume (Account). A 5 USD recurring buy in Approve mode: approve it when it comes. Then the same in Auto.
-6. If wanted, grant Auto-trade in Real money mode (Account): the coins traded only, its caps never above Osprey's.
+6. If wanted, grant Auto-trade on the Crypto side (Account): the coins traded only, its caps never above Osprey's.
 7. Only then add money, up to about 100 USD in all, until the owner decides on the security review (decision 5).
 
 ## Day to day
@@ -184,9 +184,8 @@ is signed or booked. Run it for about a day:
 - **Your wallet on Base** (Account) shows the balances, ETH for fees, and whether the wallet matches the books
   (checked every 5 minutes while no swap is on its way).
 - **The inbox** says when a swap fails or gets stuck, the wallet is short, ETH for fees is low (once a day), a coin's
-  price is under half the policy's, or crypto was turned off and why. These alerts are also copied to the owner's own
-  inbox (Demo's), and while Demo shows, a red dot on Real and a "Real money needs you" row in Account say when unread
-  messages or trades to approve wait on the real book.
+  price is under half the policy's, or crypto was turned off and why. These alerts are also copied to the inbox on the
+  Stocks side, where a red dot on Crypto says when unread messages or trades to approve wait.
 - **Money in:** send USDC, ETH or the coins to the wallet on the Base network. Within about 5 minutes it shows as
   "Received on Base" and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit
   and trailing stop leave them alone.
@@ -198,7 +197,7 @@ is signed or booked. Run it for about a day:
 
 Four ways, from the gentlest:
 
-1. **In the app:** Real money, Account, Real money (crypto), off. Queued swaps are cancelled (strategies' trades catch
+1. **In the app:** Crypto, Account, Real money (crypto), off. Queued swaps are cancelled (strategies' trades catch
    up when it is back on), a swap already sent is still followed and booked, nothing is sold, and the app removes
    Osprey's key from the wallet.
 2. **On the box, without the app:**
@@ -210,7 +209,7 @@ Four ways, from the gentlest:
    It answers `{"ok":true,"turnedOff":1}` and puts a note in the inbox. The same as the app, except Osprey's key stays
    on the wallet (unused while off): remove it later in the app (the "Remove Osprey's key" card) or in Privy. The
    admin can't turn it on.
-3. **The kill switch** stops every trade for everyone, Demo too, until it is turned off again:
+3. **The kill switch** stops every trade for everyone, until it is turned off again:
 
    ```sh
    sudo bash -c 't=$(sed -n "s/^ADMIN_TOKEN=//p" /opt/osprey/.env); curl -fsS --noproxy "*" -X POST -H "Authorization: Bearer $t" -H "Content-Type: application/json" -d "{\"on\":true}" http://127.0.0.1:8000/api/admin/kill-switch'
