@@ -83,9 +83,7 @@ export function StockRecurringScreen() {
       </Section>
 
       <Text style={[text.fine, styles.gap16]}>
-        {q.data?.some((rb) => rb.realMoney)
-          ? 'The ones marked REAL MONEY buy with real dollars in your Alpaca account; the others with Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'
-          : 'Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'}
+        Real dollars in your Alpaca account. Each run is a market order in dollars, with the same checks as a buy by hand.
       </Text>
 
       <ConfirmSheet

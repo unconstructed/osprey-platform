@@ -1,28 +1,27 @@
 import { REAL_CHAIN_ID } from '@osprey/shared';
 import { PrivyProvider, useExportWallet, usePrivy, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { base, baseSepolia } from 'viem/chains';
+import { base } from 'viem/chains';
 
-import { BASE_SEPOLIA, PRIVY_APP_ID } from '../config';
-import { sendTestUsdc, WALLET_LOADING, type Hex } from '../lib/chain';
+import { PRIVY_APP_ID } from '../config';
+import { WALLET_LOADING, type Hex } from '../lib/chain';
 import { sendRealUsdc } from '../lib/realSend';
 import { color } from '../theme';
 import type { Wallet } from './types';
 
-// Web: Privy's login (email code) and an embedded wallet on Base Sepolia, made
+// Web: Privy's login (email code) and an embedded wallet on Base, made
 // automatically at first login. Privy holds the keys; the app never sees them.
-// If Privy can't load (its servers unreachable), the app still runs: login says
-// it's unavailable and Demo works as usual. The owner's real money uses the same
-// wallet on Base mainnet: adding or removing Osprey's key, sending USDC out and
-// exporting the key, each in Privy's own window.
+// If Privy can't load (its servers unreachable), login says it's unavailable.
+// Adding or removing Osprey's key, sending USDC out and exporting the key each
+// happen in Privy's own window.
 
 const WalletContext = createContext<Wallet>({ status: 'loading' });
-const PRIVY_DOWN: Wallet = { status: 'unavailable', reason: "Login couldn't start in this browser. Demo still works with pretend money." };
+const PRIVY_DOWN: Wallet = { status: 'unavailable', reason: "Login couldn't start in this browser." };
 /** Privy loads in a few seconds; past this, it's most likely unreachable. Login still turns up if it loads later. */
 const PRIVY_SLOW_MS = 12_000;
 const PRIVY_UNREACHABLE: Wallet = {
   status: 'unavailable',
-  reason: "Osprey can't reach Privy, the service that runs login and your wallet. Demo still works with pretend money.",
+  reason: "Osprey can't reach Privy, the service that runs login and your wallet.",
 };
 
 class PrivyBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
@@ -57,15 +56,6 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   useEffect(() => {
     walletsRef.current = wallets;
   }, [wallets]);
-  const sendUsdc = useCallback(
-    async (to: Hex, units: bigint): Promise<Hex> => {
-      const own = walletsRef.current.find((w) => !!address && w.address.toLowerCase() === address.toLowerCase());
-      if (!own || !address) throw new Error(WALLET_LOADING);
-      await own.switchChain(BASE_SEPOLIA.chainId);
-      return sendTestUsdc(await own.getEthereumProvider(), address as Hex, to, units);
-    },
-    [address],
-  );
   const sendRealUsdcFn = useCallback(
     async (to: Hex, units: bigint): Promise<Hex> => {
       const own = walletsRef.current.find((w) => !!address && w.address.toLowerCase() === address.toLowerCase());
@@ -95,9 +85,9 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     if (!authenticated || !hasUser) return { status: 'out', login: () => login() };
     const signOut = () => void logout();
     return address
-      ? { status: 'in', address, email, logout: signOut, getAccessToken, sendUsdc, sendRealUsdc: sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn }
+      ? { status: 'in', address, email, logout: signOut, getAccessToken, sendRealUsdc: sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn }
       : { status: 'creating', email, logout: signOut, getAccessToken };
-  }, [ready, slow, authenticated, hasUser, address, email, login, logout, getAccessToken, sendUsdc, sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
+  }, [ready, slow, authenticated, hasUser, address, email, login, logout, getAccessToken, sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
   return <WalletContext.Provider value={wallet}>{children}</WalletContext.Provider>;
 }
 
@@ -110,9 +100,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           loginMethods: ['email'],
           appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Log in to Osprey' },
           embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
-          defaultChain: baseSepolia,
-          // Base mainnet for the owner's real money only: every send there goes through lib/realSend.ts.
-          supportedChains: [baseSepolia, base],
+          defaultChain: base,
+          // Every send goes through lib/realSend.ts.
+          supportedChains: [base],
         }}
       >
         <PrivyWallet>{children}</PrivyWallet>

@@ -14,7 +14,7 @@ import { Chip, Readout } from './parts';
 import { SwapStatus } from './RealSwaps';
 import { MIN_ORDER_USD, orderProblem } from './tradeMath';
 
-// A hand swap on the real book (REAL MONEY mode, the owner only): Buy or Sell, then Review, then Confirm. Each Review
+// A hand swap on Base (the owner only): Buy or Sell, then Review, then Confirm. Each Review
 // gets a new idempotency key; Confirm sends it with the trade, so trying again after a lost answer can never make a
 // second swap. A Review of the same trade after a Confirm with no clear answer keeps that key (even after Not now),
 // and the coin's swaps on their way show under the form. Osprey's key signs (no Privy window); the swap shows Sending, then Done or why not, with a BaseScan
@@ -36,7 +36,7 @@ export type RealOrderInput = {
   coin: TradeCoin;
   price: number | undefined;
   stale: boolean;
-  /** Free cash on the real book; null while it loads. */
+  /** Free cash ; null while it loads. */
   cash: number | null;
   heldQty: number;
   maxPerTradeUsd?: number | null;

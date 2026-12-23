@@ -7,22 +7,21 @@ import { amountChange, approvalTitle, secondsLeft, type Outcome } from '../scree
 import { color, font, text } from '../theme';
 import { SuccessMark } from './Celebrate';
 import { Icon } from './Icon';
-import { useSession } from '../state/session';
-import { Appear, Button, Card, PRETEND_TRADE, TextButton } from './ui';
+import { Appear, Button, Card, TextButton } from './ui';
 
 // One suggested trade waiting for the person's yes or no (an approval from the API), with a countdown to its
 // expiry. After a decision it shows what happened: the fill, a skip, or why nothing was traded.
 
 type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string };
 
-function closedView(approval: Approval, outcome: Outcome | null, real: boolean): Closed {
+function closedView(approval: Approval, outcome: Outcome | null): Closed {
   if (outcome?.kind === 'approved') {
     const f = outcome.fill;
     const changed = amountChange(approval, f);
     return {
       glyph: 'check',
       title: f.side === 'buy' ? 'Bought' : 'Sold',
-      body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}${real ? 'Recorded on Base.' : `${PRETEND_TRADE}.`}`,
+      body: `${formatQty(f.qty)} ${f.coin} at ${formatPrice(f.price)}. ${changed ? `${changed} ` : ''}Recorded on Base.`,
       meta: `${formatUsd(f.usd)} · fee ${formatUsd(f.fee)} · in Activity`,
     };
   }
@@ -76,12 +75,11 @@ export function SignalCard({
   primary?: boolean;
 }) {
   const narrow = useWindowDimensions().width < 340;
-  const real = useSession().mode === 'real';
   const now = useNow(outcome === null);
   const left = secondsLeft(approval, now);
 
   if (outcome !== null || left === 0) {
-    const closed = closedView(approval, outcome, real);
+    const closed = closedView(approval, outcome);
     // A trade you approved here draws its check with a light tap you can feel; the rest just show.
     const filled = outcome?.kind === 'approved';
     return (
@@ -118,7 +116,7 @@ export function SignalCard({
       </View>
       <Text style={[text.fine, styles.fine]}>
         {approval.priceAtDecision !== null ? `Suggested at ${formatPrice(approval.priceAtDecision)}. ` : ''}
-        {real ? "Real money: a swap on Base, signed by Osprey's key once you approve." : 'Pretend money, filled at the live price once you approve.'}
+        {"Real money: a swap on Base, signed by Osprey's key once you approve."}
       </Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. Under 340 wide "Skip trade" won't fit. */}
       <View style={styles.actions}>

@@ -13,12 +13,10 @@ import { color, text } from '../../theme';
 import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LEVEL_NAMES, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
 import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { useSession } from '../../state/session';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
   const nav = useNav();
-  const real = useSession().mode === 'real';
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
   const levels = useApi('riskLevels', api.getRiskLevels);
@@ -163,13 +161,9 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 ) : (
                   <Card padded>
                     <Text style={text.body}>
-                      {real
-                        ? s.own
-                          ? 'Pick your mix, how much of your real money to put in, and how it trades.'
-                          : 'Put in some of your real money and start. Our recommended settings are already filled in.'
-                        : s.own
-                          ? 'Pick your mix, how much pretend money to put in, and how it trades.'
-                          : 'Put in some pretend money and start. Our recommended settings are already filled in.'}
+                      {s.own
+                        ? 'Pick your mix, how much of your real money to put in, and how it trades.'
+                        : 'Put in some of your real money and start. Our recommended settings are already filled in.'}
                     </Text>
                   </Card>
                 )}

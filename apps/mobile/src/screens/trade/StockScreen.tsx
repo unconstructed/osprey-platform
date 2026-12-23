@@ -14,7 +14,7 @@ import { lockedReason } from './access';
 import { PriceChart } from './CoinChart';
 import { useStockOrder } from './StockOrderPanel';
 import { StocksOff } from './StocksPanel';
-import { heldValue, marketText, sharesText, stocksAreOff } from './stocks';
+import { heldValue, marketText, needsRealMoney, sharesText, stocksAreOff } from './stocks';
 
 const QUOTE_POLL_MS = 15_000;
 
@@ -41,6 +41,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
     void invalidate('stockQuotes', 'stockHistory');
   }, account.refreshing || quote.refreshing || profile.refreshing || guide.refreshing);
 
+  const blocked = needsRealMoney(account.error);
   if (stocksAreOff(account.error)) {
     return (
       <ScreenFrame title={name}>
@@ -49,7 +50,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
     );
   }
   return (
-    <ScreenFrame title={q?.name ?? name} pinned={order.action} refresh={refresh}>
+    <ScreenFrame title={q?.name ?? name} pinned={blocked ? undefined : order.action} refresh={refresh}>
       <Section
         n="01"
         title={`${symbol} price`}
@@ -62,6 +63,12 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
         </Text>
       </Section>
 
+      {blocked ? (
+        <Section n="02" title="Buy or sell">
+          <StocksOff />
+        </Section>
+      ) : (
+        <>
       <Section n="02" title="You hold">
         <Loaded q={account} skeleton={<RowsSkeleton label="Loading what you hold" rows={2} />}>
           {(a) => {
@@ -82,7 +89,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
         </Loaded>
       </Section>
 
-      <Section n="03" title="Buy or sell" meta={real ? <RealMoneyBadge /> : <Meta led={<Led on tint={color.mustard} still />}>Demo</Meta>}>
+      <Section n="03" title="Buy or sell" meta={real ? <RealMoneyBadge /> : undefined}>
         {real ? <RealMoneyNote body={`This uses real dollars in your Alpaca account. ${realMoney ? capsText(realMoney) : ''}`.trim()} style={styles.gapBelow} /> : null}
         {account.error && !account.data ? (
           <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
@@ -90,11 +97,11 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
           <Card padded>{order.form}</Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          {real
-            ? 'Real money at real prices, in your real-money account at Alpaca. Its cash is separate from your crypto cash.'
-            : 'Pretend money at real prices, in an Alpaca paper account. Its cash is separate from your crypto cash.'}
+          Real money at real prices, in your own account at Alpaca.
         </Text>
       </Section>
+        </>
+      )}
     </ScreenFrame>
   );
 }

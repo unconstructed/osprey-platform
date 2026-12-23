@@ -6,9 +6,9 @@ import { ApiError, currentBook, getAccount, getApprovals, getInbox, getRealCrypt
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
 // After a change, call run(fn, { invalidates }) from useRun(): it shows a failure as a toast.
-// Each answer belongs to a book (client.ts): Demo's and the real book's are kept under separate keys, each fetched in
-// its own book whenever it runs, and switching books (switchBook) forgets them all. So Demo never shows real numbers,
-// and REAL MONEY screens never show Demo numbers.
+// Each answer belongs to a book (client.ts): the person's own and the real book's are kept under separate keys, each fetched in
+// its own book whenever it runs, and switching books (switchBook) forgets them all. So the two never
+// mix.
 
 /** What can be invalidated. A cache key is one of these, or one plus ':' and its parameters ('strategy:dip-buy-btc'). */
 export type ApiKey =
@@ -24,10 +24,8 @@ export type ApiKey =
   | 'ruleTemplates'
   | 'recurring'
   | 'permission'
-  | 'bank'
   | 'inbox'
   | 'prices'
-  | 'coins'
   | 'priceHistory'
   | 'riskLevels'
   | 'health'
@@ -69,8 +67,8 @@ const NOTHING: Snapshot = { data: undefined, error: undefined, fetching: false }
 const entries = new Map<string, Entry>();
 
 const baseOf = (key: string) => key.split(':', 1)[0];
-/** Where a book's answer is kept: Demo's under its key, the real book's under 'real|' + key. */
-const slotOf = (book: Book, key: CacheKey) => (book === 'demo' ? key : `real|${key}`);
+/** Where a book's answer is kept: the person's own under its key, the real book's under 'real|' + key. */
+const slotOf = (book: Book, key: CacheKey) => (book === 'own' ? key : `real|${key}`);
 
 function entryFor(key: CacheKey, book: Book): Entry {
   const slot = slotOf(book, key);
@@ -135,7 +133,7 @@ export function invalidate(...keys: ApiKey[]): Promise<void> {
   return Promise.all(jobs).then(() => undefined);
 }
 
-/** Refetch everything shown (after a Demo reset, say). */
+/** Refetch everything shown (after Pause everything, say). */
 export function invalidateAll(): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const [slot, e] of entries) if (e.subs.size > 0) jobs.push(load(slot));
@@ -247,10 +245,10 @@ export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { po
   };
 }
 
-/** The pretend account, refreshed every 30 seconds. */
+/** The crypto account: your wallet on Base as Osprey's books have it, refreshed every 30 seconds. */
 export const useAccount = () => useApi('account', getAccount, { pollMs: POLL.account });
-/** The stock paper account (cash, holdings, market hours), refreshed every 30 seconds. Its error is 503
- * stocks_off while the server has no Alpaca key: stocks are then simply not shown. */
+/** Your Alpaca account (cash, holdings, market hours), refreshed every 30 seconds. Its error is 503 stocks_off while
+ * the server has no Alpaca key, and 403 real_money_needed until real money for stocks is on (trade/stocks.ts). */
 export const useStockAccount = () => useApi('stocks', getStockAccount, { pollMs: POLL.account });
 /** The stocks quiz, the five levels for stocks and the three access tiers. Fetched once: they don't change. */
 export const useStockLevels = () => useApi('stockLevels', getStockLevels);
@@ -272,14 +270,14 @@ export const useWaitingRebalances = () => useApi('stockRebalances:waiting', () =
 /** Real money for stocks: the owner's switch, caps and use ({ available: false } for everyone else). Refreshed
  * every 30 seconds, like the stock account it decides. */
 export const useRealMoney = () => useApi('realMoney', getRealMoney, { pollMs: POLL.account });
-/** Real money for crypto (REAL MONEY mode): the switch, the caps, the wallet and the swaps, refreshed every 30
+/** Real money for crypto (the Crypto side): the switch, the caps, the wallet and the swaps, refreshed every 30
  * seconds, and every 4 while a swap is on its way. */
 export function useRealCrypto() {
   const active = (useApi('realCrypto', getRealCrypto).data?.crypto?.activeSwaps.length ?? 0) > 0;
   return useApi('realCrypto', getRealCrypto, { pollMs: active ? POLL.swaps : POLL.account });
 }
-/** For the owner while Demo shows (`on`): what waits on the real book (unread messages, trades to approve) and
- * whether crypto is on, from Demo's GET /real-money, refreshed every 20 seconds. undefined otherwise. */
+/** For the owner while Stocks shows (`on`): what waits on the real book (unread messages, trades to approve) and
+ * whether crypto is on, from GET /real-money, refreshed every 20 seconds. undefined otherwise. */
 export function useRealBookWaiting(on: boolean) {
   return useApi(on ? 'realCrypto' : null, getRealCrypto, { pollMs: POLL.inbox }).data?.realBook;
 }
@@ -291,7 +289,7 @@ export const useInbox = () => useApi('inbox', () => getInbox(), { pollMs: POLL.i
 /** What a message in the inbox may mean changed on the server while the app looked elsewhere: an Auto fill, a
  * loss-limit pause, an expired approval, a finished transfer. */
 export const AFTER_INBOX_NEWS: ApiKey[] = [
-  'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission', 'bank',
+  'me', 'account', 'history', 'activity', 'approvals', 'subscriptions', 'rules', 'recurring', 'permission',
   'stocks', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules', 'stockRecurring', 'realMoney',
   'realCrypto',
 ];
@@ -373,5 +371,5 @@ export function useRun() {
 /** For tests: forget every key. */
 export function clearApiCacheForTests(): void {
   entries.clear();
-  setBook('demo');
+  setBook('own');
 }

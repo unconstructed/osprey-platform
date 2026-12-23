@@ -52,10 +52,10 @@ describe('the invalidation bus', () => {
   it('keeps the data and records the error when a refresh fails', async () => {
     const fn = jest.fn().mockResolvedValueOnce('ok').mockRejectedValueOnce(new ApiError(400, 'nope', 'That did not work.'));
     const notify = jest.fn();
-    const stop = watch('bank', fn, notify);
+    const stop = watch('approvals', fn, notify);
     await flush();
-    await invalidate('bank');
-    expect(snapshotOf('bank')).toMatchObject({ data: 'ok', error: { code: 'nope', message: 'That did not work.' } });
+    await invalidate('approvals');
+    expect(snapshotOf('approvals')).toMatchObject({ data: 'ok', error: { code: 'nope', message: 'That did not work.' } });
     expect(notify).toHaveBeenCalled();
     stop();
   });
@@ -106,18 +106,18 @@ describe('one cache per book', () => {
 
     switchBook('real', { me: 'real me' });
     expect(currentBook()).toBe('real');
-    expect(snapshotOf('account', 'demo').data).toBeUndefined(); // forgotten on the switch
+    expect(snapshotOf('account', 'own').data).toBeUndefined(); // forgotten on the switch
     expect(snapshotOf('me').data).toBe('real me'); // primed in the new book
-    expect(snapshotOf('me', 'demo').data).toBeUndefined();
+    expect(snapshotOf('me', 'own').data).toBeUndefined();
     stopDemo();
 
     const stopReal = watch('account', real, () => undefined);
     await flush();
     expect(snapshotOf('account').data).toBe('real account');
-    expect(snapshotOf('account', 'demo').data).toBeUndefined();
-    expect(books).toEqual(['demo', 'real']);
+    expect(snapshotOf('account', 'own').data).toBeUndefined();
+    expect(books).toEqual(['own', 'real']);
 
-    switchBook('demo');
+    switchBook('own');
     expect(snapshotOf('account', 'real').data).toBeUndefined();
     stopReal();
   });
@@ -129,7 +129,7 @@ describe('one cache per book', () => {
     switchBook('real');
     finish('late demo account');
     await flush();
-    expect(snapshotOf('account', 'demo').data).toBeUndefined();
+    expect(snapshotOf('account', 'own').data).toBeUndefined();
     expect(snapshotOf('account', 'real').data).toBeUndefined();
     stop();
   });

@@ -8,12 +8,11 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Meta, Section } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { text } from '../../theme';
-import { useSession } from '../../state/session';
 import { Readout } from '../trade/parts';
 import { countCsvRows } from './logic';
 import { saveCsv } from './saveCsv';
 
-// Every pretend fill as a CSV (GET /tax-export.csv): a download on the web, the share sheet on the phone.
+// Every crypto trade as a CSV (GET /tax-export.csv): a download on the web, the share sheet on the phone.
 
 const WEB = Platform.OS === 'web';
 
@@ -23,9 +22,7 @@ export function TaxExportScreen() {
   const { run, busy } = useRun();
   const toast = useToast();
   const [done, setDone] = useState<{ at: number; trades: number } | null>(null);
-  // REAL MONEY mode: the real book's trades, in their own file headed "Real money on Base mainnet".
-  const real = useSession().mode === 'real';
-  const filename = real ? api.REAL_TAX_EXPORT_FILENAME : api.TAX_EXPORT_FILENAME;
+  const filename = api.REAL_TAX_EXPORT_FILENAME;
 
   async function exportCsv() {
     const csv = await run(api.getTaxExportCsv);
@@ -53,15 +50,13 @@ export function TaxExportScreen() {
     >
       <Section n="01" title="Tax export" meta={<Meta>CSV file</Meta>}>
         <Card padded>
-          <Text style={text.heading}>{real ? 'Every real trade, in one file' : 'Every pretend trade, in one file'}</Text>
+          <Text style={text.heading}>Every crypto trade, in one file</Text>
           <Text style={[text.body, styles.gap8]}>
             For each trade: the date, coin, buy or sell, quantity, price, amount and fee. Sells also show the cost basis and the gain or
             loss (first in, first out, per coin). Each line says where the trade came from and why.
           </Text>
           <Text style={[text.fine, styles.gap8]}>
-            {real
-              ? 'Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.'
-              : 'Pretend money only, and the file’s first line says so. It’s not for a real tax return.'}
+            Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.
           </Text>
         </Card>
       </Section>
@@ -81,7 +76,7 @@ export function TaxExportScreen() {
             <Readout
               lines={[
                 { label: 'Format', value: 'CSV, one line a trade' },
-                { label: 'Covers', value: real ? 'Every real trade' : 'Every pretend trade' },
+                { label: 'Covers', value: 'Every crypto trade' },
                 { label: 'Gains', value: 'First in, first out' },
               ]}
             />

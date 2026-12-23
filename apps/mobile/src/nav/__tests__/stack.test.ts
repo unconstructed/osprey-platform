@@ -7,7 +7,6 @@ const roots: Record<StackName, R> = {
   trade: { name: 'trade' },
   activity: { name: 'activity' },
   account: { name: 'account' },
-  live: { name: 'wallet' },
 };
 const names = (s: NavState<R>, stack: StackName) => s.stacks[stack].map((e) => e.route.name);
 
@@ -17,7 +16,6 @@ describe('the nav stack', () => {
     expect(s.tab).toBe('home');
     expect(s.visited).toEqual(['home']);
     expect(names(s, 'trade')).toEqual(['trade']);
-    expect(names(s, 'live')).toEqual(['wallet']);
   });
 
   it('pushes and pops within one stack, never below its first screen', () => {

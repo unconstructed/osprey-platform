@@ -27,7 +27,7 @@ import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessLine, accessNow, levelName, levelSource, quizDue, tierOf, untilQuiz } from '../trade/access';
 import { StocksOff } from '../trade/StocksPanel';
-import { stocksAreOff } from '../trade/stocks';
+import { stocksBlocked } from '../trade/stocks';
 import { ruleBuys } from './logic';
 import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
 import { mixForLevel, PAST_NOTE, PLACEHOLDER_NOTE, runStatusText, splitPreview, splitText, worstDropLine } from './stockMixes';
@@ -53,7 +53,7 @@ export function StockStrategiesPanel() {
   const rules = useStockRules();
   const waiting = useWaitingRebalances();
   const rebalances = useStockRebalances();
-  const off = stocksAreOff(stocks.error);
+  const off = stocksBlocked(stocks.error);
   const live = runs.data?.filter((r) => r.status !== 'stopped') ?? [];
   const liveRules = rules.data?.filter((r) => r.status !== 'stopped') ?? [];
   // Shown while you run a mix, and when your mixes couldn't be read (never hidden as if there were none).

@@ -25,7 +25,7 @@ import {
   MAX_RECURRING_USD,
   MIN_RECURRING_USD,
   newDraft,
-  recurringCopy,
+  RECURRING_COPY,
   toLocal,
   toRequest,
   WEEKDAY_SHORT,
@@ -72,9 +72,7 @@ function FormSkeleton() {
 }
 
 function RecurringForm({ title, existing }: { title: string; existing?: RecurringBuy }) {
-  const { me, mode } = useSession();
-  const real = mode === 'real';
-  const copy = recurringCopy(real);
+  const { me } = useSession();
   const nav = useNav();
   const { run, busy } = useRun();
   const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));
@@ -122,7 +120,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
               onChange={(t) => set({ amount: t })}
               min={MIN_RECURRING_USD}
               max={MAX_RECURRING_USD}
-              hint={copy.amountHint}
+              hint={RECURRING_COPY.amountHint}
             />
           </View>
           {overLimit ? <Text style={[text.fine, styles.gap8, styles.warn]}>{overLimit}</Text> : null}
@@ -159,7 +157,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      {real ? <RealMoneyNote body={copy.footer} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.footer}</Text>}
+      <RealMoneyNote body={RECURRING_COPY.footer} style={styles.gap16} />
     </ScreenFrame>
   );
 }

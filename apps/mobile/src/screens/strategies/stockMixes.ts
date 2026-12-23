@@ -286,7 +286,7 @@ export function runStatusText(
   if (run.status === 'stopped') return run.pausedReason === 'real_money_off' ? 'Stopped: real money was turned off' : 'Stopped';
   if (run.status === 'paused') {
     if (run.pausedReason === 'loss_limit') return `Paused: fell ${formatPct(run.lossLimitPct)} from its high`;
-    if (run.pausedReason === 'disconnected') return 'Paused: your paper account was disconnected';
+    if (run.pausedReason === 'disconnected') return 'Paused: your Alpaca account was disconnected';
     return 'Paused';
   }
   if (o.allPaused) return 'On hold: everything is paused';
@@ -363,7 +363,7 @@ export function freeCashText(account: Pick<StockAccount, 'cash' | 'freeCash' | '
   const kept = Math.round((account.cash - account.freeCash) * 100) / 100;
   const base = `You have ${formatUsd(account.freeCash)} of stock cash free.`;
   if (kept < 0.01) return base;
-  return `${base} ${formatUsd(kept)} is kept for ${account.owner === 'osprey' ? 'stock mixes and rules on the shared Demo account' : 'your stock mixes and rules'} and buys waiting to fill.`;
+  return `${base} ${formatUsd(kept)} is kept for your stock mixes and rules and buys waiting to fill.`;
 }
 
 /** Whether the auto-trading permission is on now (one permission for all automatic trading). */

@@ -14,7 +14,7 @@ import { runState, runText } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { describeBuy, describeSchedule, localOffsetMinutes, recurringCopy } from './schedule';
+import { describeBuy, describeSchedule, localOffsetMinutes, RECURRING_COPY } from './schedule';
 
 /** What changing a recurring buy changes. */
 export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'];
@@ -23,9 +23,7 @@ export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'
 export function RecurringScreen() {
   const q = useApi('recurring', api.getRecurring);
   const permission = useApi('permission', api.getPermission);
-  const { me, mode } = useSession();
-  const real = mode === 'real';
-  const copy = recurringCopy(real);
+  const { me } = useSession();
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<RecurringBuy | null>(null);
@@ -67,7 +65,7 @@ export function RecurringScreen() {
               <Empty
                 icon="refresh"
                 title="No recurring buys yet"
-                body={copy.empty}
+                body={RECURRING_COPY.empty}
                 action={{ label: 'Set up a recurring buy', onPress: () => nav.push({ name: 'recurringEdit' }), variant: 'primary' }}
               />
             ) : (
@@ -93,7 +91,7 @@ export function RecurringScreen() {
         </Loaded>
       </Section>
 
-      {real ? <RealMoneyNote body={copy.note} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.note}</Text>}
+      <RealMoneyNote body={RECURRING_COPY.note} style={styles.gap16} />
 
       <ConfirmSheet
         visible={deleting !== null}

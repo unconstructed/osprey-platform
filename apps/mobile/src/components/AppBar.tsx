@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useInbox, useRealBookWaiting } from '../api/hooks';
-import { modeOptions, REAL_BAR, REAL_BAR_DETAIL, realWaitingText } from '../lib/realMoney';
+import { realBarDetail, realWaitingText, REAL_BAR, SIDES } from '../lib/realMoney';
 import { useNav } from '../nav/nav';
 import { useSession } from '../state/session';
 import { color, font, radius, size } from '../theme';
@@ -30,36 +30,36 @@ export function Wordmark() {
   );
 }
 
-/** Live or Demo (the owner: Real, in red, or Demo): an ink thumb that slides, with a tick you can feel. While Demo
- * shows, a red dot on Real says something waits there (an unread message or a trade to approve). */
-export function ModeSwitch() {
-  const { mode, setMode, owner } = useSession();
-  const waiting = realWaitingText(useRealBookWaiting(owner && mode !== 'real'));
+/** Crypto or Stocks, for the owner (crypto is only theirs for now): an ink thumb that slides, with a tick you can feel.
+ * While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
+export function SideSwitch() {
+  const { side, setSide, owner } = useSession();
+  const waiting = realWaitingText(useRealBookWaiting(owner && side !== 'crypto'));
+  if (!owner) return null;
   return (
     <View>
       <Segmented
-        options={modeOptions(owner, true)}
-        value={mode}
-        onChange={setMode}
-        accessibilityLabel={waiting ? `Account mode. Real money needs you: ${waiting}` : 'Account mode'}
+        options={SIDES}
+        value={side}
+        onChange={setSide}
+        accessibilityLabel={waiting ? `Crypto or stocks. Crypto needs you: ${waiting}` : 'Crypto or stocks'}
         shape="pill"
-        tint={owner ? { value: 'real', color: color.danger } : undefined}
-        style={styles.mode}
+        style={styles.side}
       />
       {waiting ? <View testID="real-waiting-dot" style={styles.realDot} /> : null}
     </View>
   );
 }
 
-/** Under the top bar of every screen in REAL MONEY mode: a red bar that says so, unmistakably. */
+/** Under the top bar of every screen: a red bar that says this is real money, and where it is. */
 export function RealBar() {
-  const { mode } = useSession();
-  if (mode !== 'real') return null;
+  const { side } = useSession();
+  const detail = realBarDetail(side);
   return (
-    <View style={styles.real} accessibilityRole="header" accessibilityLabel="Real money mode: your own wallet on Base">
+    <View style={styles.real} accessibilityRole="header" accessibilityLabel={`Real money: ${detail}`}>
       <Text style={styles.realText}>{REAL_BAR}</Text>
       <Text style={styles.realDetail} numberOfLines={1}>
-        {REAL_BAR_DETAIL}
+        {detail}
       </Text>
     </View>
   );
@@ -85,13 +85,13 @@ export function Bell() {
   );
 }
 
-/** The top bar of every first screen: wordmark, Live/Demo, and the inbox bell with its unread dot. */
+/** The top bar of every first screen: wordmark, Crypto/Stocks (the owner), and the inbox bell with its unread dot. */
 export function AppBar() {
   return (
     <View style={styles.bar}>
       <Wordmark />
       <View style={styles.right}>
-        <ModeSwitch />
+        <SideSwitch />
         <Bell />
       </View>
     </View>
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   mark: { backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
   wordmarkText: { fontFamily: font.monoMedium, fontSize: 16, lineHeight: 20, letterSpacing: -0.32, color: color.ink },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mode: { width: 136 },
+  side: { width: 152 },
   real: {
     marginTop: 4,
     minHeight: 32,

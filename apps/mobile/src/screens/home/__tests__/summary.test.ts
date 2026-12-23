@@ -3,7 +3,7 @@ import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
 import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, splitHead, splitNote, startSteps, strategyName } from '../summary';
+import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
@@ -91,8 +91,8 @@ describe('Get started', () => {
 describe('plain words', () => {
   it('names strategies and why trading is paused', () => {
     expect(strategyName('dip-buy-btc', strategies)).toBe('BTC dip buyer');
-    expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Nothing was sold: you still hold your coins, and they still move with prices.');
-    expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/sells nothing: you keep your coins/);
+    expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Nothing was sold: you keep what you hold, and it still moves with prices.');
+    expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/sells nothing: you keep what you hold/);
   });
 });
 
@@ -115,32 +115,13 @@ describe('getting started on Home', () => {
     const steps = startSteps(10_000, null);
     expect(steps.map((s) => s.key)).toEqual(['account', 'limit', 'choose']);
     expect(steps.map((s) => s.done)).toEqual([true, false, false]);
-    expect(steps[0].detail).toBe('$10,000.00 to practise with, at live prices');
-    expect(startSteps(null, null)[0].detail).toBe('Pretend money at live prices');
-    // REAL MONEY mode: never "pretend" next to real money
-    expect(startSteps(299.95, 10, true)[0]).toMatchObject({ title: 'Your wallet on Base', detail: '$299.95 of real money, in your own wallet' });
-    expect(JSON.stringify(startSteps(299.95, 10, true))).not.toMatch(/pretend|practise/i);
+    expect(steps[0]).toMatchObject({ title: 'Your wallet on Base', detail: '$10,000.00 of real money, in your own wallet' });
+    expect(startSteps(null, null)[0].detail).toBe('Real money, in your own wallet');
   });
 
   it('ticks the loss-limit step once a daily limit is set, and says what it does', () => {
     const steps = startSteps(10_000, 5);
     expect(steps.map((s) => s.done)).toEqual([true, true, false]);
     expect(steps[1].detail).toBe('Everything automatic pauses after a 5% loss in a day.');
-  });
-});
-
-describe("the line under Home's balance", () => {
-  it('adds up the two pretend balances', () => {
-    expect(splitHead(10_000, { owner: 'osprey', equity: 1000 }, false)).toBe('Crypto $10,000.00 · Stocks $1,000.00');
-    expect(splitHead(null, undefined, false)).toBe('Crypto … · Stocks Loading');
-    expect(splitHead(10_000, undefined, true)).toBe("Crypto $10,000.00 · Stocks Didn't load");
-    expect(splitNote({ owner: 'own' })).toContain('Two separate pretend balances');
-  });
-
-  it('keeps real-money stocks out of the pretend total, and says so', () => {
-    expect(splitHead(10_000, { owner: 'real', equity: 412.5 }, false)).toBe('Crypto $10,000.00 · Real-money stocks $412.50, not in this total');
-    expect(splitNote({ owner: 'real' })).toBe(
-      'The total is your pretend crypto money only. Your stocks are real money in your Alpaca account, so they are never added to it.',
-    );
   });
 });

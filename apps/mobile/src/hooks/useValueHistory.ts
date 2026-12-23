@@ -6,7 +6,7 @@ import type { ApiError } from '../api/client';
 
 // The balance chart: the account's value over a range, from GET /account/history (snapshots every 5 minutes, then
 // the value now). Today's change and the change since the start come from GET /account, which leaves out cash
-// added or taken out; the week and month changes leave it out too, from the pretend bank's transfers (GET /bank).
+// added or taken out; the week and month changes leave it out too.
 
 export const RANGES = ['1D', '1W', '1M', 'ALL'] as const;
 export type RangeKey = (typeof RANGES)[number];
@@ -82,7 +82,7 @@ export function periodOf(
   return { values, changeUsd, changePct: base > 0 ? (changeUsd / base) * 100 : 0, when: RANGE_WHEN[range] };
 }
 
-/** `transfers`: the pretend bank's (GET /bank), for the week and month changes. */
+/** `transfers`: money added or taken out, for the week and month changes. */
 export function useValueHistory(
   range: RangeKey,
   account: Account | undefined,

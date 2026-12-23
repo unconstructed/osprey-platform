@@ -1,4 +1,4 @@
-import { describeBuy, describeSchedule, newDraft, recurringCopy, toLocal, toRequest } from '../schedule';
+import { describeBuy, describeSchedule, newDraft, RECURRING_COPY, toLocal, toRequest } from '../schedule';
 
 describe('recurring buy schedules', () => {
   it('turn a UTC hour into local time, with the day it falls on', () => {
@@ -30,10 +30,9 @@ describe('recurring buy schedules', () => {
 });
 
 describe('recurring buy words', () => {
-  it('in REAL MONEY mode never say pretend or the 0.3% fee', () => {
-    const real = Object.values(recurringCopy(true)).join(' ');
+  it('never say pretend or the 0.3% fee', () => {
+    const real = Object.values(RECURRING_COPY).join(' ');
     expect(real).not.toMatch(/pretend|0\.3%|demo|paper/i);
     expect(real).toMatch(/paid in ETH/);
-    expect(recurringCopy(false).note).toMatch(/^Pretend money\. .*0\.3% fee/);
   });
 });

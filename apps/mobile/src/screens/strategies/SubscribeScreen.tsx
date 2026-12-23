@@ -44,8 +44,7 @@ export function SubscribeScreen({ slug, settings }: { slug: string; settings?: R
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
 function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; onDone: (r: Done) => void; stale?: { message: string } }) {
-  const { me, mode: accountMode } = useSession();
-  const real = accountMode === 'real';
+  const { me } = useSession();
   const nav = useNav();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
@@ -189,7 +188,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
             }}
             hint={free !== undefined ? `Free cash: ${formatUsd(free)}. At least ${formatUsd(MIN_ALLOCATION)}.` : `At least ${formatUsd(MIN_ALLOCATION)}.`}
           />
-          <Text style={[text.fine, shared.gap8]}>{`It moves from your free cash into this strategy’s own pot. ${real ? 'Real money, in your wallet on Base.' : 'Pretend money.'}`}</Text>
+          <Text style={[text.fine, shared.gap8]}>{`It moves from your free cash into this strategy’s own pot. Real money, in your wallet on Base.`}</Text>
         </Card>
       </Section>
 
@@ -241,7 +240,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
       <Section n={n()} title="Start">
         <Card padded>
           <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with ${real ? 'real money' : 'pretend money'}.`}
+            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with real money.`}
           </Text>
           {me.pause.paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
@@ -274,7 +273,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
         <View style={shared.stack}>
           {grant && permission.data ? (
             <View>
-              <Text style={text.label}>{real ? 'Auto-trading permission (real money)' : 'Auto-trading permission (pretend)'}</Text>
+              <Text style={text.label}>Auto-trading permission</Text>
               <Text style={[text.body, shared.gap4]}>
                 {`Lets Osprey swap coins for you, only between the coins we trade, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
               </Text>
@@ -290,8 +289,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
 /** After subscribing: what the starting position became, and where the money is. */
 function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strategy }) {
   const nav = useNav();
-  const { me, mode: accountMode } = useSession();
-  const real = accountMode === 'real';
+  const { me } = useSession();
   const paused = me.pause.paused;
   // On your own settings the strategy engine decides the starting position within a minute: watch for it.
   const awaited = sub.customSettings && !paused;
@@ -367,7 +365,7 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
 
       <Section n="02" title="Its money now">
         <PoolRows pool={sleeve} />
-        <Text style={[text.fine, shared.gap8]}>{real ? 'Swaps on Base, each recorded there.' : 'Pretend trades, no blockchain record.'}</Text>
+        <Text style={[text.fine, shared.gap8]}>Swaps on Base, each recorded there.</Text>
       </Section>
 
       <View style={[shared.stack, shared.gap24]}>

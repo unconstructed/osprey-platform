@@ -1,7 +1,6 @@
-import type { Account, Limits, PauseState, RecurringBuy, Rule, StockAccount, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
-import { isReal } from '../../lib/realMoney';
 
 // What Home says about the account: the loss limit used today, where the money sits, whether anything is set up.
 // Pure, for tests.
@@ -35,8 +34,8 @@ const PAUSE_REASON: Record<NonNullable<PauseState['reason']>, string> = {
 };
 
 export function pauseText(pause: PauseState): string {
-  if (!pause.paused) return 'Stops every strategy, rule, recurring buy and the mix. It sells nothing: you keep your coins.';
-  return `${pause.reason ? PAUSE_REASON[pause.reason] : 'Everything is paused.'} Nothing was sold: you still hold your coins, and they still move with prices.`;
+  if (!pause.paused) return 'Stops every strategy, rule, recurring buy and the mix. It sells nothing: you keep what you hold.';
+  return `${pause.reason ? PAUSE_REASON[pause.reason] : 'Everything is paused.'} Nothing was sold: you keep what you hold, and it still moves with prices.`;
 }
 
 /** A strategy's name from its slug, or the slug while the list loads. */
@@ -81,23 +80,6 @@ export function cryptoAndCash(account: Account): { cryptoUsd: number | null; cas
   return { cryptoUsd: account.totalValueUsd === null ? null : crypto / 100, cashUsd: cash / 100 };
 }
 
-/**
- * The line under Home's balance, which opens the split: the two Demo balances it adds up, or, with real money on, the
- * pretend crypto total and the real-money stocks, which are kept out of it.
- */
-export function splitHead(cryptoUsd: number | null, stocks: Pick<StockAccount, 'owner' | 'equity'> | undefined, failed: boolean): string {
-  const crypto = cryptoUsd === null ? '…' : formatUsd(cryptoUsd);
-  const stockLine = stocks ? formatUsd(stocks.equity) : failed ? "Didn't load" : 'Loading';
-  return stocks && isReal(stocks.owner) ? `Crypto ${crypto} · Real-money stocks ${stockLine}, not in this total` : `Crypto ${crypto} · Stocks ${stockLine}`;
-}
-
-/** What the open split says under its figures. */
-export function splitNote(stocks: Pick<StockAccount, 'owner'> | undefined): string {
-  return stocks && isReal(stocks.owner)
-    ? 'The total is your pretend crypto money only. Your stocks are real money in your Alpaca account, so they are never added to it.'
-    : 'Two separate pretend balances, shown as one total: crypto cash buys coins, stock cash buys stocks. The chart and its change are crypto only for now.';
-}
-
 export type SetUp = {
   subscriptions?: readonly Subscription[];
   rules?: readonly Rule[];
@@ -119,7 +101,7 @@ export function nothingSetUp(lists: SetUp): boolean {
 
 /**
  * The moment something was set up while Home watched: straight from 'fresh' to 'set'. Never across a reload (a
- * login, a mode switch), which passes through 'loading', so old news is never celebrated.
+ * login, a side switch), which passes through 'loading', so old news is never celebrated.
  */
 export function justSetUp(before: SetUpState | null, now: SetUpState): boolean {
   return before === 'fresh' && now === 'set';
@@ -132,21 +114,14 @@ export type StartStep = { key: 'account' | 'limit' | 'choose'; title: string; de
  * started); then a daily loss limit (a safety net, owner 2026-12-05) and choosing what runs on the money. It
  * rewards setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null, real = false): StartStep[] {
+export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null): StartStep[] {
   return [
-    real
-      ? {
-          key: 'account',
-          title: 'Your wallet on Base',
-          detail: valueUsd === null ? 'Real money, in your own wallet' : `${formatUsd(valueUsd)} of real money, in your own wallet`,
-          done: true,
-        }
-      : {
-          key: 'account',
-          title: 'Pretend account ready',
-          detail: valueUsd === null ? 'Pretend money at live prices' : `${formatUsd(valueUsd)} to practise with, at live prices`,
-          done: true,
-        },
+    {
+      key: 'account',
+      title: 'Your wallet on Base',
+      detail: valueUsd === null ? 'Real money, in your own wallet' : `${formatUsd(valueUsd)} of real money, in your own wallet`,
+      done: true,
+    },
     {
       key: 'limit',
       title: 'Set a daily loss limit',

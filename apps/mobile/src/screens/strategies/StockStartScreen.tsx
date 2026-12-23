@@ -3,17 +3,17 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRealMoney, useRun, useStockAccount, useStockMixes, useStockSubscriptions, type ApiKey } from '../../api/hooks';
+import { useApi, useRun, useStockAccount, useStockMixes, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { useToast } from '../../components/Toast';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { AmountField, Button, Card, Details, Empty, Led, Loaded, RealMoneyBadge, RealMoneyNote, Section } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
-import { formWords, isReal, realMoneyFor } from '../../lib/realMoney';
+import { formWords, isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { stocksAreOff } from '../trade/stocks';
+import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { parseNumber } from './logic';
 import { MeasureTable, MixBar, MODE_NAMES, NumberSetting, OptionRow, shared, type Mode } from './parts';
@@ -60,7 +60,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   const name = own ? 'Your own stock mix' : (mix?.name ?? 'Stock mix');
   const owner = account.data?.owner;
   const real = isReal(owner);
-  const words = formWords({ owner, ownerName: account.data?.ownerName, mayUseReal: realMoneyFor(useRealMoney().data) !== null, failed: !!account.error });
+  const words = formWords({ owner, ownerName: account.data?.ownerName, failed: !!account.error });
 
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<Mode>('approve');
@@ -101,7 +101,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
     nav.reset({ name: 'stockRun', id: started.id });
   }
 
-  if (stocksAreOff(account.error)) {
+  if (stocksBlocked(account.error)) {
     return (
       <ScreenFrame title={`Start ${name}`}>
         <StocksOff />

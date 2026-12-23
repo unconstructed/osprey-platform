@@ -1,4 +1,4 @@
-import { MAX_AMOUNT_USD, type Account, type Limits, type PauseState, type Permission, type RiskLevelId } from '@osprey/shared';
+import { MAX_AMOUNT_USD, type Limits, type PauseState, type Permission, type RiskLevelId } from '@osprey/shared';
 
 import { checkAmount, formatPct, formatUsd, formatWhen } from '../../lib/format';
 import { levelRank, parseNumber, type NumberRange } from '../strategies/logic';
@@ -92,7 +92,7 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
     return { title: 'Trading is on', detail: 'Strategies, rules and recurring buys can trade on their own.' };
   }
   const since = pause.since ? ` since ${formatWhen(pause.since, now)}` : '';
-  const after = 'No automatic trades run until you resume. Nothing was sold: you still hold your coins, and they still move with prices.';
+  const after = 'No automatic trades run until you resume. Nothing was sold: you keep what you hold, and it still moves with prices.';
   if (pause.reason === 'daily_loss_limit') return { title: `Paused by your daily loss limit${since}`, detail: after };
   if (pause.reason === 'weekly_loss_limit') return { title: `Paused by your weekly loss limit${since}`, detail: after };
   return { title: `Paused by you${since}`, detail: after };
@@ -170,14 +170,14 @@ export function reminderText(p: Permission, now = new Date()): string | null {
 /** How many coins listCoins() names before "and N more". */
 export const LIST_COINS = 8;
 
-/** "BTC, ETH and USDC"; a long list (Demo trades hundreds) names the first few: "BTC, ETH, ... and 412 more". */
+/** "BTC, ETH and USDC"; a long list names the first few: "BTC, ETH, ... and 412 more". */
 export function listCoins(coins: readonly string[]): string {
   if (coins.length <= 1) return coins.join('');
   if (coins.length > LIST_COINS) return `${coins.slice(0, LIST_COINS - 2).join(', ')} and ${coins.length - (LIST_COINS - 2)} more`;
   return `${coins.slice(0, -1).join(', ')} and ${coins[coins.length - 1]}`;
 }
 
-/** How many trades a tax-export CSV holds: its records, less the pretend-money line and the header. */
+/** How many trades a tax-export CSV holds: its records, less the note line and the header. */
 export function countCsvRows(csv: string): number {
   let records = 0;
   let inQuotes = false;
@@ -211,21 +211,4 @@ export function permissionCapsProblem(
   if (trade !== null && ownTrade !== null && trade > ownTrade) return `The most per trade can't be more than your own limit of ${formatCap(ownTrade)}. Change your limits first.`;
   if (day !== null && ownDay !== null && day > ownDay) return `The most per day can't be more than your own limit of ${formatCap(ownDay)}. Change your limits first.`;
   return null;
-}
-
-/**
- * What a Demo reset takes away, as printed lines for its confirmation: the account's value, the coins held and the
- * strategy shares running. Facts only; null until the account is known.
- */
-export function resetFacts(
-  account: Pick<Account, 'totalValueUsd' | 'holdings' | 'sleeves'> | undefined,
-): { label: string; value: string }[] | null {
-  if (!account) return null;
-  const coins = account.holdings.filter((h) => h.coin !== 'USDC' && h.valueUsd > 0).map((h) => h.coin);
-  const sleeves = account.sleeves.length;
-  return [
-    { label: 'Account value', value: account.totalValueUsd === null ? 'Not known yet' : formatUsd(account.totalValueUsd) },
-    { label: 'Coins held', value: coins.length ? coins.join(', ') : 'None' },
-    { label: 'Strategy shares', value: sleeves ? `${sleeves} stop` : 'None' },
-  ];
 }

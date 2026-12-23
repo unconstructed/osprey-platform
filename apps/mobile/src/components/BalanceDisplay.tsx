@@ -1,4 +1,3 @@
-import type { AccountMode } from '@osprey/shared';
 import { useState } from 'react';
 import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
@@ -19,14 +18,15 @@ const CHART_HEIGHT = 84;
 const FLAT = [1, 1];
 
 export function BalanceDisplay({
-  mode,
+  label,
   balanceUsd,
   period,
   status,
   still,
   onLayout,
 }: {
-  mode: AccountMode;
+  /** Whose money it is: "Your wallet". */
+  label: string;
   /** Null while prices load. */
   balanceUsd: number | null;
   /** Null while the history loads. */
@@ -37,10 +37,8 @@ export function BalanceDisplay({
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const demo = mode === 'demo';
-  const label = demo ? 'Demo' : mode === 'real' ? 'Real money' : 'Live';
-  // A Live/Demo switch crossfades the numbers instead of counting from one to the other.
-  const modeFade = useFadeIn(mode);
+  // A Crypto/Stocks switch crossfades the numbers instead of counting from one to the other.
+  const modeFade = useFadeIn(label);
   // Pulsing shapes while it loads; a status (nothing to load) shows a dim dash instead.
   const summary =
     balanceUsd === null
@@ -63,7 +61,7 @@ export function BalanceDisplay({
             <Label n="01" title="Balance" dark />
             <Hint id="balance" dark />
           </View>
-          <Meta dark led={<Led on tint={demo ? color.mustard : mode === 'real' ? color.danger : color.accent} />}>
+          <Meta dark led={<Led on tint={color.danger} />}>
             {label}
           </Meta>
         </View>
@@ -74,7 +72,7 @@ export function BalanceDisplay({
                 <Skeleton width={160} height={40} radius={radius.inner} dark />
               </View>
             ) : (
-              <Hero key={mode} value={balanceUsd} />
+              <Hero key={label} value={balanceUsd} />
             )}
           </View>
           <View style={styles.delta}>

@@ -7,7 +7,7 @@ import { confirmWithBiometrics } from '../../lib/biometric';
 import { approvalCards, approvalTitle, closesCard, type ApprovalCard, type Decided } from './approvalCards';
 
 // Approve (after Face ID on the phone) and skip, for a list of SignalCards. The result or the error stays on the
-// card until the person dismisses it, for at most 5 minutes, and never past a Demo reset (a new account).
+// card until the person dismisses it, for at most 5 minutes, and never past a new account.
 
 const AFTER_DECISION: ApiKey[] = ['approvals', 'account', 'history', 'activity', 'inbox', 'subscriptions', 'rules', 'permission', 'realCrypto'];
 /** How long a decided card stays without Done. */
@@ -24,7 +24,7 @@ export type ApprovalActions = {
   dismiss: (id: string) => void;
 };
 
-/** `accountId`: the open account (Me.accountId); when it changes (a Demo reset), the old results go. */
+/** `accountId`: the open account (Me.accountId); when it changes , the old results go. */
 export function useApprovalActions(pending: readonly Approval[] | undefined, accountId: string): ApprovalActions {
   const [decided, setDecided] = useState<Record<string, Decided>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});

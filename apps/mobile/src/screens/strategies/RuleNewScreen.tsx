@@ -7,7 +7,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Empty, ErrorBox, Section } from '../../components/ui';
 import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
-import { useSession, useTradeCoins } from '../../state/session';
+import { useTradeCoins } from '../../state/session';
 import { initialParams } from './logic';
 import { shared } from './parts';
 import { RuleForm, type RuleValues } from './RuleForm';
@@ -21,7 +21,6 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
   const { run, busy } = useRun();
   const template = templates.data?.find((t) => t.template === id);
   const coins = [...useTradeCoins()]; // any coin we trade (customers have no risk level since 2026-12-05); real coins on real money
-  const real = useSession().mode === 'real';
 
   const create = async ({ coins: picked, params, mode, name }: RuleValues) => {
     const rule = await run(() => api.createRule({ template: id, coins: picked, params, mode, name: name.trim() || undefined }), {
@@ -52,8 +51,8 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
                 <Text style={text.body}>{template.summary}</Text>
                 <Text style={[text.fine, shared.gap8]}>
                   {template.buys
-                    ? `Rules buy with your free cash and sell only what they bought. ${real ? 'Real money, swapped on Base.' : 'Pretend money.'}`
-                    : `It sells coins your free pool holds, whoever bought them there: you or a rule. ${real ? 'Real money, swapped on Base.' : 'Pretend money.'}`}
+                    ? `Rules buy with your free cash and sell only what they bought. Real money, swapped on Base.`
+                    : `It sells coins your free pool holds, whoever bought them there: you or a rule. Real money, swapped on Base.`}
                 </Text>
               </Card>
             </Section>

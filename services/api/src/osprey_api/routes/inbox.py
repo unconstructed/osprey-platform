@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from sqlalchemy import and_, or_, select, update
 
+from .. import pretend
 from ..auth import CurrentUser, Db
 from ..errors import not_found
 from ..models import InboxMessage
@@ -13,6 +14,9 @@ router = APIRouter()
 def _list(db: Db, user_key: str, limit: int = 50, before: str | None = None) -> list[dict[str, Any]]:
     """Newest first; `before` (the id of the last message you have) pages back."""
     q = select(InboxMessage).where(InboxMessage.user_key == user_key)
+    start = pretend.since(db, user_key)
+    if start is not None:
+        q = q.where(InboxMessage.at >= start)
     if before is not None:
         last = db.scalars(q.where(InboxMessage.id == before)).first()
         if last is None:

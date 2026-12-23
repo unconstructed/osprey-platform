@@ -14,20 +14,21 @@ import { Button, Card, ConfirmSheet, Tap } from './ui';
 /** Lit meter segments turn to the loss colour once this much of the limit is used. */
 const WARN_AT = 0.8;
 
-// Your guardrails: the daily loss limit and what is lost today, the trade limits you set (none by default), and
+// Your guardrails: the daily loss limit and what is lost today (crypto), the trade limits you set (none by default), and
 // Pause everything / Resume.
 
 const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'activity', 'inbox'];
 
 const PAUSE_BODY =
   'Every strategy, rule, recurring buy and the mix stop. Approvals waiting are cancelled and the auto-trading ' +
-  'permission is turned off. Nothing is sold: you still hold your coins, and they keep rising and falling with prices. You can still trade by hand.';
+  'permission is turned off. Nothing is sold: you keep what you hold, and it keeps rising and falling with prices. You can still trade by hand.';
 const RESUME_BODY =
   'Strategies, rules, recurring buys and the mix start again. Strategies catch up to their latest targets at ' +
   'today’s prices; recurring buys that fell due while paused are not made up. The auto-trading permission stays ' +
   'off: grant it again under Account for Auto-trade to work (Auto strategies catch up then).';
 
-export function GuardrailsCard({ me, account }: { me: Me; account: Account | undefined }) {
+/** `account`: the crypto book, whose value the loss limits watch; stocks leave it out, with no loss limits to show. */
+export function GuardrailsCard({ me, account, stocks = false }: { me: Me; account?: Account; stocks?: boolean }) {
   const { push } = useNav();
   const { run, busy } = useRun();
   const [asking, setAsking] = useState(false);
@@ -47,6 +48,8 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
 
   return (
     <Card padded>
+      {stocks ? null : (
+      <>
       <Line
         label="Daily loss limit"
         value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? 'Off' : `${formatPct(limits.dailyLossLimitPct, 1)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
@@ -63,7 +66,9 @@ export function GuardrailsCard({ me, account }: { me: Me; account: Account | und
         {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct, 1)} of today's starting value. `}
         Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct, 1)}.
       </Text>
-      {perTrade === null && perDay === null ? <Line label="Trade limits" value="None" onPress={() => push({ name: 'limits' })} gap /> : null}
+      </>
+      )}
+      {perTrade === null && perDay === null ? <Line label="Trade limits" value="None" onPress={() => push({ name: 'limits' })} gap={!stocks} /> : null}
       {perTrade !== null ? <Line label="Most per trade" value={formatUsd(perTrade, 0)} onPress={() => push({ name: 'limits' })} gap /> : null}
       {perDay !== null ? (
         <>

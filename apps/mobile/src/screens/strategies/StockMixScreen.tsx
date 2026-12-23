@@ -1,11 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useStockAccount, useStockMixes, useStockSubscriptions } from '../../api/hooks';
+import { useStockMixes, useStockSubscriptions } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Details, Empty, Loaded, Row, Section } from '../../components/ui';
 import { formatPct } from '../../lib/format';
-import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
 import { LevelTag, Lines, MixBar, shared } from './parts';
@@ -19,7 +18,6 @@ import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLAC
 export function StockMixScreen({ slug }: { slug: string }) {
   const nav = useNav();
   const mixes = useStockMixes();
-  const account = useStockAccount();
   const runs = useStockSubscriptions();
   const mix = mixes.data?.find((m) => m.slug === slug);
   const mine = runs.data?.find((r) => r.mix === slug && r.status !== 'stopped');
@@ -105,7 +103,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
               <Section n={mix.history ? '07' : '06'} title="Costs and limits">
                 <Card style={styles.clip}>
                   <Row first label="Benchmark" detail="What it's measured against" value={mix.benchmark === 'SPY' ? 'S&P 500 (SPY)' : mix.benchmark} />
-                  <Row label="Costs" detail={isReal(account.data?.owner) ? 'No commission at Alpaca' : 'No commission (Alpaca paper)'} value="$0" />
+                  <Row label="Costs" detail="No commission at Alpaca" value="$0" />
                   <Row label="Loss limit" detail={lossLimitText(mix.lossLimitPct)} value={formatPct(mix.lossLimitPct)} />
                 </Card>
               </Section>

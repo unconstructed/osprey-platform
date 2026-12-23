@@ -14,7 +14,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { unlocksAt } from '../trade/access';
-import { stocksAreOff } from '../trade/stocks';
+import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { paramSteps } from './logic';
 import { MODE_NAMES, NumberSetting, OptionRow, PriceSetting, shared, type Mode } from './parts';
@@ -45,7 +45,6 @@ export const AFTER_RULE_CHANGE: ApiKey[] = ['stockRules', 'stockRebalances', 'st
 const STOP_LOSS_WHY = 'Required on every rule that buys. Each buy is sold after a close this far below what it paid.';
 const SELLS_YOURS =
   'It sells only your own shares of these: ones you bought by hand, or a stopped mix or rule left you. Never a stock mix’s or another rule’s.';
-const SELLS_YOURS_SHARED = ' In Osprey’s shared Demo account, that’s the shares your own orders bought.';
 
 /**
  * Make a stock rule (docs/stocks-plan.md section 7): its kind, the stocks it buys or watches, its settings, the
@@ -57,7 +56,7 @@ const SELLS_YOURS_SHARED = ' In Osprey’s shared Demo account, that’s the sha
 export function StockRuleNewScreen() {
   const templates = useStockRuleTemplates();
   const account = useStockAccount();
-  if (stocksAreOff(account.error) || stocksAreOff(templates.error)) {
+  if (stocksBlocked(account.error) || stocksBlocked(templates.error)) {
     return (
       <ScreenFrame title="New stock rule">
         <StocksOff />
@@ -187,7 +186,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
             ))}
           </Card>
         ) : null}
-        {!buys ? <Text style={[text.fine, shared.gap8]}>{`${SELLS_YOURS}${real ? '' : SELLS_YOURS_SHARED}`}</Text> : null}
+        {!buys ? <Text style={[text.fine, shared.gap8]}>{SELLS_YOURS}</Text> : null}
         <View style={shared.gap8}>
           <StockSearch
             whyNot={(symbol) => ruleAddProblem(draft.symbols, symbol, template.oneCoin)}

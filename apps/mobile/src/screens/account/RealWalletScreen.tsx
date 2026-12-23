@@ -97,7 +97,7 @@ function AddressSection({ address, loggedIn }: { address: string; loggedIn: stri
           {address}
         </Text>
         <Text style={[text.fine, styles.gap8]}>
-          To add money, send USDC (or a little ETH for network fees) to this address on Base. It&apos;s the same address as your test wallet; only send on Base.
+          To add money, send USDC (or a little ETH for network fees) to this address on Base. Only send on Base.
         </Text>
         {differs ? <Notice tone="error" body="This isn't the wallet you're logged in with. Nothing can be sent from here." style={styles.gap8} /> : null}
         <Button label="Copy address" variant="secondary" icon="copy" onPress={() => void copy()} style={styles.gap16} />

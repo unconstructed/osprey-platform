@@ -91,6 +91,22 @@ def current_account(session: Session, user_key: str, now: datetime) -> Account:
     return acc or open_account(session, user_key, now)
 
 
+def stop_automation(session: Session, acc: Account, now: datetime, why: str) -> None:
+    """Stops an account's strategies, rules and recurring buys for good and skips its waiting trades (`why`). Nothing
+    is sold. Does not commit; hold the account's lock."""
+    for sub in session.scalars(select(Subscription).where(Subscription.account_id == acc.id,
+                                                          Subscription.status != "stopped")):
+        sub.status, sub.stopped_at = "stopped", now
+    for rule in session.scalars(select(Rule).where(Rule.account_id == acc.id, Rule.status != "deleted")):
+        rule.status = "deleted"
+    for rb in session.scalars(select(RecurringBuy).where(RecurringBuy.account_id == acc.id,
+                                                         RecurringBuy.status != "deleted")):
+        rb.status = "deleted"
+    for a in session.scalars(select(Approval).where(Approval.account_id == acc.id, Approval.status == "pending")):
+        a.status, a.decided_at, a.status_reason = "skipped", now, why
+        ledger.close_approval_message(session, a.id, a.status)
+
+
 def reset_account(session: Session, user: User, now: datetime) -> Account:
     """Closes the open account (its rows stay) and opens a new one with 10,000 USD. Commits. Never the real book."""
     if is_real(user.key):
@@ -98,17 +114,7 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
     old = current_account(session, user.key, now)
     with account_lock(old.id):
         old.status, old.closed_at = "closed", now
-        for sub in session.scalars(select(Subscription).where(Subscription.account_id == old.id,
-                                                              Subscription.status != "stopped")):
-            sub.status, sub.stopped_at = "stopped", now
-        for rule in session.scalars(select(Rule).where(Rule.account_id == old.id, Rule.status != "deleted")):
-            rule.status = "deleted"
-        for rb in session.scalars(select(RecurringBuy).where(RecurringBuy.account_id == old.id,
-                                                             RecurringBuy.status != "deleted")):
-            rb.status = "deleted"
-        for a in session.scalars(select(Approval).where(Approval.account_id == old.id, Approval.status == "pending")):
-            a.status, a.decided_at, a.status_reason = "skipped", now, "Cancelled when you reset your account."
-            ledger.close_approval_message(session, a.id, a.status)
+        stop_automation(session, old, now, "Cancelled when you reset your account.")
         session.flush()
         new = open_account(session, user.key, now)
         ledger.add_entry(session, user_key=user.key, account_id=new.id, kind="account_reset", now=now,

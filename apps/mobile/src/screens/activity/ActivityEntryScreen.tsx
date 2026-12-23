@@ -6,14 +6,13 @@ import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Card, Empty, Led, Loaded, Meta, PRETEND_TRADE, Section, Skeleton } from '../../components/ui';
+import { Card, Empty, Led, Loaded, Meta, Section, Skeleton } from '../../components/ui';
 import { formatPrice, formatUsd, formatWhen, zoneName } from '../../lib/format';
 import { fillCash } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { color, font, text } from '../../theme';
 import { Readout, type ReadoutLine } from '../trade/parts';
 import { amountText, exactQty, kindTag, poolLabel, rememberedEntry, rememberEntries, sourceLabel } from './entries';
-import { useSession } from '../../state/session';
 
 // One ledger entry as a printed receipt: what happened and why, and for a trade the fill (coin, side, quantity,
 // price, fee, pool, source). There is no GET /activity/{id}: the entry comes from the Activity list, or is looked
@@ -134,15 +133,13 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
   const subs = useApi(inSleeve ? 'subscriptions' : null, api.getSubscriptions);
   const strategies = useApi(inSleeve ? 'strategies' : null, api.getStrategies);
   const buy = fill.side === 'buy';
-  // REAL MONEY mode: a swap on Base, its fee the network fee it paid.
-  const real = useSession().mode === 'real';
-  const cash = fillCash(fill, real);
+  // A swap on Base, its fee the network fee it paid.
+  const cash = fillCash(fill);
   const figures: ReadoutLine[] = [
     { label: 'Coin', value: `${coinName(fill.coin)} (${fill.coin})` },
     { label: 'Side', value: buy ? 'Bought' : 'Sold' },
     { label: 'Quantity', value: `${exactQty(fill.qty)} ${fill.coin}` },
     { label: 'Price', value: formatPrice(fill.price) },
-    ...(buy || real ? [] : [{ label: 'Sold for', value: formatUsd(fill.usd) }]),
     { label: cash.feeLabel, value: formatUsd(fill.fee) },
     { label: cash.label, value: formatUsd(cash.usd), strong: true },
   ];
@@ -153,7 +150,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
     { label: 'Ref', value: ref(entryId) },
   ];
   return (
-    <Section n="02" title="Fill" meta={<Meta led={<Led on={real} />}>{real ? 'On Base' : 'Pretend'}</Meta>}>
+    <Section n="02" title="Fill" meta={<Meta led={<Led on />}>On Base</Meta>}>
       <Card>
         <View style={styles.pad}>
           <Readout lines={figures} />
@@ -166,7 +163,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
         <Perforation />
         <View style={styles.pad}>
           <Text style={text.fine}>
-            {real ? 'A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.' : `${PRETEND_TRADE}. Pretend money at the live Coinbase price.`}
+            A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.
           </Text>
         </View>
       </Card>
