@@ -1,5 +1,5 @@
 import { REAL_CHAIN_ID } from '@osprey/shared';
-import { PrivyProvider, useExportWallet, useLoginWithOAuth, usePrivy, usePrivyClient_experimental, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
+import { PrivyProvider, useCreateWallet, useExportWallet, useLoginWithOAuth, usePrivy, usePrivyClient_experimental, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { base } from 'viem/chains';
 
@@ -64,6 +64,17 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
 
+  // A new person's wallet, whichever way they came: Privy's own createOnLogin skips Google, Apple and Microsoft. Asked
+  // once per login; if it fails, the next time the app opens asks again (nothing but crypto needs the wallet).
+  const { createWallet } = useCreateWallet();
+  const needsWallet = ready && authenticated && user && !address ? user.id : null;
+  const walletAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!needsWallet || walletAsked.current === needsWallet) return;
+    walletAsked.current = needsWallet;
+    createWallet().catch(() => undefined);
+  }, [needsWallet, createWallet]);
+
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (ready) return;
@@ -122,7 +133,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         config={{
           loginMethods: ['email'],
           appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Sign up or log in' },
-          embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
+          // PrivyWallet makes it (createWallet), so there is one path for every way in.
+          embeddedWallets: { ethereum: { createOnLogin: 'off' } },
           defaultChain: base,
           // Every send goes through lib/realSend.ts.
           supportedChains: [base],
