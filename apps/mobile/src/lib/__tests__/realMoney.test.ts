@@ -10,6 +10,7 @@ import {
   accountWords,
   fillCash,
   onTheWayText,
+  openOn,
   realBarDetail,
   realWaitingText,
   SIDES,
@@ -274,5 +275,14 @@ describe('real money: what the review fixed', () => {
     expect(onTheWayText([], 'BTC')).toBeNull();
     expect([0, 500, 504].map(unclearAnswer)).toEqual([true, true, true]);
     expect([400, 403, 409].map(unclearAnswer)).toEqual([false, false, false]);
+  });
+});
+
+describe('the book a login opens on', () => {
+  it('is paper until there is a real-money account, then real money: crypto for the owner, stocks for everyone else', () => {
+    expect(openOn({ realMoney: { allowed: false, started: false } })).toBe('paper');
+    expect(openOn({ realMoney: { allowed: true, started: false } })).toBe('paper');
+    expect(openOn({ realMoney: { allowed: true, started: true } })).toBe('real');
+    expect(openOn({ realMoney: { allowed: false, started: true } })).toBe('own');
   });
 });

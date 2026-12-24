@@ -64,8 +64,8 @@ export function MoneyBar() {
         <Text style={[styles.realText, styles.paperText]} accessibilityRole="header" accessibilityLabel={`${PAPER_BAR}: ${paperBarDetail(side)}`}>
           {PAPER_BAR}
         </Text>
-        <Tap onPress={() => void setPaper(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to real money" style={styles.back}>
-          <Text style={[styles.realDetail, styles.paperText, styles.backText]}>Back to real money</Text>
+        <Tap onPress={() => void setPaper(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go to real money" style={styles.back}>
+          <Text style={[styles.realDetail, styles.paperText, styles.backText]}>Go to real money</Text>
         </Tap>
       </View>
     );

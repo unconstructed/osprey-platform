@@ -1,5 +1,6 @@
-import type { ActivityEntry, RealCryptoStatus, RealMoney, RealMoneyStatus, RealSwap, Side, StockOwner } from '@osprey/shared';
+import type { ActivityEntry, Me, RealCryptoStatus, RealMoney, RealMoneyStatus, RealSwap, Side, StockOwner } from '@osprey/shared';
 
+import type { Book } from '../api/client';
 import { formatUsd } from './format';
 
 // Real money: for stocks, the owner's Alpaca account (owner, 2026-12-16) and invited customers' own real-money Alpaca
@@ -150,6 +151,9 @@ export const SIDES = [
 export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your Alpaca account');
 
 /** The paper account's bar. */
+/** The book a login opens on: paper until there is a real-money account, then real money, always. */
+export const openOn = (me: Pick<Me, 'realMoney'>): Book => (!me.realMoney.started ? 'paper' : me.realMoney.allowed ? 'real' : 'own');
+
 export const PAPER_BAR = 'Paper money';
 export const paperBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'practice crypto at live prices' : 'your Alpaca paper account');
 

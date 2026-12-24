@@ -6,8 +6,10 @@ differ, this file wins for the alpha. Owner decisions for the alpha (2026-11-30)
 a pretend bank, the backend on the AWS dev box, the full build.
 
 **Changed 2026-12-23 (owner: "i want all this pretend shit in my app off") and 2026-12-24 (owner chose "Live first, paper
-as an option"):** the app opens on real money. Log in to use it. The owner has two sides, Crypto (the wallet on Base,
-section 15) and Stocks (Alpaca); everyone else has Stocks. Anyone can open a separate **paper account** from Account
+as an option", then new people on paper first):** log in to use the app. It opens on the person's paper account until they
+have a real-money account (their own live Alpaca account connected, or real money turned on once: `realMoney.started` in
+GET /me), then always on real money. The owner has two sides, Crypto (the wallet on Base,
+section 15) and Stocks (Alpaca); everyone else has Stocks. The **paper account** is separate, and Account switches between the two
 (`services/api/src/osprey_api/pretend.py`):
 
 - It is a user of its own, `paper:<did>`, chosen by the header `X-Osprey-Book: paper` with that person's Privy token (no
@@ -15,7 +17,7 @@ section 15) and Stocks (Alpaca); everyone else has Stocks. Anyone can open a sep
 - Crypto works at once: 10,000 USD of paper cash, every coin, the 0.3% placeholder fee. Reset gives 10,000 USD again.
 - Stocks need the person's own Alpaca **paper** account (403 `paper_account_needed` until it is connected), never
   Osprey's. Their stock level is copied once, at opening; after that each side keeps its own.
-- Real money can't be reached from it, and its numbers never show on the real side. The app always starts on real money.
+- Real money can't be reached from it, and its numbers never show on the real side.
 
 Where the sections below say pretend money or Demo, read the paper account. The pretend bank, Live, test balances and
 developer tools are out of the app; the server refuses the bank (403 `no_bank_here`), and any pretend trade on a person's

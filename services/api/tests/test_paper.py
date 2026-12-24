@@ -45,7 +45,7 @@ def connect_paper(env: Env, c: TestClient, code: str = "ann-paper") -> httpx.Res
 def test_it_opens_with_its_own_paper_cash_and_trades_apart_from_the_live_side(env: Env) -> None:
     live, p = env.privy_client(ANN), paper(env)
     me = ok(p.get("/api/me"))
-    assert (me["kind"], me["realMoney"]) == ("paper", {"allowed": False})
+    assert (me["kind"], me["realMoney"]) == ("paper", {"allowed": False, "started": False})
     assert ok(p.get("/api/account"))["free"]["cash"] == 10_000
     before = ok(live.get("/api/account"))
     ok(p.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 1000}))
@@ -109,6 +109,32 @@ def test_it_never_reaches_real_money_even_while_that_is_on(env: Env) -> None:
     assert live_of(env, "ann").orders == {}
     assert ok(buy(live, 10, realMoney=True))["owner"] == "real"
     assert len(live_of(env, "ann").orders) == 1 and len(env.oauth.accounts["token-ann-paper"].orders) == 1
+
+
+def test_the_app_opens_on_paper_until_there_is_a_real_money_account(env: Env) -> None:
+    """/me's realMoney.started, the same in each of a person's books (the app's openOn reads it)."""
+    invite("all")
+    live, p = env.privy_client(ANN), paper(env)
+
+    def started() -> bool:
+        both = {ok(c.get("/api/me"))["realMoney"]["started"] for c in (live, p)}
+        assert len(both) == 1
+        return bool(both.pop())
+
+    take_quiz(p, QUIZ_EXPERIENCED)
+    connect_paper(env, p)
+    assert not started()  # a paper account at Alpaca isn't one
+    take_quiz(live, QUIZ_EXPERIENCED)
+    connect_live(env, live)
+    assert started()
+    assert not ok(env.privy_client(BEN).get("/api/me"))["realMoney"]["started"]  # each person their own
+    ok(live.delete("/api/brokers/alpaca/live"))
+    assert not started()
+    connect_live(env, live)
+    ok(live.post("/api/stocks/real-money", json=ON))
+    ok(live.post("/api/stocks/real-money", json={"on": False}))
+    ok(live.delete("/api/brokers/alpaca/live"))
+    assert started()  # they have used real money here
 
 
 def test_it_starts_with_your_stock_level_and_then_keeps_its_own(env: Env) -> None:

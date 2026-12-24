@@ -1,6 +1,6 @@
 # Osprey on the AWS dev box
 
-The whole app, real money first: the owner's own real money ([stocks](#real-money-owner-only)
+The whole app: the owner's own real money ([stocks](#real-money-owner-only)
 and [crypto](#real-money-for-crypto-owner-only), and [invited customers' own real-money stock
 accounts](#real-money-for-invited-customers)), and a separate paper account for anyone who opens one, runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
@@ -133,8 +133,8 @@ Lost the secret? Regenerate the keys in Alpaca and replace both lines.
 
 ## Stocks: let customers connect their own Alpaca paper account
 
-Paper stocks run in each customer's own Alpaca paper account, never in Osprey's. In the app: Account, Open your paper
-account, then Stock broker, Connect: sign in on Alpaca's own page and pick a paper account. It also works before Alpaca
+Paper stocks run in each customer's own Alpaca paper account, never in Osprey's. In the app, on paper money (Account
+switches to it): Account, Stock broker, Connect: sign in on Alpaca's own page and pick a paper account. It also works before Alpaca
 approves the app for real accounts. The real-money connection uses the same app and settings
 ([below](#real-money-for-invited-customers)). Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
 by itself) and never reaches the app.

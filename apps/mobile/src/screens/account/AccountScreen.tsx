@@ -140,11 +140,13 @@ export function AccountScreen() {
         <Card padded>
           <Text style={text.body}>
             {paper
-              ? "You're in your paper account: practice trades at live prices. Your real accounts carry on as you left them."
+              ? me.realMoney.started
+                ? "You're in your paper account: practice trades at live prices. Your real accounts carry on as you left them."
+                : "You start in your paper account: practice trades at live prices. Once you connect a real-money account, Osprey opens on that instead."
               : 'Practise with $10,000 of paper money at live prices. It has its own strategies, rules and limits, and never touches your real accounts.'}
           </Text>
           <Button
-            label={paper ? 'Back to real money' : 'Open your paper account'}
+            label={paper ? 'Go to real money' : 'Open your paper account'}
             variant={paper ? 'primary' : 'secondary'}
             onPress={() => void switchPaper(!paper)}
             loading={switching}

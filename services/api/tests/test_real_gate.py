@@ -177,13 +177,13 @@ def test_the_wallet_is_read_for_the_coins_traded_and_any_coin_it_holds(env: Env)
 def test_the_real_book_is_the_owners_alone(env: Env) -> None:
     configure()
     me = ok(real(env).get("/api/me"))
-    assert (me["userKey"], me["kind"], me["realMoney"]) == (REAL_KEY, "real", {"allowed": True})
+    assert (me["userKey"], me["kind"], me["realMoney"]) == (REAL_KEY, "real", {"allowed": True, "started": False})
     save_fixture("me-real", me)
     demo = ok(env.privy_client(OWNER_DID).get("/api/me"))  # the owner without the header: Demo, as today
-    assert demo["userKey"] == "privy:" + OWNER_DID and demo["realMoney"] == {"allowed": True}
+    assert demo["userKey"] == "privy:" + OWNER_DID and demo["realMoney"] == {"allowed": True, "started": False}
     assert demo["accountId"] != me["accountId"]
-    assert ok(env.privy_client("did:privy:someone").get("/api/me"))["realMoney"] == {"allowed": False}
-    assert ok(env.device_client().get("/api/me"))["realMoney"] == {"allowed": False}
+    assert ok(env.privy_client("did:privy:someone").get("/api/me"))["realMoney"] == {"allowed": False, "started": False}
+    assert ok(env.device_client().get("/api/me"))["realMoney"] == {"allowed": False, "started": False}
     for client in (TestClient(env.app, base_url=LOCAL,
                               headers={"X-Device-Id": "00000000-0000-4000-8000-000000000001", **REAL}),
                    TestClient(env.app, base_url=LOCAL, headers=REAL), real(env, "did:privy:someone")):
@@ -291,6 +291,7 @@ def test_turning_crypto_on_needs_the_words_the_config_and_the_check(env: Env) ->
 
 
 def test_on_then_off(env: Env, owner: TestClient) -> None:
+    assert not ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]["started"]
     status = ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]
     assert status["on"] and status["ready"] and status["wallet"]["address"] == ADDRESS
     assert status["wallet"]["matchesBooks"] is None and status["activeSwaps"] == []  # not reconciled yet
@@ -301,6 +302,7 @@ def test_on_then_off(env: Env, owner: TestClient) -> None:
     assert ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]["on"]  # again: nothing new
     me = ok(owner.get("/api/me"))
     assert (me["limits"]["dailyLossLimitPct"], me["limits"]["weeklyLossLimitPct"]) == (10, 20)
+    assert me["realMoney"]["started"] and ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]["started"]
     titles = [a["title"] for a in ok(owner.get("/api/activity"))]
     assert titles.count("Turned on real money for crypto") == 1 and titles.count("Limits changed") == 1
     with env.session() as s:

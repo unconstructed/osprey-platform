@@ -22,8 +22,9 @@ export type Me = {
   limits: Limits;
   pause: PauseState;
   devTools: boolean;
-  /** allowed: this person may use real money for crypto (the owner only). */
-  realMoney: { allowed: boolean };
+  /** allowed: this person may use real money for crypto (the owner only). started: they have connected a real-money
+   * account or turned real money on, so the app opens on real money; until then it opens on their paper account. */
+  realMoney: { allowed: boolean; started: boolean };
 };
 /** null is no limit: the default (owner decision, 2026-11-30). The customer may set either or both, and remove them. */
 export type Limits = {

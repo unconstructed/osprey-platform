@@ -24,7 +24,7 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
         <>
           <Text style={text.heading}>Log in to Osprey</Text>
           <Text style={[text.body, styles.gap8]}>
-            Log in with your email. Osprey trades real money in your own accounts, and only after you connect them and turn it on. You also get a paper account to practise in.
+            Log in with your email. You start with paper money, to practise. Osprey trades real money only in your own accounts, after you connect them and turn it on.
           </Text>
           <Button label="Log in with email" variant="primary" onPress={wallet.login} style={styles.gap16} />
         </>

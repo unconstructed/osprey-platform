@@ -101,7 +101,7 @@ Not outside services (nothing is sent to them), but the main building blocks.
 
 ## 5. Things to watch
 
-- **Real money in three capped places only.** The app opens on it (owner, 2026-12-23); paper accounts are separate and
+- **Real money in three capped places only.** The app opens on it once a person has a real-money account (owner, 2026-12-23 and 24); paper accounts are separate and
   can't reach it (owner, 2026-12-24). The three: the owner's own live Alpaca stock account and the owner's
   real-money crypto on Base mainnet (owner, 2026-12-16; `deploy/devbox/README.md`, "Real money (owner only)" and "Real
   money for crypto (owner only)"; the runbook [real-money-crypto.md](real-money-crypto.md)), and invited customers'
