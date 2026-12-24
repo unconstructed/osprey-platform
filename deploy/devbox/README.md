@@ -109,6 +109,32 @@ Then add the address in two dashboards:
 
 Anyone with the address can open the app and log in, as with the quick tunnel.
 
+## Sign-in buttons: Google, Apple and Microsoft
+
+Email always works. Each other button shows on the first screen as soon as it is switched on in the Privy dashboard
+(the app, **Login methods**, **Socials**); nothing changes on the box. All three use the redirect address
+`https://auth.privy.io/api/v1/oauth/callback`.
+
+- **Google:** already on (2026-12-24). It works with Privy's own Google credentials (Google's page then names Privy).
+  Before launch, make an OAuth client of type Web application at console.cloud.google.com and enter its ID and secret.
+- **Apple:** use your own credentials from the first day (Team ID, Service ID, Key ID, signing key): Privy can't
+  move people from its Apple credentials to yours later. They need a paid Apple Developer account.
+- **Microsoft:** Privy has none built in, so it is a custom provider, and its settings can't be edited once saved.
+  1. entra.microsoft.com, **App registrations**, **New registration**: **Personal accounts only**;
+     platform Web; the redirect address above. Then make a client secret with the longest expiry and copy its
+     **Value**, not its Secret ID. Note when it expires: Privy says a saved provider's fields can't be changed, so ask
+     Privy how to replace the secret well before then.
+     Not work or school accounts: their admins can set any email on them, and Privy joins logins with the same email
+     into one account, so someone could get into a customer's account.
+  2. Privy, **Add custom provider**: display name `Microsoft`; the client ID and secret; authorization URL
+     `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`; token URL
+     `https://login.microsoftonline.com/consumers/oauth2/v2.0/token`; scopes `openid`, `profile`, `email`; PKCE on;
+     user info source **ID Token**; field mapping
+     `{"path_to_name": "name", "path_to_username": "preferred_username", "path_to_email": "email"}`.
+
+Privy's setting to join logins with the same email into one account is on (checked 2026-12-24): someone who used email
+before, then picks Google with the same address, should land in the same account. Try it once with your own address.
+
 ## Stocks: put Osprey's Alpaca paper key on the box
 
 Stock prices, market hours and the list of stocks come with the free key of an Alpaca **paper** account. No order goes to

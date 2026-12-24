@@ -1,10 +1,11 @@
 import type { Me, TradeCoin } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { currentBook, getMe, inBook, setAccessTokenGetter, toApiError, type Book } from '../api/client';
 import { invalidate, POLL, resetApiCache, switchBook, useApi, useBook } from '../api/hooks';
+import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
 import { WalletPrompt } from '../components/WalletPrompt';
 import { Button, ErrorBox, Loading } from '../components/ui';
 import { openOn } from '../lib/realMoney';
@@ -39,6 +40,7 @@ type Session = {
   setPaper: (on: boolean) => Promise<void>;
 };
 
+const NO_PLANETS: Planet[] = [];
 const bookOf = (side: Side): Book => (side === 'crypto' ? 'real' : 'own');
 /** The latest switch asked for: an older one that answers late changes nothing. */
 let switchTicket = 0;
@@ -123,10 +125,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const padding = { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 };
   if (!getToken && wallet.status !== 'loading') {
     return (
-      <View style={[styles.full, padding]}>
-        <Wordmark />
+      <Front>
         <WalletPrompt wallet={wallet} />
-      </View>
+      </Front>
     );
   }
   if (value && getToken && !opening) return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
@@ -153,9 +154,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Wordmark() {
+/** The first screen, before anyone is logged in: the printed sky behind the sign-in card. It scrolls on a small phone. */
+function Front({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const [page, setPage] = useState<Box>({ x: 0, y: 0, width: 0, height: 0 });
+  const [card, setCard] = useState<Box | null>(null);
+  const [scrollY] = useState(() => new Animated.Value(0));
   return (
-    <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Osprey">
+    <ScrollView style={styles.fill} contentContainerStyle={styles.front} showsVerticalScrollIndicator={false}>
+      <View style={styles.fill} onLayout={(e) => setPage(e.nativeEvent.layout)}>
+        <OrreryBackground width={page.width} height={page.height} display={card} guardrailsY={null} scrollY={scrollY} still planets={NO_PLANETS} />
+        <View style={[styles.frontBody, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+          <Wordmark style={styles.frontMark} />
+          <View onLayout={(e) => setCard(e.nativeEvent.layout)}>{children}</View>
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+function Wordmark({ style }: { style?: ViewStyle }) {
+  return (
+    <View style={[styles.wordmark, style]} accessibilityRole="header" accessibilityLabel="Osprey">
       <View style={styles.mark} />
       <Text style={styles.wordmarkText}>osprey</Text>
     </View>
@@ -179,6 +199,10 @@ export function useTradeCoins(): readonly TradeCoin[] {
 
 const styles = StyleSheet.create({
   full: { flex: 1, paddingHorizontal: 16, justifyContent: 'center', gap: 16, backgroundColor: color.paper },
+  fill: { flex: 1 },
+  front: { flexGrow: 1, backgroundColor: color.paper },
+  frontBody: { flex: 1, paddingHorizontal: 16, justifyContent: 'center' },
+  frontMark: { justifyContent: 'flex-start', marginLeft: 16, marginBottom: 24 },
   gap: { marginTop: 0 },
   wordmark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 },
   mark: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent, boxShadow: `0 0 0 1.5px ${color.ink}` },
