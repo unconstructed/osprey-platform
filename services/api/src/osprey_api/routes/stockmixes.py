@@ -7,12 +7,13 @@ from typing import Any, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from .. import stockmix, stocktests
+from .. import stockmix, stocktests, topups
 from ..auth import CurrentUser, Db
 from ..broker import BrokerError
 from ..clock import get_clock
 from ..errors import ApiError
 from ..money import MAX_AMOUNT_USD, to_cents
+from .subscriptions import TopUpBody
 
 router = APIRouter()
 Mode = Literal["approve", "auto"]
@@ -67,6 +68,8 @@ class UpdateBody(BaseModel):
     paused: bool | None = None
     mode: Mode | None = None
     lossLimitPct: float | None = None
+    allocationUsd: float | None = Field(None, gt=0, le=MAX_AMOUNT_USD)
+    autoTopUp: TopUpBody | None = None  # sent as null: off
 
 
 @router.patch("/stocks/subscriptions/{run_id}")
@@ -74,7 +77,10 @@ def update(run_id: str, body: UpdateBody, db: Db, user: CurrentUser) -> dict[str
     now = get_clock().now()
     run = stockmix.get_run(db, user.key, run_id)
     try:
-        stockmix.update(db, user, run, now, paused=body.paused, mode=body.mode, loss_limit_pct=body.lossLimitPct)
+        stockmix.update(db, user, run, now, paused=body.paused, mode=body.mode, loss_limit_pct=body.lossLimitPct,
+                        allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd))
+        if "autoTopUp" in body.model_fields_set:
+            topups.save(db, run, body.autoTopUp.model_dump() if body.autoTopUp else None, now)
         return stockmix.run_json(db, run, now)
     except BrokerError as e:
         raise _unavailable(e) from None

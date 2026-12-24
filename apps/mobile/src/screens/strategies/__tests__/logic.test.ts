@@ -20,6 +20,8 @@ import {
   lowestFitting,
   mixPreview,
   mixText,
+  moneyMove,
+  topUpText,
   modelRecord,
   numberProblem,
   ownMixKey,
@@ -401,5 +403,21 @@ describe("fees beside a strategy's gain", () => {
     expect(parseNumber('0.05', FEE_BUDGET_RANGE)).toBeNull();
     expect(parseNumber('11', FEE_BUDGET_RANGE)).toBeNull();
     expect(numberProblem('', FEE_BUDGET_RANGE, '%')).toBe('Type a number from 0.1% to 10%.');
+  });
+});
+
+describe('a strategy’s money', () => {
+  const m = { putIn: 1000, cash: 400, free: 250, min: 10 };
+  it('adds at most the free cash', () => {
+    expect(moneyMove('add', m)).toEqual({ max: 250, hint: 'You have $250.00 free.' });
+    expect(moneyMove('add', { ...m, free: undefined }).max).toBeUndefined();
+  });
+  it('takes out at most its cash, and leaves the minimum', () => {
+    expect(moneyMove('takeOut', m).max).toBe(400);
+    expect(moneyMove('takeOut', { ...m, cash: 1000 }).max).toBe(990);
+    expect(moneyMove('takeOut', { ...m, putIn: 5 }).max).toBe(0);
+  });
+  it('says when the next top-up is', () => {
+    expect(topUpText({ usd: 50, every: 'week', nextAt: '2026-12-07T12:00:00Z' })).toBe('$50.00 every week. Next: 7 Dec 2026.');
   });
 });

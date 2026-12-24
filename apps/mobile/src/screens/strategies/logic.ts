@@ -1,5 +1,6 @@
 import type {
   ActivityEntry,
+  AutoTopUp,
   ModelAccount,
   Permission,
   Pool,
@@ -257,6 +258,20 @@ export function formatDay(iso: string): string {
   const d = new Date(iso);
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
   return `${d.getDate()} ${month} ${d.getFullYear()}`;
+}
+
+export type MoveKind = 'add' | 'takeOut';
+
+/** The most that can be added to or taken out of a strategy, and the line under the amount. */
+export function moneyMove(kind: MoveKind, m: { putIn: number; cash: number; free: number | undefined; min: number }): { max: number | undefined; hint: string } {
+  if (kind === 'add') return { max: m.free, hint: m.free === undefined ? 'Checking your free cash…' : `You have ${formatUsd(m.free)} free.` };
+  const max = Math.max(0, Math.round(Math.min(m.cash, m.putIn - m.min) * 100) / 100);
+  return { max, hint: `Up to ${formatUsd(max)}. Only its cash can come out; nothing is sold.` };
+}
+
+/** "$50.00 every week. Next: 7 Dec 2026." */
+export function topUpText(t: AutoTopUp): string {
+  return `${formatUsd(t.usd)} every ${t.every}. Next: ${formatDay(t.nextAt)}.`;
 }
 
 /** The model account's live record, in words: value, change since start, worst fall, since when. */

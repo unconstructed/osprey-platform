@@ -128,6 +128,13 @@ compose.yaml            postgres + api + seven engines (engine-<strategy> x6, en
   - one **sleeve** per strategy subscription: on subscribe, `allocationUsd` of free cash moves into the sleeve;
     the strategy trades only inside its sleeve; on stop, the sleeve's cash and coins move back to the free pool
     (nothing is sold).
+  - **Its money** can change while it runs (crypto strategies and stock mixes, not stock rules): added money comes from
+    free cash; only a strategy's own cash comes back out, and nothing is sold. Added money buys toward the strategy's
+    latest targets at once (never a sale; the dip buyer keeps it as cash for the next dip); a stock mix invests it at
+    its next check. Its high moves in step, so a fall still counts toward the loss limit.
+  - **Auto top-up** (`topups.py`, table `auto_top_ups`; off by default): an amount of free cash every Monday or on the
+    1st, at 12:00 UTC. Skipped, with an inbox note, when free cash or a real-money cap doesn't allow it, and skipped
+    while paused; never made up. A stock account that can't be read is tried again for a day.
 - Hand sells can only sell free-pool coins. Totals shown to the user add every pool.
 - **Account value** = all cash + all coins at the latest price. A snapshot of each open account's value is stored
   every 5 minutes and after every trade (for charts and loss limits).
@@ -514,7 +521,8 @@ type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: n
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
   status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
-  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null; sleeve: Sleeve };
+  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null;
+  autoTopUp: { usd: Usd; every: 'week' | 'month'; nextAt: Iso } | null; sleeve: Sleeve };
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
@@ -553,7 +561,7 @@ the last item you have):
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
 | `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status? }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
@@ -590,7 +598,7 @@ shows the Privy wallet (web).
   running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
-  subscription (settings, mode, allocation, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
+  subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile

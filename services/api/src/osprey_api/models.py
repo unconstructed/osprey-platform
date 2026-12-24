@@ -304,6 +304,18 @@ class MonthlyLossLimit(Base):
     pct: Mapped[float]
 
 
+class AutoTopUp(Base):
+    """A strategy's auto top-up (topups.py; no row: off): moves this much free cash into a crypto subscription or a
+    stock mix every week or month. Its own table because the alpha has no migrations."""
+
+    __tablename__ = "auto_top_ups"
+    target_id: Mapped[str] = mapped_column(Id, primary_key=True)  # the subscription's or the stock mix run's id
+    stock: Mapped[bool]
+    usd_cents: Mapped[int] = mapped_column(Cents)
+    every: Mapped[str] = mapped_column(String(6))  # week | month
+    next_run_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class StockProfile(Base):
     """A customer's stock risk level from the quiz, and God mode (docs/stocks-plan.md section 4; stocks only, decision
     18). No row: quiz not taken, God mode never asked: Training wheels. Its own table: the alpha has no migrations, and

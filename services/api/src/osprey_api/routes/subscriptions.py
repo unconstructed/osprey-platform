@@ -5,6 +5,7 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from .. import topups
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..money import MAX_AMOUNT_USD, to_cents
@@ -22,6 +23,11 @@ class SubscribeBody(BaseModel):
     feeBudgetPct: float | None = None
 
 
+class TopUpBody(BaseModel):
+    usd: float = Field(gt=0, le=MAX_AMOUNT_USD)
+    every: Literal["week", "month"]
+
+
 class PatchBody(BaseModel):
     mode: Literal["auto", "approve"] | None = None
     settings: dict[str, Any] | None = None
@@ -29,6 +35,7 @@ class PatchBody(BaseModel):
     lossLimitPct: float | None = None
     feeBudgetPct: float | None = None
     status: Literal["active", "paused"] | None = None
+    autoTopUp: TopUpBody | None = None  # sent as null: off
 
 
 @router.get("/subscriptions")
@@ -52,6 +59,8 @@ def change(sub_id: str, body: PatchBody, db: Db, user: CurrentUser) -> dict[str,
     subs.update(db, user, sub, get_clock().now(), mode=body.mode, settings=body.settings,
                 allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd),
                 loss_limit_pct=body.lossLimitPct, fee_budget_pct=body.feeBudgetPct, status=body.status)
+    if "autoTopUp" in body.model_fields_set:
+        topups.save(db, sub, body.autoTopUp.model_dump() if body.autoTopUp else None, get_clock().now())
     return subs.sub_json(db, sub)
 
 

@@ -433,6 +433,8 @@ def decide(spy_closes: Sequence[float], settings: Mapping[str, Any], state: Mapp
             reason = f"The S&P 500 closed above its 200-day average, so the stocks part moves back: {mix}."
         else:
             reason = f"The mix moves to {mix}."
+    elif state.get("added"):  # money was put in since the last decision (the API's stockmix._reallocate)
+        reason = f"You added money: back to {mix}."
     elif s["bandPoints"] > 0:
         out = _off_by_points(targets, held, s["bandPoints"]) if state.get("month") != month else None
         if out is None:

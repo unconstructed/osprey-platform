@@ -4,6 +4,7 @@ import type {
   ActivityEntry,
   Approval,
   ApprovalResult,
+  AutoTopUpChange,
   BrokerStatus,
   Coins,
   Health,
@@ -266,7 +267,7 @@ export type SubscribeRequest = {
   lossLimitPct?: number;
   feeBudgetPct?: number;
 };
-export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'feeBudgetPct' | 'status'>>;
+export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'feeBudgetPct' | 'status'>> & { autoTopUp?: AutoTopUpChange };
 
 export type RuleRequest = { template: Rule['template']; name?: string; coins: TradeCoin[]; params: Rule['params']; mode: Mode };
 /** Params are merged into the rule's; null turns an optional setting off. */

@@ -8,21 +8,22 @@ import { Hint } from '../../components/Hint';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { subscriptionStatus } from '../../components/StrategiesCard';
-import { AmountField, Button, Card, ConfirmSheet, Details, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, Section, StaleNote } from '../../components/ui';
-import { checkAmount, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
+import { Button, Card, ConfirmSheet, Details, Empty, ErrorBox, Led, Loaded, ModeBadge, MoneyText, Section, StaleNote } from '../../components/ui';
+import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { changedSettings, DEFAULT_FEE_BUDGET, dipExample, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { MoneyCard } from './MoneyCard';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
 const MIN_ALLOCATION = 10;
 const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
 
-/** Manage a subscription: value, fees, holdings, recent fills, change settings, mode, allocation, loss limit and fee budget, pause, stop. */
+/** Manage a subscription: value, fees, its money (add, take out, auto top-up), holdings, recent fills, change settings, mode, loss limit and fee budget, pause, stop. */
 export function SubscriptionScreen({ id }: { id: string }) {
   const nav = useNav();
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -57,6 +58,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const { run, busy } = useRun();
   const activity = useApi('activity:recent100', () => api.getActivity({ limit: 100 }));
   const permission = useApi('permission', api.getPermission);
+  const account = useAccount();
   const form = useChangeForm(sub, s);
   const [stopping, setStopping] = useState(false);
   const value = sub.sleeve.valueUsd;
@@ -65,6 +67,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const status = subscriptionStatus(sub, me.pause.paused, [s], permission.data);
   const feeBudget = feeBudgetText(sub);
 
+  const change = async (patch: api.SubscriptionPatch, success: string) => !!(await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE, success }));
   const setStatus = (status: Subscription['status']) =>
     run(() => api.updateSubscription(sub.id, { status }), { invalidates: AFTER_CHANGE, success: status === 'paused' ? 'Paused' : 'Running again' });
 
@@ -117,11 +120,25 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
         </Card>
       </Section>
 
-      <Section n="02" title="Holdings">
+      <Section n="02" title="Money">
+        <MoneyCard
+          putIn={sub.allocationUsd}
+          cash={sub.sleeve.cash}
+          free={account.data?.free.cash}
+          min={MIN_ALLOCATION}
+          addNote={'lookbackHours' in sub.settings ? 'It waits as cash for the next dip.' : 'It buys what the strategy holds now.'}
+          topUp={sub.autoTopUp}
+          onMove={(allocationUsd, success) => change({ allocationUsd }, success)}
+          onTopUp={(autoTopUp, success) => change({ autoTopUp }, success)}
+          busy={busy}
+        />
+      </Section>
+
+      <Section n="03" title="Holdings">
         <PoolRows pool={sub.sleeve} />
       </Section>
 
-      <Section n="03" title="Recent trades">
+      <Section n="04" title="Recent trades">
         <Loaded q={activity} label="Loading its trades" skeleton={<RowsSkeleton label="Loading its trades" rows={2} />}>
           {(list) => <FillRows entries={fillsOf(list, { subscriptionId: sub.id }).slice(0, 10)} empty="No trades yet in this strategy." />}
         </Loaded>
@@ -129,7 +146,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 
       <ChangeFields form={form} strategy={s} />
 
-      <Section n="05" title="Pause or stop" hint={<Hint id="pauseOrStop" />}>
+      <Section n="06" title="Pause or stop" hint={<Hint id="pauseOrStop" />}>
         <Card padded>
           <Text style={text.body}>{paused ? 'Resume to let it trade again.' : 'Pause stops its trades; its money stays put.'}</Text>
           <Details label="What happens">
@@ -174,19 +191,17 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 type ChangeForm = ReturnType<typeof useChangeForm>;
 
 /**
- * Change settings, mode, allocation, loss limit and fee budget (each one of our picks or a typed value); sends only
+ * Change settings, mode, loss limit and fee budget (each one of our picks or a typed value); sends only
  * what changed.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
   const [saved, flash] = useSavedFlash();
   const { run, busy } = useRun();
-  const account = useAccount();
   const permission = useApi('permission', api.getPermission);
   const levels = useApi('riskLevels', api.getRiskLevels);
   const [texts, setTexts] = useState(() => settingTexts(sub.settings));
   const { values: settings, problem } = readSettings(s, texts, sub.settings);
   const [mode, setMode] = useState<Mode>(sub.mode);
-  const [amount, setAmount] = useState(String(sub.allocationUsd));
   const [lossText, setLossText] = useState(String(sub.lossLimitPct));
   const [feeText, setFeeText] = useState(String(sub.feeBudgetPct));
 
@@ -194,23 +209,19 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const lossOptions = fit.level ? fit.lossOptions : s.lossLimitOptions;
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
-  const free = account.data?.free.cash;
-  const max = free !== undefined ? Math.round((sub.allocationUsd + free) * 100) / 100 : undefined;
-  const { usd } = checkAmount(amount, { min: MIN_ALLOCATION, max });
   const changed = changedSettings(sub.settings, settings);
   const patch = {
     ...(Object.keys(changed).length ? { settings: changed } : {}),
     ...(mode !== sub.mode ? { mode } : {}),
-    ...(usd !== null && usd !== sub.allocationUsd ? { allocationUsd: usd } : {}),
     ...(lossLimit !== null && lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
     ...(feeBudget !== null && feeBudget !== sub.feeBudgetPct ? { feeBudgetPct: feeBudget } : {}),
   };
   const dirty = Object.keys(patch).length > 0;
-  // Also an amount that isn't valid yet: the bar stays to say why Save is off.
+  // Also a value that isn't valid yet: the bar stays to say why Save is off.
   const typing = problem !== null || lossLimit === null || feeBudget === null;
-  const touched = dirty || typing || (usd === null && amount.trim() !== String(sub.allocationUsd));
+  const touched = dirty || typing;
   const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
-  const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : usd === null ? `Enter at least ${formatUsd(MIN_ALLOCATION)}.` : fit.level === null ? fit.problem : null;
+  const blocked = problem ? problem : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}` : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}` : !dirty ? 'Nothing changed yet.' : fit.level === null ? fit.problem : null;
 
   const save = async () => {
     const done = await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE });
@@ -220,7 +231,6 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const reset = () => {
     setTexts(settingTexts(sub.settings));
     setMode(sub.mode);
-    setAmount(String(sub.allocationUsd));
     setLossText(String(sub.lossLimitPct));
     setFeeText(String(sub.feeBudgetPct));
   };
@@ -234,16 +244,12 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     setTexts,
     mode,
     setMode,
-    amount,
-    setAmount,
     lossText,
     lossOptions,
     setLossText,
     feeText,
     setFeeText,
     fit,
-    free,
-    max,
     need,
     touched,
     blocked,
@@ -254,7 +260,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   };
 }
 
-/** Section 04: the change form's fields. Save and Undo are pinned by the screen. */
+/** Section 05: the change form's fields. Save and Undo are pinned by the screen. */
 function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strategy }) {
   const nav = useNav();
   const { sub, settings, texts, setTexts, fit } = form;
@@ -263,7 +269,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
   const preview = mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level));
   const example = dipExample(settings, preview, sub.allocationUsd);
   return (
-    <Section n="04" title="Change it">
+    <Section n="05" title="Change it">
       <Card padded>
         <MixBar preview={preview} />
         {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
@@ -290,17 +296,6 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
               <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
             </View>
           ) : null}
-        </View>
-
-        <View style={shared.gap24}>
-          <AmountField
-            label="Put in"
-            value={form.amount}
-            min={MIN_ALLOCATION}
-            max={form.max}
-            onChange={(t) => form.setAmount(t)}
-            hint={`More comes from free cash${form.free !== undefined ? ` (${formatUsd(form.free)})` : ''}. Less moves only its cash back (${formatUsd(sub.sleeve.cash)} now); nothing is sold.`}
-          />
         </View>
 
         <View style={shared.gap24}>
