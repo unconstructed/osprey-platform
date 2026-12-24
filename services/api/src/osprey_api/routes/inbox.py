@@ -13,10 +13,7 @@ router = APIRouter()
 
 def _list(db: Db, user_key: str, limit: int = 50, before: str | None = None) -> list[dict[str, Any]]:
     """Newest first; `before` (the id of the last message you have) pages back."""
-    q = select(InboxMessage).where(InboxMessage.user_key == user_key)
-    start = pretend.since(db, user_key)
-    if start is not None:
-        q = q.where(InboxMessage.at >= start)
+    q = select(InboxMessage).where(InboxMessage.user_key == user_key, pretend.inbox_shown(db, user_key))
     if before is not None:
         last = db.scalars(q.where(InboxMessage.id == before)).first()
         if last is None:

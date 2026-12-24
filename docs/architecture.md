@@ -17,8 +17,8 @@ the blockchain.
   Alpaca account). You must log in. The pretend bank, the Base Sepolia test wallet and the developer tools are out of the
   app. On the server, a person's own book (`privy:<did>`) takes real money only (`pretend.py`): crypto changes on it are
   refused (403 `pretend_money_off`), its stock orders never go to a paper account (403 `real_money_needed`), its Activity
-  and inbox leave out everything from before, and the first start after the change stops for good whatever still ran on
-  pretend money there (nothing is sold; the rows stay). `PRETEND_MONEY=1` undoes that, for tests only.
+  and inbox leave out everything from before but real money's, and the first start after the change stops for good whatever
+  still ran on pretend money there and stops following its open paper orders (nothing is sold; the rows stay). `PRETEND_MONEY=1` undoes that, for tests only.
 - **A paper account is an option** (owner, 2026-12-24): [the flow below](#open-a-paper-account-built). It is a user of its
   own, `paper:<did>`, reached only with the header X-Osprey-Book: paper and that person's Privy token.
 - **The flows below named Demo, paper or pretend** run in the paper account. The real-money flows reuse the same router,

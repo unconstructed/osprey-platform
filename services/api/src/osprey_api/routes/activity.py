@@ -15,10 +15,7 @@ router = APIRouter()
 def activity(db: Db, user: CurrentUser, limit: int = Query(50, ge=1, le=200),
              before: str | None = None) -> list[dict[str, Any]]:
     """Newest first; `before` (the id of the last entry you have) pages back."""
-    q = select(LedgerEntry).where(LedgerEntry.user_key == user.key)
-    start = pretend.since(db, user.key)
-    if start is not None:
-        q = q.where(LedgerEntry.at >= start)
+    q = select(LedgerEntry).where(LedgerEntry.user_key == user.key, pretend.activity_shown(db, user.key))
     if before is not None:
         last = db.scalars(q.where(LedgerEntry.id == before)).first()
         if last is None:

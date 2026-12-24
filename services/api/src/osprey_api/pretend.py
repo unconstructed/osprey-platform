@@ -12,19 +12,34 @@
 - PRETEND_MONEY=1 puts pretend money back on people's own books, for the tests only.
 
 At the first start with it off, everything pretend that still ran on people's own books is stopped for good
-(`stop_all`). Nothing is sold and no row is deleted; Activity and the inbox leave out what came before (`since`)."""
+(`stop_all`). Nothing is sold and no row is deleted; Activity and the inbox leave out what came before, except real
+money's (`activity_shown`, `inbox_shown`)."""
 
 from datetime import datetime
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select, true
 from sqlalchemy.orm import Session
 
-from . import accounts, stockmix, stockrecurring, stocks
+from . import accounts, stocklevels, stockmix, stockrecurring, stocks
 from .config import get_settings
 from .errors import ApiError
-from .models import Account, BrokerConnection, StockProfile, StockSubscription, User, get_setting, set_setting
+from .models import (
+    Account,
+    BrokerConnection,
+    InboxMessage,
+    LedgerEntry,
+    RealMoneyRecurring,
+    StockOrder,
+    StockProfile,
+    StockRebalance,
+    StockSubscription,
+    User,
+    get_setting,
+    set_setting,
+)
 from .realcrypto.gate import BOOK_HEADER
+from .realmoney import OWNER as REAL
 
 PAPER_BOOK = "paper"  # the X-Osprey-Book header's value for a person's paper account
 ENDED_AT = "pretend_money_ended_at"  # platform setting: when it was last turned off, as ISO text; None while on
@@ -77,11 +92,35 @@ def paper_user(session: Session, did: str, now: datetime) -> User:
         return user
 
 
-def since(session: Session, user_key: str) -> datetime | None:
-    """Where a person's own Activity and inbox start, or None for all of it. The real book and a paper account are
-    never cut."""
+def _since(session: Session, user_key: str) -> datetime | None:
+    """When pretend money left a person's own book, or None: the real book and a paper account are never cut."""
     at = get_setting(session, ENDED_AT) if is_off(user_key) else None
     return datetime.fromisoformat(at) if at else None
+
+
+def activity_shown(session: Session, user_key: str) -> ColumnElement[bool]:
+    """Which lines of a person's Activity show: from before pretend money left their own book, real money's only."""
+    start = _since(session, user_key)
+    if start is None:
+        return true()
+    runs = select(StockSubscription.id).where(StockSubscription.user_key == user_key, StockSubscription.owner == REAL)
+    refs = (select(StockOrder.id).where(StockOrder.user_key == user_key, StockOrder.owner == REAL), runs,
+            select(StockRebalance.id).where(StockRebalance.subscription_id.in_(runs)),
+            select(RealMoneyRecurring.recurring_id))
+    return or_(LedgerEntry.at > start, LedgerEntry.kind == "real_money",
+               and_(LedgerEntry.kind.in_(("broker_connected", "broker_disconnected")),
+                    LedgerEntry.title.contains("real-money")),
+               *(LedgerEntry.ref_id.in_(r) for r in refs))
+
+
+def inbox_shown(session: Session, user_key: str) -> ColumnElement[bool]:
+    """Which messages of a person's inbox show, the same way: from before, real money's alerts and stock fills only."""
+    start = _since(session, user_key)
+    if start is None:
+        return true()
+    fills = select("stock:" + StockOrder.id).where(StockOrder.user_key == user_key, StockOrder.owner == REAL)
+    return or_(InboxMessage.at > start, InboxMessage.title.startswith("Real money: "),  # realcrypto/gate.py's alerts
+               InboxMessage.dedupe_key.in_(fills))
 
 
 def apply(session: Session, now: datetime) -> None:
@@ -109,9 +148,14 @@ def stop_all(session: Session, now: datetime) -> None:
                 accounts.stop_automation(session, acc, now, WHY)
                 session.commit()
     for run in session.scalars(select(StockSubscription).where(StockSubscription.status.in_(stockmix.LIVE))).all():
-        if run.owner != stocks.realmoney.OWNER and is_off(run.user_key):
+        if run.owner != REAL and is_off(run.user_key):
             with accounts.account_lock(stocks.lock_key(stockmix.account_of(run))):
                 stockmix.stop_paper(session, run, now, WHY)
                 session.commit()
     stockrecurring.stop_paper(session, now, WHY)
+    # Paper stock orders still open: no longer followed, as their Alpaca connection moves to the paper account.
+    for order in session.scalars(select(StockOrder).where(
+            StockOrder.owner != REAL, StockOrder.status.not_in(stocklevels.NOT_OPEN))).all():
+        if is_off(order.user_key):
+            stocks.untrack(session, order, now, WHY)
     session.commit()
