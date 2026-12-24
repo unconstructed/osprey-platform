@@ -13,7 +13,7 @@ export async function saveCsv(csv: string, filename: string): Promise<boolean> {
   await Sharing.shareAsync(file.uri, {
     mimeType: 'text/csv',
     UTI: 'public.comma-separated-values-text',
-    dialogTitle: 'Your pretend trades',
+    dialogTitle: 'Your crypto trades',
   });
   return true;
 }

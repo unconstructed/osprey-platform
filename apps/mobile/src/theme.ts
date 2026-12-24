@@ -183,7 +183,7 @@ export const text = StyleSheet.create({
   small: { fontFamily: font.mono, fontSize: 11, lineHeight: 16, letterSpacing: 0.66, textTransform: 'uppercase', color: color.ink2 },
   /** Helper sentences under a control. */
   fine: { fontFamily: font.mono, fontSize: 13, lineHeight: 20, letterSpacing: 0.2, color: color.ink2 },
-  /** Interactive labels: Live/Demo, Buy/Sell, text buttons, links. */
+  /** Interactive labels: Crypto/Stocks, Buy/Sell, text buttons, links. */
   action: { fontFamily: font.monoMedium, fontSize: 13, lineHeight: 16, letterSpacing: 0.52, textTransform: 'uppercase', color: color.ink },
   /** The balance. */
   hero: { fontFamily: font.light, fontSize: 49, lineHeight: 56, letterSpacing: -1.47, fontVariant: ['tabular-nums'], color: color.onDisplay },

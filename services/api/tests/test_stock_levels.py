@@ -151,7 +151,7 @@ def test_training_wheels_on_stock_orders(env: Env, user: TestClient) -> None:
     # A fresh user has no quiz: Training wheels.
     e = error(buy(user, "AAPL"))
     assert e == {"code": "locked", "message": "Training wheels allows only the funds on Osprey’s list until you take "
-                                              "the quiz (Strategies, Stocks). Single stocks and other funds unlock "
+                                              "the quiz (Strategies). Single stocks and other funds unlock "
                                               "at Balanced, or in God mode (Account)."}
     e = error(buy(user, "TQQQ"))
     assert e == {"code": "locked", "message": "TQQQ is a leveraged or inverse fund: those need God mode (Account)."}

@@ -109,21 +109,13 @@ export const HINTS = {
   },
 
   // Trade
-  pretendMoney: {
-    title: 'Pretend money',
-    body: 'Demo gives you 10,000 pretend dollars and uses real, live prices. Nothing here is real money, so it’s a safe place to practise.',
-  },
   coins: {
     title: 'Coins',
-    body: 'Tap a coin to buy or sell it at the live price, or to open its price chart. Every trade pays a 0.3% fee (a placeholder for now).',
+    body: 'Tap a coin to buy or sell it at the live price, and to see its price chart.',
   },
   recurring: {
     title: 'Recurring buys',
     body: 'Buy the same dollar amount of a coin every hour, day, week or month, whatever the price. Buying a little at a time smooths out the ups and downs.',
-  },
-  cash: {
-    title: 'Cash',
-    body: 'Add pretend cash from a pretend bank, or cash out to it. Like a real bank transfer, it takes a little while to arrive.',
   },
 
   // Account
@@ -147,15 +139,11 @@ export const HINTS = {
     title: 'God mode',
     body: 'For people who want full access: any stock or fund, leveraged ones too, with no caps. You type “I understand” and it’s on. The kill switch and your limits stay on.',
   },
-  demo: {
-    title: 'Demo account',
-    body: 'Pretend money with live prices, to try things out safely. Reset Demo starts again with 10,000 pretend dollars.',
-  },
 
   // Activity
   activity: {
     title: 'Activity',
-    body: 'Everything that happened, newest first: trades, cash in and out, approvals and changes, each with why. Tap one for the details.',
+    body: 'Everything that happened, newest first: trades, approvals and changes, each with why. Tap one for the details.',
   },
 } satisfies Record<string, HintText>;
 

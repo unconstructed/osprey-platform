@@ -17,6 +17,7 @@
   },
   "devTools": true,
   "realMoney": {
-    "allowed": true
+    "allowed": true,
+    "started": false
   }
 }

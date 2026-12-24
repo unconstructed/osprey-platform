@@ -1,11 +1,11 @@
 import type { StockAccount } from '@osprey/shared';
 
-import { combinedTotal, freeShares, heldValue, marketText, nyTime, orderStatus, sharesText, stockOrderProblem, stocksAreOff, whenItFills } from '../stocks';
+import { freeShares, heldValue, marketText, needsPaperAccount, needsRealMoney, noStockAccount, nyTime, orderStatus, sharesText, stockOrderProblem, stocksAreOff, stocksBlocked, whenItFills } from '../stocks';
 
 const account: StockAccount = {
-  broker: 'Alpaca paper',
-  owner: 'osprey',
-  ownerName: "Osprey's Demo account",
+  broker: 'Alpaca',
+  owner: 'real',
+  ownerName: 'Your real-money account',
   cash: 900,
   freeCash: 900,
   equity: 1000,
@@ -50,13 +50,13 @@ describe('stockOrderProblem', () => {
 });
 
 describe('balances and orders', () => {
-  it('adds the two Demo balances, without stocks when they are off', () => {
-    expect(combinedTotal(10_000, account, false)).toBe(11_000);
-    expect(combinedTotal(10_000, undefined, false)).toBeNull();
-    expect(combinedTotal(10_000, undefined, true)).toBe(10_000);
-    expect(combinedTotal(null, account, false)).toBeNull();
-    // Real money is never added to the pretend total.
-    expect(combinedTotal(10_000, { ...account, owner: 'real' }, false)).toBe(10_000);
+  it('tells stocks switched off from real money not on yet', () => {
+    expect([needsRealMoney({ code: 'real_money_needed' }), stocksBlocked({ code: 'real_money_needed' }), stocksAreOff({ code: 'real_money_needed' })]).toEqual([true, true, false]);
+    expect([needsRealMoney({ code: 'stocks_off' }), stocksBlocked({ code: 'stocks_off' })]).toEqual([false, true]);
+    expect(stocksBlocked(undefined)).toBe(false);
+    // The paper account, before an Alpaca paper account is connected.
+    const paper = { code: 'paper_account_needed' };
+    expect([needsPaperAccount(paper), needsRealMoney(paper), noStockAccount(paper), stocksBlocked(paper)]).toEqual([true, false, true, true]);
   });
   it('counts only the free shares, and says how many are in stock mixes', () => {
     const mixed: StockAccount = {
@@ -67,7 +67,7 @@ describe('balances and orders', () => {
       qty: expect.closeTo(1.2, 9),
       usd: 86.4,
       inMixes: 2,
-      line: 'You hold 3.2 BND; 2.0 of it is in stock mixes on the shared Demo account. You can sell up to 1.2.',
+      line: 'You hold 3.2 BND; 2.0 of it is in your stock mixes. You can sell up to 1.2.',
     });
     expect(freeShares({ ...mixed, owner: 'own' }, 'BND').line).toBe('You hold 3.2 BND; 2.0 of it is in your stock mixes. You can sell up to 1.2.');
     const all = { ...mixed, positions: [{ ...mixed.positions[0], inMixesQty: 3.2 }] };

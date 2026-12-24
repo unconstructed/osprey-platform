@@ -98,6 +98,8 @@ def start(session: Session, user_key: str, now: datetime, live: bool = False) ->
     oauth = _require()
     if live and not realmoney.allowed_by_connection(user_key):
         raise not_found()
+    if not live:
+        stocks.check_paper(user_key)  # a paper account belongs to the person's paper account in Osprey
     session.execute(delete(BrokerSignIn).where(BrokerSignIn.created_at < now - timedelta(minutes=SIGN_IN_MINUTES)))
     state = (LIVE if live else "") + secrets.token_urlsafe(32)
     session.add(BrokerSignIn(state=state, user_key=user_key, created_at=now))
@@ -166,12 +168,10 @@ def disconnect(session: Session, user_key: str, now: datetime) -> None:
         return
     with accounts.account_lock(stocks.lock_key(stocks.cache_key("own", user_key))):
         session.delete(c)
-        after = ("Your stock orders still use real money while it is on." if realmoney.is_on(session, user_key)
-                 else "Demo stocks use Osprey's own paper account again.")
         ledger.add_entry(session, user_key=user_key, kind="broker_disconnected", now=now,
                          title="Disconnected your Alpaca paper account",
-                         detail=f"Osprey no longer has access to it. {after} To take the access away at Alpaca too, "
-                                "remove Osprey in Alpaca's dashboard.")
+                         detail="Osprey no longer has access to it. Nothing was sold. To take the access away at "
+                                "Alpaca too, remove Osprey in Alpaca's dashboard.")
         stockmix.stop_own(session, user_key, now)
         stocks.untrack_own(session, user_key, now)
         session.commit()

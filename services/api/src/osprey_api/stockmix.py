@@ -683,6 +683,13 @@ def stop(session: Session, user: User, run: StockSubscription, now: datetime) ->
         session.commit()
 
 
+def stop_paper(session: Session, run: StockSubscription, now: datetime, why: str) -> None:
+    """A run in a paper account stops because pretend money left people's own books (pretend.py). Nothing is sold. Does
+    not commit; hold the account's lock."""
+    run.status, run.stopped_at = "stopped", now
+    _skip_open(session, run, now, why)
+
+
 def stop_own(session: Session, user_key: str, now: datetime) -> None:
     """Your own paper account was disconnected: the runs in it stop (a new connection may be another account). Nothing
     is sold. Does not commit; hold the account's lock."""

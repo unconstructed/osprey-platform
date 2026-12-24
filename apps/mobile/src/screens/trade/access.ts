@@ -64,7 +64,7 @@ export function lockedReason(kind: StockKind, profile: StockProfile, guide: Stoc
 }
 
 function trainingNote(guide: StockLevels): string {
-  return `Training wheels: ${LISTED} only until you take the quiz (Strategies, Stocks). Single stocks and other funds unlock at ${firstStandard(guide)}, or in God mode (Account).`;
+  return `Training wheels: ${LISTED} only until you take the quiz (Strategies). Single stocks and other funds unlock at ${firstStandard(guide)}, or in God mode (Account).`;
 }
 
 /** The footnote under a list of stocks when any shown is locked, or null. `shownKinds`: the kinds on screen. */

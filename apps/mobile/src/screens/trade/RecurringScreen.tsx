@@ -6,9 +6,10 @@ import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { PermissionWarning } from '../../components/PermissionWarning';
+import { MoneyNote } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, RealMoneyNote, Section, Skeleton } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, Section, Skeleton } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import { runState, runText } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
@@ -23,9 +24,8 @@ export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'
 export function RecurringScreen() {
   const q = useApi('recurring', api.getRecurring);
   const permission = useApi('permission', api.getPermission);
-  const { me, mode } = useSession();
-  const real = mode === 'real';
-  const copy = recurringCopy(real);
+  const { me, paper } = useSession();
+  const copy = recurringCopy(paper);
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<RecurringBuy | null>(null);
@@ -93,7 +93,7 @@ export function RecurringScreen() {
         </Loaded>
       </Section>
 
-      {real ? <RealMoneyNote body={copy.note} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.note}</Text>}
+      <MoneyNote body={copy.note} style={styles.gap16} />
 
       <ConfirmSheet
         visible={deleting !== null}

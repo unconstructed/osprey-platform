@@ -2,7 +2,7 @@ import type { TradeCoin } from '@osprey/shared';
 
 import { coinName } from '../../lib/coinNames';
 
-// Which coins a list shows when Demo trades hundreds (every coin Coinbase prices in dollars): a search by name or
+// Which coins a list shows when there are many: a search by name or
 // symbol, the featured coins first, and never more than a screenful at once.
 
 /** How many coins the Trade list shows before "Show N more". */

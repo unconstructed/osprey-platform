@@ -10,22 +10,19 @@ import { ModeBar } from '../../components/ModeBar';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Segmented, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { anyNeedsPermission, runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
-import { useRealTradeCoins } from '../../state/coins';
-import { useSession } from '../../state/session';
+import { useSession, useTradeCoins } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { MARKETS, type Market } from '../trade/stocks';
 import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
 import { LevelTag, MixBar, RecordStrip, shared } from './parts';
 import { StrategyCardsSkeleton } from './skeletons';
-import { StocksElsewhere, useStocksPlace } from '../trade/stocksPlace';
 import { StockStrategiesPanel } from './StockStrategiesPanel';
 
 type Filter = 'all' | RiskLevelId;
@@ -33,44 +30,42 @@ type Filter = 'all' | RiskLevelId;
 const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
 
 /**
- * Your running strategies, the strategy cards (with a level filter), your own mix and your rules. A Crypto / Stocks
- * switch on top shows stocks instead (StockStrategiesPanel): your stock level from the quiz and the stock mixes.
+ * Your running strategies, the strategy cards (with a level filter), your own mix and your rules. The
+ * stocks side shows StockStrategiesPanel instead: your stock level from the quiz and the stock mixes.
  */
 export function StrategiesScreen() {
-  const { me, refreshMe, mode } = useSession();
-  const real = mode === 'real';
-  const realCoins = useRealTradeCoins(real);
+  const { me, refreshMe, side, paper } = useSession();
+  const stocks = side === 'stocks';
+  const tradable = useTradeCoins();
   const nav = useNav();
-  const levels = useApi('riskLevels', api.getRiskLevels);
-  const strategies = useApi('strategies', api.getStrategies);
-  const subs = useApi('subscriptions', api.getSubscriptions);
-  const rules = useApi('rules', api.getRules);
-  const permission = useApi('permission', api.getPermission);
+  const levels = useApi(stocks ? null : 'riskLevels', api.getRiskLevels);
+  const strategies = useApi(stocks ? null : 'strategies', api.getStrategies);
+  const subs = useApi(stocks ? null : 'subscriptions', api.getSubscriptions);
+  const rules = useApi(stocks ? null : 'rules', api.getRules);
+  const permission = useApi(stocks ? null : 'permission', api.getPermission);
   const paused = me.pause.paused;
   const { run } = useRun();
   const [filter, setFilter] = useState<Filter>('all');
-  const [market, setMarket] = useState<Market>('crypto');
-  const stocks = useStocksPlace();
   const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
   // Pull to refresh (phones): everything on the side shown asks again. The Stocks side's own reads (shared by key).
   const stockQueries = [
-    useApi(market === 'stocks' ? 'stockProfile' : null, api.getStockProfile),
-    useApi(market === 'stocks' ? 'stockLevels' : null, api.getStockLevels),
-    useApi(market === 'stocks' ? 'stockSubscriptions' : null, api.getStockSubscriptions),
-    useApi(market === 'stocks' ? 'stockRules' : null, api.getStockRules),
+    useApi(stocks ? 'stockProfile' : null, api.getStockProfile),
+    useApi(stocks ? 'stockLevels' : null, api.getStockLevels),
+    useApi(stocks ? 'stockSubscriptions' : null, api.getStockSubscriptions),
+    useApi(stocks ? 'stockRules' : null, api.getStockRules),
   ];
   const queries = [levels, strategies, subs, rules, permission];
   const refresh = usePullToRefresh(
     () => {
-      if (market === 'stocks') {
+      if (stocks) {
         void invalidate('stockProfile', 'stockLevels', 'stocks', 'stockMixes', 'stockSubscriptions', 'stockRules', 'stockRebalances');
         return;
       }
       for (const q of queries) void q.refresh();
       void refreshMe();
     },
-    (market === 'stocks' ? stockQueries : queries).some((q) => q.refreshing),
+    (stocks ? stockQueries : queries).some((q) => q.refreshing),
   );
   // Osprey unreachable, or several lists failed: one message with one Try again (the shell's pill, or the banner
   // below) and each section a quiet "Not loaded." instead of its own box.
@@ -80,9 +75,9 @@ export function StrategiesScreen() {
 
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
-      <Segmented options={MARKETS} value={market} onChange={setMarket} accessibilityLabel="Crypto or stocks" style={styles.switch} />
-      {market === 'stocks' ? stocks.place === 'here' ? <StockStrategiesPanel /> : <StocksElsewhere place={stocks.place} failed={stocks.failed} /> : null}
-      {market === 'crypto' ? (
+      {stocks ? (
+        <StockStrategiesPanel />
+      ) : (
       <>
       {quiet && !offline ? (
         <View style={styles.banner}>
@@ -110,9 +105,7 @@ export function StrategiesScreen() {
               <Card padded>
                 <Text style={text.name}>Nothing running yet</Text>
                 <Text style={[text.body, shared.gap4]}>
-                  {real
-                    ? 'Pick a strategy below to run it with real money. You choose how much and how it trades.'
-                    : 'Pick a strategy below to try it with pretend money. You choose how much and how it trades.'}
+                  Pick a strategy below to run it with {paper ? 'paper' : 'real'} money. You choose how much and how it trades.
                 </Text>
               </Card>
             ) : (
@@ -150,8 +143,8 @@ export function StrategiesScreen() {
         <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={styles.filter} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
-            // Real money: only strategies whose coins are all real coins can run on it.
-            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && (!real || s.coins.every((c) => realCoins.includes(c))));
+            // Only strategies whose coins all trade here can run.
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && s.coins.every((c) => tradable.includes(c)));
             if (!shown.length) {
               return filter === 'all' ? (
                 <Empty title="No strategies yet" body="Strategies show up here once the lab offers them." />
@@ -211,7 +204,7 @@ export function StrategiesScreen() {
         </Loaded>
       </Section>
       </>
-      ) : null}
+      )}
     </ScreenFrame>
   );
 }
@@ -306,7 +299,6 @@ function StrategyCard({ strategy: s, level, onOpen }: { strategy: Strategy; leve
 }
 
 const styles = StyleSheet.create({
-  switch: { marginBottom: 8 },
   banner: { marginBottom: 16 },
   chips: { marginBottom: 8 },
   filter: { marginBottom: 16 },

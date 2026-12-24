@@ -22,9 +22,9 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
     <Card padded>
       {wallet.status === 'out' ? (
         <>
-          <Text style={text.heading}>Log in to see your wallet</Text>
+          <Text style={text.heading}>Log in to Osprey</Text>
           <Text style={[text.body, styles.gap8]}>
-            Log in with your email. A wallet is made for you on Base Sepolia, a test network: test money only.
+            Log in with your email. You start with paper money, to practise. Osprey trades real money only in your own accounts, after you connect them and turn it on.
           </Text>
           <Button label="Log in with email" variant="primary" onPress={wallet.login} style={styles.gap16} />
         </>

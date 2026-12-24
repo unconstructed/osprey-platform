@@ -31,7 +31,7 @@ export function StockRuleScreen({ id }: { id: string }) {
   return (
     <ScreenFrame title="Your stock rule">
       <Loaded q={rules} label="Loading your stock rule" skeleton={<ValueSkeleton />}>
-        {() => <Empty title="We can’t find this rule" body="It may have been deleted a while ago. Your stock rules are under Strategies, Stocks." action={{ label: 'Back', onPress: nav.back }} />}
+        {() => <Empty title="We can’t find this rule" body="It may have been deleted a while ago. Your stock rules are under Strategies." action={{ label: 'Back', onPress: nav.back }} />}
       </Loaded>
     </ScreenFrame>
   );

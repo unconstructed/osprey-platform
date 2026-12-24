@@ -491,8 +491,8 @@ def test_connecting_a_paper_account_while_real_money_is_on_says_so(env: Env, own
     assert owner.get("/api/stocks/account").json()["owner"] == "real"  # orders still go to real money
     owner.delete("/api/brokers/alpaca")
     e = activity(owner)[0]
-    assert e["kind"] == "broker_disconnected" and "still use real money while it is on" in e["detail"]
-    assert "Demo" not in e["detail"]
+    assert e["kind"] == "broker_disconnected" and "Nothing was sold." in e["detail"] and "Demo" not in e["detail"]
+    assert owner.get("/api/stocks/account").json()["owner"] == "real"  # still real money
 
 
 def test_the_owners_switch_is_ignored_for_a_device_user_with_the_dids_text(env: Env, live: FakeAlpaca) -> None:

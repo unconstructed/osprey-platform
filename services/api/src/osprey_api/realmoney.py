@@ -455,7 +455,7 @@ def _stop(session: Session, user_key: str, now: datetime, by_you: bool, why: str
     ledger.add_entry(session, user_key=user_key, kind="real_money", now=now, title="Turned off real money for stocks",
                      detail=f"{first}Your real-money stock mixes, rules and recurring buys stopped, and what waited "
                             "for your OK was skipped. Nothing was sold; orders already sent to Alpaca still go "
-                            "through. New stock orders use your paper account again.")
+                            "through.")
 
 
 def turn_off_where_not_allowed(session: Session, now: datetime) -> None:

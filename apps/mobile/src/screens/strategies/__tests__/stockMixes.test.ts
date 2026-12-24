@@ -281,9 +281,9 @@ describe('starting a mix', () => {
     );
   });
   it('says what stock cash is free and what is kept', () => {
-    expect(freeCashText({ cash: 10_000, freeCash: 10_000, owner: 'own' })).toBe('You have $10,000.00 of stock cash free.');
-    expect(freeCashText({ cash: 10_000, freeCash: 8_450, owner: 'osprey' })).toBe(
-      'You have $8,450.00 of stock cash free. $1,550.00 is kept for stock mixes and rules on the shared Demo account and buys waiting to fill.',
+    expect(freeCashText({ cash: 10_000, freeCash: 10_000, owner: 'real' })).toBe('You have $10,000.00 of stock cash free.');
+    expect(freeCashText({ cash: 10_000, freeCash: 8_450, owner: 'real' })).toBe(
+      'You have $8,450.00 of stock cash free. $1,550.00 is kept for your stock mixes and rules and buys waiting to fill.',
     );
   });
 });

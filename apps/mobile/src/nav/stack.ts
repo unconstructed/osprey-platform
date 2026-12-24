@@ -1,9 +1,9 @@
-// The navigation state, as a pure reducer: one stack of screens per tab, plus 'live' (Live mode's wallet screens).
+// The navigation state, as a pure reducer: one stack of screens per tab.
 // Generic over the route type so it can be tested without the screens.
 
 export type Tab = 'home' | 'strategies' | 'trade' | 'activity' | 'account';
 export const TABS: readonly Tab[] = ['home', 'strategies', 'trade', 'activity', 'account'];
-export type StackName = Tab | 'live';
+export type StackName = Tab;
 
 export type Entry<R> = { key: string; route: R };
 export type NavState<R> = {

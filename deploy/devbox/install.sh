@@ -50,7 +50,7 @@ main() {
   add_secret_if_missing ENGINE_TOKEN
   add_secret_if_missing ADMIN_TOKEN
   add_secret_if_missing BROKER_TOKEN_KEY # encrypts customers' broker tokens
-  # Public settings. The money is pretend, so the dev tools are on.
+  # Public settings. The dev tools are on (this is a test box); pretend money stays off (PRETEND_MONEY).
   local app_id
   app_id=$(sed -n "s/^export const PRIVY_APP_ID = '\([^']*\)';.*/\1/p" "$src/apps/mobile/src/config.ts")
   [ -n "$app_id" ] || echo "Note: no Privy App ID found in apps/mobile/src/config.ts, so Live login will not work."

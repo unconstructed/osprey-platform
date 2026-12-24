@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import * as api from '../../api/client';
-import { useApi } from '../../api/hooks';
+import { useApi, usePaper } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -35,8 +35,8 @@ const ACTIVITY_POLL_MS = 30_000;
 /** Every ledger entry with its why, newest first, by day: filters, older pages, and a tap for the receipt. */
 export function ActivityScreen() {
   const nav = useNav();
-  // REAL MONEY mode: the swaps on their way show above the ledger until they end.
-  const real = useSession().mode === 'real';
+  // Crypto: the swaps on their way show above the ledger until they end.
+  const { side, paper } = useSession();
   // Auto-trade fills, expiries and transfers land while you look, so the newest page refreshes now and then.
   const first = useApi('activity', () => api.getActivity({ limit: PAGE }), { pollMs: ACTIVITY_POLL_MS });
   const fetchOlder = useCallback((before: string) => api.getActivity({ limit: PAGE, before }), []);
@@ -69,7 +69,7 @@ export function ActivityScreen() {
 
   return (
     <ScreenFrame title="Activity" refresh={refresh}>
-      {real ? <ActiveSwapsSection n="00" /> : null}
+      {side === 'crypto' && !paper ? <ActiveSwapsSection n="00" /> : null}
       <Section n="01" title="Ledger" hint={<Hint id="activity" />} meta={items ? <Meta>{count}</Meta> : undefined}>
         <ScrollRow>
           <Choice options={FILTERS} value={filter} onChange={setFilter} format={(f) => FILTER_LABEL[f]} />
@@ -84,7 +84,7 @@ export function ActivityScreen() {
                       icon="activity"
                       title="Nothing here yet"
                       body="Every trade, cash move, approval and settings change lands here, each with why it happened."
-                      action={{ label: 'Try a Demo trade', variant: 'primary', onPress: () => nav.selectTab('trade') }}
+                      action={{ label: 'Go to Trade', variant: 'primary', onPress: () => nav.selectTab('trade') }}
                     />
                   </View>
                 );
@@ -140,11 +140,11 @@ function DayHead({ label, count }: { label: string; count: number }) {
 
 /** One entry: its tag and time, what happened in bold, the money with its sign, and why. */
 function EntryRow({ entry, first, onPress }: { entry: ActivityEntry; first: boolean; onPress: () => void }) {
+  const paper = usePaper();
   const amount = amountText(entry);
   const refused = entry.kind === 'blocked' || entry.kind === 'dropped';
   const tag = kindTag(entry);
   const time = clockTime(entry.at);
-  const real = useSession().mode === 'real';
   return (
     <Tap
       onPress={onPress}
@@ -158,7 +158,7 @@ function EntryRow({ entry, first, onPress }: { entry: ActivityEntry; first: bool
         <View style={styles.stamp}>
           <Text style={[text.label, refused && styles.refusedTag]} numberOfLines={1}>
             {tag}
-            {entry.fill ? (real ? ' · On Base' : ' · Pretend') : ''}
+            {entry.fill ? (paper ? ' · Paper' : ' · On Base') : ''}
           </Text>
           <Text style={[text.label, styles.tabular]}>{time}</Text>
         </View>

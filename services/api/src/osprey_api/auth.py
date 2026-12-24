@@ -1,6 +1,7 @@
 """Who is calling. Privy access token (ES256, Privy's JWKS) -> privy:<did>; else X-Device-Id (a UUID) ->
 device:<uuid>; else 401. With X-Osprey-Book: real, only the owner's verified Privy token, as the real book
-real:<did> (realcrypto/gate.py); anyone else 403. Plus token checks for internal (engine), admin and dev routes.
+real:<did> (realcrypto/gate.py); anyone else 403. With X-Osprey-Book: paper, any verified Privy token, as that person's
+paper account paper:<did> (pretend.py). Plus token checks for internal (engine), admin and dev routes.
 
 Real money is only for the box's port forward (http://localhost:8000; infra/PROD.md), never the public tunnel: a
 request that came through Cloudflare (its cf-* or cdn-loop headers) or for any host but the box itself is refused
@@ -19,7 +20,7 @@ import jwt
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from . import realmoney
+from . import pretend, realmoney
 from .accounts import get_or_create_user
 from .clock import get_clock
 from .config import get_settings
@@ -101,10 +102,19 @@ def _verified_sub(header: str) -> str:
     return str(claims["sub"])
 
 
+def book_of(request: Request) -> str:
+    """The book a request asks for: "" (the person's own), "real" or "paper" (current_user refuses anything else)."""
+    return request.headers.get(real_gate.BOOK_HEADER, "").strip()
+
+
 def current_user(request: Request, session: Annotated[Session, Depends(get_db)]) -> User:
     now = get_clock().now()
     header = request.headers.get("authorization", "")
-    book = request.headers.get(real_gate.BOOK_HEADER, "").strip()
+    book = book_of(request)
+    if book == pretend.PAPER_BOOK:  # paper money: from anywhere, but only with a login
+        if not header.lower().startswith("bearer "):
+            raise SIGNED_OUT
+        return pretend.paper_user(session, _verified_sub(header), now)
     if book:
         if book != real_gate.REAL_BOOK:
             raise ApiError(400, "bad_book", "That book isn't known. Please reload the app.")
@@ -153,8 +163,8 @@ def real_stocks_local_only(request: Request, session: Annotated[Session, Depends
     """The stock routes: while the owner's real money for stocks is on (realmoney.is_on), a change (any method but a
     read) that came from outside the port forward is refused, as it would reach the live account. Turning real money
     for stocks off is a safety step and works from anywhere: its own route refuses only turning it on from outside."""
-    if request.method in READS or not from_outside(request):
-        return
+    if request.method in READS or not from_outside(request) or book_of(request) == pretend.PAPER_BOOK:
+        return  # the paper account never reaches a live account (stocks.paper_for)
     if request.method == "POST" and request.url.path.rstrip("/").endswith("/stocks/real-money"):
         return  # routes/stocks.switch_real_money: on only through the port forward, off from anywhere
     header = request.headers.get("authorization", "")
@@ -167,7 +177,7 @@ def real_stocks_local_only(request: Request, session: Annotated[Session, Depends
 
 def not_on_real_book(request: Request) -> None:
     """Every route but main.REAL_ROUTES: the real book's header is refused (bank, dev, stocks, ...)."""
-    if request.headers.get(real_gate.BOOK_HEADER, "").strip():
+    if book_of(request) == real_gate.REAL_BOOK:
         raise ApiError(403, "not_on_real_money", "This isn't available with real money.")
 
 

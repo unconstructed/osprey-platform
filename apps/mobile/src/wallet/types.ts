@@ -1,4 +1,4 @@
-// What the app knows about the user's own wallet (Live mode).
+// What the app knows about the user's own wallet.
 
 export type Wallet =
   /** Login isn't built for this platform yet (the phone needs its own build). */
@@ -13,9 +13,7 @@ export type Wallet =
       email: string | null;
       logout: () => void;
       getAccessToken: () => Promise<string | null>;
-      /** Sends test USDC (in its smallest unit) on Base Sepolia; Privy asks the person to approve. Returns the hash. */
-      sendUsdc: (to: `0x${string}`, units: bigint) => Promise<`0x${string}`>;
-      /** Real money (the owner): sends USDC on Base mainnet, in Privy's own window (lib/realSend.ts guards it). */
+      /** Sends USDC on Base mainnet, in Privy's own window (lib/realSend.ts guards it). */
       sendRealUsdc: (to: `0x${string}`, units: bigint) => Promise<`0x${string}`>;
       /** Privy's own window to copy the wallet's key. Osprey never sees it. */
       exportKey: () => Promise<void>;

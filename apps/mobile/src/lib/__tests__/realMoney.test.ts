@@ -10,7 +10,10 @@ import {
   accountWords,
   fillCash,
   onTheWayText,
+  openOn,
+  realBarDetail,
   realWaitingText,
+  SIDES,
   reviewKey,
   unclearAnswer,
   capDollars,
@@ -26,17 +29,11 @@ import {
   formWords,
   isReal,
   latestSwap,
-  modeOptions,
-  moneyWords,
-  ownPaperWords,
   realCapProblem,
   realMoneyFor,
   readCap,
   realOrderLine,
-  resetStocksText,
   sellLegsText,
-  stocksElsewhereText,
-  stocksPlace,
   swapReceipt,
   swapView,
   turnOnText,
@@ -68,10 +65,8 @@ describe('who sees real money', () => {
     expect(isReal('own')).toBe(false);
     expect(isReal('osprey')).toBe(false);
     expect(isReal(undefined)).toBe(false);
-    expect(moneyWords('real')).toBe('Real money, real prices.');
-    expect(moneyWords('own')).toBe('Pretend money, real prices.');
     expect(accountWords('real')).toBe('your real-money account');
-    expect(accountWords('osprey')).toBe('your paper account');
+    expect(accountWords('own')).toBe('your paper account');
   });
 });
 
@@ -149,31 +144,15 @@ describe('the caps on a hand order', () => {
     expect(realOrderLine(50)).toBe('This uses real money: $50.00.');
   });
 
-  it('keeps a stock form neutral for the owner until the stock account says which it is', () => {
+  it('keeps a stock form neutral until the stock account says which it is', () => {
     const loading = { owner: undefined, ownerName: undefined, failed: false };
-    expect(formWords({ ...loading, mayUseReal: true })).toEqual({ name: 'Checking where it runs…', money: '', account: 'your stock account' });
-    expect(formWords({ ...loading, mayUseReal: true, failed: true }).name).toBe("Can't check where it runs right now.");
-    // Everyone else sees their paper account, as before.
-    expect(formWords({ ...loading, mayUseReal: false })).toEqual({
-      name: 'Your paper account',
-      money: 'Pretend money, real prices.',
-      account: 'your paper account',
-    });
-    expect(formWords({ owner: 'real', ownerName: 'Your real-money account', mayUseReal: true, failed: false })).toEqual({
+    expect(formWords(loading)).toEqual({ name: 'Checking where it runs…', money: '', account: 'your stock account' });
+    expect(formWords({ ...loading, failed: true }).name).toBe("Can't check where it runs right now.");
+    expect(formWords({ owner: 'real', ownerName: 'Your real-money account', failed: false })).toEqual({
       name: 'Your real-money account',
       money: 'Real money, real prices.',
       account: 'your real-money account',
     });
-  });
-
-  it('never says orders go to a paper account while real money is on', () => {
-    const real = ownPaperWords('real');
-    for (const s of [real.connected, real.disconnected, real.disconnectBody]) expect(s).not.toMatch(/Demo|go to your own/);
-    expect(real.connected).toMatch(/^Used for your stock orders when real money is off\./);
-    expect(ownPaperWords('own').connected).toMatch(/^Your stock orders go to your own Alpaca paper account\./);
-    expect(ownPaperWords('osprey').disconnected).toBe('Disconnected. Demo stocks use Osprey’s paper account again.');
-    expect(resetStocksText('real')).not.toMatch(/paper/);
-    expect(resetStocksText('osprey')).toBe("Stocks stay as they are: they're in the Alpaca paper account.");
   });
 });
 
@@ -181,37 +160,11 @@ const crypto = (realCryptoFixture as RealCryptoStatus).crypto!;
 const reconciled = (reconciledFixture as RealCryptoStatus).crypto!;
 const swap = (over: Partial<RealSwap> = {}): RealSwap => ({ ...reconciled.recentSwaps[0], ...over });
 
-describe('the REAL MONEY mode switch', () => {
-  it("reads Real money and Demo for the owner, Live and Demo for everyone else", () => {
-    expect(modeOptions(true).map((o) => [o.value, o.label])).toEqual([
-      ['real', 'Real money'],
-      ['demo', 'Demo'],
-    ]);
-    expect(modeOptions(true, true).map((o) => o.label)).toEqual(['Real', 'Demo']); // the top switch, red bar below
-    expect(modeOptions(false).map((o) => [o.value, o.label])).toEqual([
-      ['live', 'Live'],
-      ['demo', 'Demo'],
-    ]);
-  });
-
-  it('shows stocks under the mode their money is in, so the header never says Demo above real-money stocks', () => {
-    const realStocks = realMoneyFixture as RealMoney;
-    const paperStocks = unavailableFixture as RealMoney;
-    // everyone but the owner: as before
-    expect(stocksPlace({ mode: 'demo', owner: false, stocks: undefined })).toBe('here');
-    expect(stocksPlace({ mode: 'live', owner: false, stocks: paperStocks })).toBe('here');
-    // the owner, real-money stocks on: under Real money, never under Demo
-    expect(stocksPlace({ mode: 'demo', owner: true, stocks: realStocks })).toBe('real');
-    expect(stocksPlace({ mode: 'real', owner: true, stocks: realStocks })).toBe('here');
-    // off: the paper stocks stay under Demo
-    expect(stocksPlace({ mode: 'real', owner: true, stocks: paperStocks })).toBe('demo');
-    expect(stocksPlace({ mode: 'demo', owner: true, stocks: paperStocks })).toBe('here');
-    // not loaded yet: nothing shows
-    expect(stocksPlace({ mode: 'demo', owner: true, stocks: undefined })).toBe('checking');
-    expect(stocksPlace({ mode: 'real', owner: true, stocks: undefined })).toBe('checking');
-    expect(stocksElsewhereText('real', false).go).toBe('real');
-    expect(stocksElsewhereText('demo', false).go).toBe('demo');
-    expect(stocksElsewhereText('checking', true).go).toBeNull();
+describe('the two sides', () => {
+  it('say where the money is', () => {
+    expect(SIDES.map((o) => o.label)).toEqual(['Crypto', 'Stocks']);
+    expect(realBarDetail('crypto')).toBe('Your wallet on Base');
+    expect(realBarDetail('stocks')).toBe('Your Alpaca account');
   });
 });
 
@@ -284,7 +237,7 @@ describe('real money for crypto', () => {
 });
 
 describe('real money: what the review fixed', () => {
-  it('says what waits on the real book while Demo shows, from the server answer', () => {
+  it('says what waits on the crypto side while Stocks shows, from the server answer', () => {
     expect(realWaitingText((offBookFixture as RealCryptoStatus).realBook)).toBeNull(); // nothing waits
     expect(realWaitingText(undefined)).toBeNull(); // not the owner
     expect(realWaitingText({ unread: 2, approvals: 1 })).toBe('2 unread, 1 to approve');
@@ -292,12 +245,13 @@ describe('real money: what the review fixed', () => {
   });
 
   it('shows the cash a real fill moved, the network fee apart, and never the 0.3% fee', () => {
-    const sell = fillCash({ side: 'sell', usd: 100, fee: 0.03 }, true);
+    const sell = fillCash({ side: 'sell', usd: 100, fee: 0.3 });
     expect(sell).toMatchObject({ label: 'Cash received', usd: 100, feeLabel: 'Network fee (paid in ETH)' });
     expect(sell.note).not.toMatch(/0\.3%|comes out of|pretend/i);
-    expect(fillCash({ side: 'buy', usd: 50, fee: 0.02 }, true).usd).toBe(50);
-    // Demo keeps today's words: the fee comes out of the sale.
-    expect(fillCash({ side: 'sell', usd: 100, fee: 0.3 }, false)).toMatchObject({ label: 'Cash received', usd: 99.7, feeLabel: 'Fee' });
+    expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }).usd).toBe(50);
+    // Paper: the 0.3% fee is inside what was spent, and comes out of a sale.
+    expect(fillCash({ side: 'sell', usd: 100, fee: 0.3 }, true)).toMatchObject({ feeLabel: 'Fee', usd: 99.7 });
+    expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }, true).usd).toBe(50);
   });
 
   it('keeps the key of a Review whose answer was lost, for the same trade only', () => {
@@ -321,5 +275,14 @@ describe('real money: what the review fixed', () => {
     expect(onTheWayText([], 'BTC')).toBeNull();
     expect([0, 500, 504].map(unclearAnswer)).toEqual([true, true, true]);
     expect([400, 403, 409].map(unclearAnswer)).toEqual([false, false, false]);
+  });
+});
+
+describe('the book a login opens on', () => {
+  it('is paper until there is a real-money account, then real money: crypto for the owner, stocks for everyone else', () => {
+    expect(openOn({ realMoney: { allowed: false, started: false } })).toBe('paper');
+    expect(openOn({ realMoney: { allowed: true, started: false } })).toBe('paper');
+    expect(openOn({ realMoney: { allowed: true, started: true } })).toBe('real');
+    expect(openOn({ realMoney: { allowed: false, started: true } })).toBe('own');
   });
 });

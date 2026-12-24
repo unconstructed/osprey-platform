@@ -101,7 +101,7 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
                   f"which never lets money be sent out of your wallet. {ends}")
     else:
         detail = (f"Swaps only, in {', '.join(coins)}; {_caps_text(trade, day)}. "
-                  f"Money can never leave your wallet. {ends} Pretend version.")
+                  f"Money can never leave your wallet. {ends} Paper money only.")
     ledger.add_entry(session, user_key=user.key, kind="permission_granted", now=now,
                      title="Auto-trading permission turned on", detail=detail)
     return p

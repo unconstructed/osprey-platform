@@ -13,8 +13,10 @@ export function WaitingCards({
   lead,
 }: {
   cards: readonly AnyCard[];
-  approvals: ApprovalActions;
-  rebalances: RebalanceActions;
+  /** Crypto trades' actions; the Stocks side has none. */
+  approvals?: ApprovalActions;
+  /** Stock rebalances' actions; the Crypto side has none. */
+  rebalances?: RebalanceActions;
   paused: boolean;
   /** The card whose Approve is the screen's one orange action. */
   lead: string | null;
@@ -22,7 +24,7 @@ export function WaitingCards({
   return (
     <>
       {cards.map((c) =>
-        'approval' in c ? (
+        'approval' in c ? !approvals ? null : (
           <SignalCard
             key={c.approval.id}
             approval={c.approval}
@@ -35,7 +37,7 @@ export function WaitingCards({
             onSkip={() => void approvals.skip(c.approval)}
             onDismiss={() => approvals.dismiss(c.approval.id)}
           />
-        ) : (
+        ) : !rebalances ? null : (
           <RebalanceCard
             key={c.rebalance.id}
             rebalance={c.rebalance}

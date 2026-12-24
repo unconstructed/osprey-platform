@@ -1,19 +1,11 @@
 import type { MarketHours, Side, StockAccount, StockOrder } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
-import { isReal } from '../../lib/realMoney';
 
-// Stocks in Demo: the words for the market's hours, an order's problem and status, and the two balances. Pure.
+// The words for the market's hours, and an order's problem and status. Pure.
 
 /** The smallest stock order, in dollars (Alpaca's smallest order in dollars). */
 export const MIN_STOCK_ORDER_USD = 1;
-
-/** Which money a Crypto / Stocks switch shows. */
-export type Market = 'crypto' | 'stocks';
-export const MARKETS = [
-  { value: 'crypto', label: 'Crypto' },
-  { value: 'stocks', label: 'Stocks' },
-] as const;
 
 /** A time in New York, where the market keeps its hours: "Mon 9:30 AM ET". */
 export function nyTime(iso: string): string {
@@ -83,16 +75,7 @@ export function orderStatus(o: Pick<StockOrder, 'status' | 'waitedForOpen'>): st
   }
 }
 
-/** The total of both Demo balances: crypto (Osprey's books) and stocks (the paper account). Null while loading. Real
- * money is never added to pretend money: with the real-money stock account in use the total is crypto only, and Home
- * shows the stocks on their own line. */
-export function combinedTotal(cryptoUsd: number | null | undefined, stocks: StockAccount | undefined, stocksOff: boolean): number | null {
-  if (cryptoUsd == null) return null;
-  if (stocksOff || isReal(stocks?.owner)) return cryptoUsd;
-  return stocks ? Math.round((cryptoUsd + stocks.equity) * 100) / 100 : null;
-}
-
-/** What a holding of a stock is worth in the paper account (0 if none). */
+/** What a holding of a stock is worth in the stock account (0 if none). */
 export function heldValue(account: StockAccount | undefined, symbol: string): { qty: number; usd: number } {
   const p = account?.positions.find((x) => x.symbol === symbol);
   return p ? { qty: p.qty, usd: p.valueUsd } : { qty: 0, usd: 0 };
@@ -116,10 +99,21 @@ export function freeShares(account: StockAccount | undefined, symbol: string): {
   const qty = Math.max(0, p.qty - inMixes);
   const usd = p.qty > 0 ? Math.floor((p.valueUsd * qty) / p.qty * 100) / 100 : 0;
   if (inMixes <= 0) return { qty, usd, inMixes, line: null };
-  const where = account.owner === 'osprey' ? 'in stock mixes on the shared Demo account' : 'in your stock mixes';
-  const head = `You hold ${sharesText(p.qty)} ${symbol}; ${sharesText(inMixes)} of it is ${where}.`;
+  const head = `You hold ${sharesText(p.qty)} ${symbol}; ${sharesText(inMixes)} of it is in your stock mixes.`;
   return { qty, usd, inMixes, line: qty > 0 ? `${head} You can sell up to ${sharesText(qty)}.` : `${head} There's none to sell by hand.` };
 }
 
 /** True when the server has no Alpaca key: stocks are simply not offered. */
 export const stocksAreOff = (error: { code: string } | undefined): boolean => error?.code === 'stocks_off';
+
+/** True until real money is on for stocks: there is no account to trade in yet, though prices and mixes still show. */
+export const needsRealMoney = (error: { code: string } | undefined): boolean => error?.code === 'real_money_needed';
+
+/** In the paper account, true until an Alpaca paper account is connected. */
+export const needsPaperAccount = (error: { code: string } | undefined): boolean => error?.code === 'paper_account_needed';
+
+/** There is no stock account to trade in yet: StocksOff says the next step. */
+export const noStockAccount = (error: { code: string } | undefined): boolean => needsRealMoney(error) || needsPaperAccount(error);
+
+/** Nothing can be started or traded: stocks are off on this server, or there is no account to trade in yet. */
+export const stocksBlocked = (error: { code: string } | undefined): boolean => stocksAreOff(error) || noStockAccount(error);

@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from . import auth, connections, db, realmoney, scheduler, stocks
+from . import auth, connections, db, pretend, realmoney, scheduler, stocks
 from .alpaca import AlpacaBroker, AlpacaLiveBroker, AlpacaMarket, AlpacaOAuth, key_headers
 from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
@@ -42,6 +42,9 @@ CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades",
 # header (403 not_on_real_money): the bank, dev tools and stocks.
 REAL_ROUTES = {"health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "tax_export",
                "strategies", "subscriptions", "approvals", "permission", "rules", "recurring", "real_money"}
+# A change here is refused on a person's own book (pretend.py): crypto trades on the real book or in the paper account.
+# `permission` stays: stocks use it too.
+PRETEND_ROUTES = {"account", "trades", "subscriptions", "approvals", "rules", "recurring"}
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
 STOCK_ROUTES = {"stocks", "stockmixes", "stockrules", "stock_recurring"}  # real money for stocks: port forward only
 
@@ -97,6 +100,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     with db.session_scope() as s:  # a switch left on with the config gone (or another DID) is turned off for good
         realmoney.turn_off_where_not_allowed(s, clock.now())
         real_gate.turn_off_where_not_set_up(s, clock.now())
+        pretend.apply(s, clock.now())
     # Base mainnet, 0x and Privy for real money for crypto: one client each, asked nothing until turning it on or a
     # swap is sent. Without the config, no check (crypto stays off) and no swap is sent.
     real_services = real_worker.from_settings(settings) if real_gate.configured() else None
@@ -117,7 +121,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
         real_worker.stop()
         scheduler.stop()
 
-    app = FastAPI(title="Osprey API (testnet alpha, pretend money)", lifespan=lifespan)
+    app = FastAPI(title="Osprey API", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["*"],
                        allow_headers=["*"])
 
@@ -138,8 +142,11 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     off_book = [Depends(auth.not_on_real_book)]
     for name in CUSTOMER_ROUTES:
         local = [Depends(auth.real_stocks_local_only)] if name in STOCK_ROUTES else []
+        gone = [Depends(pretend.refuse)] if name in PRETEND_ROUTES else []
+        if name == "bank":
+            gone = [Depends(pretend.refuse_bank)]
         app.include_router(_router(name), prefix="/api",
-                           dependencies=[*([] if name in REAL_ROUTES else off_book), *local])
+                           dependencies=[*([] if name in REAL_ROUTES else off_book), *local, *gone])
     for name, guard in GUARDED_ROUTES.items():  # every /api/internal, /api/admin, /api/dev route needs its token
         app.include_router(_router(name), prefix="/api", dependencies=[*off_book, Depends(guard)])
     if settings.web_dist:

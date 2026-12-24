@@ -35,7 +35,16 @@ from .. import accounts, ledger, realmoney
 from ..clock import get_clock
 from ..config import crypto_missing, get_settings
 from ..errors import ApiError, bad_request, not_found
-from ..models import Approval, InboxMessage, RealSwap, RealWallet, User, iso
+from ..models import (
+    Approval,
+    InboxMessage,
+    LiveBrokerConnection,
+    RealMoneySwitch,
+    RealSwap,
+    RealWallet,
+    User,
+    iso,
+)
 from ..money import to_cents, usd, value_cents_of
 from ..prices import get_prices
 from . import book, coins, swaps
@@ -104,6 +113,16 @@ def is_owners_book(user_key: str) -> bool:
 def allowed(user_key: str) -> bool:
     """For /me: this user (the owner's Privy user, or the owner's real book) may use real money for crypto."""
     return realmoney.is_owner(user_key) or is_owners_book(user_key)
+
+
+def started(session: Session, user_key: str) -> bool:
+    """For /me, the same in each of a person's books: they have a real-money account here (their own live Alpaca
+    account is connected, or they have turned real money on for stocks or crypto), so the app opens on real money.
+    Until then it opens on their paper account (owner, 2026-12-24)."""
+    did = user_key.partition(":")[2]
+    own = "privy:" + did
+    return (session.get(LiveBrokerConnection, own) is not None or session.get(RealMoneySwitch, own) is not None
+            or session.get(RealWallet, real_user_key(did)) is not None)
 
 
 # --- config and the switch's state ---

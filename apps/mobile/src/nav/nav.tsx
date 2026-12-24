@@ -17,9 +17,9 @@ const PlaceContext = createContext<Place | null>(null);
 /** Open sheets and dialogs, so Escape closes them instead of going back. ConfirmSheet counts itself in. */
 export const overlays = { open: 0 };
 
-export function NavProvider({ roots, live, children }: { roots: Record<StackName, Route>; live: boolean; children: ReactNode }) {
+export function NavProvider({ roots, children }: { roots: Record<StackName, Route>; children: ReactNode }) {
   const [state, dispatch] = useReducer(navReducer<Route>, roots, (r) => initialNav(r));
-  const active: StackName = live ? 'live' : state.tab;
+  const active: StackName = state.tab;
 
   const latest = useRef({ state, active });
   useEffect(() => {

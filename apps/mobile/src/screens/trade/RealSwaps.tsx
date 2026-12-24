@@ -42,7 +42,7 @@ export function SwapStatus({ swap }: { swap: RealSwap }) {
               { label: bought ? 'You got' : 'You sold', value: `${formatQty(got.qty)} ${w.coin}` },
               { label: 'Price paid', value: formatPrice(got.price) },
               { label: 'Network fee (paid in ETH)', value: formatUsd(got.fee) },
-              { label: bought ? 'You paid' : 'You got', value: formatUsd(fillCash({ side: w.side, ...got }, true).usd), strong: true },
+              { label: bought ? 'You paid' : 'You got', value: formatUsd(fillCash({ side: w.side, ...got }).usd), strong: true },
             ]}
           />
         </View>

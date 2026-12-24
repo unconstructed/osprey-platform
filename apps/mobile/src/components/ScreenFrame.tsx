@@ -8,7 +8,7 @@ import { useScrollToTop } from '../hooks/scrollTop';
 import { useNav } from '../nav/nav';
 import { ScreenHeader } from '../nav/ScreenHeader';
 import { color, duration, ease, text, z } from '../theme';
-import { AppBar, RealBar } from './AppBar';
+import { AppBar, MoneyBar } from './AppBar';
 import { Footer } from './Footer';
 import { PaperGrid } from './PaperGrid';
 import { usePillHeight } from './StateView';
@@ -128,7 +128,7 @@ export function ScreenFrame({
         ]}
       >
         {canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar />}
-        <RealBar />
+        <MoneyBar />
         <PillRoom gap={TOP_GAP} />
         {canGoBack ? null : (
           <Text style={[text.title, styles.title]} accessibilityRole="header" numberOfLines={2}>

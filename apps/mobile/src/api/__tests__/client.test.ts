@@ -118,7 +118,7 @@ describe('the book header', () => {
     expect(BOOK_HEADER).toBe('X-Osprey-Book');
     for (const path of ['/account', '/trades', '/real-money', '/real-money/crypto', '/activity?limit=20', '/tax-export.csv', '/me']) {
       expect(bookHeaders('real', path)).toEqual({ 'X-Osprey-Book': 'real' });
-      expect(bookHeaders('demo', path)).toEqual({});
+      expect(bookHeaders('own', path)).toEqual({});
     }
   });
 
@@ -131,7 +131,13 @@ describe('the book header', () => {
     for (const path of ['/bank', '/bank/deposit', '/dev/prices', '/account-reset', '/unknown']) {
       expect(() => bookHeaders('real', path)).toThrow(expect.objectContaining({ status: 403, code: 'not_on_real_money' }));
     }
-    expect(bookHeaders('demo', '/bank')).toEqual({});
+    expect(bookHeaders('own', '/bank')).toEqual({});
+  });
+
+  it('sends the paper header on every request in the paper account, stocks included', () => {
+    for (const path of ['/me', '/trades', '/stocks/account', '/brokers/alpaca']) {
+      expect(bookHeaders('paper', path)).toEqual({ [BOOK_HEADER]: 'paper' });
+    }
   });
 });
 
@@ -151,13 +157,13 @@ describe('requests on the real book', () => {
     return client;
   }
 
-  it('keep the book they were started in, and never send the bank on the real book', async () => {
+  it('keep the book they were started in', async () => {
     const client = loadClient();
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const started = client.inBook('real', () => client.getAccount());
-    expect(client.currentBook()).toBe('demo');
+    expect(client.currentBook()).toBe('own');
     await started;
     await client.getAccount();
     expect(fetchMock.mock.calls[0][1].headers[BOOK_HEADER]).toBe('real');
@@ -171,8 +177,6 @@ describe('requests on the real book', () => {
     expect(JSON.parse(init.body).idempotencyKey).toBe('22222222-2222-4222-8222-222222222222');
     await client.getRealMoney();
     expect(fetchMock.mock.calls[3][1].headers[BOOK_HEADER]).toBeUndefined();
-
-    await expect(client.getBank()).rejects.toMatchObject({ code: 'not_on_real_money' });
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

@@ -4,12 +4,13 @@ import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 
 import { coinName } from '../../state/coins';
 import { Field } from '../../components/Field';
-import { Card, Choice, Choices, PRETEND_TRADE, Row, Tap } from '../../components/ui';
+import { usePaper } from '../../api/hooks';
+import { Card, Choice, Choices, Row, Tap } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
-import { useSession, useTradeCoins } from '../../state/session';
+import { useTradeCoins } from '../../state/session';
 import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
@@ -300,7 +301,7 @@ export function ModelRecordView({ ma }: { ma: ModelAccount | null }) {
         {` from ${formatUsd(ma.startUsd)} since ${r.since}`}
       </Text>
       <RecordStrip ma={ma} style={styles.gap16} />
-      <Text style={[text.fine, styles.gap8]}>{`Pretend money traded live on the default settings. Updated ${formatWhen(ma.updatedAt)}.`}</Text>
+      <Text style={[text.fine, styles.gap8]}>{`Simulated: the default settings traded at live prices, with no real money. Updated ${formatWhen(ma.updatedAt)}.`}</Text>
     </View>
   );
 }
@@ -606,12 +607,12 @@ export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?:
 
 /** A pool's cash and coins, valued at the latest prices. */
 export function PoolRows({ pool }: { pool: Pool }) {
+  const paper = usePaper();
   const { quotes } = usePrices();
-  const real = useSession().mode === 'real';
   const coins = (Object.entries(pool.qty) as [TradeCoin, number][]).filter(([, q]) => q > 0);
   return (
     <Card>
-      <Row first label="Cash" detail={real ? 'USDC, in your wallet on Base' : 'USDC, pretend'} value={formatUsd(pool.cash)} />
+      <Row first label="Cash" detail={paper ? 'USDC, paper money' : 'USDC, in your wallet on Base'} value={formatUsd(pool.cash)} />
       {coins.map(([coin, q]) => {
         const price = quotes[coin]?.price;
         return (
@@ -629,7 +630,7 @@ export function PoolRows({ pool }: { pool: Pool }) {
 
 /** Trades from the activity list, newest first, each with its why. */
 export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]; empty: string }) {
-  const real = useSession().mode === 'real';
+  const paper = usePaper();
   if (!entries.length) {
     return (
       <Card padded>
@@ -644,7 +645,7 @@ export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]
           key={e.id}
           first={i === 0}
           label={e.title}
-          detail={[e.why, e.fill ? `${formatWhen(e.at)} · ${real ? 'Swapped on Base' : PRETEND_TRADE}` : formatWhen(e.at)].filter(Boolean).join('\n')}
+          detail={[e.why, e.fill ? `${formatWhen(e.at)} · ${paper ? 'Paper trade' : 'Swapped on Base'}` : formatWhen(e.at)].filter(Boolean).join('\n')}
           value={e.fill ? formatUsd(e.fill.usd) : e.amountUsd !== null ? formatUsd(e.amountUsd) : undefined}
         />
       ))}

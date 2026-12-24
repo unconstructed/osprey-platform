@@ -224,7 +224,7 @@ def check_locked(profile: StockProfile | None, asset: Asset, side: str, now: dat
                                         "(Account).")
         if profile is None or profile.level is None:
             raise bad_request("locked", f"Training wheels allows only the funds on Osprey’s list until you take the "
-                                        f"quiz (Strategies, Stocks). Single stocks and other funds unlock at "
+                                        f"quiz (Strategies). Single stocks and other funds unlock at "
                                         f"{_first_standard_name()}, or in God mode (Account).")
         raise bad_request("locked", f"{get_level(profile.level)['name']} holds funds on Osprey’s list only. Single "
                                     f"stocks and other funds unlock at {_first_standard_name()}: change your stock "

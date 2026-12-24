@@ -6,7 +6,7 @@ import { PICKER_COINS, pickerCoins } from '../screens/trade/coinList';
 import { SearchField } from './Field';
 import { Choice, Choices } from './ui';
 
-// A form's coin picker. Demo trades hundreds of coins, so with more than a few it adds a search: the chips are the
+// A form's coin picker. With more than a few it adds a search: the chips are the
 // coins picked, then the search's first matches (the featured coins when nothing is typed).
 
 function Search({ coins, query, onChange }: { coins: readonly TradeCoin[]; query: string; onChange: (q: string) => void }) {

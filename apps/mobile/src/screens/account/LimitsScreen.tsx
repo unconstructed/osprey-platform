@@ -19,7 +19,7 @@ const asText = (usd: number | null) => (usd === null ? '' : Number.isInteger(usd
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 
 export function LimitsScreen() {
-  const { me } = useSession();
+  const { me, side } = useSession();
   const { run, busy } = useRun();
   const account = useAccount();
   const limits = me.limits;
@@ -107,7 +107,7 @@ export function LimitsScreen() {
       <Section n="02" title="Now">
         <Card padded>
           <Text style={text.name}>{limitsSummary(limits)}</Text>
-          {account.data ? (
+          {side === 'crypto' && account.data ? (
             <Text style={[text.body, styles.gap8]}>
               {limits.maxPerDayUsd !== null
                 ? `Traded today: ${formatUsd(account.data.tradedTodayUsd)} of your ${formatCap(limits.maxPerDayUsd)} a day (every trade counts, by hand too; the day is UTC).`

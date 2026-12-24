@@ -12,6 +12,7 @@ class Settings:
     engine_token: str = ""
     admin_token: str = ""
     dev_tools: bool = False
+    pretend_money: bool = False  # pretend money on a person's own book (pretend.py): off, only for the tests
     allowed_origins: list[str] = field(default_factory=lambda: ["http://localhost:8081"])
     web_dist: str = ""
     pretend_ach_seconds: int = 20
@@ -67,6 +68,7 @@ def from_env() -> Settings:
         engine_token=env("ENGINE_TOKEN", ""),
         admin_token=env("ADMIN_TOKEN", ""),
         dev_tools=env("DEV_TOOLS") == "1",
+        pretend_money=env("PRETEND_MONEY") == "1",
         allowed_origins=origins,
         web_dist=env("WEB_DIST", ""),
         pretend_ach_seconds=int(env("PRETEND_ACH_SECONDS") or 20),

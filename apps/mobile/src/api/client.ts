@@ -4,8 +4,8 @@ import type {
   ActivityEntry,
   Approval,
   ApprovalResult,
-  Bank,
   BrokerStatus,
+  Coins,
   Health,
   HistoryPoint,
   InboxMessage,
@@ -15,7 +15,6 @@ import type {
   PriceHistory,
   PriceRange,
   Prices,
-  Coins,
   RealCryptoStatus,
   RealMoney,
   RealMoneyCapsRequest,
@@ -113,7 +112,7 @@ const DEVICE_KEY = 'osprey.device.v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let devicePromise: Promise<string> | null = null;
 
-/** This device's id: a UUID made once and kept on the device. Pretend money only, so this is enough for Demo. */
+/** This device's id: a UUID made once and kept on the device. The API shows nothing for it: every screen needs a login. */
 export function getDeviceId(): Promise<string> {
   devicePromise ??= (async () => {
     const stored = await AsyncStorage.getItem(DEVICE_KEY).catch(() => null);
@@ -134,13 +133,13 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Which book: Demo (and Live) is the person's own account; 'real' is the owner's real money for crypto (REAL MONEY
-// mode, the owner only), which the server keeps as its own book (realcrypto/gate.py) behind the X-Osprey-Book: real
-// header. The header goes only to the routes the server allows on it (main.REAL_ROUTES). Stocks keep their own
-// accounts in both modes (the stock account says whether it is real or paper), so they never get it. Anything else
-// (the pretend bank, dev tools) is refused here, before it is sent, so a REAL MONEY screen never shows Demo numbers.
+// Which book: 'own' is the person's own login, whose stocks live in their own Alpaca account; 'real' is the owner's
+// real money for crypto (the Crypto side, the owner only), which the server keeps as its own book (realcrypto/gate.py)
+// behind the X-Osprey-Book: real header. The header goes only to the routes the server allows on it
+// (main.REAL_ROUTES). Stocks never get it. Anything else is refused here, before it is sent. 'paper' is the person's
+// paper account (pretend.py), a separate account on the server for crypto and stocks alike: every request carries it.
 
-export type Book = 'demo' | 'real';
+export type Book = 'own' | 'real' | 'paper';
 export const BOOK_HEADER = 'X-Osprey-Book';
 /** The first path segment of every route the real book may use (services/api main.REAL_ROUTES). */
 export const REAL_PATHS: ReadonlySet<string> = new Set([
@@ -149,18 +148,19 @@ export const REAL_PATHS: ReadonlySet<string> = new Set([
 ]);
 /** Routes with their own account in both modes: stocks (the owner's real-money stocks are on the Privy login). */
 export const OWN_ACCOUNT_PATHS: ReadonlySet<string> = new Set(['stocks', 'brokers']);
-export const NOT_ON_REAL_MONEY = "That isn't part of real money. Switch to Demo for it.";
+export const NOT_ON_REAL_MONEY = "That isn't part of crypto.";
 
 /** The book's headers for `path` (as passed to request, '/account?x=1'). Throws for a route the real book can't use. */
 export function bookHeaders(book: Book, path: string): Record<string, string> {
-  if (book === 'demo') return {};
+  if (book === 'own') return {};
+  if (book === 'paper') return { [BOOK_HEADER]: 'paper' };
   const first = path.replace(/^\/+/, '').split(/[/?]/, 1)[0];
   if (REAL_PATHS.has(first)) return { [BOOK_HEADER]: 'real' };
   if (OWN_ACCOUNT_PATHS.has(first)) return {};
   throw new ApiError(403, 'not_on_real_money', NOT_ON_REAL_MONEY);
 }
 
-let book: Book = 'demo';
+let book: Book = 'own';
 
 /** Set by the session (through hooks.switchBook) when the mode changes. */
 export function setBook(next: Book): void {
@@ -277,8 +277,6 @@ export type RecurringPatch = Partial<RecurringRequest> & { status?: RecurringBuy
 
 /** A cap left out or null is no cap (your own limits, if any, still apply). A grant covers every coin we trade. */
 export type PermissionGrant = { maxPerTradeUsd?: number | null; maxPerDayUsd?: number | null };
-export type BankLinkRequest = { name: string; last4: string };
-export type TestSignalRequest = { strategy: string; coin: TradeCoin; targetShare: number; reason?: string };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Endpoints (all under /api).
@@ -292,11 +290,12 @@ export const resumeTrading = () => request<Me>('POST', '/me/resume');
 
 export const getRiskLevels = () => request<RiskLevel[]>('GET', '/risk-levels');
 export const getPrices = () => request<Prices>('GET', '/prices');
-/** The coins Demo trades: every coin Coinbase prices in US dollars, featured first, with names. */
-export const getCoins = () => request<Coins>('GET', '/coins');
 
-export const getAccount = () => request<Account>('GET', '/account');
+/** The coins the paper account trades: every coin Coinbase prices in US dollars, featured first, with names. */
+export const getCoins = () => request<Coins>('GET', '/coins');
+/** Starts the paper account again: 10,000 USD of paper cash, nothing held or running. */
 export const resetAccount = () => request<Account>('POST', '/account/reset');
+export const getAccount = () => request<Account>('GET', '/account');
 export const getAccountHistory = (range: HistoryRange) => request<HistoryPoint[]>('GET', `/account/history${q({ range })}`);
 /** A coin's closing prices over a day, week, month or year (Coinbase's, kept by the server a while). */
 export const getPriceHistory = (coin: TradeCoin, range: PriceRange) => request<PriceHistory>('GET', `/prices/${coin}/history${q({ range })}`);
@@ -307,7 +306,7 @@ export const trade = (order: TradeRequest) => request<TradeResponse>('POST', '/t
  * UUID `idempotencyKey` per Review; the same key again answers the same swap. */
 export const realTrade = (order: TradeRequest & { idempotencyKey: string }) => request<RealTradeResponse>('POST', '/trades', order);
 
-// Stocks: Demo stocks on an Alpaca paper account (its own cash, separate from crypto Demo's).
+// Stocks: your own Alpaca account.
 export const getMarketHours = () => request<MarketHours>('GET', '/stocks/market');
 /** Up to 20 stocks and funds by symbol or name, with prices; an empty search gives popular ones, funds first. */
 export const searchStocks = (query: string) => request<StockQuote[]>('GET', `/stocks/search${q({ q: query })}`);
@@ -439,32 +438,17 @@ export const getPermission = () => request<Permission>('GET', '/permission');
 export const grantPermission = (caps: PermissionGrant = {}) => request<Permission>('POST', '/permission/grant', caps);
 export const revokePermission = () => request<Permission>('POST', '/permission/revoke');
 
-export const getBank = () => request<Bank>('GET', '/bank');
-export const linkBank = (body: BankLinkRequest) => request<Bank>('POST', '/bank/link', body);
-export const unlinkBank = () => request<Bank>('DELETE', '/bank/link');
-/** Pretend ACH: pending for a short while, then the cash arrives. */
-export const deposit = (usd: number) => request<Bank>('POST', '/bank/deposit', { usd });
-/** Pretend ACH: the cash leaves the account at once and the transfer completes later. */
-export const withdraw = (usd: number) => request<Bank>('POST', '/bank/withdraw', { usd });
-/** "Add cash with a card (pretend)": instant. */
-export const addCashByCard = (usd: number) => request<Bank>('POST', '/bank/card', { usd });
-
 export const getInbox = (page: Paging = {}) => request<InboxMessage[]>('GET', `/inbox${q(page)}`);
 export const markRead = (id: string) => request<InboxMessage[]>('POST', `/inbox/${seg(id)}/read`);
 export const markAllRead = () => request<InboxMessage[]>('POST', '/inbox/read-all');
 
-/** Every fill as CSV text (the first line says it's pretend money). */
+/** Every fill as CSV text (the first line says what it covers). */
 export async function getTaxExportCsv(): Promise<string> {
   const res = await send('GET', '/tax-export.csv');
   return res.text();
 }
-export const TAX_EXPORT_FILENAME = 'osprey-pretend-trades.csv';
 /** The real book's file (headed "Real money on Base mainnet"). */
+export const PAPER_TAX_EXPORT_FILENAME = 'osprey-paper-trades.csv';
 export const REAL_TAX_EXPORT_FILENAME = 'osprey-real-trades.csv';
 
-// Developer tools: only when Me.devTools is true (the API has DEV_TOOLS=1).
-/** A fake engine signal, sent to every default-settings subscriber of the strategy. */
-export const devTestSignal = (body: TestSignalRequest) => request<{ accepted: number }>('POST', '/dev/test-signal', body);
-/** Completes every pending pretend bank transfer now. */
-export const devFinishTransfers = () => request<Bank>('POST', '/dev/finish-transfers');
 

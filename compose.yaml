@@ -70,6 +70,7 @@ services:
       ENGINE_TOKEN: ${ENGINE_TOKEN:?ENGINE_TOKEN is missing from .env}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       DEV_TOOLS: ${DEV_TOOLS:-0}
+      PRETEND_MONEY: ${PRETEND_MONEY:-0}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       PRETEND_ACH_SECONDS: ${PRETEND_ACH_SECONDS:-}
       ALPACA_API_KEY_ID: ${ALPACA_API_KEY_ID:-} # unset: stocks are off

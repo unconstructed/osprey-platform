@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 /**
  * Face ID or fingerprint before an approval or a permission grant. True when the person confirmed, or when this
- * device has no biometrics set up (or is the web: the screen's own confirm is the check there). Pretend money only.
+ * device has no biometrics set up (or is the web: the screen's own confirm is the check there).
  */
 export async function confirmWithBiometrics(reason: string): Promise<boolean> {
   if (Platform.OS === 'web') return true;

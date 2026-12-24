@@ -20,23 +20,20 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 const WHEN_ASKED =
   'Auto-trade needs the auto-trading permission in Account; Approve each trade waits 30 minutes for your OK on Home.';
 
-/** The recurring-buy screens' words: Demo's, or real money's (swaps on Base: the network fee in ETH, no Osprey fee,
- * never "pretend" or the 0.3% fee). */
-export function recurringCopy(real: boolean) {
-  return real
-    ? {
-        empty: 'Buy BTC or ETH with your USDC every hour, day, week or month, on its own or after your OK each time.',
-        note: `Each run is a swap on Base from your wallet, within the server’s caps. The network fee is paid in ETH; no Osprey fee. ${WHEN_ASKED}`,
-        amountHint: 'From your free cash (USDC). The network fee is paid in ETH.',
-        footer: 'Real money from your wallet. You can pause or delete it any time.',
-      }
-    : {
-        empty: 'Buy a coin with pretend money every hour, day, week or month, on its own or after your OK each time.',
-        note: `Pretend money. Each run is a buy at the live price with the 0.3% fee. ${WHEN_ASKED}`,
-        amountHint: 'From your free cash, with the 0.3% fee.',
-        footer: 'Pretend money only. You can pause or delete it any time.',
-      };
-}
+/** The recurring-buy screens' words: the paper account's, or real money's (swaps on Base). */
+export const recurringCopy = (paper: boolean) => (paper ? PAPER_COPY : REAL_COPY);
+const PAPER_COPY = {
+  empty: 'Buy a coin with paper money every hour, day, week or month, on its own or after your OK each time.',
+  note: `Paper money. Each run is a buy at the live price with a 0.3% fee. ${WHEN_ASKED}`,
+  amountHint: 'From your free paper cash, with the 0.3% fee.',
+  footer: 'Paper money only. You can pause or delete it any time.',
+};
+const REAL_COPY = {
+  empty: 'Buy a coin with your USDC every hour, day, week or month, on its own or after your OK each time.',
+  note: `Each run is a swap on Base from your wallet, within the server’s caps. The network fee is paid in ETH; no Osprey fee. ${WHEN_ASKED}`,
+  amountHint: 'From your free cash (USDC). The network fee is paid in ETH.',
+  footer: 'Real money from your wallet. You can pause or delete it any time.',
+};
 
 /** "09:00". */
 export const clock = (minutesOfDay: number) => `${String(Math.floor(minutesOfDay / 60)).padStart(2, '0')}:${String(minutesOfDay % 60).padStart(2, '0')}`;

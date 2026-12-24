@@ -512,7 +512,7 @@ export function TextButton({
 
 /**
  * A row of choices with one ink thumb that slides to the chosen one. 'pill' is the
- * Live/Demo switch; 'key' is the squarer Buy/Sell style. Each choice is 44 tall
+ * Crypto/Stocks switch; 'key' is the squarer Buy/Sell style. Each choice is 44 tall
  * (the web ignores hitSlop), reaching 48 on phones with a little slop.
  */
 export function Segmented<T extends string>({
@@ -1159,7 +1159,7 @@ export function Row({
 
 /**
  * A yes-or-no bottom sheet. `danger` makes the confirm button the loss colour. Name both
- * buttons after what they do ("Reset Demo" / "Keep Demo"), never OK and Cancel.
+ * buttons after what they do ("Delete rule" / "Keep rule"), never OK and Cancel.
  */
 export function ConfirmSheet({
   visible,
@@ -1312,9 +1312,6 @@ export function NotLoaded() {
   );
 }
 
-/** Words the app uses everywhere for things that aren't real yet. */
-export const PRETEND_TRADE = 'Pretend trade, no blockchain record';
-
 /** A small printed tag: a light and mono capitals in a hairline box. */
 function Tag({ label, tint, lit = true, accessibilityLabel }: { label: string; tint: string; lit?: boolean; accessibilityLabel?: string }) {
   return (
@@ -1325,14 +1322,13 @@ function Tag({ label, tint, lit = true, accessibilityLabel }: { label: string; t
   );
 }
 
-/** Marks what isn't the real thing: "Pretend", "Simulated", "Dev only". Mustard light, ink words. */
+/** Marks what isn't the real thing: "Paper". Mustard light, ink words. */
 export function PlaceholderBadge({ label }: { label: string }) {
   return <Tag label={label} tint={color.mustard} accessibilityLabel={label} />;
 }
 
 /**
- * Marks real money, unmistakably: a filled tag in the danger colour, "REAL MONEY". Only on the owner's real-money stock
- * account and what spends it (owner, 2026-12-16); never beside "Demo", "pretend" or "paper".
+ * Marks real money, unmistakably: a filled tag in the danger colour, "REAL MONEY".
  */
 export function RealMoneyBadge({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
@@ -1365,7 +1361,7 @@ const styles = StyleSheet.create({
   label: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelRule: { width: 12, height: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', height: 16, marginBottom: 8 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: 16, marginBottom: 8 },
   leader: { flex: 1, height: 1, marginHorizontal: 12, opacity: 0.4 },
   button: {
     height: 48,

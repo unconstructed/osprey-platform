@@ -5,9 +5,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
+import { MoneyNote } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { CoinChoice } from '../../components/CoinPicker';
-import { AmountField, Button, Card, Choice, Empty, Loaded, RealMoneyNote, Section, Skeleton } from '../../components/ui';
+import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
 import { useSession, useTradeCoins } from '../../state/session';
@@ -72,9 +73,8 @@ function FormSkeleton() {
 }
 
 function RecurringForm({ title, existing }: { title: string; existing?: RecurringBuy }) {
-  const { me, mode } = useSession();
-  const real = mode === 'real';
-  const copy = recurringCopy(real);
+  const { me, paper } = useSession();
+  const copy = recurringCopy(paper);
   const nav = useNav();
   const { run, busy } = useRun();
   const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));
@@ -159,7 +159,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      {real ? <RealMoneyNote body={copy.footer} style={styles.gap16} /> : <Text style={[text.fine, styles.gap16]}>{copy.footer}</Text>}
+      <MoneyNote body={copy.footer} style={styles.gap16} />
     </ScreenFrame>
   );
 }

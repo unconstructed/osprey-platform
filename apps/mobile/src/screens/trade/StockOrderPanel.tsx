@@ -12,7 +12,7 @@ import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
 import { freeShares, MIN_STOCK_ORDER_USD, orderStatus, stockOrderProblem, whenItFills } from './stocks';
 
-// Buy or sell a stock in dollars (fractions of a share allowed) in the paper account: Review, then Confirm in a
+// Buy or sell a stock in dollars (fractions of a share allowed) in your Alpaca account: Review, then Confirm in a
 // sheet, then POST /stocks/orders. A market order: placed while the market is closed it waits for the open, and the
 // form says so before you confirm. A buy your stock access doesn't allow is off, with why (`locked`); the API's own
 // refusals (one trade a day, the holding cap) show in the result line. Like the coin order (OrderPanel), the form and
@@ -114,7 +114,7 @@ export function useStockOrder({
         body={
           real
             ? `${realOrderLine(usd ?? 0)} ${whenItFills(market)} A market order in dollars at Alpaca, in your real-money account.`
-            : `${whenItFills(market)} A market order in dollars at Alpaca, in ${account?.ownerName ?? 'the paper account'}: pretend money, real prices.`
+            : `${whenItFills(market)} A market order in dollars at Alpaca, in ${account?.ownerName ?? 'your account'}.`
         }
         confirmLabel="Confirm"
         cancelLabel="Back"
@@ -127,7 +127,7 @@ export function useStockOrder({
           lines={[
             { label: name, value: price !== undefined ? `${formatUsd(price)} a share now` : 'Price not known yet' },
             sellAll ? { label: 'You sell', value: `${held.inMixes > 0 ? 'every free share' : 'every share'} (about ${formatUsd(held.usd)})`, strong: true } : { label: buying ? 'You spend' : 'You sell', value: formatUsd(usd ?? 0), strong: true },
-            { label: 'Fee', value: real ? 'No commission' : 'None (Alpaca paper)' },
+            { label: 'Fee', value: 'No commission' },
           ]}
         />
       </ConfirmSheet>

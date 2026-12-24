@@ -17,14 +17,13 @@ type Names = [HomeRoute['name'], ActivityRoute['name'], StrategiesRoute['name'],
 type Shared<T extends unknown[]> = T extends [infer H, ...infer R] ? (H & R[number]) | Shared<R> : never;
 export const ROUTE_NAMES_ARE_UNIQUE: [Shared<Names>] extends [never] ? true : never = true;
 
-/** Each stack's first screen. Live mode shows the wallet. */
+/** Each stack's first screen. */
 export const ROOTS: Record<StackName, Route> = {
   home: { name: 'home' },
   strategies: { name: 'strategies' },
   trade: { name: 'trade' },
   activity: { name: 'activity' },
   account: { name: 'account' },
-  live: { name: 'wallet' },
 };
 
 const has = (names: object, route: Route) => Object.prototype.hasOwnProperty.call(names, route.name);

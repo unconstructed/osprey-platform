@@ -20,7 +20,7 @@ export const STOCK_RECURRING_CHANGES: ApiKey[] = ['stockRecurring', 'activity', 
 /** Your recurring stock buys: Approve or Skip a run that waits, switch Auto / Approve, pause, change, delete, add. */
 export function StockRecurringScreen() {
   const q = useApi('stockRecurring', api.getStockRecurring, { pollMs: 30_000 });
-  const { me } = useSession();
+  const { me, paper } = useSession();
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<StockRecurringBuy | null>(null);
@@ -83,9 +83,7 @@ export function StockRecurringScreen() {
       </Section>
 
       <Text style={[text.fine, styles.gap16]}>
-        {q.data?.some((rb) => rb.realMoney)
-          ? 'The ones marked REAL MONEY buy with real dollars in your Alpaca account; the others with Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'
-          : 'Alpaca paper money. Each run is a market order in dollars, with the same checks as a buy by hand.'}
+        {`${paper ? 'Paper dollars in your Alpaca paper account' : 'Real dollars in your Alpaca account'}. Each run is a market order in dollars, with the same checks as a buy by hand.`}
       </Text>
 
       <ConfirmSheet

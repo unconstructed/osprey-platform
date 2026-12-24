@@ -57,4 +57,4 @@ def test_the_permission_entry_gives_its_end_as_a_plain_date(env: Env, user: Test
     ok(user.post("/api/permission/grant", json={}))
     expires = ok(user.get("/api/permission"))["expiresAt"]
     day = datetime.fromisoformat(expires)
-    assert ok(user.get("/api/activity"))[0]["detail"].endswith(f"Ends on {day.day} {day:%b %Y}. Pretend version.")
+    assert ok(user.get("/api/activity"))[0]["detail"].endswith(f"Ends on {day.day} {day:%b %Y}. Paper money only.")

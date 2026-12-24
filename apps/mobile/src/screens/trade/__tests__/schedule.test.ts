@@ -30,10 +30,12 @@ describe('recurring buy schedules', () => {
 });
 
 describe('recurring buy words', () => {
-  it('in REAL MONEY mode never say pretend or the 0.3% fee', () => {
-    const real = Object.values(recurringCopy(true)).join(' ');
+  it('never mix the paper account up with real money', () => {
+    const real = Object.values(recurringCopy(false)).join(' ');
     expect(real).not.toMatch(/pretend|0\.3%|demo|paper/i);
     expect(real).toMatch(/paid in ETH/);
-    expect(recurringCopy(false).note).toMatch(/^Pretend money\. .*0\.3% fee/);
+    const paper = Object.values(recurringCopy(true)).join(' ');
+    expect(paper).not.toMatch(/real money|USDC|ETH|wallet/i);
+    expect(paper).toMatch(/Paper money.*0\.3% fee/);
   });
 });

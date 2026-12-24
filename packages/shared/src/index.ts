@@ -30,10 +30,6 @@ export const MAX_AMOUNT_USD = 10_000_000;
 /** The featured coins' names. Any other coin's name comes with the API's list (GET /coins). */
 export const COIN_NAMES: Readonly<Record<Coin, string>> = Object.fromEntries(featured.coins.map((c) => [c.coin, c.name]));
 
-/** Live: the user's own wallet. Demo: pretend money (paper trades at real prices). Real: the owner's real money (the
- * owner only, on the web): crypto on Base mainnet, and the owner's real-money stocks. */
-export type AccountMode = 'live' | 'demo' | 'real';
-
 /** One coin of real money for crypto (the owner only): its token on Base mainnet. USDC is the cash; ETH is held as
  * WETH, BTC as cbBTC, XRP as cbXRP... From real-coins.json (36 coins checked on 2026-12-16), which the API reads too. */
 export type RealCoin = { coin: Coin; token: string; address: string; decimals: number };

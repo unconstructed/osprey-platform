@@ -3,26 +3,29 @@ import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { useApi, usePaper, useRealMoney, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
-import { Card, Empty, ErrorBox, Led, Loaded, Meta, RealMoneyBadge, RealMoneyNote, Row, Section } from '../../components/ui';
+import { Card, Empty, ErrorBox, Led, Loaded, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatSignedUsd, formatUsd } from '../../lib/format';
-import { isReal } from '../../lib/realMoney';
+import { isReal, realMoneyFor } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
+import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
 import { recurringDetail } from './stockSchedule';
-import { marketText, sharesText, stocksAreOff } from './stocks';
+import { marketText, needsPaperAccount, noStockAccount, sharesText, stocksAreOff, stocksBlocked } from './stocks';
 
 // The Trade tab's Stocks side: the market's hours, the stock account's cash and holdings, and search (funds, then
 // stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
-// stock opens its own page, with Buy and Sell. The account is a paper one (pretend money), or, with real money on,
-// the owner's real-money account: then REAL MONEY says so above it.
+// stock opens its own page, with Buy and Sell. The account is your own real-money one at Alpaca; until it is
+// connected and turned on, StocksOff says what to do next and prices still show. In the paper account it is your own
+// Alpaca paper account, which only has to be connected.
 
 export function StocksPanel() {
   const account = useStockAccount();
+  const paper = usePaper();
   const searchId = useId();
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
@@ -34,7 +37,6 @@ export function StocksPanel() {
 
   if (stocksAreOff(account.error)) return <StocksOff />;
   const market = account.data?.market;
-  const real = isReal(account.data?.owner);
   return (
     <>
       <Section
@@ -42,10 +44,13 @@ export function StocksPanel() {
         title="Stock money"
         meta={market ? <Meta led={<Led on={market.isOpen} tint={market.isOpen ? color.accent : color.ink2} still />}>{market.isOpen ? 'Market open' : 'Market closed'}</Meta> : undefined}
       >
-        {real ? <RealMoneyNote body="Real money is on: stock orders here use real dollars in your Alpaca account." style={styles.gapBelow} /> : null}
-        <Loaded q={account} skeleton={<MoneySkeleton />}>
-          {(a) => <StockMoneyCard account={a} />}
-        </Loaded>
+        {noStockAccount(account.error) ? (
+          <StocksOff />
+        ) : (
+          <Loaded q={account} skeleton={<MoneySkeleton />}>
+            {(a) => <StockMoneyCard account={a} />}
+          </Loaded>
+        )}
       </Section>
 
       <Section n="02" title="Stocks and funds" meta={profile && guide ? <Meta>{levelMeta(profile, guide)}</Meta> : undefined}>
@@ -62,9 +67,7 @@ export function StocksPanel() {
           </Loaded>
         </View>
         <Text style={[text.fine, styles.gap8]}>
-          {real
-            ? 'Prices from Alpaca (IEX feed). Orders are market orders in dollars, with real money in your Alpaca account, within the caps in Account. No commission.'
-            : 'Prices from Alpaca (IEX feed). Orders are market orders in dollars, in an Alpaca paper account: pretend money, real prices and market hours. No fee.'}
+          {`Prices from Alpaca (IEX feed). Orders are market orders in dollars, ${paper ? 'with paper money in your Alpaca paper account' : 'with real money in your Alpaca account, within the caps in Account'}. No commission.`}
         </Text>
       </Section>
 
@@ -77,13 +80,53 @@ export function StocksPanel() {
   );
 }
 
-/** Shown where stocks would be while the server has no Alpaca key. */
+/** Shown where your stock account would be: the next step to one (real money, or paper in the paper account), or that
+ * this server has none. */
 export function StocksOff() {
-  return <Empty title="Stocks aren't switched on yet" body="Stock trading in Demo starts once this server is connected to Alpaca." />;
+  const nav = useNav();
+  const { setPaper } = useSession();
+  const account = useStockAccount();
+  const realMoney = useRealMoney();
+  if (needsPaperAccount(account.error)) {
+    return (
+      <Empty
+        title="Connect an Alpaca paper account"
+        body="Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Paper crypto needs nothing: it's ready now."
+        action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+      />
+    );
+  }
+  if (stocksAreOff(account.error)) {
+    return <Empty title="Stocks aren't switched on yet" body="Stock trading starts once this server is connected to Alpaca." />;
+  }
+  if (!realMoney.data) {
+    return realMoney.error ? (
+      <ErrorBox error={realMoney.error} onRetry={() => void realMoney.refresh()} retrying={realMoney.refreshing} />
+    ) : (
+      <RowsSkeleton label="Checking your stock account" rows={1} />
+    );
+  }
+  const status = realMoneyFor(realMoney.data);
+  if (!status) {
+    return <Empty title="Stock trading isn't open for you yet" body="You can trade once real money is switched on for your login. Until then, practise in your paper account." action={{ label: 'Open your paper account', onPress: () => void setPaper(true), variant: 'primary' }} />;
+  }
+  return status.account ? (
+    <Empty
+      title="Turn on real money"
+      body="Your Alpaca account is ready. Turn on real money for stocks in Account to start trading."
+      action={{ label: 'Go to Account', onPress: () => nav.selectTab('account'), variant: 'primary' }}
+    />
+  ) : (
+    <Empty
+      title="Connect your Alpaca account"
+      body="Stocks trade with real dollars in your own Alpaca account. Connect it, then turn on real money in Account."
+      action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+    />
+  );
 }
 
 /** The stock account: its cash and the total, who it belongs to, and the market's hours. */
-function StockMoneyCard({ account }: { account: StockAccount }) {
+export function StockMoneyCard({ account }: { account: StockAccount }) {
   return (
     <Card>
       <View style={styles.cashRow}>
@@ -100,7 +143,7 @@ function StockMoneyCard({ account }: { account: StockAccount }) {
       </View>
       {account.freeCash < account.cash - 0.005 ? <Text style={[text.body, styles.free]}>{`Free cash ${formatUsd(account.freeCash)}`}</Text> : null}
       <Text style={[text.fine, styles.note]}>
-        {`${account.broker}, ${account.ownerName}. Its cash is separate from your crypto cash.${account.freeCash < account.cash - 0.005 ? ` The rest is kept for stock mixes${account.owner === 'osprey' ? ' on the shared Demo account' : ''} and buys waiting to fill.` : ''} Market: ${marketText(account.market)}.`}
+        {`${account.broker}, ${account.ownerName}.${account.freeCash < account.cash - 0.005 ? ` The rest is kept for stock mixes and buys waiting to fill.` : ''} Market: ${marketText(account.market)}.`}
       </Text>
       <StockHoldingRows account={account} />
     </Card>
@@ -126,10 +169,10 @@ export function StockHoldingRows({ account, first = false }: { account: StockAcc
   );
 }
 
-/** Home's Stocks holdings: the stock account's stocks and its cash; REAL MONEY on its cash line while real money is on. */
+/** Home's Stocks holdings: the stock account's stocks and its cash;  */
 export function StockHoldingsCard() {
   const account = useStockAccount();
-  if (stocksAreOff(account.error)) return <StocksOff />;
+  if (stocksBlocked(account.error)) return <StocksOff />;
   if (account.error && !account.data) return <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />;
   const a = account.data;
   if (!a) return <RowsSkeleton label="Loading stocks" rows={2} />;
@@ -194,7 +237,6 @@ function StockList({ quotes, popular, profile, guide }: { quotes: StockQuote[]; 
 const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
-  gapBelow: { marginBottom: 8 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },

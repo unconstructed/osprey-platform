@@ -7,11 +7,11 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useServerNews } from './src/api/hooks';
-import { ScreenFrame } from './src/components/ScreenFrame';
+import { MONEY_BAR_HEIGHT } from './src/components/AppBar';
 import { OfflinePill, setPillHeight } from './src/components/StateView';
 import { barGlass, TabBar } from './src/components/TabBar';
 import { ToastProvider, useToast } from './src/components/Toast';
-import { Button, Card, Led, Meta, Section, Skeleton } from './src/components/ui';
+import { Button, Card, Skeleton } from './src/components/ui';
 import { useKeyboardShown } from './src/hooks/layout';
 import { scrollToTop } from './src/hooks/scrollTop';
 import { haptics } from './src/lib/haptics';
@@ -23,39 +23,17 @@ import { SessionProvider, useSession } from './src/state/session';
 import { color, radius, size, text, z } from './src/theme';
 import { WalletProvider } from './src/wallet/WalletProvider';
 
-/** Live on the phone: Privy's phone login needs Osprey's own phone build. */
-function LiveNotice() {
-  const { setMode } = useSession();
-  return (
-    <ScreenFrame title="Live">
-      <Section n="01" title="Live" meta={<Meta led={<Led on={false} />}>Phone build</Meta>}>
-        <Card padded>
-          <Text style={text.heading}>Login comes with the phone build</Text>
-          <Text style={[text.body, styles.gap8]}>
-            Live shows your own test wallet on Base Sepolia. Logging in on the phone needs Osprey&apos;s own phone app,
-            which comes later. For now, log in on the web version, or use Demo with pretend money.
-          </Text>
-          <Button label="Back to Demo" variant="primary" onPress={() => setMode('demo')} style={styles.gap16} />
-        </Card>
-      </Section>
-    </ScreenFrame>
-  );
-}
-
-const renderLive = Platform.OS === 'web' ? renderRoute : () => <LiveNotice />;
 const WEB = Platform.OS === 'web';
 
 /**
- * The tabs (each keeps its own stack once opened) and the tab bar. Live mode shows the wallet instead.
- * Over them: a scrim behind the status bar, and the offline / prices-late pill just under the app bar.
+ * The tabs (each keeps its own stack once opened) and the tab bar.
+ * Over them: a scrim behind the status bar, and the offline / prices-late pill just under the money bar.
  */
 function Shell() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { mode } = useSession();
   const { tab, selectTab, canGoBack } = useNav();
   const visited = useVisitedTabs();
-  const live = mode === 'live';
   // The tab bar would ride up on the keyboard: hide it while typing (phones only; the web can't tell).
   const keyboard = useKeyboardShown() && !WEB;
   useServerNews();
@@ -77,14 +55,13 @@ function Shell() {
   return (
     <View style={styles.fill}>
       {TABS.filter((t) => visited.includes(t)).map((t) => (
-        <StackView key={t} stack={t} render={renderRoute} hidden={live || t !== tab} />
+        <StackView key={t} stack={t} render={renderRoute} hidden={t !== tab} />
       ))}
-      {live ? <StackView stack="live" render={renderLive} /> : null}
       {/* Content scrolling under the status bar fades behind this. */}
       <View style={[styles.statusScrim, { height: insets.top }]} />
-      {/* Just under the app bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
+      {/* Just under the money bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
       <View
-        style={[styles.pill, { top: insets.top + 8 + size.appBar }]}
+        style={[styles.pill, { top: insets.top + 8 + size.appBar + MONEY_BAR_HEIGHT + 8 }]}
         onLayout={(e) => {
           const { y, height } = e.nativeEvent.layout;
           setPillHeight(height);
@@ -94,7 +71,7 @@ function Shell() {
       >
         <OfflinePill />
       </View>
-      {live || keyboard ? null : <TabBar bottomInset={insets.bottom} current={tab} onSelect={onSelect} />}
+      {keyboard ? null : <TabBar bottomInset={insets.bottom} current={tab} onSelect={onSelect} />}
     </View>
   );
 }
@@ -118,10 +95,10 @@ function BootSkeleton() {
 }
 
 function Navigation() {
-  const { mode } = useSession();
-  // Real money and Demo each start from their tabs' first screens: switching never keeps the other's screens open.
+  const { side, paper } = useSession();
+  // Crypto and Stocks, live and paper, each start from their tabs' first screens: switching never keeps the other's open.
   return (
-    <NavProvider key={mode === 'real' ? 'real' : 'demo'} roots={ROOTS} live={mode === 'live'}>
+    <NavProvider key={`${paper ? 'paper' : 'live'}:${side}`} roots={ROOTS}>
       <Shell />
     </NavProvider>
   );
@@ -139,7 +116,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
       <View style={styles.crash}>
         <Card padded>
           <Text style={text.heading}>Something went wrong</Text>
-          <Text style={[text.body, styles.gap8]}>Osprey hit a problem showing this screen. Your pretend money is safe on the server.</Text>
+          <Text style={[text.body, styles.gap8]}>Osprey hit a problem showing this screen. Your money is safe: it stays in your own wallet and your own Alpaca account.</Text>
           <Button label="Try again" variant="primary" onPress={() => this.setState({ failed: false })} style={styles.gap16} />
         </Card>
       </View>

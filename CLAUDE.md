@@ -44,7 +44,7 @@ osprey-platform/
 ├── docs/architecture/  # the Visio drawing (2 pages), an .svg preview of each, and build_diagram.py, which makes them
 ├── docs/third-party-services.md  # every outside service and tool: what, how, why; and how the backend network talks
 ├── docs/design/        # the app's look: orrery-home-directions.html (open in a browser)
-├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); Demo stocks, stock mixes, stock rules and recurring stock buys built
+├── docs/stocks-plan.md # the agreed plan for stock trading (Alpaca, SnapTrade, risk quiz, stock mixes, stock rules); stocks, stock mixes, stock rules and recurring stock buys built
 ├── docs/alpha-spec.md  # the alpha's contract: screens, API, engine, strategies (the source of truth for what is built)
 ├── docs/real-money-crypto.md  # the owner-only real-money crypto path and its caps
 ├── services/           # Python: api (FastAPI), engine (one NautilusTrader process per strategy), strategies
@@ -74,6 +74,13 @@ Build in this order, one commit per step, each with lint, typecheck and a few un
    the sample signal's Approve fills at the live price; Activity lists every trade. Done (owner, 2026-11-29:
    "both", "we want access to more coin"). Built before step 2. Since the alpha (2026-11-30) Demo runs on
    the API (`services/api`), not on the device; see `docs/alpha-spec.md`.
+6. **Paper to start, then real money** (owner, 2026-12-23: "i want all this pretend shit in my app off"; 2026-12-24: chose
+   "Live first, paper as an option", then new people on paper first): after login the app opens on the person's **paper
+   account** until they have a real-money account (`me.realMoney.started`), then always on real money. With real money the
+   owner has two sides, Crypto (the wallet on Base) and Stocks (Alpaca); everyone else has Stocks. Account switches
+   between the two. The paper account is separate (`services/api/src/osprey_api/pretend.py`): 10,000 USD of paper cash for crypto, and stocks in their own Alpaca
+   paper account. Nothing is shared with real money but the login and a copy of the stock level. The test wallet, Demo,
+   the pretend bank and the dev tools screen are gone from the app (`PRETEND_MONEY=1` is for the server's tests only).
 
 ## Running the app
 
@@ -90,7 +97,7 @@ owner's own phone. No iOS Simulator (it needs a Mac).
 - **Login on the phone:** Privy's phone SDK uses native code, so it does not run in Expo Go. It needs a
   development build (EAS Build, Expo's cloud builder; free plan) installed on the phone. Android: an APK, free.
   iPhone (the owner's phone): needs an Apple Developer account (99 USD a year); ask the owner before anything
-  that costs money. Until then the phone shows Demo, and Live says login comes with the phone build.
+  that costs money. Until then the phone app says login comes with the phone build; the web app works in the phone's browser.
 
 ## Not here
 

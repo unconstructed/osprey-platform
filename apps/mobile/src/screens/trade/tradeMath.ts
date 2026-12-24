@@ -2,11 +2,11 @@ import type { Account, Fill, Side, TradeCoin } from '@osprey/shared';
 
 import { formatPrice, formatQty, formatUsd } from '../../lib/format';
 
-// Hand trades in the free pool: the fee preview and what stops an order before it is sent. The server decides;
+// Hand trades in the free pool: the paper account's fee preview, and what stops any order before it is sent. The server decides;
 // this only explains. Same rules as the API (services/api money.py): fee 0.3% of the gross, half-up to the cent;
 // the smallest order is $1.
 
-/** Placeholder for Base swap costs, as the API charges it. */
+/** The paper account's fee, standing in for a real swap's costs, as the API charges it. */
 export const FEE_RATE = 0.003;
 export const FEE_PCT = '0.3%';
 export const MIN_ORDER_USD = 1;

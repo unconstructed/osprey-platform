@@ -10,7 +10,7 @@ import { DECIDED_MS } from './useApprovalActions';
 
 // Approve (after Face ID on the phone) and skip, for a list of RebalanceCards: the stock mixes' rebalances, shown with
 // the crypto approvals (useApprovalActions). The result or the error stays on the card until the person dismisses
-// it, for at most 5 minutes, and never past a Demo reset.
+// it, for at most 5 minutes, and never past a new account.
 
 const AFTER_DECISION: ApiKey[] = ['stockRebalances', 'stockSubscriptions', 'stockRules', 'stocks', 'stockOrders', 'activity', 'inbox'];
 

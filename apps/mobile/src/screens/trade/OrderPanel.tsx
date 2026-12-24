@@ -5,14 +5,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidate } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
-import { AmountField, Button, ErrorBox, PRETEND_TRADE, Segmented, Skeleton } from '../../components/ui';
+import { AmountField, Button, ErrorBox, Segmented, Skeleton } from '../../components/ui';
 import { announce } from '../../lib/announce';
 import { checkAmount, formatPrice, formatQty, formatUsd } from '../../lib/format';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
 import { describeFill, FEE_PCT, MIN_ORDER_USD, orderProblem, previewOrder } from './tradeMath';
 
-// Buy or sell one coin from the free pool at the live price: POST /trades. "Sell all" sends all: true, so the server
+// The paper account's order: buy or sell one coin from the free pool at the live price: POST /trades. "Sell all" sends all: true, so the server
 // sells the whole holding at its own price. The form and its one action come apart, so a screen can pin the action
 // in the thumb zone (above the keyboard while typing) and a sheet can put it in its footer. After a fill the form
 // stays as it was, with the receipt under it, so the next trade is one tap away; typing or a preset clears it.
@@ -42,7 +42,7 @@ export type OrderInput = {
 
 /**
  * The order form (`form`) and its one action (`action`): Buy BTC / Sell ETH. A fill shows
- * its receipt under the form. A new account (Demo reset) needs a fresh one: key the caller on it.
+ * its receipt under the form. A new account (a reset) needs a fresh one: key the caller on it.
  */
 export function useOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd }: OrderInput): { form: ReactNode; action: ReactNode } {
   const [side, setSide] = useState<Side>('buy');
@@ -212,7 +212,7 @@ function Receipt({ fill }: { fill: Fill }) {
           ]}
         />
       </View>
-      <Text style={[text.fine, styles.gap16]}>{`${PRETEND_TRADE}. It's in Activity.`}</Text>
+      <Text style={[text.fine, styles.gap16]}>A paper trade. It&apos;s in Activity.</Text>
     </View>
   );
 }

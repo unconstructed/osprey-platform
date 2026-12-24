@@ -1,5 +1,11 @@
 # Stocks plan
 
+**Since 2026-12-23 the app is for real money** (owner: "i want all this pretend shit in my app off"): stocks trade in each
+person's own real-money Alpaca account (decisions 24 and 25). **Since 2026-12-24 there is a separate paper
+account** (owner chose "Live first, paper as an option"), where new people start until they connect a real one. It trades stocks in the person's **own** Alpaca
+paper account, with its own stock level (copied once), mixes, rules and recurring buys. Where this plan says Demo, read
+that paper account; Osprey's shared paper account takes no orders any more, unless `PRETEND_MONEY=1` (tests only).
+
 How Osprey adds stock trading without becoming a broker. **Mostly a plan.** Built so far: stocks in Demo on an
 Alpaca paper account, Osprey's or the customer's own (section 11, steps 1 and 2), the risk quiz with the five
 levels for stocks and the three access tiers (step 3), the stock mixes in Demo: the five Osprey stock mixes and

@@ -154,14 +154,14 @@ describe('a rule’s status and page', () => {
     expect(ruleStatusText(r, { now, placing: true })).toBe('Trading now');
     expect(ruleStatusText(r, { now, allPaused: true })).toBe('On hold: everything is paused');
     expect(ruleStatusText({ ...r, status: 'paused', pausedReason: 'user' }, { now })).toBe('Paused');
-    expect(ruleStatusText({ ...r, status: 'stopped', pausedReason: 'disconnected' }, { now })).toBe('Stopped: your paper account was disconnected');
+    expect(ruleStatusText({ ...r, status: 'stopped', pausedReason: 'disconnected' }, { now })).toBe('Stopped: your Alpaca account was disconnected');
     expect(ruleStatusText({ ...r, status: 'stopped', pausedReason: 'real_money_off' }, { now })).toBe('Stopped: real money was turned off');
     expect(ruleStatusText({ ...r, status: 'stopped', pausedReason: 'user' }, { now })).toBe('Deleted');
     expect(ruleStatusText({ ...r, status: 'stopped', pausedReason: null }, { now })).toBe('Deleted');
   });
   it('says why a stopped rule stopped', () => {
-    expect(stoppedText({ pausedReason: 'disconnected' }, true)).toBe('Stopped when you disconnected your paper account. Nothing was sold.');
-    expect(stoppedText({ pausedReason: 'disconnected' }, false)).toBe('Stopped when you disconnected your paper account. Nothing was sold.');
+    expect(stoppedText({ pausedReason: 'disconnected' }, true)).toBe('Stopped when you disconnected your Alpaca account. Nothing was sold.');
+    expect(stoppedText({ pausedReason: 'disconnected' }, false)).toBe('Stopped when you disconnected your Alpaca account. Nothing was sold.');
     expect(stoppedText({ pausedReason: 'real_money_off' }, true)).toBe('Stopped when real money was turned off. Nothing was sold: its shares stay in your real-money account.');
     expect(stoppedText({ pausedReason: null }, true)).toBe('Deleted. Nothing was sold: its shares and cash became yours.');
     expect(stoppedText({ pausedReason: 'user' }, false)).toBe('Deleted. Nothing was sold: your shares stay as they are.');

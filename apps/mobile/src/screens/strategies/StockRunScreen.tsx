@@ -31,7 +31,7 @@ export function StockRunScreen({ id }: { id: string }) {
   return (
     <ScreenFrame title="Your stock mix">
       <Loaded q={runs} label="Loading your stock mix" skeleton={<ValueSkeleton />}>
-        {() => <Empty title="We can’t find this mix" body="It may have stopped a while ago. Your stock mixes are under Strategies, Stocks." action={{ label: 'Back', onPress: nav.back }} />}
+        {() => <Empty title="We can’t find this mix" body="It may have stopped a while ago. Your stock mixes are under Strategies." action={{ label: 'Back', onPress: nav.back }} />}
       </Loaded>
     </ScreenFrame>
   );

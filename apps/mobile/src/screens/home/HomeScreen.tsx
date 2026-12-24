@@ -1,11 +1,11 @@
 import type { Coin, Holding } from '@osprey/shared';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Animated, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, usePendingApprovals, useStockAccount, useWaitingRebalances } from '../../api/hooks';
-import { AppBar, RealBar } from '../../components/AppBar';
+import { useAccount, useApi, usePendingApprovals } from '../../api/hooks';
+import { AppBar, MoneyBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
@@ -17,34 +17,27 @@ import { RangeKeys } from '../../components/RangeKeys';
 import { PillRoom, refreshControl } from '../../components/ScreenFrame';
 import { runnableOf, StrategiesCard, strategiesMeta } from '../../components/StrategiesCard';
 import { TAB_BAR_HEIGHT } from '../../components/TabBar';
-import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD, Segmented } from '../../components/ui';
+import { Button, Empty, ErrorBox, Led, Loaded, Meta, NotLoaded, Section, SECTION_HEAD, } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { useScrollToTop } from '../../hooks/scrollTop';
 import { RANGES, useValueHistory, type RangeKey } from '../../hooks/useValueHistory';
-import { formatUsd } from '../../lib/format';
 import { anyNeedsPermission } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
-import { coinTints, color, text } from '../../theme';
-import { StockHoldingsCard } from '../trade/StocksPanel';
-import { combinedTotal, MARKETS, stocksAreOff, type Market } from '../trade/stocks';
-import { useStocksPlace } from '../trade/stocksPlace';
+import { coinTints, color } from '../../theme';
 import { AutomationsCard, automationsMeta } from './AutomationsCard';
-import { BalanceSplit } from './BalanceSplit';
 import { allCards, homeCards, leadId } from './approvalCards';
 import { GetStartedCard, SetUpDone, startMeta } from './GetStartedCard';
 import { HoldingsSkeleton, ApprovalSkeleton, RowsSkeleton } from './skeletons';
 import { cashByPool, cryptoAndCash, justSetUp, poolsOf, setUpState, startSteps, type SetUpState } from './summary';
 import { useApprovalActions } from './useApprovalActions';
-import { useRebalanceActions } from './useRebalanceActions';
+import { StocksHome } from './StocksHome';
 import { WaitingCards } from './WaitingCards';
 
-// Home: what the pretend account is worth, approvals waiting, what runs on its own, holdings and guardrails. The
-// balance is one total of crypto Demo and the stock paper account, split on tap; holdings switch between the two.
-// With real money on (the owner only) the stock account is real money: never added to the total (combinedTotal), it
-// shows on its own line in the split, under REAL MONEY.
+// Home. Crypto: what your wallet on Base (or your paper account) is worth, approvals waiting, what runs on its own, holdings and guardrails.
+// Stocks: StocksHome.
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the coin's share, so a coin at 50% has
 // radius 10.
@@ -55,6 +48,8 @@ const ORBITS = [
 ];
 /** Approvals shown on Home; the rest are one tap away. */
 const HOME_APPROVALS = 3;
+
+const NO_TRANSFERS: never[] = [];
 
 function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): Planet[] {
   return withShares(holdings)
@@ -70,9 +65,13 @@ function toBox(e: LayoutChangeEvent): Box {
 const n2 = (n: number) => String(n).padStart(2, '0');
 
 export function HomeScreen() {
+  return useSession().side === 'stocks' ? <StocksHome /> : <CryptoHome />;
+}
+
+function CryptoHome() {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
-  const { me, mode, refreshMe } = useSession();
+  const { me, refreshMe, paper } = useSession();
   const { push } = useNav();
   const [scrollY] = useState(() => new Animated.Value(0));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -84,28 +83,16 @@ export function HomeScreen() {
 
   const [range, setRange] = useState<RangeKey>('1D');
   const account = useAccount();
-  // Transfers: cash added or taken out isn't a gain or a loss on the week and month ranges.
-  const real = mode === 'real';
-  // The pretend bank is Demo's; the real book's money comes and goes on Base.
-  const bank = useApi(real ? null : 'bank', api.getBank);
-  const history = useValueHistory(range, account.data, real ? [] : (bank.data?.transfers ?? (bank.error ? [] : undefined)));
+  // Money comes and goes on Base, outside Osprey: no transfers to leave out of the change.
+  const history = useValueHistory(range, account.data, NO_TRANSFERS);
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
-  // Stock mixes' rebalances wait here too, with the crypto approvals (none while stocks are off).
-  // The owner's stocks show under the mode their money is in (real or paper); everyone else's here, as before.
-  const stocksHere = useStocksPlace().place === 'here';
-  const waitingRebalances = useWaitingRebalances();
-  const rebalances = stocksHere ? waitingRebalances : { ...waitingRebalances, data: [] };
-  const stockActions = useRebalanceActions(rebalances.data, me.accountId);
   const permission = useApi('permission', api.getPermission);
   const subs = useApi('subscriptions', api.getSubscriptions);
   const strategies = useApi('strategies', api.getStrategies);
   const rules = useApi('rules', api.getRules);
   const recurring = useApi('recurring', api.getRecurring);
   const paused = me.pause.paused;
-  const stockAccount = useStockAccount();
-  const stocksOff = stocksAreOff(stockAccount.error) || !stocksHere;
-  const [holdingsOf, setHoldingsOf] = useState<Market>('crypto');
 
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
@@ -118,9 +105,6 @@ export function HomeScreen() {
   );
 
   const total = account.data?.totalValueUsd ?? null;
-  // Stocks that didn't load (not switched off) leave the total at crypto only, and the split says so.
-  const stocksFailed = !stocksOff && !!stockAccount.error && !stockAccount.data;
-  const shownTotal = combinedTotal(total, stockAccount.data, stocksOff || stocksFailed);
   const status = account.error && !account.data
     ? "Couldn't load"
     : account.data && total === null
@@ -129,11 +113,11 @@ export function HomeScreen() {
         ? "The chart didn't load"
         : undefined;
 
-  const waiting = (approvals.data?.length ?? 0) + (rebalances.data?.length ?? 0);
+  const waiting = approvals.data?.length ?? 0;
   const setUp = setUpState({ subscriptions: subs.data, rules: rules.data, recurring: recurring.data });
   const fresh = setUp === 'fresh';
   // Something set up while Home watched: a short "You're set up" (set while rendering, as React suggests for state
-  // that follows other state). A reload in between (login, Demo reset) never counts.
+  // that follows other state). A reload in between (login) never counts.
   const [lastSetUp, setLastSetUp] = useState<SetUpState | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   if (setUp !== lastSetUp) {
@@ -155,7 +139,7 @@ export function HomeScreen() {
   };
 
   // Pull to refresh (phones): everything on the page asks again.
-  const queries = [account, bank, approvals, rebalances, permission, subs, strategies, rules, recurring, stockAccount];
+  const queries = [account, approvals, permission, subs, strategies, rules, recurring];
   const refresh = usePullToRefresh(
     () => {
       for (const q of queries) void q.refresh();
@@ -165,7 +149,7 @@ export function HomeScreen() {
     queries.some((q) => q.refreshing) || history.refreshing,
   );
   // The first card still waiting gets the orange Approve; the others are ink.
-  const cards = useMemo(() => allCards(actions.cards, stockActions.cards), [actions.cards, stockActions.cards]);
+  const cards = useMemo(() => allCards(actions.cards, []), [actions.cards]);
   const shownApprovals = homeCards(cards, HOME_APPROVALS);
   const lead = leadId(shownApprovals);
 
@@ -203,7 +187,7 @@ export function HomeScreen() {
             <Empty title="Nothing to approve" body="Anything set to Approve each trade asks here first, for your yes or no." />
           ) : (
             <View style={styles.stack}>
-              <WaitingCards cards={shownApprovals} approvals={actions} rebalances={stockActions} paused={paused} lead={lead} />
+              <WaitingCards cards={shownApprovals} approvals={actions} paused={paused} lead={lead} />
               {waiting > HOME_APPROVALS ? (
                 <Button label={`See all ${waiting} waiting`} onPress={() => push({ name: 'approvals' })} />
               ) : null}
@@ -226,7 +210,7 @@ export function HomeScreen() {
           list.length === 0 ? (
             <Empty
               title="No strategies yet"
-              body={real ? 'Follow a strategy with part of your money on Base.' : 'Follow a strategy with part of your pretend money.'}
+              body={`Follow a strategy with part of your ${paper ? 'paper money' : 'money on Base'}.`}
               action={{ label: 'Pick a strategy', onPress: () => push({ name: 'strategies' }) }}
             />
           ) : (
@@ -295,23 +279,17 @@ export function HomeScreen() {
           />
           <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
             <AppBar />
-            <RealBar />
+            <MoneyBar />
             <PillRoom gap={40} />
             <BalanceDisplay
-              mode={mode}
-              balanceUsd={shownTotal}
+              label={paper ? 'Paper account' : 'Your wallet'}
+              paper={paper}
+              balanceUsd={total}
               period={history.period}
               status={status}
               still={still}
               onLayout={(e) => setDisplay(toBox(e))}
             />
-            {stocksOff || real ? null : (
-              <BalanceSplit
-                cryptoUsd={total}
-                stocks={stockAccount.data}
-                stocksError={stocksFailed ? `Stocks didn't load, so the total is crypto only. ${stockAccount.error?.message ?? ''}` : undefined}
-              />
-            )}
             <RangeKeys options={RANGES} value={range} onChange={setRange} />
             {quiet ? (
               offline ? null : (
@@ -328,20 +306,10 @@ export function HomeScreen() {
                 <ErrorBox error={history.error} onRetry={() => void history.refresh()} retrying={history.refreshing} />
               </View>
             ) : null}
-            {account.data && account.data.pendingCashOutUsd > 0 ? (
-              <Text style={[text.fine, styles.gap8]}>{`${formatUsd(account.data.pendingCashOutUsd)} on its way to your pretend bank.`}</Text>
-            ) : null}
-
             {!fresh && celebrate ? <SetUpDone onDone={endCelebration} /> : null}
             {fresh ? [getStarted, approvalsSection] : [approvalsSection, strategiesSection, ownSection]}
 
             <Section n={n2(num.holdings)} title="Holdings" hint={<Hint id="holdings" />} meta={account.data ? <Meta>{holdingsMeta(holdings)}</Meta> : undefined}>
-              {stocksOff ? null : (
-                <Segmented options={MARKETS} value={holdingsOf} onChange={setHoldingsOf} accessibilityLabel="Crypto or stocks holdings" style={styles.switch} />
-              )}
-              {holdingsOf === 'stocks' && !stocksOff ? (
-                <StockHoldingsCard />
-              ) : (
               <Loaded q={account} label="Loading holdings" skeleton={<HoldingsSkeleton />} quiet={quiet}>
                 {(a) => (
                   <HoldingsCard
@@ -354,7 +322,6 @@ export function HomeScreen() {
                   />
                 )}
               </Loaded>
-              )}
             </Section>
 
             <Section
@@ -378,7 +345,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: 16 },
   stack: { gap: 16 },
-  gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  switch: { marginBottom: 8 },
 });
