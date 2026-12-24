@@ -38,6 +38,9 @@ class Settings:
     # Each connects their own LIVE Alpaca account with Alpaca's sign-in (no key of theirs on the server) and trades
     # within the caps above. Empty: nobody. Not printed (the DIDs name who trades real money).
     real_money_invited_dids: str = field(default="", repr=False)
+    # The owner's real money through the public address too (owner, 2026-12-24), not only the port forward: still
+    # only with the owner's own Privy login, within the caps. Off unless OWNER_REAL_MONEY_ANYWHERE=1.
+    owner_real_money_anywhere: bool = False
     # Real money for crypto, the owner only (realcrypto/; owner, 2026-12-16): Base mainnet, from the owner's own Privy
     # wallet, signed by Osprey's Privy key within these caps and a Privy policy. Off unless all of it is set
     # (realcrypto.gate.config_reasons). The secrets only in the git-ignored .env, never printed; the RPC URL holds the
@@ -84,6 +87,7 @@ def from_env() -> Settings:
         real_money_max_trade_usd=_usd(env("REAL_MONEY_MAX_TRADE_USD"), Settings.real_money_max_trade_usd),
         real_money_max_total_usd=_usd(env("REAL_MONEY_MAX_TOTAL_USD"), Settings.real_money_max_total_usd),
         real_money_invited_dids=env("REAL_MONEY_INVITED_DIDS", "").strip(),
+        owner_real_money_anywhere=env("OWNER_REAL_MONEY_ANYWHERE") == "1",
         privy_app_secret=env("PRIVY_APP_SECRET", "").strip(),
         privy_auth_key=env("PRIVY_AUTH_KEY", "").strip(),
         zerox_api_key=env("ZEROX_API_KEY", "").strip(),

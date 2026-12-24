@@ -6,7 +6,8 @@ paper account paper:<did> (pretend.py). Plus token checks for internal (engine),
 Real money is only for the box's port forward (http://localhost:8000; infra/PROD.md), never the public tunnel: a
 request that came through Cloudflare (its cf-* or cdn-loop headers) or for any host but the box itself is refused
 the real book, and, while the owner's real money for stocks is on, any change on the stock routes (403
-real_money_local_only)."""
+real_money_local_only). OWNER_REAL_MONEY_ANYWHERE=1 lifts that rule (owner_local_only): the owner's login and the
+caps still apply."""
 
 import hmac
 import threading
@@ -48,6 +49,12 @@ def from_outside(request: Request) -> bool:
     host = headers.get("host", "").strip().lower()
     name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
     return name not in LOCAL_HOSTS
+
+
+def owner_local_only(request: Request) -> bool:
+    """Whether the owner's real money is refused for this request: it came from outside the port forward and the box
+    keeps the owner's real money to the port forward (the default; OWNER_REAL_MONEY_ANYWHERE=1 turns that off)."""
+    return from_outside(request) and not get_settings().owner_real_money_anywhere
 
 
 class PrivyVerifier:
@@ -118,7 +125,7 @@ def current_user(request: Request, session: Annotated[Session, Depends(get_db)])
     if book:
         if book != real_gate.REAL_BOOK:
             raise ApiError(400, "bad_book", "That book isn't known. Please reload the app.")
-        if from_outside(request):  # the tunnel, or another host: never real money
+        if owner_local_only(request):  # the tunnel, or another host: no real money unless the box allows it
             raise LOCAL_ONLY
         if not header.lower().startswith("bearer "):  # a device never reaches real money
             raise NOT_REAL
@@ -163,7 +170,7 @@ def real_stocks_local_only(request: Request, session: Annotated[Session, Depends
     """The stock routes: while the owner's real money for stocks is on (realmoney.is_on), a change (any method but a
     read) that came from outside the port forward is refused, as it would reach the live account. Turning real money
     for stocks off is a safety step and works from anywhere: its own route refuses only turning it on from outside."""
-    if request.method in READS or not from_outside(request) or book_of(request) == pretend.PAPER_BOOK:
+    if request.method in READS or not owner_local_only(request) or book_of(request) == pretend.PAPER_BOOK:
         return  # the paper account never reaches a live account (stocks.paper_for)
     if request.method == "POST" and request.url.path.rstrip("/").endswith("/stocks/real-money"):
         return  # routes/stocks.switch_real_money: on only through the port forward, off from anywhere

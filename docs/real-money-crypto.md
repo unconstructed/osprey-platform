@@ -17,7 +17,8 @@ crypto in the app.
 - **Where:** the dev box, on the web, through the Session Manager port forward only (`http://localhost:8000`), never
   the public Cloudflare tunnel (`infra/PROD.md`). The API enforces it: real money (crypto and stocks) is refused with
   403 `real_money_local_only` for any request that came through Cloudflare (its `Cf-*` headers) or for a host other
-  than localhost. The phone has no real money.
+  than localhost. `OWNER_REAL_MONEY_ANYWHERE=1` in the box's `.env` lifts that (owner, 2026-12-24): the owner's own
+  login then works through the fixed address too, within the same caps and policy.
 - **Setup, step by step:** [deploy/devbox/README.md, Real money for crypto](../deploy/devbox/README.md#real-money-for-crypto-owner-only).
   **How it works:** [architecture.md](architecture.md), the real-money flows. **Outside services:**
   [third-party-services.md](third-party-services.md).

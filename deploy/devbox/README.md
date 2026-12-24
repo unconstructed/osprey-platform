@@ -85,7 +85,8 @@ tunnel** on your own domain is the same Cloudflare tool with an address that nev
 `https://app.<your domain>`): for the phone, any browser, Privy login and Alpaca's sign-in, and the address Alpaca
 needs for its review of live accounts. The domain costs about 10 USD a year (owner, 2026-12-22); the tunnel is free.
 As with the quick tunnel, no inbound port opens on the box, and the owner's own real money still works only through
-the port forward (403 `real_money_local_only`).
+the port forward (403 `real_money_local_only`), unless `OWNER_REAL_MONEY_ANYWHERE=1` is in `/opt/osprey/.env` (owner,
+2026-12-24): then it works through this address too, still only with the owner's own login and within the caps.
 
 Once, at dash.cloudflare.com:
 

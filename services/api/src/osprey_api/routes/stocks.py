@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import realmoney, stocks
-from ..auth import LOCAL_ONLY, CurrentUser, Db, from_outside
+from ..auth import LOCAL_ONLY, CurrentUser, Db, owner_local_only
 from ..broker import BrokerError
 from ..clock import get_clock
 from ..errors import ApiError, not_found
@@ -124,9 +124,9 @@ class RealMoneyBody(BaseModel):
 @router.post("/stocks/real-money")
 def switch_real_money(body: RealMoneyBody, request: Request, db: Db, user: CurrentUser) -> dict[str, Any]:
     """Turns real money for stocks on (with confirm "REAL MONEY") or off. Anyone who can't use real money: 404. The
-    owner's (the server's own live key) on only through the port forward (auth.from_outside); off from anywhere. An
+    owner's (the server's own live key) on only through the port forward (auth.owner_local_only); off from anywhere. An
     invited customer's own live account works through the tunnel, like the rest of their account."""
-    if body.on and realmoney.is_owner(user.key) and from_outside(request):
+    if body.on and realmoney.is_owner(user.key) and owner_local_only(request):
         raise LOCAL_ONLY
     now = get_clock().now()
     realmoney.switch(db, user, body.on, body.confirm, now)

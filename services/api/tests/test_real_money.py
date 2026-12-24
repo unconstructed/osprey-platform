@@ -315,6 +315,21 @@ def test_real_stocks_are_refused_from_outside_the_port_forward(env: Env, owner: 
     assert off.status_code == 200 and off.json()["on"] is False
 
 
+def test_owner_real_money_anywhere_lets_the_owner_in_through_the_public_address(env: Env, owner: TestClient,
+                                                                                 live: FakeAlpaca) -> None:
+    """OWNER_REAL_MONEY_ANYWHERE=1 (owner, 2026-12-24): the owner's real money works through the tunnel too, still
+    within the caps; a stranger's login still never reaches it."""
+    change(owner_real_money_anywhere=True)
+    outside = {"Cf-Ray": "8f00-LHR", "Cf-Connecting-Ip": "203.0.113.7"}
+    assert owner.post("/api/stocks/real-money", json=ON, headers=outside).status_code == 200
+    r = owner.post(
+        "/api/stocks/orders", json={"symbol": "SPY", "side": "buy", "usd": 50, "realMoney": True}, headers=outside)
+    assert r.status_code == 200 and r.json()["owner"] == "real" and len(live.placed) == 1
+    too_big = owner.post(
+        "/api/stocks/orders", json={"symbol": "SPY", "side": "buy", "usd": 101, "realMoney": True}, headers=outside)
+    assert too_big.status_code == 400 and len(live.placed) == 1  # the caps still hold
+
+
 def test_a_real_buy_that_may_have_been_placed_counts_and_says_so(env: Env, owner: TestClient, live: FakeAlpaca,
                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
     """A lost answer or a server error (5xx): the order may be at Alpaca, so it stays "unknown" (matched back later),
