@@ -33,10 +33,11 @@ export type Limits = {
   slippagePct: number;
   dailyLossLimitPct: number | null;
   weeklyLossLimitPct: number | null;
+  monthlyLossLimitPct: number | null;
 };
 export type PauseState = {
   paused: boolean;
-  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null;
+  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null;
   since: Iso | null;
 };
 

@@ -1,6 +1,6 @@
 import json
 
-from osprey_strategies.dip_buy_btc import decide, state_holding
+from osprey_strategies.dip_buy_btc import SPEC, decide, state_holding
 
 from .series import bars, ramp, upto
 
@@ -72,6 +72,15 @@ def test_old_high_outside_lookback_is_ignored():
     assert d is not None and d.targets == {"BTC": 0.0}
     d = once(closes, {"lookbackHours": 24})
     assert d is not None and d.targets == {"BTC": 0.5}
+
+
+def test_look_back_can_be_any_length_up_to_90_days():
+    spec = SPEC
+    look = next(s for s in spec.settings if s.key == "lookbackHours")
+    assert (look.default, look.max, spec.history_hours) == (24, 90 * 24, 90 * 24)
+    closes = [100.0] + [96.0] * (90 * DAY - 1)  # the high is 90 days old
+    assert once(closes, {"lookbackHours": 90 * 24}).targets == {"BTC": 0.5}
+    assert once(closes, {"lookbackHours": 89 * 24}).targets == {"BTC": 0.0}
 
 
 def test_buy_share_is_capped_by_the_balanced_level():

@@ -39,7 +39,7 @@ class User(Base):
     daily_loss_limit_pct: Mapped[float | None] = mapped_column(default=None)
     weekly_loss_limit_pct: Mapped[float | None] = mapped_column(default=None)
     paused: Mapped[bool] = mapped_column(default=False)
-    pause_reason: Mapped[str | None] = mapped_column(String(30))  # user | daily_loss_limit | weekly_loss_limit
+    pause_reason: Mapped[str | None] = mapped_column(String(30))  # user | daily_, weekly_ or monthly_loss_limit
     paused_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
@@ -293,6 +293,15 @@ class FeeBudget(Base):
     __tablename__ = "fee_budgets"
     subscription_id: Mapped[str] = mapped_column(ForeignKey("subscriptions.id"), primary_key=True)
     pct: Mapped[float]  # of the strategy's money, in any 30 days
+
+
+class MonthlyLossLimit(Base):
+    """The customer's monthly loss limit (trading/controls.py; no row: off). The daily and weekly ones are on `users`;
+    this one has its own table because the alpha has no migrations."""
+
+    __tablename__ = "monthly_loss_limits"
+    user_key: Mapped[str] = mapped_column(ForeignKey("users.key"), primary_key=True)
+    pct: Mapped[float]
 
 
 class StockProfile(Base):

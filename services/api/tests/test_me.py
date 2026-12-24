@@ -12,7 +12,8 @@ def test_me_defaults(user: TestClient) -> None:
     me = user.get("/api/me").json()
     assert me["kind"] == "device" and "riskLevel" not in me and me["devTools"] is True
     assert me["limits"] == {"maxPerTradeUsd": None, "maxPerDayUsd": None, "slippagePct": 2,  # no limits at first
-                            "dailyLossLimitPct": None, "weeklyLossLimitPct": None}
+                            "dailyLossLimitPct": None, "weeklyLossLimitPct": None,
+                            "monthlyLossLimitPct": None}
     assert me["pause"] == {"paused": False, "reason": None, "since": None}
     save_fixture("me", me)
 

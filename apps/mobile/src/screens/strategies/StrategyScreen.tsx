@@ -10,7 +10,7 @@ import { Button, Card, Details, Led, Loaded, Row, Section } from '../../componen
 import { formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LEVEL_NAMES, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, dipExample, FEE_BUDGET_HELP, isCustom, LOSS_LIMIT_HELP, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
 import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 
@@ -45,6 +45,8 @@ export function StrategyScreen({ slug }: { slug: string }) {
     <ScreenFrame title={q.data?.name ?? 'Strategy'} pinned={subscribe}>
       <Loaded q={q} label="Loading the strategy" skeleton={<StrategySkeleton />}>
         {(s) => {
+          const preview = mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level));
+          const example = dipExample(read.values, preview);
           return (
             <>
               <Section n="01" title="Strategy">
@@ -110,8 +112,9 @@ export function StrategyScreen({ slug }: { slug: string }) {
 
               <Section n="06" title="Settings" hint={<Hint id="strategySettings" />}>
                 <Card padded>
-                  <Text style={text.body}>{s.own || open ? 'Tap a pick or type your own. The bar shows what it would hold.' : 'Our recommended settings. Most people keep them.'}</Text>
-                  <MixBar preview={mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level))} style={shared.gap16} />
+                  <Text style={text.body}>{s.own || open ? 'Tap a pick or type your own.' : 'Our recommended settings.'}</Text>
+                  <MixBar preview={preview} style={shared.gap16} />
+                  {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
                   {s.own || open ? (
                     <View style={shared.gap24}>
                       <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
@@ -131,7 +134,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                     </Text>
                     <Details label="More">
                       <Text style={text.fine}>
-                        {`It pauses when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices. You set it when you ${s.own ? 'start' : 'subscribe'}${s.own ? '.' : `; ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)} is the ${LEVEL_NAMES[s.level]} level's budget for falls.`}`}
+                        {`${LOSS_LIMIT_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}.`}
                       </Text>
                     </Details>
                   </View>

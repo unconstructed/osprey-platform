@@ -19,14 +19,16 @@ from ..trading import controls
 router = APIRouter()
 LOSS_LIMIT_RANGE = (0.5, 95)  # percent; the customer types any value in it, null is off (owner, 2026-12-05)
 LIMIT_NAMES = {"maxPerTradeUsd": "most per trade", "maxPerDayUsd": "most per day", "slippagePct": "slippage",
-               "dailyLossLimitPct": "daily loss limit", "weeklyLossLimitPct": "weekly loss limit"}
+               "dailyLossLimitPct": "daily loss limit", "weeklyLossLimitPct": "weekly loss limit",
+               "monthlyLossLimitPct": "monthly loss limit"}
 NO_LIMIT = {"maxPerTradeUsd": "no limit per trade", "maxPerDayUsd": "no limit per day"}
 
 
-def limits_json(u: User) -> dict[str, Any]:
+def limits_json(db: Db, u: User) -> dict[str, Any]:
     return {"maxPerTradeUsd": usd(u.max_per_trade_cents), "maxPerDayUsd": usd(u.max_per_day_cents),
             "slippagePct": u.slippage_pct, "dailyLossLimitPct": u.daily_loss_limit_pct,
-            "weeklyLossLimitPct": u.weekly_loss_limit_pct}
+            "weeklyLossLimitPct": u.weekly_loss_limit_pct,
+            "monthlyLossLimitPct": controls.monthly_loss_limit(db, u.key)}
 
 
 def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
@@ -46,7 +48,7 @@ def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
 def me_json(db: Db, u: User) -> dict[str, Any]:
     acc = current_account(db, u.key, get_clock().now())
     return {"userKey": u.key, "kind": u.kind, "email": u.email, "accountId": acc.id,
-            "limits": limits_json(u),
+            "limits": limits_json(db, u),
             "pause": {"paused": u.paused, "reason": u.pause_reason, "since": iso(u.paused_at)},
             "devTools": get_settings().dev_tools,
             "realMoney": {"allowed": real_gate.allowed(u.key), "started": real_gate.started(db, u.key)}}
@@ -65,12 +67,13 @@ class LimitsBody(BaseModel):
     slippagePct: float | None = Field(None, ge=0.1, le=10)
     dailyLossLimitPct: float | None = None
     weeklyLossLimitPct: float | None = None
+    monthlyLossLimitPct: float | None = None
 
 
 @router.put("/me/limits")
 def put_limits(body: LimitsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     given = body.model_dump(exclude_unset=True)
-    for k in ("dailyLossLimitPct", "weeklyLossLimitPct"):
+    for k in ("dailyLossLimitPct", "weeklyLossLimitPct", "monthlyLossLimitPct"):
         if given.get(k) is not None:
             if not LOSS_LIMIT_RANGE[0] <= given[k] <= LOSS_LIMIT_RANGE[1]:  # NaN fails too
                 raise bad_request("bad_limit", "A loss limit can be off, or from 0.5 to 95 percent.")
@@ -87,11 +90,13 @@ def put_limits(body: LimitsBody, db: Db, user: CurrentUser) -> dict[str, Any]:
         user.daily_loss_limit_pct = given["dailyLossLimitPct"]
     if "weeklyLossLimitPct" in given:
         user.weekly_loss_limit_pct = given["weeklyLossLimitPct"]
+    if "monthlyLossLimitPct" in given:
+        controls.set_monthly_loss_limit(db, user.key, given["monthlyLossLimitPct"])
     trade, day = user.max_per_trade_cents, user.max_per_day_cents
     if trade is not None and day is not None and trade > day:
         raise bad_request("bad_limit", "The most per trade can't be more than the most per day.")
     if given:
-        lim = limits_json(user)
+        lim = limits_json(db, user)
         detail = limits_text(lim, list(given))
         ledger.add_entry(db, user_key=user.key, kind="limits_changed", now=get_clock().now(),
                          title="Limits changed", detail=detail)

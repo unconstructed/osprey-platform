@@ -5,20 +5,20 @@ import { levelRank, parseNumber, type NumberRange } from '../strategies/logic';
 
 // The Account tab's words and small sums, kept apart from the screens so they can be tested.
 
-/** A daily or weekly loss limit in percent, typed by the customer (the API's LOSS_LIMIT_RANGE); null is off. */
+/** A daily, weekly or monthly loss limit in percent, typed by the customer (the API's LOSS_LIMIT_RANGE); null is off. */
 export type LossLimit = number | null;
 export const ACCOUNT_LOSS_RANGE: NumberRange = { min: 0.5, max: 95, decimals: 1 };
 
 /**
- * Where we suggest starting, by risk level: a day's fall and a week's that are unusual for that level, so the pause
+ * Where we suggest starting, by risk level: a day's, a week's and a month's fall that are unusual for that level, so the pause
  * is a real alarm and not a daily event. Starting points until the lab measures them; the customer types any value.
  */
-export const SUGGESTED_LOSS_LIMITS: Record<RiskLevelId, { daily: number; weekly: number }> = {
-  'cash-first': { daily: 2, weekly: 4 },
-  steady: { daily: 4, weekly: 8 },
-  balanced: { daily: 6, weekly: 12 },
-  bold: { daily: 8, weekly: 16 },
-  explorer: { daily: 10, weekly: 20 },
+export const SUGGESTED_LOSS_LIMITS: Record<RiskLevelId, { daily: number; weekly: number; monthly: number }> = {
+  'cash-first': { daily: 2, weekly: 4, monthly: 8 },
+  steady: { daily: 4, weekly: 8, monthly: 16 },
+  balanced: { daily: 6, weekly: 12, monthly: 24 },
+  bold: { daily: 8, weekly: 16, monthly: 32 },
+  explorer: { daily: 10, weekly: 20, monthly: 40 },
 };
 
 /**
@@ -95,6 +95,7 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
   const after = 'No automatic trades run until you resume. Nothing was sold: you keep what you hold, and it still moves with prices.';
   if (pause.reason === 'daily_loss_limit') return { title: `Paused by your daily loss limit${since}`, detail: after };
   if (pause.reason === 'weekly_loss_limit') return { title: `Paused by your weekly loss limit${since}`, detail: after };
+  if (pause.reason === 'monthly_loss_limit') return { title: `Paused by your monthly loss limit${since}`, detail: after };
   return { title: `Paused by you${since}`, detail: after };
 }
 
@@ -104,10 +105,17 @@ export function limitsSummary(limits: Limits): string {
   return `${set.length ? set.join(' · ') : 'No trade limits'} · ${formatPct(limits.slippagePct, 1)} slippage`;
 }
 
-/** "Daily off · weekly 5%". */
-export function lossLimitsSummary(limits: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>): string {
-  const show = (v: number | null) => (v === null ? 'off' : `${v}%`);
-  return `Daily ${show(limits.dailyLossLimitPct)} · weekly ${show(limits.weeklyLossLimitPct)}`;
+/** The account's three loss limits. */
+export type LossLimits = Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct' | 'monthlyLossLimitPct'>;
+
+/** "4% a day · 8% a week", naming only the ones that are on, or "Off". */
+export function lossLimitsSummary(limits: LossLimits): string {
+  const on = [
+    [limits.dailyLossLimitPct, 'day'],
+    [limits.weeklyLossLimitPct, 'week'],
+    [limits.monthlyLossLimitPct, 'month'],
+  ].filter(([v]) => v !== null);
+  return on.length ? on.map(([v, per]) => `${v}% a ${per}`).join(' · ') : 'Off';
 }
 
 /** Only what the form changed, or null when nothing did (or a limit isn't a valid amount yet: undefined). A limit of
@@ -124,16 +132,30 @@ export function limitsPatch(
   return Object.keys(patch).length ? patch : null;
 }
 
-/** The loss limits the form changed, or null when neither did (or one can't be read yet: undefined). */
-export function lossLimitsPatch(
-  current: Pick<Limits, 'dailyLossLimitPct' | 'weeklyLossLimitPct'>,
-  form: { daily: LossLimit | undefined; weekly: LossLimit | undefined },
-): Partial<Limits> | null {
-  if (form.daily === undefined || form.weekly === undefined) return null;
+export type LossForm = { daily: LossLimit | undefined; weekly: LossLimit | undefined; monthly: LossLimit | undefined };
+
+/** The loss limits the form changed, or null when none did (or one can't be read yet: undefined). */
+export function lossLimitsPatch(current: LossLimits, form: LossForm): Partial<Limits> | null {
+  if (form.daily === undefined || form.weekly === undefined || form.monthly === undefined) return null;
   const patch: Partial<Limits> = {};
   if (form.daily !== current.dailyLossLimitPct) patch.dailyLossLimitPct = form.daily;
   if (form.weekly !== current.weeklyLossLimitPct) patch.weeklyLossLimitPct = form.weekly;
+  if (form.monthly !== current.monthlyLossLimitPct) patch.monthlyLossLimitPct = form.monthly;
   return Object.keys(patch).length ? patch : null;
+}
+
+/** Why the form can't be saved, or null: one can't be read, or a longer period's limit is below a shorter one's (it
+ * would always trip first). */
+export function lossLimitsProblem(form: LossForm): string | null {
+  const { daily, weekly, monthly } = form;
+  if (daily === undefined || weekly === undefined || monthly === undefined) {
+    return `Type ${ACCOUNT_LOSS_RANGE.min}% to ${ACCOUNT_LOSS_RANGE.max}%, or leave it empty for off.`;
+  }
+  const below = (a: LossLimit, b: LossLimit) => a !== null && b !== null && a < b;
+  if (below(weekly, daily)) return 'Weekly can’t be lower than daily.';
+  if (below(monthly, weekly)) return 'Monthly can’t be lower than weekly.';
+  if (below(monthly, daily)) return 'Monthly can’t be lower than daily.';
+  return null;
 }
 
 /** A value the API sent, as one of the choices (a stored value outside them shows as its own choice). */

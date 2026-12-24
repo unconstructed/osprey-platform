@@ -6,47 +6,49 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from itertools import takewhile
 from typing import Any
 
 from .base import Bar, Decision, Setting, StrategySpec, apply_guardrails, pct_text, validate_settings
+
+# The customer picks any look-back up to this (owner, 2026-12-24). The engine loads this much history when it starts:
+# 90 days of 5-minute bars is about 90 requests, under a minute.
+MAX_LOOKBACK_HOURS = 90 * 24
 
 SPEC = StrategySpec(
     slug="dip-buy-btc",
     name="BTC dip buyer",
     level="balanced",
-    summary="Waits in cash, buys BTC after it falls from its recent high, and sells when it bounces back.",
+    summary="Buys BTC when it dips. Sells when it bounces back.",
     how_it_works=(
-        "Waits in cash and watches BTC's highest price over the last hours.",
-        "When BTC falls far enough below that high, it buys BTC with part of the money.",
-        "It sells all of that BTC once the price is up by the take-profit amount.",
-        "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall.",
+        "Waits in cash and watches BTC's recent high.",
+        "When BTC falls far enough below it, it buys once. It doesn't buy more if BTC keeps falling.",
+        "When BTC is up enough from the price it paid, it sells all the BTC it bought.",
+        "If the stop-loss is on, a big enough fall sells it all too. Then it waits for the next dip.",
     ),
     risks=(
-        "BTC can keep falling after a dip. With the stop-loss off it holds through the fall; your loss limit is what "
-        "pauses it.",
-        "A stop-loss limits the loss but can sell near a low, and buying back in pays fees again.",
-        "Every buy and every sell pays a fee, so a tight take-profit or stop-loss that trades often costs more.",
-        "Fast markets can move past the take-profit or stop-loss before it trades.",
+        "BTC can keep falling after it buys. With the stop-loss off, it holds on.",
+        "A stop-loss can sell near the low.",
+        "Every buy and sell pays a fee, so trading often costs more.",
+        "Fast markets can jump past your sell price.",
     ),
     coins=("BTC",),
     settings=(
-        Setting("dropPct", "Fall to buy", "Buy BTC after it falls this much from its recent high.", "%",
+        Setting("dropPct", "Fall to buy", "How far BTC must fall from its recent high.", "%",
                 (2, 3, 5, 8), 3, 1, 50),
         Setting("buySharePct", "Amount to buy",
-                "How much of the money to put into BTC on a dip (at most 70% at the Balanced level).", "%",
-                (25, 50, 75), 50, 5, 100),
+                "Share of the money you put in, 70% at most. The rest stays cash.", "%",
+                (25, 50, 70), 50, 5, 100),
         Setting("takeProfitPct", "Take profit at",
-                "Sell BTC once it is up this much from the buy price. At least 2%, so the fees on the buy and the "
-                "sell (about 0.6%) don't take most of the gain.", "%",
+                "Sells all of it once BTC is this far above the price it paid.", "%",
                 (2, 3, 5, 8), 3, 2, 100),
         Setting("stopLossPct", "Stop-loss at",
-                "Off unless you set it. Sells BTC if it falls this much below the buy price (at least 2%); 0 keeps "
-                "it off, and it then holds through a fall and only the loss limit pauses it.", "%",
+                "Sells all of it if BTC falls this far below the price it paid.", "%",
                 (0, 3, 5, 8), 0, 2, 50, off=True),
-        Setting("lookbackHours", "Recent high over", "How many hours back to look for BTC's recent high.", "hours",
-                (6, 24, 72), 24, 1, 72),
+        Setting("lookbackHours", "Look-back period", "How far back it looks for BTC's recent high.", "hours",
+                (6, 24, 72, 168), 24, 1, MAX_LOOKBACK_HOURS),
     ),
-    history_hours=72,
+    history_hours=MAX_LOOKBACK_HOURS,
 )
 
 
@@ -87,9 +89,10 @@ def decide(
     start = now.timestamp() - hours * 3600
     exit_t = state["exit_t"]
     # After a sell, only prices since then count, so it waits for a fresh fall instead of buying straight back.
-    window = [b for b in bars if b.t >= start and (exit_t is None or b.t > exit_t)]
-    if window:
-        high = max(b.high for b in window)
+    # Newest first, so a short look-back never reads all 90 days.
+    recent = takewhile(lambda b: b.t >= start and (exit_t is None or b.t > exit_t), reversed(bars))
+    high = max((b.high for b in recent), default=None)
+    if high is not None:
         drop = (1 - price / high) * 100
         if drop >= s["dropPct"]:
             targets = apply_guardrails({"BTC": s["buySharePct"] / 100}, SPEC.level)

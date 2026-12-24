@@ -193,7 +193,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 | `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 
@@ -425,9 +425,10 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   default for every new and reset account (owner decision, 2026-11-30: "we should not limit the
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
-- **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the level of the riskiest strategy the customer runs, Steady's
-  when none (owner, 2026-12-05): 2/4, 4/8, 6/12, 8/16 and 10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
+- **Loss limits:** daily, weekly and monthly (owner, 2026-12-24; the monthly one has its own table,
+  `monthly_loss_limits`), in % of the account's value at the start of the UTC day, ISO week or calendar month (default
+  off; typed, 0.5 to 95, one decimal; the app suggests a set for the level of the riskiest strategy the customer runs, Steady's
+  when none (owner, 2026-12-05): 2/4/8, 4/8/16, 6/12/24, 8/16/32 and 10/20/40 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
   2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
   each suggestion can be set where it trips on a bad stretch and not on an ordinary one. Also asked (owner,
   2026-12-05, "yes"): the dip buyer's fall to buy (`dropPct`, 3% today). Crypto can swing by double digits in a day,
@@ -488,8 +489,9 @@ Types (`packages/shared/src/api.ts`; `Usd` = number of dollars, `Iso` = ISO stri
 type Me = { userKey: string; kind: 'privy' | 'device'; email: string | null; accountId: string;
   limits: Limits; pause: PauseState; devTools: boolean };
 type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePct: number;  // null: no limit
-  dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null };
-type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null; since: Iso | null };
+  dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null;
+  monthlyLossLimitPct: number | null };
+type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null; since: Iso | null };
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
 type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
 type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];

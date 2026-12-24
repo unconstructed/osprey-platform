@@ -37,6 +37,7 @@ import {
   ruleProblem,
   ruleSummary,
   settingTexts,
+  dipExample,
   simpleText,
   startingEntries,
   startingText,
@@ -359,10 +360,22 @@ describe('what a destructive confirm says', () => {
   });
 });
 
+describe('dipExample', () => {
+  const dip = { own: false, coins: ['BTC' as const] };
+  const level = { minCashPct: 10, maxCoinPct: 70 };
+  it('says the dip buyer’s share in dollars of what is put in, capped by its level', () => {
+    const v = { dropPct: 3, buySharePct: 50, takeProfitPct: 3, stopLossPct: 0 };
+    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: on a dip it buys $500 of BTC once, then sells it all when it’s up 3%.');
+    const more = { ...v, buySharePct: 100, stopLossPct: 5 };
+    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: on a dip it buys $175 of BTC once, then sells it all when it’s up 3%, or down 5%.');
+    expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
+  });
+});
+
 describe('simpleText', () => {
   it('says in words what the simple subscribe form starts with', () => {
-    expect(simpleText(35)).toBe('It starts on our recommended settings. It asks you before every trade, and it pauses if it falls 35% below its best. You can change these first, or any time later.');
-    expect(simpleText(null)).toBe('It starts on our recommended settings. It asks you before every trade. You can change these first, or any time later.');
+    expect(simpleText(35)).toBe('Our recommended settings. It asks before every trade. It pauses if it falls 35% from its peak.');
+    expect(simpleText(null)).toBe('Our recommended settings. It asks before every trade.');
   });
 });
 

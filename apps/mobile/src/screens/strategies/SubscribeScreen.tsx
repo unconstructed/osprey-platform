@@ -16,7 +16,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, dipExample, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
 import { MixBar, MODE_NAMES, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 
@@ -78,6 +78,8 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
   const free = account.data?.free.cash;
   const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
   const custom = isCustom(s, settings);
+  const preview = mixPreview(s, settings, levels.data?.find((l) => l.id === level));
+  const example = dipExample(settings, preview, usd);
 
   const blocked =
     s.halted ? 'On hold right now, so it can’t be started.'
@@ -141,7 +143,8 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
       {more ? (
         <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
           <Card padded>
-            <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === level))} />
+            <MixBar preview={preview} />
+            {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
             <View style={shared.gap24}>
               <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
             </View>
@@ -188,7 +191,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
             }}
             hint={free !== undefined ? `Free cash: ${formatUsd(free)}. At least ${formatUsd(MIN_ALLOCATION)}.` : `At least ${formatUsd(MIN_ALLOCATION)}.`}
           />
-          <Text style={[text.fine, shared.gap8]}>{`It moves from your free cash into this strategy’s own pot. ${paper ? 'Paper money.' : 'Real money, in your wallet on Base.'}`}</Text>
+          <Text style={[text.fine, shared.gap8]}>{`The most this strategy can use. The rest of your cash isn’t touched. ${paper ? 'Paper money.' : 'Real money, in your wallet on Base.'}`}</Text>
         </Card>
       </Section>
 
@@ -220,7 +223,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
               ) : null}
               <Details label="What this means" style={shared.gap8}>
                 <Text style={text.fine}>
-                  {`When its value falls this far below its own peak, it pauses. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.${budget !== undefined && level ? ` ${budget}% is the ${LEVEL_NAMES[level]} level’s budget for falls.` : ''}`}
+                  {`${LOSS_LIMIT_HELP}${budget !== undefined && level ? ` ${budget}% is what we suggest for ${LEVEL_NAMES[level]}.` : ''}`}
                 </Text>
               </Details>
             </Card>
@@ -251,7 +254,8 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
           )}
           {!more ? (
             <View style={shared.gap16}>
-              <Text style={text.body}>{simpleText(lossLimit)}</Text>
+              {example ? <Text style={[text.body, shared.ink]}>{example}</Text> : null}
+              <Text style={[text.body, example !== null && shared.gap8]}>{simpleText(lossLimit)}</Text>
               <Button label="Change settings" variant="ghost" onPress={() => setMore(true)} style={shared.gap8} />
             </View>
           ) : null}

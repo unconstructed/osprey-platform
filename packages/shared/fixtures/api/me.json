@@ -8,7 +8,8 @@
     "maxPerDayUsd": null,
     "slippagePct": 2.0,
     "dailyLossLimitPct": null,
-    "weeklyLossLimitPct": null
+    "weeklyLossLimitPct": null,
+    "monthlyLossLimitPct": null
   },
   "pause": {
     "paused": false,

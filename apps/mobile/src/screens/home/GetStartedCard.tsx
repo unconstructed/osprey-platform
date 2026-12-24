@@ -9,6 +9,7 @@ import { useLayout } from '../../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { useNav } from '../../nav/nav';
 import { color, duration, ease, font, size, text } from '../../theme';
+import type { LossLimits } from '../account/logic';
 import { startSteps, type StartStep } from './summary';
 
 // "Get started" on Home while nothing runs on its own: three steps, the first already done (the account is open), so
@@ -20,10 +21,10 @@ export function startMeta(steps: readonly StartStep[]): string {
   return `${steps.filter((s) => s.done).length} of ${steps.length} done`;
 }
 
-export function GetStartedCard({ valueUsd, dailyLossLimitPct }: { valueUsd: number | null; dailyLossLimitPct: number | null }) {
+export function GetStartedCard({ valueUsd, lossLimits }: { valueUsd: number | null; lossLimits: LossLimits }) {
   const { push } = useNav();
   const { cardPad } = useLayout();
-  const steps = startSteps(valueUsd, dailyLossLimitPct, usePaper());
+  const steps = startSteps(valueUsd, lossLimits, usePaper());
   const done = steps.filter((s) => s.done).length;
   return (
     <Card style={styles.clip}>

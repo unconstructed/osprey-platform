@@ -15,7 +15,7 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { changedSettings, DEFAULT_FEE_BUDGET, dipExample, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { ValueSkeleton } from './skeletons';
 
@@ -260,10 +260,13 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
   const { sub, settings, texts, setTexts, fit } = form;
   const levels = useApi('riskLevels', api.getRiskLevels);
   const budget = form.lossOptions[form.lossOptions.length - 1];
+  const preview = mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level));
+  const example = dipExample(settings, preview, sub.allocationUsd);
   return (
     <Section n="04" title="Change it">
       <Card padded>
-        <MixBar preview={mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level))} />
+        <MixBar preview={preview} />
+        {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
         <View style={[shared.stack, shared.gap24]}>
           <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
           <Text style={text.fine}>
@@ -303,7 +306,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
         <View style={shared.gap24}>
           <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
           <Details label="What this means" style={shared.gap4}>
-            <Text style={text.fine}>Pauses it when it falls this far below its own peak. It stops trading but sells nothing: you still hold its coins, and they keep rising and falling with prices.</Text>
+            <Text style={text.fine}>{LOSS_LIMIT_HELP}</Text>
           </Details>
         </View>
 

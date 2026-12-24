@@ -10,6 +10,7 @@ import {
   listCoins,
   lossLimitPicks,
   lossLimitsPatch,
+  lossLimitsProblem,
   readLossLimit,
   SUGGESTED_LOSS_LIMITS,
   suggestionLevel,
@@ -23,7 +24,7 @@ import {
   withCurrent,
 } from '../logic';
 
-const LIMITS: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: 5 };
+const LIMITS: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: 5, monthlyLossLimitPct: null };
 const NOW = new Date('2026-11-30T12:00:00Z');
 const perm = (p: Partial<Permission>): Permission => ({
   status: 'none',
@@ -40,7 +41,9 @@ describe('limits', () => {
   it('sums them up in one line', () => {
     expect(limitsSummary(LIMITS)).toBe('$2,500 a trade · $10,000 a day · 2% slippage');
     expect(limitsSummary({ ...LIMITS, maxPerTradeUsd: 99.5, slippagePct: 0.5 })).toBe('$99.50 a trade · $10,000 a day · 0.5% slippage');
-    expect(lossLimitsSummary(LIMITS)).toBe('Daily off · weekly 5%');
+    expect(lossLimitsSummary(LIMITS)).toBe('5% a week');
+    expect(lossLimitsSummary({ dailyLossLimitPct: 4, weeklyLossLimitPct: 8, monthlyLossLimitPct: 16 })).toBe('4% a day · 8% a week · 16% a month');
+    expect(lossLimitsSummary({ dailyLossLimitPct: null, weeklyLossLimitPct: null, monthlyLossLimitPct: null })).toBe('Off');
   });
 
   it('name only the limits that are set: none by default', () => {
@@ -69,15 +72,21 @@ describe('limits', () => {
     const none = { ...LIMITS, maxPerTradeUsd: null, maxPerDayUsd: null };
     expect(limitsPatch(none, { maxPerTradeUsd: null, maxPerDayUsd: null, slippagePct: 2 })).toBeNull();
     expect(limitsPatch(none, { maxPerTradeUsd: null, maxPerDayUsd: 800, slippagePct: 2 })).toEqual({ maxPerDayUsd: 800 });
-    expect(lossLimitsPatch(LIMITS, { daily: null, weekly: 5 })).toBeNull();
-    expect(lossLimitsPatch(LIMITS, { daily: 3, weekly: null })).toEqual({ dailyLossLimitPct: 3, weeklyLossLimitPct: null });
+    expect(lossLimitsPatch(LIMITS, { daily: null, weekly: 5, monthly: null })).toBeNull();
+    expect(lossLimitsPatch(LIMITS, { daily: 3, weekly: null, monthly: null })).toEqual({ dailyLossLimitPct: 3, weeklyLossLimitPct: null });
     // typed: empty is off, a number in range is the limit, anything else can't be saved
     expect(readLossLimit('')).toBeNull();
     expect(readLossLimit('7.5')).toBe(7.5);
     expect(readLossLimit('0.2')).toBeUndefined();
     expect(readLossLimit('abc')).toBeUndefined();
-    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('abc') })).toBeNull();
-    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('5') })).toEqual({ dailyLossLimitPct: 7.5 });
+    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('abc'), monthly: null })).toBeNull();
+    expect(lossLimitsPatch(LIMITS, { daily: readLossLimit('7.5'), weekly: readLossLimit('5'), monthly: null })).toEqual({ dailyLossLimitPct: 7.5 });
+    expect(lossLimitsPatch(LIMITS, { daily: null, weekly: 5, monthly: 20 })).toEqual({ monthlyLossLimitPct: 20 });
+    expect(lossLimitsProblem({ daily: 4, weekly: null, monthly: 16 })).toBeNull();
+    expect(lossLimitsProblem({ daily: 9, weekly: 8, monthly: null })).toBe('Weekly can’t be lower than daily.');
+    expect(lossLimitsProblem({ daily: 4, weekly: 8, monthly: 6 })).toBe('Monthly can’t be lower than weekly.');
+    expect(lossLimitsProblem({ daily: 4, weekly: null, monthly: 3 })).toBe('Monthly can’t be lower than daily.');
+    expect(lossLimitsProblem({ daily: undefined, weekly: null, monthly: null })).toContain('0.5% to 95%');
     expect(lossLimitPicks(SUGGESTED_LOSS_LIMITS.steady.daily)).toEqual([2, 4, 8]);
   });
 
