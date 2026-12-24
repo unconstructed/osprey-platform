@@ -184,8 +184,8 @@
     "summary": "Buys BTC when it dips. Sells when it bounces back.",
     "howItWorks": [
       "Waits in cash and watches BTC's recent high.",
-      "When BTC falls far enough below it, it buys once. It doesn't buy more if BTC keeps falling.",
-      "When BTC is up enough from the price it paid, it sells all the BTC it bought.",
+      "When BTC falls far enough below it, it buys: once, or in chunks if BTC keeps falling. You choose.",
+      "When BTC is up enough from the average price it paid, it sells all the BTC it bought.",
       "If the stop-loss is on, a big enough fall sells it all too. Then it waits for the next dip."
     ],
     "risks": [
@@ -218,7 +218,7 @@
       },
       {
         "key": "buySharePct",
-        "label": "Amount to buy",
+        "label": "Most to spend",
         "help": "Share of the money you put in, 70% at most. The rest stays cash.",
         "unit": "%",
         "options": [
@@ -232,9 +232,41 @@
         "off": false
       },
       {
+        "key": "buyCount",
+        "label": "Split into",
+        "help": "1 buys it all at once. More keeps buying in equal chunks as BTC falls.",
+        "unit": "buys",
+        "options": [
+          1,
+          3,
+          5,
+          10
+        ],
+        "default": 1,
+        "min": 1,
+        "max": 20,
+        "off": false
+      },
+      {
+        "key": "nextDropPct",
+        "label": "Fall between buys",
+        "help": "How far BTC must fall from the last buy to buy again.",
+        "unit": "%",
+        "options": [
+          1,
+          2,
+          3,
+          5
+        ],
+        "default": 3,
+        "min": 1,
+        "max": 50,
+        "off": false
+      },
+      {
         "key": "takeProfitPct",
         "label": "Take profit at",
-        "help": "Sells all of it once BTC is this far above the price it paid.",
+        "help": "Sells all of it once BTC is this far above its average buy price.",
         "unit": "%",
         "options": [
           2,
@@ -250,7 +282,7 @@
       {
         "key": "stopLossPct",
         "label": "Stop-loss at",
-        "help": "Sells all of it if BTC falls this far below the price it paid.",
+        "help": "Sells all of it if BTC falls this far below its average buy price.",
         "unit": "%",
         "options": [
           0,

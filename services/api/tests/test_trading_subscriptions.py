@@ -325,6 +325,32 @@ def test_patch_and_stop_return_the_sleeve_without_selling(env: Env, user: TestCl
     assert kinds(user)[:2] == ["subscription_stopped", "subscription_changed"]
 
 
+def test_the_dip_buyer_buys_in_equal_chunks_up_to_its_share(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    add_bars(env, {"BTC": 50_000})
+    sub = subscribe(user, strategy="dip-buy-btc", settings={"buyCount": 4})  # $500 of $1,000, 3% apart
+    engine_decides(env, "dip-buy-btc")
+    for price in (48_000, 46_000, 44_000, 40_000, 36_000):
+        env.advance(minutes=5)
+        env.set_price("BTC", price)
+        add_bars(env, {"BTC": price})
+        engine_decides(env, "dip-buy-btc")
+    buys = [a["fill"]["usd"] for a in user.get("/api/activity").json() if a["kind"] == "trade"]
+    assert len(buys) == 4 and all(124 < b < 127 for b in buys)  # a chunk, and the last buys' fees made up
+    assert 495 < next(s for s in user.get("/api/subscriptions").json() if s["id"] == sub["id"])["sleeve"]["cash"] <= 500
+
+
+def test_a_setting_added_later_gets_its_default_at_startup(env: Env, user: TestClient) -> None:
+    sub = subscribe(user, strategy="dip-buy-btc", settings={"dropPct": 5})
+    with env.session() as s:
+        row = s.get(Subscription, sub["id"])
+        assert row is not None
+        row.settings = {"dropPct": 5, "buySharePct": 50, "takeProfitPct": 3, "stopLossPct": 0, "lookbackHours": 24}
+        s.commit()
+        subscriptions.refresh_defaults(s)
+        assert row.settings == sub["settings"]
+
+
 def test_the_engine_rebalances_a_subscription_on_its_own_settings(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
     add_bars(env, {"BTC": 50_000, "ETH": 2000})

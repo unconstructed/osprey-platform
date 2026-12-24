@@ -40,6 +40,7 @@ import {
   ruleSummary,
   settingTexts,
   dipExample,
+  settingShown,
   simpleText,
   startingEntries,
   startingText,
@@ -370,6 +371,11 @@ describe('dipExample', () => {
     expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: on a dip it buys $500 of BTC once, then sells it all when it’s up 3%.');
     const more = { ...v, buySharePct: 100, stopLossPct: 5 };
     expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: on a dip it buys $175 of BTC once, then sells it all when it’s up 3%, or down 5%.');
+    const chunks = { ...v, buyCount: 4, nextDropPct: 3 };
+    expect(dipExample(chunks, mixPreview(dip, chunks, level))).toBe('Put in $1,000: on a dip it buys $125 of BTC, then the same again each time BTC falls 3% more, up to $500. It sells it all when it’s up 3% on the average price.');
+    const tight = { ...chunks, stopLossPct: 3 };
+    expect(dipExample(tight, mixPreview(dip, tight, level))).toMatch(/or down 3%\. Your stop-loss sells before the second buy: set it wider\.$/);
+    expect([settingShown('nextDropPct', { buyCount: '1' }), settingShown('nextDropPct', { buyCount: '3' }), settingShown('dropPct', {})]).toEqual([false, true, true]);
     expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
   });
 });

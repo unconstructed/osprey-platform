@@ -200,7 +200,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
+| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, at once or in equal chunks each time BTC falls further, up to its share of the money (owner, 2026-12-24); sells all of it on a bounce or, when on, a stop-loss, from the average price paid | dropPct 1-50 (3), buySharePct 5-100 (50), buyCount 1-20 (1 = all at once), nextDropPct 1-50 (3), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 | `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 

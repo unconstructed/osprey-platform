@@ -127,3 +127,45 @@ def test_state_holding_keeps_a_position_bought_elsewhere():
     h, now = upto({"BTC": bars([100.0] * DAY + [99.0, 94.0])}, DAY + 2)
     d = decide(h, {"stopLossPct": 5}, state, now)
     assert d is not None and d.reason == "BTC fell 6.0% since the buy at $100, so the stop-loss sold it"
+
+
+def test_it_buys_in_chunks_as_btc_falls_and_never_spends_more_than_its_share():
+    prices = [100.0] * DAY + [96.0, 95.0, 93.0, 90.0, 80.0, 70.0]
+    settings = {"buyCount": 4, "nextDropPct": 3}  # 50% of the money in 4 buys: 12.5% each
+    out, state = walk(prices, settings)
+    buys = [i for i, d in out.items() if d.targets["BTC"] > 0]
+    assert buys == [DAY, DAY + 2, DAY + 3, DAY + 4]  # 95 is not 3% below 96; at 70 the share is spent
+    cash, btc = 1000.0, 0.0
+    for i in buys:  # trading to each target spends an equal chunk
+        value = cash + btc * prices[i]
+        spend = out[i].targets["BTC"] * value - btc * prices[i]
+        assert abs(spend - 125) < 0.2
+        cash, btc = cash - spend, btc + spend / prices[i]
+    assert cash >= 499.9
+    average = 4 / (1 / 96 + 1 / 93 + 1 / 90 + 1 / 80)
+    assert abs(state["entry_price"] - average) < 1e-9
+    assert out[DAY].reason.endswith("so it made buy 1 of 4 with 12.5% of the money")
+    assert out[DAY + 2].reason == ("BTC fell another 3.1% since the last buy, so it made buy 2 with 12.5% of the money")
+
+
+def test_chunks_take_profit_from_the_average_price_then_start_again():
+    prices = [100.0] * DAY + [96.0, 90.0, 95.0, 96.0] + [96.0] * 3 + [92.0]
+    out, state = walk(prices, {"buyCount": 2, "nextDropPct": 5})
+    assert out[DAY + 3].targets == {"BTC": 0.0}  # the average is $92.90: up 3.3% at 96, below the first buy's 3%
+    assert out[DAY + 3].reason == "BTC rose 3.3% since its average buy price of $93, so it took the profit"
+    assert out[DAY + 7].reason.endswith("so it made buy 1 of 2 with 25% of the money")
+    assert state["buys"] == 1 and state["spent"] == 0.25
+
+
+def test_a_position_bought_before_chunks_buys_no_more():
+    h, now = upto({"BTC": bars([100.0] * DAY + [80.0])}, DAY + 1)
+    for state in (state_holding({"BTC": 100.0}), {"in_position": True, "entry_price": 100.0, "exit_t": None}):
+        assert decide(h, {"buyCount": 5}, state, now) is None
+
+
+def test_raising_the_share_mid_way_buys_the_rest_in_chunks():
+    prices = [100.0] * DAY + [96.0]
+    _, state = walk(prices)  # all 50% at once
+    h, now = upto({"BTC": bars([*prices, 90.0])}, DAY + 2)
+    d = decide(h, {"buySharePct": 70, "buyCount": 2}, state, now)
+    assert d is not None and d.reason.endswith("made buy 2 with 20% of the money")  # what is left, not 35%

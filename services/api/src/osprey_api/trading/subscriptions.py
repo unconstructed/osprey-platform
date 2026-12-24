@@ -215,6 +215,11 @@ def refresh_defaults(session: Session) -> None:
             defaults = validate_settings(entry.spec, None)
             if sub.settings != defaults:
                 sub.settings = defaults
+    for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(True),
+                                                          Subscription.status != "stopped")):
+        entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
+        if entry is not None and not entry.spec.own:  # a setting added since (the dip buyer's chunks): its default
+            sub.settings = {s.key: s.default for s in entry.spec.settings} | sub.settings
     for sub in session.scalars(select(Subscription).where(Subscription.strategy == own_mix.SPEC.slug)):
         if "cryptoSharePct" in sub.settings:
             sub.settings = validate_settings(own_mix.SPEC, own_mix.upgrade(sub.settings))
