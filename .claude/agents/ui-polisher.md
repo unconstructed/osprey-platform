@@ -47,8 +47,8 @@ layout must follow the rules below. Section 0 adapts them to this repo and wins 
    things (setup progress, a reviewed signal, a completed Demo trade, a mix that matches its target), never to make
    people trade more often: no trade-count streaks, no badges for volume, no rewards on a random schedule tied to
    trading. Loss-aversion copy goes only on destructive confirmations (e.g. resetting the Demo account), stating facts.
-10. **Login stays Privy email** unless the owner says otherwise. Apple/Google/passkey sign-in (6.2) needs Privy
-    dashboard setup: propose it as a question, don't build it. Demo already lets people explore before signing in;
+10. **Login is Privy's:** email, plus Google, Apple and Microsoft (owner, 2026-12-24), each shown once it is switched
+    on in Privy's dashboard. Passkeys: propose, don't build. Demo already lets people explore before signing in;
     keep that.
 11. **Phone first; desktop is on hold** (owner, 2026-12-04: "let's not worry about the desktop version, we can build
     that later"). Design and check every change at phone sizes (390×844, 375×667). The tablet rail and desktop

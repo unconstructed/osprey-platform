@@ -109,6 +109,27 @@ Then add the address in two dashboards:
 
 Anyone with the address can open the app and log in, as with the quick tunnel.
 
+## Sign-in buttons: Google, Apple and Microsoft
+
+Email always works. Each other button shows on the first screen as soon as it is switched on in the Privy dashboard
+(the app, **Login methods**, **Socials**); nothing changes on the box. All three use the redirect address
+`https://auth.privy.io/api/v1/oauth/callback`.
+
+- **Google:** switch it on. It works at once with Privy's own Google credentials (Google's page then names Privy).
+  Before launch, make an OAuth client of type Web application at console.cloud.google.com and enter its ID and secret.
+- **Apple:** use your own credentials from the first day (Team ID, Service ID, Key ID, signing key): Privy can't
+  move people from its Apple credentials to yours later. They need a paid Apple Developer account.
+- **Microsoft:** Privy has none built in, so it is a custom provider, and its settings can't be edited once saved.
+  1. entra.microsoft.com, **App registrations**, **New registration**: accounts in any organization and personal
+     Microsoft accounts; platform Web; the redirect address above. Then make a client secret (it expires: note when).
+  2. Privy, **Add custom provider**: display name `Microsoft`; the client ID and secret; authorization URL
+     `https://login.microsoftonline.com/common/oauth2/v2.0/authorize`; token URL
+     `https://login.microsoftonline.com/common/oauth2/v2.0/token`; scopes `openid profile email`; user info from the
+     ID token.
+
+Not checked yet: whether Privy gives someone who used email before, then picks Google with the same address, the same
+account or a new one. Try it with a test address before telling customers.
+
 ## Stocks: put Osprey's Alpaca paper key on the box
 
 Stock prices, market hours and the list of stocks come with the free key of an Alpaca **paper** account. No order goes to

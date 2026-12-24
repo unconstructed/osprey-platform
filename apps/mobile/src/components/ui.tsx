@@ -375,6 +375,7 @@ const LOOKS: Record<ButtonVariant, Look> = {
 export function Button({
   label,
   icon,
+  mark,
   variant = 'secondary',
   onPress,
   disabled = false,
@@ -390,6 +391,8 @@ export function Button({
 }: {
   label: string;
   icon?: IconName;
+  /** A logo in place of an icon (the sign-in buttons). */
+  mark?: ReactNode;
   variant?: ButtonVariant;
   onPress: () => void;
   disabled?: boolean;
@@ -439,7 +442,7 @@ export function Button({
         ]}
       >
         <Animated.View style={[styles.buttonInner, { opacity: labelOpacity }]}>
-          {icon ? <Icon name={icon} color={look.fg} /> : null}
+          {mark ?? (icon ? <Icon name={icon} color={look.fg} /> : null)}
           <Text style={[styles.buttonText, { color: look.fg }]} numberOfLines={1}>
             {label}
           </Text>

@@ -208,8 +208,8 @@ GROUPS = [
           'token', PARTLY),
     ]),
     G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
-        I('pv_login', 'Login', 'email on the web today; Apple and Google later; the phone needs the development '
-          'build', PARTLY),
+        I('pv_login', 'Login', 'on the web: email, plus Google, Apple and Microsoft once switched on in Privy; the phone needs the '
+          'development build', PARTLY),
         I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; only the '
           "owner's is used, on Base mainnet; keys never leave Privy", PARTLY),
         I('pv_token', 'Public keys', 'the App API checks each login token against them (kept for an hour)', BUILT),

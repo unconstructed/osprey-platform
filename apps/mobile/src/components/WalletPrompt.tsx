@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { color, text } from '../theme';
 import type { Wallet } from '../wallet/types';
 import { Icon } from './Icon';
+import { SignInMark } from './SignInMark';
 import { Button, Card, Skeleton, TextButton } from './ui';
 
 /** A wait of a few seconds: three pulsing bars, like the balance readout warming up. */
@@ -22,11 +23,30 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
     <Card padded>
       {wallet.status === 'out' ? (
         <>
-          <Text style={text.heading}>Log in to Osprey</Text>
+          <Text style={text.title}>Sign up or log in</Text>
           <Text style={[text.body, styles.gap8]}>
-            Log in with your email. You start with paper money, to practise. Osprey trades real money only in your own accounts, after you connect them and turn it on.
+            New here? Your account is made the first time you continue. You start with $10,000 of paper money, to practise.
           </Text>
-          <Button label="Log in with email" variant="primary" onPress={wallet.login} style={styles.gap16} />
+          {wallet.problem ? (
+            <View style={[styles.row, styles.gap16]} accessibilityRole="alert">
+              <Icon name="alert" color={color.loss} />
+              <Text style={[text.body, styles.grow, styles.problem]}>{wallet.problem}</Text>
+            </View>
+          ) : null}
+          <View style={styles.ways}>
+            {wallet.ways.map((way) => (
+              <Button
+                key={way.id}
+                label={`Continue with ${way.name}`}
+                variant={way.id === 'email' ? 'primary' : 'secondary'}
+                mark={way.id === 'email' ? undefined : <SignInMark way={way} />}
+                onPress={() => wallet.signIn(way)}
+              />
+            ))}
+          </View>
+          <Text style={[text.fine, styles.gap16]}>
+            This is your Osprey account, not Alpaca. You can connect Alpaca later, in the app. Privy runs our logins, so you may see its name.
+          </Text>
         </>
       ) : wallet.status === 'creating' ? (
         <>
@@ -57,6 +77,8 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
 const styles = StyleSheet.create({
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  ways: { marginTop: 24, gap: 12 },
+  problem: { color: color.loss },
   warming: { marginTop: 16 },
   row: { flexDirection: 'row', gap: 12 },
   grow: { flex: 1 },

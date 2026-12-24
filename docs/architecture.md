@@ -533,8 +533,8 @@ sequenceDiagram
   participant P as Privy
   participant API as App API
   participant DB as Postgres
-  U->>A: Log in with email
-  A->>P: send a code, check the code
+  U->>A: Sign up or log in (one step): email, or Google, Apple or Microsoft once switched on in Privy's dashboard
+  A->>P: email: send a code, check the code. The others: Privy sends the person to that company's page and back
   P-->>A: logged in, plus the wallet address (made on first login)
   A->>API: every request now carries the Privy token
   API->>P: Privy's public keys (kept for an hour)

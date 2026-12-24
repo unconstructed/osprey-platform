@@ -1,10 +1,13 @@
+import type { SignInWay } from '../lib/signIn';
+
 // What the app knows about the user's own wallet.
 
 export type Wallet =
   /** Login isn't built for this platform yet (the phone needs its own build). */
   | { status: 'unavailable'; reason: string }
   | { status: 'loading' }
-  | { status: 'out'; login: () => void }
+  /** Logged out: the ways to sign up or log in (one step does both), and why the last try didn't finish. */
+  | { status: 'out'; ways: SignInWay[]; signIn: (way: SignInWay) => void; problem: string | null }
   /** Logged in; the wallet is still being created. */
   | { status: 'creating'; email: string | null; logout: () => void; getAccessToken: () => Promise<string | null> }
   | {
