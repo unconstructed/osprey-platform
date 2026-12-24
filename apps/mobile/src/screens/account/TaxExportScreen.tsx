@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useRun } from '../../api/hooks';
+import { usePaper, useRun } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Meta, Section } from '../../components/ui';
@@ -22,7 +22,8 @@ export function TaxExportScreen() {
   const { run, busy } = useRun();
   const toast = useToast();
   const [done, setDone] = useState<{ at: number; trades: number } | null>(null);
-  const filename = api.REAL_TAX_EXPORT_FILENAME;
+  const paper = usePaper();
+  const filename = paper ? api.PAPER_TAX_EXPORT_FILENAME : api.REAL_TAX_EXPORT_FILENAME;
 
   async function exportCsv() {
     const csv = await run(api.getTaxExportCsv);
@@ -56,7 +57,9 @@ export function TaxExportScreen() {
             loss (first in, first out, per coin). Each line says where the trade came from and why.
           </Text>
           <Text style={[text.fine, styles.gap8]}>
-            Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.
+            {paper
+              ? 'Paper trades only, and the file’s first line says so. It’s not for a real tax return.'
+              : 'Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.'}
           </Text>
         </Card>
       </Section>

@@ -90,7 +90,7 @@ describe('news from the server', () => {
 describe('one cache per book', () => {
   afterEach(() => clearApiCacheForTests());
 
-  it('keeps Demo and real answers apart, and each fetch runs in its own book', async () => {
+  it('keeps each book apart, and each fetch runs in its own book', async () => {
     const books: string[] = [];
     const demo = jest.fn(() => {
       books.push(currentBook());
@@ -117,12 +117,18 @@ describe('one cache per book', () => {
     expect(snapshotOf('account', 'own').data).toBeUndefined();
     expect(books).toEqual(['own', 'real']);
 
+    // The paper account is a third book, never shown the real one's answers.
+    switchBook('paper');
+    expect(snapshotOf('account').data).toBeUndefined();
+    await flush();
+    expect(snapshotOf('account', 'real').data).toBeUndefined();
+
     switchBook('own');
     expect(snapshotOf('account', 'real').data).toBeUndefined();
     stopReal();
   });
 
-  it("drops an answer that arrives after the switch, so a Demo number never shows on the real book", async () => {
+  it("drops an answer that arrives after the switch, so one book's number never shows on another", async () => {
     let finish!: (v: string) => void;
     const slow = jest.fn(() => new Promise<string>((resolve) => (finish = resolve)));
     const stop = watch('account', slow, () => undefined);

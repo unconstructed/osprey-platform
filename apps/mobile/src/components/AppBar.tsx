@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useInbox, useRealBookWaiting } from '../api/hooks';
-import { realBarDetail, realWaitingText, REAL_BAR, SIDES } from '../lib/realMoney';
+import { PAPER_BAR, paperBarDetail, realBarDetail, realWaitingText, REAL_BAR, SIDES } from '../lib/realMoney';
 import { useNav } from '../nav/nav';
 import { useSession } from '../state/session';
 import { color, font, radius, size } from '../theme';
@@ -30,12 +30,12 @@ export function Wordmark() {
   );
 }
 
-/** Crypto or Stocks, for the owner (crypto is only theirs for now): an ink thumb that slides, with a tick you can feel.
+/** Crypto or Stocks, for the owner (real-money crypto is only theirs for now) and for everyone in the paper account: an ink thumb that slides, with a tick you can feel.
  * While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
 export function SideSwitch() {
-  const { side, setSide, owner } = useSession();
-  const waiting = realWaitingText(useRealBookWaiting(owner && side !== 'crypto'));
-  if (!owner) return null;
+  const { side, setSide, owner, paper } = useSession();
+  const waiting = realWaitingText(useRealBookWaiting(owner && !paper && side !== 'crypto'));
+  if (!owner && !paper) return null;
   return (
     <View>
       <Segmented
@@ -51,9 +51,25 @@ export function SideSwitch() {
   );
 }
 
-/** Under the top bar of every screen: a red bar that says this is real money, and where it is. */
-export function RealBar() {
-  const { side } = useSession();
+/** The money bar's height with the gap above it: the offline pill (App.tsx) sits below it, never on it. */
+export const MONEY_BAR_HEIGHT = 36;
+
+/** Under the top bar of every screen: a red bar that says this is real money and where it is, or a mustard one in the
+ * paper account, with the way back to real money. */
+export function MoneyBar() {
+  const { side, paper, setPaper } = useSession();
+  if (paper) {
+    return (
+      <View style={[styles.real, styles.paper]}>
+        <Text style={[styles.realText, styles.paperText]} accessibilityRole="header" accessibilityLabel={`${PAPER_BAR}: ${paperBarDetail(side)}`}>
+          {PAPER_BAR}
+        </Text>
+        <Tap onPress={() => void setPaper(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to real money" style={styles.back}>
+          <Text style={[styles.realDetail, styles.paperText, styles.backText]}>Back to real money</Text>
+        </Tap>
+      </View>
+    );
+  }
   const detail = realBarDetail(side);
   return (
     <View style={styles.real} accessibilityRole="header" accessibilityLabel={`Real money: ${detail}`}>
@@ -85,7 +101,7 @@ export function Bell() {
   );
 }
 
-/** The top bar of every first screen: wordmark, Crypto/Stocks (the owner), and the inbox bell with its unread dot. */
+/** The top bar of every first screen: wordmark, Crypto/Stocks (where there are both), and the inbox bell with its unread dot. */
 export function AppBar() {
   return (
     <View style={styles.bar}>
@@ -116,6 +132,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  paper: { backgroundColor: color.mustard },
+  paperText: { color: color.ink },
+  back: { minHeight: 32, justifyContent: 'center' },
+  backText: { textDecorationLine: 'underline' },
   realText: { fontFamily: font.monoMedium, fontSize: 12, lineHeight: 16, letterSpacing: 0.96, textTransform: 'uppercase', color: color.onDanger },
   realDetail: { flexShrink: 1, fontFamily: font.mono, fontSize: 11, lineHeight: 16, color: color.onDanger },
   bell: {

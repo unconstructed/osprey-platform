@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
 import { useAccount, useApi, usePendingApprovals } from '../../api/hooks';
-import { AppBar, RealBar } from '../../components/AppBar';
+import { AppBar, MoneyBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
@@ -36,7 +36,7 @@ import { useApprovalActions } from './useApprovalActions';
 import { StocksHome } from './StocksHome';
 import { WaitingCards } from './WaitingCards';
 
-// Home. Crypto: what your wallet on Base is worth, approvals waiting, what runs on its own, holdings and guardrails.
+// Home. Crypto: what your wallet on Base (or your paper account) is worth, approvals waiting, what runs on its own, holdings and guardrails.
 // Stocks: StocksHome.
 
 // The three biggest holdings ride the outer orbits. A planet's area matches the coin's share, so a coin at 50% has
@@ -71,7 +71,7 @@ export function HomeScreen() {
 function CryptoHome() {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
-  const { me, refreshMe } = useSession();
+  const { me, refreshMe, paper } = useSession();
   const { push } = useNav();
   const [scrollY] = useState(() => new Animated.Value(0));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -210,7 +210,7 @@ function CryptoHome() {
           list.length === 0 ? (
             <Empty
               title="No strategies yet"
-              body="Follow a strategy with part of your money on Base."
+              body={`Follow a strategy with part of your ${paper ? 'paper money' : 'money on Base'}.`}
               action={{ label: 'Pick a strategy', onPress: () => push({ name: 'strategies' }) }}
             />
           ) : (
@@ -279,10 +279,11 @@ function CryptoHome() {
           />
           <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + insets.bottom }]}>
             <AppBar />
-            <RealBar />
+            <MoneyBar />
             <PillRoom gap={40} />
             <BalanceDisplay
-              label="Your wallet"
+              label={paper ? 'Paper account' : 'Your wallet'}
+              paper={paper}
               balanceUsd={total}
               period={history.period}
               status={status}

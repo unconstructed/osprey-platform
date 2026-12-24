@@ -44,7 +44,7 @@ export function SubscribeScreen({ slug, settings }: { slug: string; settings?: R
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
 function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; onDone: (r: Done) => void; stale?: { message: string } }) {
-  const { me } = useSession();
+  const { me, paper } = useSession();
   const nav = useNav();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
@@ -188,7 +188,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
             }}
             hint={free !== undefined ? `Free cash: ${formatUsd(free)}. At least ${formatUsd(MIN_ALLOCATION)}.` : `At least ${formatUsd(MIN_ALLOCATION)}.`}
           />
-          <Text style={[text.fine, shared.gap8]}>{`It moves from your free cash into this strategy’s own pot. Real money, in your wallet on Base.`}</Text>
+          <Text style={[text.fine, shared.gap8]}>{`It moves from your free cash into this strategy’s own pot. ${paper ? 'Paper money.' : 'Real money, in your wallet on Base.'}`}</Text>
         </Card>
       </Section>
 
@@ -240,7 +240,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
       <Section n={n()} title="Start">
         <Card padded>
           <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with real money.`}
+            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with ${paper ? 'paper' : 'real'} money.`}
           </Text>
           {me.pause.paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
@@ -289,7 +289,7 @@ function SubscribeForm({ strategy: s, initial, onDone, stale }: { strategy: Stra
 /** After subscribing: what the starting position became, and where the money is. */
 function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strategy }) {
   const nav = useNav();
-  const { me } = useSession();
+  const { me, paper } = useSession();
   const paused = me.pause.paused;
   // On your own settings the strategy engine decides the starting position within a minute: watch for it.
   const awaited = sub.customSettings && !paused;
@@ -365,7 +365,7 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
 
       <Section n="02" title="Its money now">
         <PoolRows pool={sleeve} />
-        <Text style={[text.fine, shared.gap8]}>Swaps on Base, each recorded there.</Text>
+        <Text style={[text.fine, shared.gap8]}>{paper ? 'Paper trades at live prices.' : 'Swaps on Base, each recorded there.'}</Text>
       </Section>
 
       <View style={[shared.stack, shared.gap24]}>

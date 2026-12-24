@@ -11,17 +11,18 @@ import { setHintsOn, useHintsOn } from '../../state/hints';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
-import { needsRealMoney, stocksAreOff } from '../trade/stocks';
+import { needsPaperAccount, needsRealMoney, stocksAreOff } from '../trade/stocks';
 import { limitsSummary, lossLimitsSummary, pauseText, permissionStatus } from './logic';
 import { RealCryptoSection } from './RealCryptoSection';
 import { RealMoneySection } from './RealMoneySection';
 
 // The Account tab, for the side shown: your login, Pause everything, your settings, money and messages, and the switch
 // for real money. Crypto (the owner only) has the wallet on Base, loss limits and the tax export; Stocks has the
-// Alpaca account and the stock risk level.
+// Alpaca account and the stock risk level. The paper account is opened from here, and in it this screen has its reset and
+// the way back instead of the real-money switch.
 
 export function AccountScreen() {
-  const { me, side, setSide, owner } = useSession();
+  const { me, side, setSide, owner, paper, setPaper } = useSession();
   const stocksSide = side === 'stocks';
   const nav = useNav();
   const permission = useApi('permission', api.getPermission);
@@ -32,10 +33,11 @@ export function AccountScreen() {
   // Real money for stocks: { available: false } for anyone who can't use it, and then nothing shows.
   const realMoney = realMoneyFor(useRealMoney().data);
   const { run, busy } = useRun();
-  const [sheet, setSheet] = useState<'pause' | 'resume' | null>(null);
+  const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
+  const [switching, setSwitching] = useState(false);
   const hintsOn = useHintsOn();
   // The owner on Stocks: what waits on the crypto side (alerts and trades to approve land there).
-  const cryptoWaiting = realWaitingText(useRealBookWaiting(owner && stocksSide));
+  const cryptoWaiting = realWaitingText(useRealBookWaiting(owner && stocksSide && !paper));
 
   const unread = inbox.data?.filter((m) => !m.read).length;
   const pause = pauseText(me.pause);
@@ -44,7 +46,9 @@ export function AccountScreen() {
     ? `${stocks.data.broker}: ${stocks.data.ownerName}`
     : stocksAreOff(stocks.error)
       ? 'Stocks aren’t switched on yet'
-      : needsRealMoney(stocks.error)
+      : needsPaperAccount(stocks.error)
+        ? 'Connect your Alpaca paper account'
+        : needsRealMoney(stocks.error)
         ? realMoney?.account
           ? 'Connected. Real money is off'
           : 'Connect your Alpaca account'
@@ -57,9 +61,16 @@ export function AccountScreen() {
   async function confirm() {
     if (sheet === 'pause') await run(api.pauseEverything, { success: 'Everything is paused.' });
     else if (sheet === 'resume') await run(api.resumeTrading, { success: 'Trading is back on.' });
+    else if (sheet === 'reset') await run(api.resetAccount, { success: 'Your paper account starts again with $10,000.' });
     setSheet(null);
     // These touch nearly everything: strategies, rules, approvals, the permission, the account.
     void invalidateAll();
+  }
+
+  async function switchPaper(on: boolean) {
+    setSwitching(true);
+    await setPaper(on);
+    setSwitching(false);
   }
 
   return (
@@ -87,7 +98,7 @@ export function AccountScreen() {
           ) : (
             <Button label="Pause everything" variant="ink" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
           )}
-          {owner ? <Text style={[text.fine, styles.gap8]}>{`This covers ${stocksSide ? 'stocks' : 'crypto'} only. ${stocksSide ? 'Crypto' : 'Stocks'} has its own, on the other side.`}</Text> : null}
+          {owner && !paper ? <Text style={[text.fine, styles.gap8]}>{`This covers ${stocksSide ? 'stocks' : 'crypto'} only. ${stocksSide ? 'Crypto' : 'Stocks'} has its own, on the other side.`}</Text> : null}
         </Card>
       </Section>
 
@@ -114,16 +125,34 @@ export function AccountScreen() {
         <Card>
           {stocksSide ? (
             <Row first label="Stock broker" detail={brokerDetail} onPress={() => nav.push({ name: 'broker' })} />
-          ) : (
+          ) : paper ? null : (
             <Row first label="Your wallet on Base" detail="Address, balances, send USDC out, export key" onPress={() => nav.push({ name: 'realWallet' })} />
           )}
-          <Row label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
+          <Row first={paper && !stocksSide} label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
           {cryptoWaiting ? <Row label="Crypto needs you" detail={cryptoWaiting} onPress={() => setSide('crypto')} /> : null}
-          {stocksSide ? null : <Row label="Tax export" detail="Every crypto trade, as a CSV file" onPress={() => nav.push({ name: 'taxExport' })} />}
+          {stocksSide ? null : <Row label="Tax export" detail={`Every ${paper ? 'paper crypto' : 'crypto'} trade, as a CSV file`} onPress={() => nav.push({ name: 'taxExport' })} />}
         </Card>
       </Section>
 
-      {stocksSide ? realMoney ? <RealMoneySection n="05" status={realMoney} /> : null : <RealCryptoSection n="05" />}
+      {paper ? null : stocksSide ? realMoney ? <RealMoneySection n="05" status={realMoney} /> : null : <RealCryptoSection n="05" />}
+
+      <Section n={paper || (stocksSide && !realMoney) ? '05' : '06'} title="Paper account">
+        <Card padded>
+          <Text style={text.body}>
+            {paper
+              ? "You're in your paper account: practice trades at live prices. Your real accounts carry on as you left them."
+              : 'Practise with $10,000 of paper money at live prices. It has its own strategies, rules and limits, and never touches your real accounts.'}
+          </Text>
+          <Button
+            label={paper ? 'Back to real money' : 'Open your paper account'}
+            variant={paper ? 'primary' : 'secondary'}
+            onPress={() => void switchPaper(!paper)}
+            loading={switching}
+            style={styles.gap16}
+          />
+          {paper ? <Button label="Reset paper account" variant="secondary" onPress={() => setSheet('reset')} style={styles.gap8} /> : null}
+        </Card>
+      </Section>
 
       <ConfirmSheet
         visible={sheet === 'pause'}
@@ -131,6 +160,17 @@ export function AccountScreen() {
         body="This stops every automatic trade: strategies, rules and recurring buys. Trades waiting for your approval are cancelled, and the auto-trading permission is turned off. Nothing is sold: you keep what you hold, and it keeps rising and falling with prices. You can still trade by hand. Resume any time; then grant the permission again."
         confirmLabel="Pause everything"
         cancelLabel="Keep trading"
+        danger
+        busy={busy}
+        onConfirm={() => void confirm()}
+        onCancel={() => setSheet(null)}
+      />
+      <ConfirmSheet
+        visible={sheet === 'reset'}
+        title="Reset your paper account?"
+        body="It starts again with $10,000 of paper cash. Your paper crypto is gone, its strategies and recurring buys stop, its rules are removed, and trades waiting for your OK are cancelled. Activity keeps the old record. Paper stocks stay as they are, in your Alpaca paper account."
+        confirmLabel="Reset paper account"
+        cancelLabel="Keep it"
         danger
         busy={busy}
         onConfirm={() => void confirm()}

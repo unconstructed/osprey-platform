@@ -133,6 +133,12 @@ describe('the book header', () => {
     }
     expect(bookHeaders('own', '/bank')).toEqual({});
   });
+
+  it('sends the paper header on every request in the paper account, stocks included', () => {
+    for (const path of ['/me', '/trades', '/stocks/account', '/brokers/alpaca']) {
+      expect(bookHeaders('paper', path)).toEqual({ [BOOK_HEADER]: 'paper' });
+    }
+  });
 });
 
 describe('requests on the real book', () => {

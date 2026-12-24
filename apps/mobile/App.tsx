@@ -7,6 +7,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useServerNews } from './src/api/hooks';
+import { MONEY_BAR_HEIGHT } from './src/components/AppBar';
 import { OfflinePill, setPillHeight } from './src/components/StateView';
 import { barGlass, TabBar } from './src/components/TabBar';
 import { ToastProvider, useToast } from './src/components/Toast';
@@ -26,7 +27,7 @@ const WEB = Platform.OS === 'web';
 
 /**
  * The tabs (each keeps its own stack once opened) and the tab bar.
- * Over them: a scrim behind the status bar, and the offline / prices-late pill just under the app bar.
+ * Over them: a scrim behind the status bar, and the offline / prices-late pill just under the money bar.
  */
 function Shell() {
   const insets = useSafeAreaInsets();
@@ -58,9 +59,9 @@ function Shell() {
       ))}
       {/* Content scrolling under the status bar fades behind this. */}
       <View style={[styles.statusScrim, { height: insets.top }]} />
-      {/* Just under the app bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
+      {/* Just under the money bar. Each screen's PillRoom opens room for it there, so it never covers content. */}
       <View
-        style={[styles.pill, { top: insets.top + 8 + size.appBar }]}
+        style={[styles.pill, { top: insets.top + 8 + size.appBar + MONEY_BAR_HEIGHT + 8 }]}
         onLayout={(e) => {
           const { y, height } = e.nativeEvent.layout;
           setPillHeight(height);
@@ -94,10 +95,10 @@ function BootSkeleton() {
 }
 
 function Navigation() {
-  const { side } = useSession();
-  // Crypto and Stocks each start from their tabs' first screens: switching never keeps the other's screens open.
+  const { side, paper } = useSession();
+  // Crypto and Stocks, live and paper, each start from their tabs' first screens: switching never keeps the other's open.
   return (
-    <NavProvider key={side} roots={ROOTS}>
+    <NavProvider key={`${paper ? 'paper' : 'live'}:${side}`} roots={ROOTS}>
       <Shell />
     </NavProvider>
   );

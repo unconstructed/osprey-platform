@@ -19,6 +19,7 @@ const FLAT = [1, 1];
 
 export function BalanceDisplay({
   label,
+  paper = false,
   balanceUsd,
   period,
   status,
@@ -27,6 +28,8 @@ export function BalanceDisplay({
 }: {
   /** Whose money it is: "Your wallet". */
   label: string;
+  /** Paper money: a mustard light instead of the red one. */
+  paper?: boolean;
   /** Null while prices load. */
   balanceUsd: number | null;
   /** Null while the history loads. */
@@ -61,7 +64,7 @@ export function BalanceDisplay({
             <Label n="01" title="Balance" dark />
             <Hint id="balance" dark />
           </View>
-          <Meta dark led={<Led on tint={color.danger} />}>
+          <Meta dark led={<Led on tint={paper ? color.mustard : color.danger} />}>
             {label}
           </Meta>
         </View>

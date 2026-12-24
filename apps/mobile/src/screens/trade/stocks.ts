@@ -109,5 +109,11 @@ export const stocksAreOff = (error: { code: string } | undefined): boolean => er
 /** True until real money is on for stocks: there is no account to trade in yet, though prices and mixes still show. */
 export const needsRealMoney = (error: { code: string } | undefined): boolean => error?.code === 'real_money_needed';
 
-/** Nothing can be started or traded: stocks are off on this server, or real money isn't on yet. */
-export const stocksBlocked = (error: { code: string } | undefined): boolean => stocksAreOff(error) || needsRealMoney(error);
+/** In the paper account, true until an Alpaca paper account is connected. */
+export const needsPaperAccount = (error: { code: string } | undefined): boolean => error?.code === 'paper_account_needed';
+
+/** There is no stock account to trade in yet: StocksOff says the next step. */
+export const noStockAccount = (error: { code: string } | undefined): boolean => needsRealMoney(error) || needsPaperAccount(error);
+
+/** Nothing can be started or traded: stocks are off on this server, or there is no account to trade in yet. */
+export const stocksBlocked = (error: { code: string } | undefined): boolean => stocksAreOff(error) || noStockAccount(error);

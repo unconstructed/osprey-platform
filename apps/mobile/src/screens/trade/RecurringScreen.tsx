@@ -6,15 +6,16 @@ import * as api from '../../api/client';
 import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { PermissionWarning } from '../../components/PermissionWarning';
+import { MoneyNote } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
-import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, RealMoneyNote, Section, Skeleton } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Empty, Led, Loaded, ModeBadge, Section, Skeleton } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import { runState, runText } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { describeBuy, describeSchedule, localOffsetMinutes, RECURRING_COPY } from './schedule';
+import { describeBuy, describeSchedule, localOffsetMinutes, recurringCopy } from './schedule';
 
 /** What changing a recurring buy changes. */
 export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'];
@@ -23,7 +24,8 @@ export const RECURRING_CHANGES: ApiKey[] = ['recurring', 'activity', 'approvals'
 export function RecurringScreen() {
   const q = useApi('recurring', api.getRecurring);
   const permission = useApi('permission', api.getPermission);
-  const { me } = useSession();
+  const { me, paper } = useSession();
+  const copy = recurringCopy(paper);
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<RecurringBuy | null>(null);
@@ -65,7 +67,7 @@ export function RecurringScreen() {
               <Empty
                 icon="refresh"
                 title="No recurring buys yet"
-                body={RECURRING_COPY.empty}
+                body={copy.empty}
                 action={{ label: 'Set up a recurring buy', onPress: () => nav.push({ name: 'recurringEdit' }), variant: 'primary' }}
               />
             ) : (
@@ -91,7 +93,7 @@ export function RecurringScreen() {
         </Loaded>
       </Section>
 
-      <RealMoneyNote body={RECURRING_COPY.note} style={styles.gap16} />
+      <MoneyNote body={copy.note} style={styles.gap16} />
 
       <ConfirmSheet
         visible={deleting !== null}

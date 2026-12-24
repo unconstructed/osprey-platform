@@ -14,13 +14,13 @@ import { lockedReason } from './access';
 import { PriceChart } from './CoinChart';
 import { useStockOrder } from './StockOrderPanel';
 import { StocksOff } from './StocksPanel';
-import { heldValue, marketText, needsRealMoney, sharesText, stocksAreOff } from './stocks';
+import { heldValue, marketText, noStockAccount, sharesText, stocksAreOff } from './stocks';
 
 const QUOTE_POLL_MS = 15_000;
 
 /** One stock or fund: its price and chart, what you hold, and Buy / Sell in dollars (the action in the thumb zone). */
 export function StockScreen({ symbol, name }: { symbol: string; name: string }) {
-  const { me } = useSession();
+  const { me, paper } = useSession();
   const account = useStockAccount();
   const quote = useApi(`stockQuotes:${symbol}`, () => api.getStockQuotes([symbol]), { pollMs: QUOTE_POLL_MS });
   const q = quote.data?.[0];
@@ -41,7 +41,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
     void invalidate('stockQuotes', 'stockHistory');
   }, account.refreshing || quote.refreshing || profile.refreshing || guide.refreshing);
 
-  const blocked = needsRealMoney(account.error);
+  const blocked = noStockAccount(account.error);
   if (stocksAreOff(account.error)) {
     return (
       <ScreenFrame title={name}>
@@ -97,7 +97,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
           <Card padded>{order.form}</Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          Real money at real prices, in your own account at Alpaca.
+          {`${paper ? 'Paper' : 'Real'} money at real prices, in your own ${paper ? 'paper ' : ''}account at Alpaca.`}
         </Text>
       </Section>
         </>

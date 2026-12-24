@@ -2,7 +2,7 @@ import type { Rule } from '@osprey/shared';
 import { Text } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun } from '../../api/hooks';
+import { useApi, usePaper, useRun } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Empty, ErrorBox, Section } from '../../components/ui';
 import { useNav } from '../../nav/nav';
@@ -20,6 +20,7 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
   const templates = useApi('ruleTemplates', api.getRuleTemplates);
   const { run, busy } = useRun();
   const template = templates.data?.find((t) => t.template === id);
+  const money = usePaper() ? 'Paper money.' : 'Real money, swapped on Base.';
   const coins = [...useTradeCoins()]; // any coin we trade (customers have no risk level since 2026-12-05); real coins on real money
 
   const create = async ({ coins: picked, params, mode, name }: RuleValues) => {
@@ -51,8 +52,8 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
                 <Text style={text.body}>{template.summary}</Text>
                 <Text style={[text.fine, shared.gap8]}>
                   {template.buys
-                    ? `Rules buy with your free cash and sell only what they bought. Real money, swapped on Base.`
-                    : `It sells coins your free pool holds, whoever bought them there: you or a rule. Real money, swapped on Base.`}
+                    ? `Rules buy with your free cash and sell only what they bought. ${money}`
+                    : `It sells coins your free pool holds, whoever bought them there: you or a rule. ${money}`}
                 </Text>
               </Card>
             </Section>

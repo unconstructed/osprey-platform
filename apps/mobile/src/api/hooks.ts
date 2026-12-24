@@ -6,9 +6,8 @@ import { ApiError, currentBook, getAccount, getApprovals, getInbox, getRealCrypt
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
 // After a change, call run(fn, { invalidates }) from useRun(): it shows a failure as a toast.
-// Each answer belongs to a book (client.ts): the person's own and the real book's are kept under separate keys, each fetched in
-// its own book whenever it runs, and switching books (switchBook) forgets them all. So the two never
-// mix.
+// Each answer belongs to a book (client.ts): each book's are kept under their own keys, each fetched in its own book
+// whenever it runs, and switching books (switchBook) forgets them all. So real money and paper money never mix.
 
 /** What can be invalidated. A cache key is one of these, or one plus ':' and its parameters ('strategy:dip-buy-btc'). */
 export type ApiKey =
@@ -16,6 +15,7 @@ export type ApiKey =
   | 'account'
   | 'history'
   | 'activity'
+  | 'coins'
   | 'approvals'
   | 'strategies'
   | 'strategy'
@@ -67,8 +67,8 @@ const NOTHING: Snapshot = { data: undefined, error: undefined, fetching: false }
 const entries = new Map<string, Entry>();
 
 const baseOf = (key: string) => key.split(':', 1)[0];
-/** Where a book's answer is kept: the person's own under its key, the real book's under 'real|' + key. */
-const slotOf = (book: Book, key: CacheKey) => (book === 'own' ? key : `real|${key}`);
+/** Where a book's answer is kept: the person's own under its key, another book's under 'real|' or 'paper|' + key. */
+const slotOf = (book: Book, key: CacheKey) => (book === 'own' ? key : `${book}|${key}`);
 
 function entryFor(key: CacheKey, book: Book): Entry {
   const slot = slotOf(book, key);
@@ -169,6 +169,9 @@ export function useBook(): Book {
   return useSyncExternalStore(subscribeBook, currentBook);
 }
 
+/** True in the paper account. */
+export const usePaper = (): boolean => useBook() === 'paper';
+
 /**
  * Show another book: every answer is forgotten (a request still running is dropped when it ends) and the screens
  * fetch the new book's. `primed`: answers already fetched in the new book (the session's /me), shown at once.
@@ -245,10 +248,12 @@ export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { po
   };
 }
 
-/** The crypto account: your wallet on Base as Osprey's books have it, refreshed every 30 seconds. */
+/** The crypto account: your wallet on Base as Osprey's books have it (or your paper cash and coins), refreshed every
+ * 30 seconds. */
 export const useAccount = () => useApi('account', getAccount, { pollMs: POLL.account });
 /** Your Alpaca account (cash, holdings, market hours), refreshed every 30 seconds. Its error is 503 stocks_off while
- * the server has no Alpaca key, and 403 real_money_needed until real money for stocks is on (trade/stocks.ts). */
+ * the server has no Alpaca key, 403 real_money_needed until real money for stocks is on, and in the paper account 403
+ * paper_account_needed until an Alpaca paper account is connected (trade/stocks.ts). */
 export const useStockAccount = () => useApi('stocks', getStockAccount, { pollMs: POLL.account });
 /** The stocks quiz, the five levels for stocks and the three access tiers. Fetched once: they don't change. */
 export const useStockLevels = () => useApi('stockLevels', getStockLevels);

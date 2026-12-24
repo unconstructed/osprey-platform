@@ -111,7 +111,7 @@ export const HINTS = {
   // Trade
   coins: {
     title: 'Coins',
-    body: 'Tap a coin to buy or sell it at the live price, and to see its price chart. The network fee is paid in ETH; Osprey takes no fee.',
+    body: 'Tap a coin to buy or sell it at the live price, and to see its price chart.',
   },
   recurring: {
     title: 'Recurring buys',

@@ -12,17 +12,16 @@ import { closeSignIn, connectWithSignIn, openSignInWindow, type SignInOutcome } 
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { marketText, needsRealMoney, stocksAreOff } from '../trade/stocks';
+import { marketText, noStockAccount, stocksAreOff } from '../trade/stocks';
 
 // Account's stock broker: your own real-money Alpaca account, connected with Alpaca's sign-in; Real money in Account
-// turns it on. A test server (DEV_TOOLS=1) also offers a paper account, only to try Alpaca's sign-in while Alpaca has
-// not approved the app for live accounts yet: nothing in the app trades with it.
+// turns it on. In the paper account: your own Alpaca paper account, connected the same way.
 
 /** While this screen is open, check every few seconds: the sign-in finishes in another tab or app. */
 const STATUS_POLL_MS = 5_000;
 
 export function BrokerScreen() {
-  const { me } = useSession();
+  const { paper } = useSession();
   const account = useStockAccount();
   const status = useApi('broker', api.getBrokerStatus, { pollMs: STATUS_POLL_MS });
   const { run, busy } = useRun();
@@ -31,7 +30,7 @@ export function BrokerScreen() {
   const [outcome, setOutcome] = useState<SignInOutcome | null>(null);
   const [liveOutcome, setLiveOutcome] = useState<SignInOutcome | null>(null);
   const off = stocksAreOff(account.error);
-  const waitingForReal = needsRealMoney(account.error);
+  const waiting = noStockAccount(account.error);
   const a = account.data;
   const s = status.data;
   // Connected or disconnected elsewhere: the account shown, and its stock mixes and rules, must follow (the status
@@ -84,16 +83,18 @@ export function BrokerScreen() {
       <Section
         n="01"
         title="Alpaca"
-        meta={isReal(a?.owner) ? <RealMoneyBadge /> : <Meta led={<Led on={!!a} tint={color.ink} />}>{off ? 'Not switched on' : waitingForReal ? 'Real money is off' : 'Checking'}</Meta>}
+        meta={isReal(a?.owner) ? <RealMoneyBadge /> : <Meta led={<Led on={!!a} tint={color.ink} />}>{off ? 'Not switched on' : waiting ? (paper ? 'Not connected' : 'Real money is off') : a ? 'Paper' : 'Checking'}</Meta>}
       >
         {off ? (
           <Card padded>
             <Text style={text.body}>Stock trading starts once this server is connected to Alpaca.</Text>
           </Card>
-        ) : waitingForReal ? (
+        ) : waiting ? (
           <Card padded>
             <Text style={text.body}>
-              {s?.live.available
+              {paper
+                ? 'Connect your own Alpaca paper account below to trade paper stocks.'
+                : s?.live.available
                 ? s.live.connected
                   ? 'Your account is connected. Turn on real money in Account to trade with it.'
                   : 'Connect your real-money Alpaca account below, then turn on real money in Account.'
@@ -113,11 +114,11 @@ export function BrokerScreen() {
           </Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          Alpaca keeps the record of your cash, holdings and orders. Osprey trades within the caps under Real money in Account.
+          {`Alpaca keeps the record of your cash, holdings and orders.${paper ? '' : ' Osprey trades within the caps under Real money in Account.'}`}
         </Text>
       </Section>
 
-      {off || !s?.live.available ? null : (
+      {off || paper || !s?.live.available ? null : (
         <Section
           n="02"
           title="Your real-money account"
@@ -138,26 +139,21 @@ export function BrokerScreen() {
         </Section>
       )}
 
-      {off || !me.devTools ? null : (
-        <Section n="03" title="Paper account (testing)" meta={s ? <Meta led={<Led on={s.connected} tint={color.accent} />}>{s.connected ? 'Connected' : 'Not connected'}</Meta> : undefined}>
+      {off || !paper ? null : (
+        <Section n="02" title="Your paper account" meta={s ? <Meta led={<Led on={s.connected} tint={color.mustard} still />}>{s.connected ? 'Connected' : 'Not connected'}</Meta> : undefined}>
           {!s ? (
             status.error ? <ErrorBox error={status.error} onRetry={() => void status.refresh()} retrying={status.refreshing} /> : <RowsSkeleton label="Checking" rows={1} />
-          ) : !s.available ? (
-            <Card padded>
-              <Text style={text.body}>Alpaca&apos;s sign-in isn&apos;t set up on this server yet.</Text>
-            </Card>
-          ) : s.connected ? (
-            <Card padded>
-              <Text style={text.body}>{PAPER_ACCOUNT_WORDS.connected}</Text>
-              <Button label="Disconnect" variant="secondary" onPress={() => setConfirm('paper')} style={styles.gap16} />
-            </Card>
           ) : (
             <Card padded>
-              <Text style={text.body}>
-                Tries Alpaca&apos;s sign-in with a paper account, until Alpaca approves Osprey for real-money accounts. Nothing in the app trades with it.
-              </Text>
-              <Button label="Connect a paper account" variant="secondary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
-              <SignInNotice outcome={outcome} onContinue={continueToAlpaca} onRetry={() => void connect()} busy={busy} />
+              <Text style={text.body}>{!s.available ? "Alpaca's sign-in isn't set up on this server yet." : s.connected ? PAPER_ACCOUNT_WORDS.connected : PAPER_ACCOUNT_WORDS.connect}</Text>
+              {!s.available ? null : s.connected ? (
+                <Button label="Disconnect" variant="secondary" onPress={() => setConfirm('paper')} style={styles.gap16} />
+              ) : (
+                <>
+                  <Button label="Connect with Alpaca" variant="primary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
+                  <SignInNotice outcome={outcome} onContinue={continueToAlpaca} onRetry={() => void connect()} busy={busy} />
+                </>
+              )}
             </Card>
           )}
         </Section>

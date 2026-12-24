@@ -107,19 +107,22 @@ export function realCapProblem(o: { side: Side; usd: number | null; status: Real
 }
 
 /** Where a stock run's shares stay. */
-export const accountWords = (owner: StockOwner | null | undefined): string => (isReal(owner) ? 'your real-money account' : 'your old paper account');
+export const accountWords = (owner: StockOwner | null | undefined): string => (isReal(owner) ? 'your real-money account' : 'your paper account');
 
 /** A stock form's account words before the stock account has loaded (or when it can't be read). */
 export function formWords(o: { owner: StockOwner | undefined; ownerName: string | undefined; failed: boolean }): { name: string; money: string; account: string } {
-  if (o.owner !== undefined) return { name: o.ownerName ?? 'Your Alpaca account', money: isReal(o.owner) ? 'Real money, real prices.' : '', account: accountWords(o.owner) };
+  if (o.owner !== undefined) return { name: o.ownerName ?? 'Your Alpaca account', money: isReal(o.owner) ? 'Real money, real prices.' : 'Paper money, real prices.', account: accountWords(o.owner) };
   return { name: o.failed ? "Can't check where it runs right now." : 'Checking where it runs…', money: '', account: 'your stock account' };
 }
 
-/** The Stock broker screen's words about a paper account (a test server's only: the app has no pretend money). */
+/** The Stock broker screen's words about your own Alpaca paper account, in the paper account. */
 export const PAPER_ACCOUNT_WORDS = {
-  connected: 'For testing Alpaca’s sign-in only: nothing in the app trades with it. Osprey never sees your Alpaca password.',
+  connect:
+    'Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Alpaca’s own page opens over the app: sign in there and pick your paper account.',
+  connected: 'Your paper stock orders go to your own Alpaca paper account. Osprey never sees your Alpaca password, and the app never holds the access.',
   disconnected: 'Disconnected. Nothing was sold.',
-  disconnectBody: 'Osprey forgets its access to your paper account. Nothing there is sold or moved.',
+  disconnectBody:
+    'Your paper stock mixes and rules stop, and Osprey forgets its access to your Alpaca paper account. Nothing there is sold or moved. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
 };
 
 /** The Stock broker screen's words about your own real-money (live) Alpaca account, for invited customers. */
@@ -135,7 +138,8 @@ export const LIVE_ACCOUNT_WORDS = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// The two sides of the app: Crypto (the owner's wallet on Base, for now) and Stocks (your own Alpaca account).
+// The two sides of the app: Crypto (the owner's wallet on Base, for now) and Stocks (your own Alpaca account). The
+// paper account has both sides for everyone.
 
 export const SIDES = [
   { value: 'crypto', label: 'Crypto' },
@@ -144,6 +148,10 @@ export const SIDES = [
 
 /** Where the money on a side is, in the bar at the top. */
 export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your Alpaca account');
+
+/** The paper account's bar. */
+export const PAPER_BAR = 'Paper money';
+export const paperBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'practice crypto at live prices' : 'your Alpaca paper account');
 
 /** What waits for you on the crypto side while Stocks shows, or null when nothing does: "2 unread, 1 to approve". */
 export function realWaitingText(w: { unread: number; approvals: number } | undefined): string | null {
@@ -296,12 +304,22 @@ export function onTheWayText(swaps: readonly Pick<RealSwap, 'coin' | 'side' | 'u
   return `On its way: ${mine.map((s) => `${s.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(s.usd)} of ${s.coin}, ${s.status === 'queued' ? 'waiting its turn' : 'sending'}`).join('; ')}.`;
 }
 
-/** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. The network
- * fee was paid in ETH apart from the swap, so the cash moved by exactly the fill's amount. */
-export function fillCash(f: { side: Side; usd: number }): { feeLabel: string; label: string; usd: number; note: string } {
+/** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. Real money: the
+ * network fee was paid in ETH apart from the swap, so the cash moved by exactly the fill's amount. Paper: the 0.3% fee
+ * is inside what was spent, or comes out of the sale. */
+export function fillCash(f: { side: Side; usd: number; fee: number }, paper = false): { feeLabel: string; label: string; usd: number; note: string } {
+  const buy = f.side === 'buy';
+  if (paper) {
+    return {
+      feeLabel: 'Fee',
+      label: buy ? 'Spent' : 'Cash received',
+      usd: buy ? f.usd : f.usd - f.fee,
+      note: `${buy ? 'The fee is included in what you spent.' : 'The fee comes out of what it sold for.'} It is 0.3%, standing in for a real swap's costs.`,
+    };
+  }
   return {
     feeLabel: 'Network fee (paid in ETH)',
-    label: f.side === 'buy' ? 'Spent' : 'Cash received',
+    label: buy ? 'Spent' : 'Cash received',
     usd: f.usd,
     note: 'The network fee was paid in ETH from your wallet, apart from this amount. No Osprey fee.',
   };

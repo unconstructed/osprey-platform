@@ -5,6 +5,7 @@ import type {
   Approval,
   ApprovalResult,
   BrokerStatus,
+  Coins,
   Health,
   HistoryPoint,
   InboxMessage,
@@ -135,9 +136,10 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
 // Which book: 'own' is the person's own login, whose stocks live in their own Alpaca account; 'real' is the owner's
 // real money for crypto (the Crypto side, the owner only), which the server keeps as its own book (realcrypto/gate.py)
 // behind the X-Osprey-Book: real header. The header goes only to the routes the server allows on it
-// (main.REAL_ROUTES). Stocks never get it. Anything else is refused here, before it is sent.
+// (main.REAL_ROUTES). Stocks never get it. Anything else is refused here, before it is sent. 'paper' is the person's
+// paper account (pretend.py), a separate account on the server for crypto and stocks alike: every request carries it.
 
-export type Book = 'own' | 'real';
+export type Book = 'own' | 'real' | 'paper';
 export const BOOK_HEADER = 'X-Osprey-Book';
 /** The first path segment of every route the real book may use (services/api main.REAL_ROUTES). */
 export const REAL_PATHS: ReadonlySet<string> = new Set([
@@ -151,6 +153,7 @@ export const NOT_ON_REAL_MONEY = "That isn't part of crypto.";
 /** The book's headers for `path` (as passed to request, '/account?x=1'). Throws for a route the real book can't use. */
 export function bookHeaders(book: Book, path: string): Record<string, string> {
   if (book === 'own') return {};
+  if (book === 'paper') return { [BOOK_HEADER]: 'paper' };
   const first = path.replace(/^\/+/, '').split(/[/?]/, 1)[0];
   if (REAL_PATHS.has(first)) return { [BOOK_HEADER]: 'real' };
   if (OWN_ACCOUNT_PATHS.has(first)) return {};
@@ -288,6 +291,10 @@ export const resumeTrading = () => request<Me>('POST', '/me/resume');
 export const getRiskLevels = () => request<RiskLevel[]>('GET', '/risk-levels');
 export const getPrices = () => request<Prices>('GET', '/prices');
 
+/** The coins the paper account trades: every coin Coinbase prices in US dollars, featured first, with names. */
+export const getCoins = () => request<Coins>('GET', '/coins');
+/** Starts the paper account again: 10,000 USD of paper cash, nothing held or running. */
+export const resetAccount = () => request<Account>('POST', '/account/reset');
 export const getAccount = () => request<Account>('GET', '/account');
 export const getAccountHistory = (range: HistoryRange) => request<HistoryPoint[]>('GET', `/account/history${q({ range })}`);
 /** A coin's closing prices over a day, week, month or year (Coinbase's, kept by the server a while). */
@@ -441,6 +448,7 @@ export async function getTaxExportCsv(): Promise<string> {
   return res.text();
 }
 /** The real book's file (headed "Real money on Base mainnet"). */
+export const PAPER_TAX_EXPORT_FILENAME = 'osprey-paper-trades.csv';
 export const REAL_TAX_EXPORT_FILENAME = 'osprey-real-trades.csv';
 
 

@@ -17,8 +17,7 @@ import { usePullToRefresh } from '../../hooks/refresh';
 import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { anyNeedsPermission, runState } from '../../lib/runState';
 import { useNav } from '../../nav/nav';
-import { useRealTradeCoins } from '../../state/coins';
-import { useSession } from '../../state/session';
+import { useSession, useTradeCoins } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
@@ -35,9 +34,9 @@ const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', a
  * stocks side shows StockStrategiesPanel instead: your stock level from the quiz and the stock mixes.
  */
 export function StrategiesScreen() {
-  const { me, refreshMe, side } = useSession();
+  const { me, refreshMe, side, paper } = useSession();
   const stocks = side === 'stocks';
-  const realCoins = useRealTradeCoins(!stocks);
+  const tradable = useTradeCoins();
   const nav = useNav();
   const levels = useApi(stocks ? null : 'riskLevels', api.getRiskLevels);
   const strategies = useApi(stocks ? null : 'strategies', api.getStrategies);
@@ -106,7 +105,7 @@ export function StrategiesScreen() {
               <Card padded>
                 <Text style={text.name}>Nothing running yet</Text>
                 <Text style={[text.body, shared.gap4]}>
-                  Pick a strategy below to run it with real money. You choose how much and how it trades.
+                  Pick a strategy below to run it with {paper ? 'paper' : 'real'} money. You choose how much and how it trades.
                 </Text>
               </Card>
             ) : (
@@ -144,8 +143,8 @@ export function StrategiesScreen() {
         <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={styles.filter} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
-            // Only strategies whose coins are all real coins can run.
-            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && s.coins.every((c) => realCoins.includes(c)));
+            // Only strategies whose coins all trade here can run.
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && s.coins.every((c) => tradable.includes(c)));
             if (!shown.length) {
               return filter === 'all' ? (
                 <Empty title="No strategies yet" body="Strategies show up here once the lab offers them." />

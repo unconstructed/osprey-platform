@@ -65,6 +65,7 @@ describe('who sees real money', () => {
     expect(isReal('osprey')).toBe(false);
     expect(isReal(undefined)).toBe(false);
     expect(accountWords('real')).toBe('your real-money account');
+    expect(accountWords('own')).toBe('your paper account');
   });
 });
 
@@ -243,10 +244,13 @@ describe('real money: what the review fixed', () => {
   });
 
   it('shows the cash a real fill moved, the network fee apart, and never the 0.3% fee', () => {
-    const sell = fillCash({ side: 'sell', usd: 100 });
+    const sell = fillCash({ side: 'sell', usd: 100, fee: 0.3 });
     expect(sell).toMatchObject({ label: 'Cash received', usd: 100, feeLabel: 'Network fee (paid in ETH)' });
     expect(sell.note).not.toMatch(/0\.3%|comes out of|pretend/i);
-    expect(fillCash({ side: 'buy', usd: 50 }).usd).toBe(50);
+    expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }).usd).toBe(50);
+    // Paper: the 0.3% fee is inside what was spent, and comes out of a sale.
+    expect(fillCash({ side: 'sell', usd: 100, fee: 0.3 }, true)).toMatchObject({ feeLabel: 'Fee', usd: 99.7 });
+    expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }, true).usd).toBe(50);
   });
 
   it('keeps the key of a Review whose answer was lost, for the same trade only', () => {

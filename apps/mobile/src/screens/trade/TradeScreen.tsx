@@ -7,9 +7,10 @@ import * as api from '../../api/client';
 import { invalidate, useAccount, useApi, useStockAccount, type ApiQuery } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
 import { Hint } from '../../components/Hint';
+import { MoneyBadge } from '../../components/Money';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Card, CoinMark, Empty, Loaded, Meta, MoneyText, RealMoneyBadge, Row, Section, Tap } from '../../components/ui';
+import { Appear, Card, CoinMark, Empty, Loaded, Meta, MoneyText, Row, Section, Tap } from '../../components/ui';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatPrice, formatQty, formatUsd } from '../../lib/format';
@@ -23,7 +24,8 @@ import { StocksPanel } from './StocksPanel';
 import { freeQty } from './tradeMath';
 
 // Crypto: buy and sell the coins that trade on Base, each on its own page with Review (RealOrderPanel), the ways to
-// trade on a schedule, and your wallet. Stocks: StocksPanel.
+// trade on a schedule, and your wallet. In the paper account: every coin Coinbase prices, with paper money (OrderPanel).
+// Stocks: StocksPanel.
 
 export function TradeScreen() {
   return useSession().side === 'stocks' ? <StocksTrade /> : <CryptoTrade />;
@@ -40,6 +42,7 @@ function StocksTrade() {
 }
 
 function CryptoTrade() {
+  const { paper } = useSession();
   const account = useAccount();
   const recurring = useApi('recurring', api.getRecurring);
   const tradeCoins = useTradeCoins();
@@ -65,7 +68,7 @@ function CryptoTrade() {
 
   return (
     <ScreenFrame title="Trade" refresh={refresh}>
-      <Section n="01" title="Your money on Base" meta={<RealMoneyBadge />}>
+      <Section n="01" title={paper ? 'Your paper money' : 'Your money on Base'} meta={<MoneyBadge />}>
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(acc) => <MoneyCard account={acc} quotes={quotes} onOpenCoin={openCoin} />}
         </Loaded>
@@ -117,7 +120,9 @@ function CryptoTrade() {
           ) : null}
         </View>
         <Text style={[text.fine, styles.gap8]}>
-          {"Live prices from Coinbase. Osprey trades the coins listed here, each as its token on Base (BTC as cbBTC, ETH as WETH): swaps through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."}
+          {paper
+            ? 'Live prices from Coinbase. A paper trade fills at the live price with a 0.3% fee, standing in for a real swap’s costs.'
+            : "Live prices from Coinbase. Osprey trades the coins listed here, each as its token on Base (BTC as cbBTC, ETH as WETH): swaps through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."}
         </Text>
       </Section>
 
@@ -125,12 +130,14 @@ function CryptoTrade() {
         <ScheduleRows recurring={recurring} />
       </Section>
 
+      {paper ? null : (
       <Section n="04" title="Cash" meta={<Meta>USDC on Base</Meta>}>
         <Card style={styles.clip}>
           <Row first label="Add cash" detail="Send USDC on Base to your wallet's address" onPress={() => nav.push({ name: 'realWallet' })} />
           <Row label="Send USDC out" detail="From your wallet, signed by you in Privy" onPress={() => nav.push({ name: 'realWallet' })} />
         </Card>
       </Section>
+      )}
     </ScreenFrame>
   );
 }

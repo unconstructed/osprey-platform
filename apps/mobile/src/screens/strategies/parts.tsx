@@ -4,6 +4,7 @@ import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 
 import { coinName } from '../../state/coins';
 import { Field } from '../../components/Field';
+import { usePaper } from '../../api/hooks';
 import { Card, Choice, Choices, Row, Tap } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
@@ -606,11 +607,12 @@ export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?:
 
 /** A pool's cash and coins, valued at the latest prices. */
 export function PoolRows({ pool }: { pool: Pool }) {
+  const paper = usePaper();
   const { quotes } = usePrices();
   const coins = (Object.entries(pool.qty) as [TradeCoin, number][]).filter(([, q]) => q > 0);
   return (
     <Card>
-      <Row first label="Cash" detail="USDC, in your wallet on Base" value={formatUsd(pool.cash)} />
+      <Row first label="Cash" detail={paper ? 'USDC, paper money' : 'USDC, in your wallet on Base'} value={formatUsd(pool.cash)} />
       {coins.map(([coin, q]) => {
         const price = quotes[coin]?.price;
         return (
@@ -628,6 +630,7 @@ export function PoolRows({ pool }: { pool: Pool }) {
 
 /** Trades from the activity list, newest first, each with its why. */
 export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]; empty: string }) {
+  const paper = usePaper();
   if (!entries.length) {
     return (
       <Card padded>
@@ -642,7 +645,7 @@ export function FillRows({ entries, empty }: { entries: readonly ActivityEntry[]
           key={e.id}
           first={i === 0}
           label={e.title}
-          detail={[e.why, e.fill ? `${formatWhen(e.at)} · Swapped on Base` : formatWhen(e.at)].filter(Boolean).join('\n')}
+          detail={[e.why, e.fill ? `${formatWhen(e.at)} · ${paper ? 'Paper trade' : 'Swapped on Base'}` : formatWhen(e.at)].filter(Boolean).join('\n')}
           value={e.fill ? formatUsd(e.fill.usd) : e.amountUsd !== null ? formatUsd(e.amountUsd) : undefined}
         />
       ))}

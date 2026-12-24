@@ -3,26 +3,29 @@ import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRealMoney, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { useApi, usePaper, useRealMoney, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { SearchField } from '../../components/Field';
 import { Card, Empty, ErrorBox, Led, Loaded, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatPrice, formatSignedUsd, formatUsd } from '../../lib/format';
 import { isReal, realMoneyFor } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
+import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
 import { recurringDetail } from './stockSchedule';
-import { marketText, needsRealMoney, sharesText, stocksAreOff, stocksBlocked } from './stocks';
+import { marketText, needsPaperAccount, noStockAccount, sharesText, stocksAreOff, stocksBlocked } from './stocks';
 
 // The Trade tab's Stocks side: the market's hours, the stock account's cash and holdings, and search (funds, then
 // stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
 // stock opens its own page, with Buy and Sell. The account is your own real-money one at Alpaca; until it is
-// connected and turned on, StocksOff says what to do next and prices still show.
+// connected and turned on, StocksOff says what to do next and prices still show. In the paper account it is your own
+// Alpaca paper account, which only has to be connected.
 
 export function StocksPanel() {
   const account = useStockAccount();
+  const paper = usePaper();
   const searchId = useId();
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
@@ -41,7 +44,7 @@ export function StocksPanel() {
         title="Stock money"
         meta={market ? <Meta led={<Led on={market.isOpen} tint={market.isOpen ? color.accent : color.ink2} still />}>{market.isOpen ? 'Market open' : 'Market closed'}</Meta> : undefined}
       >
-        {needsRealMoney(account.error) ? (
+        {noStockAccount(account.error) ? (
           <StocksOff />
         ) : (
           <Loaded q={account} skeleton={<MoneySkeleton />}>
@@ -64,7 +67,7 @@ export function StocksPanel() {
           </Loaded>
         </View>
         <Text style={[text.fine, styles.gap8]}>
-          Prices from Alpaca (IEX feed). Orders are market orders in dollars, with real money in your Alpaca account, within the caps in Account. No commission.
+          {`Prices from Alpaca (IEX feed). Orders are market orders in dollars, ${paper ? 'with paper money in your Alpaca paper account' : 'with real money in your Alpaca account, within the caps in Account'}. No commission.`}
         </Text>
       </Section>
 
@@ -77,12 +80,23 @@ export function StocksPanel() {
   );
 }
 
-/** Shown where your stock account would be: the next step to real money for stocks, or that this server has none. */
+/** Shown where your stock account would be: the next step to one (real money, or paper in the paper account), or that
+ * this server has none. */
 export function StocksOff() {
   const nav = useNav();
+  const { setPaper } = useSession();
   const account = useStockAccount();
   const realMoney = useRealMoney();
-  if (!needsRealMoney(account.error)) {
+  if (needsPaperAccount(account.error)) {
+    return (
+      <Empty
+        title="Connect an Alpaca paper account"
+        body="Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Paper crypto needs nothing: it's ready now."
+        action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+      />
+    );
+  }
+  if (stocksAreOff(account.error)) {
     return <Empty title="Stocks aren't switched on yet" body="Stock trading starts once this server is connected to Alpaca." />;
   }
   if (!realMoney.data) {
@@ -94,7 +108,7 @@ export function StocksOff() {
   }
   const status = realMoneyFor(realMoney.data);
   if (!status) {
-    return <Empty title="Stock trading isn't open for you yet" body="Prices and mixes show here meanwhile. You can trade once real money is switched on for your login." />;
+    return <Empty title="Stock trading isn't open for you yet" body="You can trade once real money is switched on for your login. Until then, practise in your paper account." action={{ label: 'Open your paper account', onPress: () => void setPaper(true), variant: 'primary' }} />;
   }
   return status.account ? (
     <Empty

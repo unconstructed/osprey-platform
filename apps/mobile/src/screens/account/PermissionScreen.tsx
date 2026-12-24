@@ -5,8 +5,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useRealCrypto, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
+import { MoneyBadge } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, RealMoneyBadge, Row, Section } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, Row, Section } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
 import { useRealTradeCoins } from '../../state/coins';
@@ -35,6 +36,7 @@ import { SavedBar, useSavedFlash } from '../../components/SavedBar';
 // A grant also lets strategies it had stopped catch up at once: their trades, approvals and money change too.
 const CHANGES: ApiKey[] = ['permission', 'activity', 'inbox', 'subscriptions', 'account', 'approvals'];
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
+const PAPER_PERMISSION = 'Trades run while you are away. Each one goes to Activity and your inbox.';
 const STOCKS_PERMISSION =
   'Covers your stock mixes, rules and recurring buys. Orders only: Osprey never moves money out of your Alpaca account.';
 
@@ -59,8 +61,10 @@ export function PermissionScreen() {
 }
 
 function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>; p: Permission; granted: boolean; onGranted: () => void }) {
-  const { me, side } = useSession();
-  // Crypto: Osprey's key on your wallet, within the server's caps. Stocks: orders in your Alpaca account.
+  const { me, side, paper } = useSession();
+  // Crypto: Osprey's key on your wallet, within the server's caps. Stocks: orders in your Alpaca account. The paper
+  // account has one permission for both its sides.
+  if (paper) return <Body q={q} p={p} granted={granted} onGranted={onGranted} me={me} paper />;
   return side === 'crypto' ? <CryptoPermissionBody q={q} p={p} granted={granted} onGranted={onGranted} /> : <Body q={q} p={p} granted={granted} onGranted={onGranted} me={me} />;
 }
 
@@ -78,6 +82,7 @@ function Body({
   me,
   onCrypto = false,
   crypto = null,
+  paper = false,
 }: {
   q: ApiQuery<Permission>;
   p: Permission;
@@ -86,6 +91,7 @@ function Body({
   me: Me;
   onCrypto?: boolean;
   crypto?: RealCrypto | null;
+  paper?: boolean;
 }) {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'grant' | 'revoke' | null>(null);
@@ -148,7 +154,7 @@ function Body({
               <Text style={[text.heading, styles.grow]}>
                 {active ? 'Auto-trade can trade for you' : 'Auto-trade is waiting for your yes'}
               </Text>
-              <RealMoneyBadge />
+              <MoneyBadge />
             </View>
             <Text style={[text.body, styles.gap8]}>
               {active
@@ -177,7 +183,13 @@ function Body({
       <Section n="02" title={active ? 'Grant again' : 'Grant it'}>
         <Card padded>
           <Text style={text.name}>What it allows</Text>
-          {onCrypto ? (
+          {paper ? (
+            <>
+              <Bullet>Paper trades only, in crypto and stocks, for your strategies, rules and recurring buys.</Bullet>
+              <Bullet>Any amount, unless you set caps below.</Bullet>
+              <Bullet>It never covers real money: that has its own permission.</Bullet>
+            </>
+          ) : onCrypto ? (
             <>
               <Bullet>{`Swaps only, on Base, in these coins: ${listCoins(coins)}.`}</Bullet>
               <Bullet>{crypto ? realPermissionCaps(crypto) : 'Within the server’s caps, or less if you set caps below.'}</Bullet>
@@ -231,7 +243,7 @@ function Body({
             </Text>
           ) : null}
           <Text style={[text.fine, styles.gap16]}>
-            {onCrypto ? 'Trades run while you are away. Each one goes to Activity and your inbox, with its network fee.' : STOCKS_PERMISSION}
+            {onCrypto ? 'Trades run while you are away. Each one goes to Activity and your inbox, with its network fee.' : paper ? PAPER_PERMISSION : STOCKS_PERMISSION}
           </Text>
         </Card>
       </Section>
@@ -240,7 +252,9 @@ function Body({
         visible={sheet === 'grant'}
         title={active ? 'Grant it again?' : 'Allow auto-trading?'}
         body={
-          onCrypto
+          paper
+            ? `Paper money: Osprey may trade for you in your paper account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days.`
+            : onCrypto
             ? `Real money: Osprey's key may swap ${listCoins(coins)} for you on Base, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within the server's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
             : `Real money: Osprey may send stock orders for you in your Alpaca account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within your real-money caps, for 90 days. ${STOCKS_PERMISSION}`
         }

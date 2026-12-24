@@ -1,6 +1,6 @@
 import type { StockAccount } from '@osprey/shared';
 
-import { freeShares, heldValue, marketText, needsRealMoney, nyTime, orderStatus, sharesText, stockOrderProblem, stocksAreOff, stocksBlocked, whenItFills } from '../stocks';
+import { freeShares, heldValue, marketText, needsPaperAccount, needsRealMoney, noStockAccount, nyTime, orderStatus, sharesText, stockOrderProblem, stocksAreOff, stocksBlocked, whenItFills } from '../stocks';
 
 const account: StockAccount = {
   broker: 'Alpaca',
@@ -54,6 +54,9 @@ describe('balances and orders', () => {
     expect([needsRealMoney({ code: 'real_money_needed' }), stocksBlocked({ code: 'real_money_needed' }), stocksAreOff({ code: 'real_money_needed' })]).toEqual([true, true, false]);
     expect([needsRealMoney({ code: 'stocks_off' }), stocksBlocked({ code: 'stocks_off' })]).toEqual([false, true]);
     expect(stocksBlocked(undefined)).toBe(false);
+    // The paper account, before an Alpaca paper account is connected.
+    const paper = { code: 'paper_account_needed' };
+    expect([needsPaperAccount(paper), needsRealMoney(paper), noStockAccount(paper), stocksBlocked(paper)]).toEqual([true, false, true, true]);
   });
   it('counts only the free shares, and says how many are in stock mixes', () => {
     const mixed: StockAccount = {

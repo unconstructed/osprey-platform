@@ -117,6 +117,8 @@ describe('getting started on Home', () => {
     expect(steps.map((s) => s.done)).toEqual([true, false, false]);
     expect(steps[0]).toMatchObject({ title: 'Your wallet on Base', detail: '$10,000.00 of real money, in your own wallet' });
     expect(startSteps(null, null)[0].detail).toBe('Real money, in your own wallet');
+    expect(startSteps(10_000, null, true)[0]).toMatchObject({ title: 'Your paper account', detail: '$10,000.00 of paper money, at live prices' });
+    expect(startSteps(null, null, true)[0].detail).toBe('Paper money, at live prices');
   });
 
   it('ticks the loss-limit step once a daily limit is set, and says what it does', () => {

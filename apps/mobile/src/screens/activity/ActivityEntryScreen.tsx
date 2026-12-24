@@ -4,7 +4,7 @@ import Svg, { Line } from 'react-native-svg';
 
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
-import { useApi } from '../../api/hooks';
+import { useApi, usePaper } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Card, Empty, Led, Loaded, Meta, Section, Skeleton } from '../../components/ui';
 import { formatPrice, formatUsd, formatWhen, zoneName } from '../../lib/format';
@@ -133,8 +133,8 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
   const subs = useApi(inSleeve ? 'subscriptions' : null, api.getSubscriptions);
   const strategies = useApi(inSleeve ? 'strategies' : null, api.getStrategies);
   const buy = fill.side === 'buy';
-  // A swap on Base, its fee the network fee it paid.
-  const cash = fillCash(fill);
+  const paper = usePaper();
+  const cash = fillCash(fill, paper);
   const figures: ReadoutLine[] = [
     { label: 'Coin', value: `${coinName(fill.coin)} (${fill.coin})` },
     { label: 'Side', value: buy ? 'Bought' : 'Sold' },
@@ -150,7 +150,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
     { label: 'Ref', value: ref(entryId) },
   ];
   return (
-    <Section n="02" title="Fill" meta={<Meta led={<Led on />}>On Base</Meta>}>
+    <Section n="02" title="Fill" meta={<Meta led={<Led on={!paper} />}>{paper ? 'Paper' : 'On Base'}</Meta>}>
       <Card>
         <View style={styles.pad}>
           <Readout lines={figures} />
@@ -163,7 +163,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
         <Perforation />
         <View style={styles.pad}>
           <Text style={text.fine}>
-            A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.
+            {paper ? 'A paper trade at the live Coinbase price. No real money moved.' : 'A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.'}
           </Text>
         </View>
       </Card>

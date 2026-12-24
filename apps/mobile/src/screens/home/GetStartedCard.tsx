@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
+import { usePaper } from '../../api/hooks';
 import { ProgressRing, SuccessMark } from '../../components/Celebrate';
 import { Icon } from '../../components/Icon';
 import { Button, Card, FoldAway, Row, Tap } from '../../components/ui';
@@ -22,7 +23,7 @@ export function startMeta(steps: readonly StartStep[]): string {
 export function GetStartedCard({ valueUsd, dailyLossLimitPct }: { valueUsd: number | null; dailyLossLimitPct: number | null }) {
   const { push } = useNav();
   const { cardPad } = useLayout();
-  const steps = startSteps(valueUsd, dailyLossLimitPct);
+  const steps = startSteps(valueUsd, dailyLossLimitPct, usePaper());
   const done = steps.filter((s) => s.done).length;
   return (
     <Card style={styles.clip}>

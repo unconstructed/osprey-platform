@@ -1322,7 +1322,7 @@ function Tag({ label, tint, lit = true, accessibilityLabel }: { label: string; t
   );
 }
 
-/** Marks what isn't the real thing, like a paper account on a test server. Mustard light, ink words. */
+/** Marks what isn't the real thing: "Paper". Mustard light, ink words. */
 export function PlaceholderBadge({ label }: { label: string }) {
   return <Tag label={label} tint={color.mustard} accessibilityLabel={label} />;
 }

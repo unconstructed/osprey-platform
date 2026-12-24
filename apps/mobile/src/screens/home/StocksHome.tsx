@@ -4,8 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { useStockAccount, useStockRules, useStockSubscriptions, useWaitingRebalances } from '../../api/hooks';
 import { GuardrailsCard } from '../../components/GuardrailsCard';
 import { Hint } from '../../components/Hint';
+import { MoneyBadge } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Card, Empty, Led, Loaded, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
+import { Card, Empty, Led, Loaded, Meta, Row, Section } from '../../components/ui';
 import { useReducedMotion } from '../../hooks/motion';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatUsd } from '../../lib/format';
@@ -49,7 +50,7 @@ export function StocksHome() {
   }
   return (
     <ScreenFrame title="Home" refresh={refresh}>
-      <Section n="01" title="Your stocks" meta={<RealMoneyBadge />}>
+      <Section n="01" title="Your stocks" meta={<MoneyBadge />}>
         <Loaded q={account} label="Loading your stock account" skeleton={<MoneySkeleton />}>
           {(a) => <StockMoneyCard account={a} />}
         </Loaded>

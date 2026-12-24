@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
-import { useApi } from '../../api/hooks';
+import { useApi, usePaper } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Details, Led, Loaded, Row, Section } from '../../components/ui';
@@ -16,6 +16,7 @@ import { StrategySkeleton } from './skeletons';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
+  const money = usePaper() ? 'paper money' : 'real money';
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -162,8 +163,8 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   <Card padded>
                     <Text style={text.body}>
                       {s.own
-                        ? 'Pick your mix, how much of your real money to put in, and how it trades.'
-                        : 'Put in some of your real money and start. Our recommended settings are already filled in.'}
+                        ? `Pick your mix, how much of your ${money} to put in, and how it trades.`
+                        : `Put in some of your ${money} and start. Our recommended settings are already filled in.`}
                     </Text>
                   </Card>
                 )}
