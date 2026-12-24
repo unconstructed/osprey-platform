@@ -104,7 +104,8 @@ def _owner_paper_account() -> Broker:
 def status(session: Session, user_key: str) -> dict[str, Any]:
     c = session.get(BrokerConnection, user_key)
     return {"available": available() or owner_paper(user_key), "connected": c is not None or owner_paper(user_key),
-            "connectedAt": iso(c.connected_at) if c else None, "live": live_status(session, user_key)}
+            "connectedAt": iso(c.connected_at) if c else None, "byKey": c is None and owner_paper(user_key),
+            "live": live_status(session, user_key)}
 
 
 def live_status(session: Session, user_key: str) -> dict[str, Any]:
@@ -188,6 +189,10 @@ def disconnect(session: Session, user_key: str, now: datetime) -> None:
     from . import stockmix
 
     c = session.get(BrokerConnection, user_key)
+    if c is None and owner_paper(user_key):  # connected by the box's key: nothing here to take away
+        raise ApiError(409, "connected_by_key", "This paper account uses your paper key on the server. To disconnect "
+                                                "it, remove OWNER_PAPER_KEY_ID from the box's .env and run the "
+                                                "update.")
     if c is None:
         return
     with accounts.account_lock(stocks.lock_key(stocks.cache_key("own", user_key))):

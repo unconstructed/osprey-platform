@@ -2,6 +2,7 @@
   "available": true,
   "connected": false,
   "connectedAt": null,
+  "byKey": false,
   "live": {
     "available": true,
     "connected": true,
