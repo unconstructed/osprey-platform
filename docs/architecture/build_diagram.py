@@ -47,7 +47,7 @@ LAYERS = [
         ('Customer side: what the app asks for', [
             ('App API', "FastAPI: the app's only way in; checks the login", BUILT, 'box'),
             ('Permissions', "what Auto-trade may do; for the owner's crypto, Privy's signer and policy", PARTLY, 'box'),
-            ('Ramps service', 'real cash in and out, later; the pretend bank is off', PLANNED, 'box'),
+            ('Ramps service', 'real cash in and out, later', PLANNED, 'box'),
             ('Notifications', 'an in-app inbox; push and email later', PARTLY, 'box'),
         ]),
         ('Trading side: from a decision to a trade', [
@@ -157,7 +157,7 @@ GROUPS = [
         I('st_poll', 'Refreshing', 'prices every 15 s; approvals and inbox every 20 s; the account every 30 s',
           BUILT),
         I('st_modes', 'Crypto, Stocks', "Crypto: the owner's wallet on Base (web, the owner only). Stocks: your own "
-          'real-money Alpaca account', BUILT),
+          'real-money Alpaca account. Paper: a separate account, both sides', BUILT),
         I('st_wallet', 'Login and wallet', 'Privy login; the app opens only after it; web only for now',
           PARTLY),
     ]),
@@ -246,7 +246,7 @@ GROUPS = [
           BUILT),
     ]),
     G('ramps', 'customer', 'Ramps', 'cash in and cash out', (1.25, 17.7, 5.35, 2.85), 1, [
-        I('ramp_bank', 'Pretend bank (off)', 'server code for tests only: PRETEND_MONEY=1', BUILT),
+        I('ramp_bank', 'Pretend bank (off)', 'for the server tests only: PRETEND_MONEY=1', BUILT),
         I('ramp_session', 'Real cash in and out', 'a Coinbase session or a signed MoonPay link; webhooks back',
           PLANNED),
         I('ramp_cashout', 'Cash-out address', 'the customer sends USDC there with Face ID', PLANNED),
@@ -306,7 +306,7 @@ GROUPS = [
           I('tr_size', '3 Size', "the sleeve to the strategy's target; skip under 1 USD", BUILT),
           I('tr_check', '4 Check', 'the risk engine says yes, or the trade stops', BUILT),
           I('tr_quote', '5 Price', "Coinbase's latest price; the owner's real swaps: a 0x quote", BUILT),
-          I('tr_execute', '6 Fill', "on the owner's real book, a swap for the worker; pretend fills are off",
+          I('tr_execute', '6 Fill', "on the owner's real book, a swap for the worker; in a paper account, at once",
             BUILT),
       ]),
     G('market', None, 'OUTSIDE SERVICES: MARKET AND CHAIN', '', (36.5, 12.2, 10.5, 8.6)),
@@ -330,7 +330,7 @@ GROUPS = [
       'Only the API reads and writes it. Tables are made at start; no migrations: new tables only',
       (1.0, 22.0, 15.0, 8.3)),
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.3), 2, [
-        I('db_users', 'users', 'Privy or device user: limits, pause', BUILT, store=True),
+        I('db_users', 'users', 'Privy or device user, and paper accounts: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
         I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
           BUILT, store=True),
@@ -398,9 +398,9 @@ GROUPS = [
           BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('alpaca', 'cash', 'Alpaca', "a stock broker: each person's own real-money account",
+    G('alpaca', 'cash', 'Alpaca', "a stock broker: each person's own account, real or paper",
       (36.75, 22.75, 10.0, 2.25), 3, [
-          I('alp_paper', 'Paper trading', "off: no order goes to a paper account (PRETEND_MONEY=0). Its key still "
+          I('alp_paper', 'Paper trading', "each customer's own paper account, from their Osprey paper account. Osprey's own only "
             'reads the prices', BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
@@ -632,8 +632,8 @@ def build_layers():
     d = Drawing(PAGE_W, PAGE_H)
     d.text(0.5, 0.42, 12, 0.42, [line('Osprey: system architecture', 20, True, INK)])
     d.text(0.5, 0.86, 12, 0.3, [line(
-        "Real money only: stocks in your own Alpaca account, and the owner's crypto on Base. Each "
-        'layer, from the app people use down to the blockchain.', 10.5, False, SOFT)])
+        "Real money first: stocks in your own Alpaca account, and the owner's crypto on Base. Paper is a separate "
+        'account. Each layer, from the app people use down to the blockchain.', 10.5, False, SOFT)])
 
     bands = {}  # layer number -> (x, y, w, h)
     heights = {1: 1.05, 2: 2.25}  # by number of rows
@@ -769,8 +769,8 @@ def build_detailed():
     d.text(1.0, 0.5, 24, 0.7, [line('Osprey: detailed architecture', 34, True, INK)])
     d.text(1.0, 1.3, 24, 0.75, [
         line('Every part of the system, grouped, with what flows between them. Zoom in to read it.', 14, False, SOFT),
-        line("Real money only: stocks in your own Alpaca account, and the owner's crypto on Base mainnet. "
-             'The overview is on the Layers page.', 14, False, SOFT)])
+        line("Real money first: stocks in your own Alpaca account, and the owner's crypto on Base mainnet. Paper is a "
+             'separate account. The overview is on the Layers page.', 14, False, SOFT)])
     _detail_legend(d, 25.5, 0.35, 21.5, 1.7)
 
     children = {}

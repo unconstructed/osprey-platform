@@ -1,8 +1,8 @@
 # Osprey on the AWS dev box
 
-The whole app, real money only (pretend money is off since 2026-12-23: `PRETEND_MONEY`): the owner's own real money ([stocks](#real-money-owner-only)
+The whole app, real money first: the owner's own real money ([stocks](#real-money-owner-only)
 and [crypto](#real-money-for-crypto-owner-only), and [invited customers' own real-money stock
-accounts](#real-money-for-invited-customers)) runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
+accounts](#real-money-for-invited-customers)), and a separate paper account for anyone who opens one, runs on the dev box (`infra/README.md`, Dev box) in Docker: Postgres,
 the API serving the web app, and seven engines: one per crypto strategy, one for Your own mix, and engine-stocks for
 the stock mixes. The box accepts no connections from
 the internet; you reach it through AWS Session Manager.
@@ -112,7 +112,7 @@ Anyone with the address can open the app and log in, as with the quick tunnel.
 ## Stocks: put Osprey's Alpaca paper key on the box
 
 Stock prices, market hours and the list of stocks come with the free key of an Alpaca **paper** account. No order goes to
-that account while `PRETEND_MONEY` is off. Until the key is on the box, the app says stocks aren't switched on. The key never goes in the code, in chat or in a
+that account. Until the key is on the box, the app says stocks aren't switched on. The key never goes in the code, in chat or in a
 log: only in `/opt/osprey/.env` (git-ignored, readable by root only).
 
 1. Sign up or log in at alpaca.markets (free). At the top left, make sure you are in **Paper Trading** (not Live).
@@ -133,9 +133,9 @@ Lost the secret? Regenerate the keys in Alpaca and replace both lines.
 
 ## Stocks: let customers connect their own Alpaca paper account
 
-This is how to test Alpaca's sign-in before Alpaca approves the app for real accounts. With dev tools on, Account,
-Stock broker shows a paper connection marked as testing: sign in on Alpaca's own page and pick a paper account. No
-order goes to it while `PRETEND_MONEY` is off. The real-money connection uses the same app and settings
+Paper stocks run in each customer's own Alpaca paper account, never in Osprey's. In the app: Account, Open your paper
+account, then Stock broker, Connect: sign in on Alpaca's own page and pick a paper account. It also works before Alpaca
+approves the app for real accounts. The real-money connection uses the same app and settings
 ([below](#real-money-for-invited-customers)). Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
 by itself) and never reaches the app.
 
