@@ -115,20 +115,22 @@ Email always works. Each other button shows on the first screen as soon as it is
 (the app, **Login methods**, **Socials**); nothing changes on the box. All three use the redirect address
 `https://auth.privy.io/api/v1/oauth/callback`.
 
-- **Google:** switch it on. It works at once with Privy's own Google credentials (Google's page then names Privy).
+- **Google:** already on (2026-12-24). It works with Privy's own Google credentials (Google's page then names Privy).
   Before launch, make an OAuth client of type Web application at console.cloud.google.com and enter its ID and secret.
 - **Apple:** use your own credentials from the first day (Team ID, Service ID, Key ID, signing key): Privy can't
   move people from its Apple credentials to yours later. They need a paid Apple Developer account.
 - **Microsoft:** Privy has none built in, so it is a custom provider, and its settings can't be edited once saved.
-  1. entra.microsoft.com, **App registrations**, **New registration**: accounts in any organization and personal
-     Microsoft accounts; platform Web; the redirect address above. Then make a client secret (it expires: note when).
+  1. entra.microsoft.com, **App registrations**, **New registration**: **personal Microsoft accounts only**;
+     platform Web; the redirect address above. Then make a client secret (it expires: note when).
+     Not work or school accounts: their admins can set any email on them, and Privy joins logins with the same email
+     into one account, so someone could get into a customer's account.
   2. Privy, **Add custom provider**: display name `Microsoft`; the client ID and secret; authorization URL
-     `https://login.microsoftonline.com/common/oauth2/v2.0/authorize`; token URL
-     `https://login.microsoftonline.com/common/oauth2/v2.0/token`; scopes `openid profile email`; user info from the
+     `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`; token URL
+     `https://login.microsoftonline.com/consumers/oauth2/v2.0/token`; scopes `openid profile email`; user info from the
      ID token.
 
-Not checked yet: whether Privy gives someone who used email before, then picks Google with the same address, the same
-account or a new one. Try it with a test address before telling customers.
+Privy's setting to join logins with the same email into one account is on (checked 2026-12-24): someone who used email
+before, then picks Google with the same address, should land in the same account. Try it once with your own address.
 
 ## Stocks: put Osprey's Alpaca paper key on the box
 
