@@ -42,9 +42,9 @@ CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades",
 # header (403 not_on_real_money): the bank, dev tools and stocks.
 REAL_ROUTES = {"health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "tax_export",
                "strategies", "subscriptions", "approvals", "permission", "rules", "recurring", "real_money"}
-# While pretend money is off (pretend.py), a change here is refused except on the real book. `permission` stays: stocks
-# use it too.
-PRETEND_ROUTES = {"account", "trades", "bank", "subscriptions", "approvals", "rules", "recurring"}
+# A change here is refused on a person's own book (pretend.py): crypto trades on the real book or in the paper account.
+# `permission` stays: stocks use it too.
+PRETEND_ROUTES = {"account", "trades", "subscriptions", "approvals", "rules", "recurring"}
 GUARDED_ROUTES = {"internal": auth.require_engine, "admin": auth.require_admin, "dev": auth.require_dev}
 STOCK_ROUTES = {"stocks", "stockmixes", "stockrules", "stock_recurring"}  # real money for stocks: port forward only
 
@@ -143,6 +143,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     for name in CUSTOMER_ROUTES:
         local = [Depends(auth.real_stocks_local_only)] if name in STOCK_ROUTES else []
         gone = [Depends(pretend.refuse)] if name in PRETEND_ROUTES else []
+        if name == "bank":
+            gone = [Depends(pretend.refuse_bank)]
         app.include_router(_router(name), prefix="/api",
                            dependencies=[*([] if name in REAL_ROUTES else off_book), *local, *gone])
     for name, guard in GUARDED_ROUTES.items():  # every /api/internal, /api/admin, /api/dev route needs its token

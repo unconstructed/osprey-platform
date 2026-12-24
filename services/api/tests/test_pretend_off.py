@@ -47,11 +47,12 @@ def test_every_pretend_change_is_refused(env: Env, ann: TestClient) -> None:
     turn(env, False)
     calls: list[tuple[str, dict[str, Any]]] = [
         ("/api/trades", {"coin": "BTC", "side": "buy", "usd": 50}), ("/api/account/reset", {}),
-        ("/api/bank/link", {}), ("/api/bank/deposit", {"usd": 50}), ("/api/bank/withdraw", {"usd": 50}),
-        ("/api/bank/card", {"usd": 50}), ("/api/subscriptions", {}), ("/api/rules", RULE), ("/api/recurring", {}),
+        ("/api/subscriptions", {}), ("/api/rules", RULE), ("/api/recurring", {}),
         ("/api/approvals/x/approve", {})]
     for path, body in calls:
         assert error(ann.post(path, json=body)) == (403, "pretend_money_off"), path
+    for path in ("link", "deposit", "withdraw", "card"):
+        assert error(ann.post(f"/api/bank/{path}", json={"usd": 50})) == (403, "no_bank_here"), path
 
 
 def test_stocks_never_fall_back_to_a_paper_account(env: Env, ann: TestClient) -> None:

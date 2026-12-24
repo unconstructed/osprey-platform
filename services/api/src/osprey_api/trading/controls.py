@@ -5,8 +5,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, scheduler
-from ..config import get_settings
+from .. import accounts, ledger, pretend, scheduler
 from ..models import LedgerEntry, Permission, User
 from . import approvals, catchup
 
@@ -96,8 +95,8 @@ def check_loss_limits(session: Session, now: datetime) -> None:
     users = session.scalars(select(User).where(User.paused.is_(False), or_(
         User.daily_loss_limit_pct.is_not(None), User.weekly_loss_limit_pct.is_not(None))))
     for user in list(users):
-        if not get_settings().pretend_money and not accounts.is_real(user.key):
-            continue  # it would read the old pretend account (pretend.py)
+        if pretend.is_off(user.key):
+            continue  # it would read the old pretend account
         with accounts.account_lock(accounts.current_account(session, user.key, now).id):  # no trade mid-valuation
             session.refresh(user)
             _check_user(session, user, day, week, now)

@@ -173,7 +173,7 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
                                 + ("Your own mix, not one of ours." if spec.own else
                                    "Real money: it swaps on Base." if accounts.is_real(user.key) else
-                                   "Pretend money."))
+                                   "Paper money."))
         session.commit()
     starting_position(session, sub, now)
     return sub

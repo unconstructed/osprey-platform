@@ -37,6 +37,7 @@ from .prices import get_prices
 from .realcrypto import swaps as real_swaps
 
 REAL_PREFIX = "real:"  # the owner's real book for crypto: user key "real:<did>", users.kind "real"
+PAPER_PREFIX = "paper:"  # a person's paper account (pretend.py): user key "paper:<did>", users.kind "paper"
 
 _locks: dict[str, threading.RLock] = {}
 _locks_guard = threading.Lock()
@@ -56,6 +57,11 @@ def account_lock(account_id: str) -> Iterator[None]:
 def is_real(user_key: str) -> bool:
     """The owner's real book for crypto (real money), not a pretend-money account."""
     return user_key.startswith(REAL_PREFIX)
+
+
+def is_paper(user_key: str) -> bool:
+    """A person's paper account (pretend.py): a user of its own, never real money."""
+    return user_key.startswith(PAPER_PREFIX)
 
 
 def get_or_create_user(session: Session, key: str, kind: str, now: datetime, email: str | None = None) -> User:
@@ -118,7 +124,7 @@ def reset_account(session: Session, user: User, now: datetime) -> Account:
         session.flush()
         new = open_account(session, user.key, now)
         ledger.add_entry(session, user_key=user.key, account_id=new.id, kind="account_reset", now=now,
-                         title="Account reset", detail="Started again with $10,000.00 of pretend money.",
+                         title="Account reset", detail="Started again with $10,000.00 of paper money.",
                          amount_cents=START_CENTS)
         session.commit()
     return new

@@ -14,7 +14,7 @@ def test_fifo_cost_basis_and_gain(env: Env, user: TestClient) -> None:
     r = user.get("/api/tax-export.csv")
     assert r.headers["content-type"].startswith("text/csv")
     first, *lines = r.text.splitlines()
-    assert "Pretend money" in first
+    assert "Paper money" in first
     rows = list(csv.DictReader(io.StringIO("\n".join(lines))))
     assert [x["side"] for x in rows] == ["buy", "buy", "sell"]
     sell = rows[2]

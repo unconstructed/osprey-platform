@@ -49,7 +49,7 @@ REAL_HEADER = ("# Real money on Base mainnet (Osprey). Network fees are in fee_u
 def tax_csv(session: Session, user_key: str) -> str:
     real = accounts.is_real(user_key)
     out = io.StringIO()
-    out.write(REAL_HEADER if real else "# Pretend money only (Osprey testnet alpha). Not for a real tax return.\n")
+    out.write(REAL_HEADER if real else "# Paper money only. Not for a real tax return.\n")
     w = csv.writer(out)
     w.writerow(HEADER)
     lots: dict[tuple[str, str], deque[list[Decimal]]] = defaultdict(deque)  # (account, coin) -> [qty_e12, cents]

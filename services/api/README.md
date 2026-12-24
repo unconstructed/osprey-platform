@@ -1,8 +1,9 @@
 # osprey-api
 
 The app's API: accounts, the trade router and risk checks, the scheduler, the ledger, inbox and tax export, real-money
-stocks (Alpaca) and the owner's real-money crypto (Base). The pretend account and bank are still here but off:
-`PRETEND_MONEY=1` turns them on, for tests. The contract is `docs/alpha-spec.md`.
+stocks (Alpaca), the owner's real-money crypto (Base), and a separate paper account for anyone who opens one
+(`pretend.py`). `PRETEND_MONEY=1` puts pretend money and the pretend bank back on people's own books, for tests only.
+The contract is `docs/alpha-spec.md`.
 
 ## Run
 

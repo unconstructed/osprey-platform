@@ -1,5 +1,5 @@
-"""Connect your own Alpaca accounts (connections.py): status, start, Alpaca's return, disconnect. Paper for anyone;
-live (real money) for invited customers only."""
+"""Connect your own Alpaca accounts (connections.py): status, start, Alpaca's return, disconnect. Paper for anyone's
+paper account (pretend.py); live (real money) for invited customers only."""
 
 import html
 import logging

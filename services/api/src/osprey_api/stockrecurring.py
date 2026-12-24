@@ -140,7 +140,7 @@ def create(session: Session, user: User, now: datetime, *, symbol: str, cents: i
     if live >= MAX_LIVE:
         raise bad_request("too_many", f"You can have up to {MAX_LIVE} recurring stock buys. Delete one first.")
     if not real:
-        stocks.check_paper()
+        stocks.paper_for(session, user.key)
         return _save_new(session, user, now, symbol, cents, every, weekday, mode, real)
     with accounts.account_lock(stocks.lock_key(stocks.cache_key(realmoney.OWNER, user.key))):
         stocks.broker_at(session, realmoney.OWNER, user.key)  # again, under the lock: real money may have just gone off
@@ -204,11 +204,12 @@ def _ledger(session: Session, rb: StockRecurringBuy, now: datetime, title: str) 
 
 
 def stop_paper(session: Session, now: datetime, why: str) -> None:
-    """Pretend money was removed (pretend.py): every recurring buy in a paper account stops for good. Does not
-    commit."""
+    """Pretend money left people's own books (pretend.py): every recurring buy there in a paper account stops for good.
+    Does not commit."""
     real = select(RealMoneyRecurring.recurring_id)
     for rb in session.scalars(select(StockRecurringBuy).where(
-            StockRecurringBuy.status.in_(LIVE), StockRecurringBuy.id.not_in(real))).all():
+            StockRecurringBuy.status.in_(LIVE), StockRecurringBuy.id.not_in(real),
+            StockRecurringBuy.user_key.not_like(accounts.PAPER_PREFIX + "%"))).all():
         rb.status = "deleted"
         _drop(session, rb, now, "skipped", why)
 

@@ -197,7 +197,7 @@ def test_bank_and_tax_export(env: Env, user: TestClient) -> None:
     env.set_price("BTC", 60000)
     ok(user.post("/api/trades", json={"coin": "BTC", "side": "sell", "usd": 600}))
     lines = user.get("/api/tax-export.csv").text.splitlines()
-    assert "Pretend money" in lines[0]
+    assert "Paper money" in lines[0]
     sell = next(line.split(",") for line in lines if ",BTC,sell," in line)
     header = lines[1].split(",")
     row = dict(zip(header, sell, strict=False))

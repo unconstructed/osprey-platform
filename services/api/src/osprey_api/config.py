@@ -12,7 +12,7 @@ class Settings:
     engine_token: str = ""
     admin_token: str = ""
     dev_tools: bool = False
-    pretend_money: bool = False  # the old Demo account and paper stocks (pretend.py): off, only for test servers
+    pretend_money: bool = False  # pretend money on a person's own book (pretend.py): off, only for the tests
     allowed_origins: list[str] = field(default_factory=lambda: ["http://localhost:8081"])
     web_dist: str = ""
     pretend_ach_seconds: int = 20

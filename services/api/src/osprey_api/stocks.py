@@ -46,6 +46,7 @@ log = logging.getLogger(__name__)
 
 OFF = "Stocks aren't switched on for this server yet."
 REAL_MONEY_NEEDED = "Connect your own Alpaca account and turn on real money for stocks in Account first."
+PAPER_NEEDED = "Connect your own Alpaca paper account first. It's free."
 # An order whose answer was lost or was a server error (MaybeSent): it may be at Alpaca, so trying again could buy
 # twice. The same words for paper and real money (code broker_unsure or real_money_unsure).
 MAYBE_SENT = "We couldn't tell if Alpaca got this order. Check your orders before trying again."
@@ -247,9 +248,9 @@ def broker_for(session: Session, user_key: str) -> tuple[str, Broker]:
     return paper_for(session, user_key)
 
 
-def check_paper() -> None:
-    """Refuses a paper account while pretend money is off (pretend.py): only real money is left."""
-    if not get_settings().pretend_money:
+def check_paper(user_key: str) -> None:
+    """Refuses a paper account on a person's own book, which is real money only (pretend.py)."""
+    if not get_settings().pretend_money and not accounts.is_paper(user_key):
         raise ApiError(403, "real_money_needed", REAL_MONEY_NEEDED)
 
 
@@ -262,8 +263,12 @@ def paper_for(session: Session, user_key: str) -> tuple[str, Broker]:
     svc = get_stocks()
     if svc.osprey is None:
         raise ApiError(503, "stocks_off", OFF)
-    check_paper()
-    return ("own", broker_at(session, "own", user_key)) if connected(session, user_key) else ("osprey", svc.osprey)
+    check_paper(user_key)
+    if connected(session, user_key):
+        return "own", broker_at(session, "own", user_key)
+    if accounts.is_paper(user_key):  # never Osprey's shared account: people would see each other's shares
+        raise ApiError(403, "paper_account_needed", PAPER_NEEDED)
+    return "osprey", svc.osprey
 
 
 def broker_at(session: Session, owner: str, user_key: str) -> Broker:
