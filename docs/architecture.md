@@ -88,6 +88,11 @@ turned real money on for stocks or crypto (`realMoney.started` in GET /me, worke
 After that it always opens on real money, and Account switches between the two. In paper, a mustard bar on every screen
 says Paper money and has Go to real money.
 
+Until Alpaca lets Osprey's sign-in app connect, the owner's paper account can trade stocks with the owner's own Alpaca
+paper key instead (`OWNER_PAPER_KEY_ID`, `OWNER_PAPER_SECRET_KEY` in the box's `.env`, with `REAL_MONEY_PRIVY_DID`;
+owner, 2026-12-24): it then counts as connected, with no sign-in. Everyone else's paper account still connects with
+Alpaca's sign-in.
+
 ```mermaid
 sequenceDiagram
   autonumber
