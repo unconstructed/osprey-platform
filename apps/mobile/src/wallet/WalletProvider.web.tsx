@@ -1,16 +1,18 @@
 import { REAL_CHAIN_ID } from '@osprey/shared';
-import { PrivyProvider, useExportWallet, usePrivy, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
+import { PrivyProvider, useCreateWallet, useExportWallet, useLoginWithOAuth, usePrivy, usePrivyClient_experimental, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { base } from 'viem/chains';
 
 import { PRIVY_APP_ID } from '../config';
 import { WALLET_LOADING, type Hex } from '../lib/chain';
 import { sendRealUsdc } from '../lib/realSend';
+import { signInEmail, signInProblem, signInWays, type SignInWay } from '../lib/signIn';
 import { color } from '../theme';
 import type { Wallet } from './types';
 
-// Web: Privy's login (email code) and an embedded wallet on Base, made
-// automatically at first login. Privy holds the keys; the app never sees them.
+// Web: Privy's login (an email code in Privy's window; Google, Apple and Microsoft on
+// their own pages and back) and an embedded wallet on Base, made automatically at first
+// login, which is also the sign-up. Privy holds the keys; the app never sees them.
 // If Privy can't load (its servers unreachable), login says it's unavailable.
 // Adding or removing Osprey's key, sending USDC out and exporting the key each
 // happen in Privy's own window.
@@ -40,9 +42,38 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const { exportWallet } = useExportWallet();
   const { addSigners, removeSigners } = useSigners();
   const hasUser = !!user;
-  const email = user?.email?.address ?? null;
+  const email = signInEmail(user);
   const address = user?.wallet?.address;
   const keyOn = typeof user?.wallet?.delegated === 'boolean' ? user.wallet.delegated : null;
+
+  const client = usePrivyClient_experimental();
+  // Also finishes a sign-in when Google, Apple or Microsoft sends the person back here.
+  const { initOAuth, loading: returning, state: oauth } = useLoginWithOAuth();
+  const problem = oauth.status === 'error' ? signInProblem(oauth.error) : null;
+  const signIn = useCallback(
+    (way: SignInWay) => {
+      if (way.id === 'email') login({ loginMethods: ['email'] });
+      else void initOAuth({ provider: way.id }).catch(() => undefined); // the hook's state has the error
+    },
+    [login, initOAuth],
+  );
+  // Going back from Google's page, Safari shows this page frozen mid sign-in: start it again.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => e.persisted && window.location.reload();
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
+  // A new person's wallet, whichever way they came: Privy's own createOnLogin skips Google, Apple and Microsoft. Asked
+  // once per login; if it fails, the next time the app opens asks again (nothing but crypto needs the wallet).
+  const { createWallet } = useCreateWallet();
+  const needsWallet = ready && authenticated && user && !address ? user.id : null;
+  const walletAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!needsWallet || walletAsked.current === needsWallet) return;
+    walletAsked.current = needsWallet;
+    createWallet().catch(() => undefined);
+  }, [needsWallet, createWallet]);
 
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -82,12 +113,15 @@ function PrivyWallet({ children }: { children: ReactNode }) {
 
   const wallet = useMemo<Wallet>(() => {
     if (!ready) return slow ? PRIVY_UNREACHABLE : { status: 'loading' };
-    if (!authenticated || !hasUser) return { status: 'out', login: () => login() };
+    if (!authenticated || !hasUser) {
+      if (returning) return { status: 'loading' };
+      return { status: 'out', ways: signInWays(client.app.getConfig()), signIn, problem };
+    }
     const signOut = () => void logout();
     return address
       ? { status: 'in', address, email, logout: signOut, getAccessToken, sendRealUsdc: sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn }
       : { status: 'creating', email, logout: signOut, getAccessToken };
-  }, [ready, slow, authenticated, hasUser, address, email, login, logout, getAccessToken, sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
+  }, [ready, slow, authenticated, hasUser, address, email, returning, client, signIn, problem, logout, getAccessToken, sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
   return <WalletContext.Provider value={wallet}>{children}</WalletContext.Provider>;
 }
 
@@ -98,8 +132,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         appId={PRIVY_APP_ID}
         config={{
           loginMethods: ['email'],
-          appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Log in to Osprey' },
-          embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
+          appearance: { theme: 'light', accentColor: color.accent, landingHeader: 'Sign up or log in' },
+          // PrivyWallet makes it (createWallet), so there is one path for every way in.
+          embeddedWallets: { ethereum: { createOnLogin: 'off' } },
           defaultChain: base,
           // Every send goes through lib/realSend.ts.
           supportedChains: [base],
