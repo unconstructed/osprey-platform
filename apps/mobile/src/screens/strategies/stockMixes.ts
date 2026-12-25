@@ -163,6 +163,19 @@ export function rebalanceText(settings: Pick<StockMixSettings, 'bandPct' | 'band
     : `It trades back to its mix once a month, or when a holding drifts more than ${settings.bandPct}% from its share.`;
 }
 
+/** What a stock mix does, for its "What it does" card: the shares it keeps and when it trades back. Osprey's mixes are
+ * told by part (stocks, bonds, T-bills), your own by holding. */
+export function stockMixDoes(holdings: readonly { symbol: string; pct: number; part?: StockPart }[], settings: StockMixSettings): string {
+  const held = holdings.filter((h) => h.pct > 0);
+  const cash = 100 - held.reduce((sum, h) => sum + h.pct, 0);
+  const byPart = held.length > 0 && held.every((h) => h.part !== undefined);
+  const words = byPart ? splitText(held as PartHolding[]).split(' · ') : held.map((h) => `${formatPct(h.pct, 1)} ${h.symbol}`);
+  if (!byPart && cash > 0.05) words.push(`${formatPct(cash, 1)} cash`);
+  const keeps = !held.length ? 'All cash until you add a fund or stock.' : words.length > 5 ? `Keeps ${held.length} holdings at the shares you set.` : `Keeps ${listText(words)}.`;
+  const guard = settings.protectPct > 0 ? ' Gain protection moves stocks to T-bills when the S&P 500 falls below its 200-day average.' : '';
+  return `${keeps} ${rebalanceText(settings)}${guard}`;
+}
+
 /** "Pauses the mix if it falls 20% from its high. Nothing is sold." */
 export function lossLimitText(pct: number): string {
   return `Pauses the mix if it falls ${formatPct(pct)} from its high. Nothing is sold.`;

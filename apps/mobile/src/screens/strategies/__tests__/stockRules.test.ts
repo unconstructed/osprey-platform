@@ -12,6 +12,7 @@ import {
   draftFor,
   lotText,
   onceADayText,
+  openBuyTexts,
   readStockRule,
   ruleAddProblem,
   ruleRowValue,
@@ -49,19 +50,19 @@ describe('a rule’s name and what it does, as the API says them', () => {
   });
   it('says what each does', () => {
     expect(stockRuleSummary('buy_the_dip', ['SPY'], dip.params)).toBe(
-      'When SPY closes 5% or more below its highest close of the last 20 trading days, it buys with 25% of the cash it has then, and again after each further 5% fall, using at most 100% of that cash. Each buy is sold after a close 10% or more below its price, or 20% or more above it.',
+      'Buys with 25% of its cash when SPY closes 5% below its 20-day high, again every further 5%, up to 100%. Sells it all when it closes up 20% or down 10% from the average price paid.',
     );
     expect(stockRuleSummary('price_drop', ['AAPL', 'MSFT'], { usd: 250.5, dropPct: 5, windowDays: 5, maxRunsPer30d: 1, stopLossPct: 10 })).toBe(
-      'Buys $250.50 of AAPL or MSFT after it closes 5% or more below its highest close of the last 5 trading days, at most 1 time in 30 days. Each buy is sold after a close 10% or more below its price.',
+      'Buys $250.50 of AAPL or MSFT when one closes 5% below its 5-day high, at most 1 time in 30 days for each stock. Sells each buy when it closes down 10%.',
     );
     expect(stockRuleSummary('buy_at_price', ['SPY'], { usd: 100, price: 531.1, stopLossPct: 8 })).toBe(
-      'Buys $100 of SPY once, after a close at or below $531.10. The buy is sold after a close 8% or more below its price.',
+      'Buys $100 of SPY once, when it closes at $531.10 or lower. Sells it when it closes down 8%.',
     );
     expect(stockRuleSummary('take_profit', ['SPY'], { risePct: 20, sellPct: 25 })).toBe(
-      'When your SPY shares close 20% or more above what you paid, it sells 25% of them, and again each time they close 20% above its last sale.',
+      'Sells 25% of your SPY shares when they close 20% above what you paid, and again at each further 20% rise.',
     );
-    expect(stockRuleSummary('take_profit', ['SPY', 'QQQ'], { risePct: 20, sellPct: 100 })).toBe('When your SPY and QQQ shares close 20% or more above what you paid, it sells all of them.');
-    expect(stockRuleSummary('trailing_stop', ['SPY'], { trailPct: 12 })).toBe("Sells all your SPY shares after a close 12% or more below their highest close since you've held them.");
+    expect(stockRuleSummary('take_profit', ['SPY', 'QQQ'], { risePct: 20, sellPct: 100 })).toBe('Sells all of your SPY and QQQ shares when they close 20% above what you paid.');
+    expect(stockRuleSummary('trailing_stop', ['SPY'], { trailPct: 12 })).toBe("Sells all your SPY shares when they close 12% below their highest close since you've held them.");
   });
   it('writes a share price with 2 to 4 decimals', () => {
     expect([590.12, 1234.5, 0.0123, 531.108, 5].map(sharePriceText)).toEqual(['$590.12', '$1,234.50', '$0.0123', '$531.108', '$5.00']);
@@ -103,7 +104,7 @@ describe('the form', () => {
     expect(readStockRule(tpl('buy_the_dip'), dipForm({ moneyText: '99' })).problem).toBe('Money for this rule starts at $100.');
     const atPrice = { ...draftFor(tpl('buy_at_price')), symbols: [spy], moneyText: '100' };
     expect(readStockRule(tpl('buy_at_price'), atPrice).problem).toBe('Type the price to buy at.');
-    expect(readStockRule(tpl('buy_at_price'), { ...atPrice, texts: { ...atPrice.texts, price: '531.12345' } }).problem).toBe('Buy at or below: type a number from $0.01 to $1,000,000.');
+    expect(readStockRule(tpl('buy_at_price'), { ...atPrice, texts: { ...atPrice.texts, price: '531.12345' } }).problem).toBe('Buy at: type a number from $0.01 to $1,000,000.');
     expect(readStockRule(tpl('buy_at_price'), { ...atPrice, texts: { ...atPrice.texts, price: '531.1', usd: '150' } }).problem).toBe(
       "The amount to buy can't be more than the money for this rule ($100).",
     );
@@ -167,10 +168,18 @@ describe('a rule’s status and page', () => {
     expect(stoppedText({ pausedReason: 'user' }, false)).toBe('Deleted. Nothing was sold: your shares stay as they are.');
   });
   it('lists each open buy with the closes that sell it', () => {
-    expect(lotText(dip.lots[0], 10)).toBe('0.5 SPY bought at $600.00 on Nov 30 · stop-loss: sells after a close at or below $540.00 · take-profit: after a close at or above $720.00');
+    const own = { ...dip.lots[0], stopPrice: 540, takeProfitPrice: 720 };
+    const line = '0.5 SPY bought at $600.00 on Nov 30 · stop-loss: sells after a close at or below $540.00 · take-profit: after a close at or above $720.00';
+    expect(lotText(own, 10)).toBe(line);
+    expect(openBuyTexts({ template: 'price_drop', params: { stopLossPct: 10 }, lots: [own] })).toEqual([line]);
     const lot = { ...dip.lots[1], qty: 0.41, buyPrice: 590.12, boughtOn: '2026-12-12', stopPrice: 531.108, takeProfitPrice: null };
     expect(lotText(lot, 10)).toBe('0.41 SPY bought at $590.12 on Dec 12 · stop-loss: sells after a close at or below $531.108');
     expect(lotText(lot)).toBe('0.41 SPY bought at $590.12 on Dec 12 · stop-loss: sells after a close at or below $531.108');
+  });
+  it('lists Buy the dip’s buys by stock, with the closes that sell all of it', () => {
+    expect(openBuyTexts(dip)).toEqual(['SPY: 0.5 at $600.00 on Nov 30 and 0.25 at $560.00 on Nov 30. Sells it all after a close at or below $528.00 or at or above $704.00.']);
+    const lots = [{ ...dip.lots[0], takeProfitPrice: null }];
+    expect(openBuyTexts({ ...dip, lots })).toEqual(['SPY: 0.5 at $600.00 on Nov 30. Sells it all after a close at or below $528.00.']);
   });
   it('says when the closes that sell a buy are in prices after a split', () => {
     const lot = { ...dip.lots[1], qty: 0.42, buyPrice: 590.12, boughtOn: '2026-12-01', stopPrice: 265.554, takeProfitPrice: null };

@@ -631,7 +631,7 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
            mode: str | None = None, loss_limit_pct: float | None = None,
            allocation_cents: int | None = None) -> None:
     """Pause (a waiting rebalance is skipped), resume (its high starts again from today's value), switch mode,
-    change the loss limit or its money (_reallocate). Commits. Stock rules use it too (pause and mode only)."""
+    change the loss limit or its money (_reallocate). Commits. Stock rules use it too (all but the loss limit)."""
     name = run_name(run)
     with accounts.account_lock(lock_key(account_of(run))):
         session.refresh(run)
@@ -682,13 +682,17 @@ def add_money(session: Session, user: User, run: StockSubscription, cents: int, 
 
 
 def _reallocate(session: Session, user_key: str, run: StockSubscription, cents: int, now: datetime) -> None:
-    """Moves free stock cash into the mix's book, or its cash back out (nothing is sold). Money added is invested by
-    the mix's next decision (`state["added"]`). Its highs move in step (money.moved_peak), so moving money
-    never counts as a rise or a fall. Does not commit; hold the account's lock."""
-    if is_rule(run):
-        raise bad_request("bad_change", "A stock rule's money can't be changed. Make a new rule.")
+    """Moves free stock cash into the run's book, or its cash back out (nothing is sold). Money added is invested by
+    a mix's next decision (`state["added"]`); a stock rule keeps it as cash for its next buys. Its highs move in step
+    (money.moved_peak), so moving money never counts as a rise or a fall. Does not commit; hold the account's lock."""
+    from .stockrules import buy_cents
+
+    if run.mix in SELLS_YOURS:
+        raise bad_request("bad_change", "This rule only sells shares you hold, so it has no money of its own.")
     if cents < MIN_ALLOCATION_CENTS:
-        raise bad_request("too_small", "Keep at least $100 in a stock mix.")
+        raise bad_request("too_small", f"Keep at least $100 in a stock {_word(run)}.")
+    if is_rule(run) and buy_cents(run.settings["params"], cents) > cents:
+        raise bad_request("too_small", "Keep at least the amount of one buy in it.")
     delta, b = cents - run.allocation_cents, book(session, run)
     if delta > 0:
         key = account_of(run)
@@ -698,19 +702,23 @@ def _reallocate(session: Session, user_key: str, run: StockSubscription, cents: 
         except BrokerError as e:
             raise ApiError(503, "broker_unavailable", e.message) from None
         if run.owner == realmoney.OWNER:
-            top = max(Decimal(str(x["pct"])) for x in run.settings["holdings"])
-            realmoney.check_start(session, user_key, broker, delta,
-                                  to_cents((max(b.cash, Decimal(0)) * 100 + delta) * top / 10000), "mix", now)
+            if is_rule(run):
+                buy = buy_cents(run.settings["params"], cents)
+            else:
+                top = max(Decimal(str(x["pct"])) for x in run.settings["holdings"])
+                buy = to_cents((max(b.cash, Decimal(0)) * 100 + delta) * top / 10000)
+            realmoney.check_start(session, user_key, broker, delta, buy, _word(run), now)
         free = max(free_cash(session, key, h.account.cash).free, Decimal(0))
         if delta > to_cents(free):
             raise bad_request("not_enough_cash", f"You have {_money(free)} of stock cash free.")
     else:
         if session.scalars(select(StockRebalance.id).where(StockRebalance.subscription_id == run.id,
                                                            StockRebalance.status.in_(OPEN))).first() is not None:
-            raise bad_request("rebalancing", "It has a rebalance under way or waiting for you. Take money out after.")
+            raise bad_request("rebalancing", f"It has a {_verb(run)} under way or waiting for you. Take money out "
+                                             "after.")
         if -delta > to_cents(max(b.cash, Decimal(0))):
-            raise bad_request("not_enough_cash", f"Only {_money(max(b.cash, Decimal(0)))} of this mix is cash right "
-                                                 "now, and nothing is sold to free up more.")
+            raise bad_request("not_enough_cash", f"Only {_money(max(b.cash, Decimal(0)))} of this {_word(run)} is "
+                                                 "cash right now, and nothing is sold to free up more.")
     value = _live_value(session, run, now)
     run.allocation_cents = cents
     state = dict(run.state or {})
@@ -721,7 +729,7 @@ def _reallocate(session: Session, user_key: str, run: StockSubscription, cents: 
             state["peak"] = float(state["peak"]) * (before + delta) / before
     else:
         run.peak_cents = max(run.peak_cents + delta, 0)
-    if delta > 0 and state:
+    if delta > 0 and state and not is_rule(run):
         state["added"] = True
     run.state = state
 

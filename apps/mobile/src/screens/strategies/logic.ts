@@ -165,6 +165,30 @@ export function dipExample(values: Record<string, number>, preview: MixPreview, 
   return `${usd === null ? 'Put in' : 'You put in'} ${money(put)}: every time BTC falls ${values.dropPct}%, it buys ${money(each)}${upTo}. It sells it all when BTC is ${values.takeProfitPct}% above the average price paid${stop}.`;
 }
 
+/** "24 hours", "3 days": hours in whole days from two days on. */
+export const hoursInWords = (h: number): string => (h >= 48 && h % 24 === 0 ? `${h / 24} days` : formatOption(h, 'hours'));
+
+/**
+ * What a strategy does with these settings, in a sentence or two (its "What it does" card): the mix it keeps, the
+ * dips it buys (`usd`: the money put in), or the coins it follows.
+ */
+export function strategyDoes(strategy: Pick<Strategy, 'own' | 'summary'>, values: Record<string, number>, preview: MixPreview, usd: number | null = null): string {
+  const dips = dipExample(values, preview, usd);
+  if (dips) return dips;
+  if (!preview.parts.length) return strategy.own ? 'All cash until you pick your coins.' : strategy.summary;
+  if (values.topK !== undefined) {
+    const k = preview.parts.length;
+    return (
+      `Holds the ${k === 1 ? 'coin' : `${k} coins`} that rose most in the last ${hoursInWords(values.lookbackHours)}${k === 1 ? '' : ', in equal parts'}, ` +
+      `and looks again every ${hoursInWords(values.rotateHours)}. A falling coin’s part stays in cash.`
+    );
+  }
+  const shares = preview.parts.map((p) => `${formatPct(p.share * 100, 1)} ${p.label}`);
+  const cash = 1 - preview.parts.reduce((sum, p) => sum + p.share, 0);
+  if (cash > 0.0005) shares.push(`${formatPct(cash * 100, 1)} cash`);
+  return `Keeps ${listText(shares)}. When a coin drifts more than ${values.bandPct}% from its share, it trades back.`;
+}
+
 /** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
 export function lossLimitSteps(level: Pick<RiskLevel, 'drawdownBudgetPct'>): number[] {
   const out: number[] = [];
@@ -343,6 +367,13 @@ export function paramSteps(param: TemplateParam): number[] {
   return steps.sort((a, b) => a - b);
 }
 
+/** Up to five of a setting's picks, around the one we suggest (around the middle when we suggest none). */
+export function nearPicks(options: readonly number[], recommended?: number, count = 5): number[] {
+  const at = recommended !== undefined && options.includes(recommended) ? options.indexOf(recommended) : Math.floor(options.length / 2);
+  const from = Math.max(0, Math.min(at - Math.floor(count / 2), options.length - count));
+  return options.slice(from, from + count);
+}
+
 /** What may be typed for a rule setting: its range, whole numbers where the rule needs them, else one decimal (a price: six). */
 export const paramRange = (param: TemplateParam): NumberRange => ({
   min: param.min,
@@ -383,8 +414,12 @@ export function defaultRuleName(template: Rule['template'], params: RuleParams, 
 
 /** What a rule does, in one line (the same words as the ledger). Each of several coins has its own cap or count. */
 export function ruleSummary(template: Rule['template'], p: RuleParams, coins: readonly TradeCoin[]): string {
-  const exit = `Stop-loss ${p.stopLossPct}%${p.takeProfitPct !== undefined ? `, take-profit ${p.takeProfitPct}%` : ''}.`;
   const several = coins.length > 1;
+  const when = `when it’s ${p.takeProfitPct !== undefined ? `up ${p.takeProfitPct}% or ` : ''}down ${p.stopLossPct}%`;
+  const exit =
+    template === 'buy_the_dip'
+      ? `Sells ${several ? 'all of a coin' : 'it all'} ${when} from the average price paid.`
+      : `Sells ${template === 'buy_at_price' ? 'it' : 'each buy'} ${when}.`;
   const each = several ? ' for each coin' : '';
   const which = listText(coins, 'or');
   const one = several ? 'one' : 'it';
@@ -411,6 +446,39 @@ export function ruleSummary(template: Rule['template'], p: RuleParams, coins: re
     `Buys ${formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2)} of ${which} when ${several ? 'one' : 'it'} falls ${p.dropPct}% ` +
     `within ${formatOption(p.windowHours, 'hours')}, at most ${runs} ${runs === 1 ? 'time' : 'times'} in 30 days${each}. ${exit}`
   );
+}
+
+/** A rule's settings in the order its boxes show them: what it buys (or sells) first, then the limit and the exits. */
+export function ruleTiles(template: Pick<RuleTemplate, 'params'>): { main: TemplateParam[]; exits: TemplateParam[] } {
+  const exit = ['maxPctOfCash', 'takeProfitPct', 'stopLossPct'];
+  const by = (keys: string[]) => keys.map((k) => template.params.find((p) => p.key === k)).filter((p) => p !== undefined);
+  const main = template.params.filter((p) => !exit.includes(p.key) && p.key !== 'lookbackDays');
+  return { main: [...by(['lookbackDays']), ...main], exits: by(exit) };
+}
+
+/** One line on what a rule's setting means, for its sheet. `what`: what the rule trades. */
+export function paramHelp(key: string, what: 'coin' | 'stock', template?: Rule['template']): string {
+  const sells = template === 'buy_the_dip' ? `Sells all of a ${what} once it’s` : 'Sells a buy once it’s';
+  const from = template === 'buy_the_dip' ? ' from the average price paid' : '';
+  const cash = what === 'coin' ? 'your free cash' : 'the cash this rule has then';
+  const HELP: Record<string, string> = {
+    usd: 'What each buy spends.',
+    price: 'It buys once, when the price is this or lower.',
+    dropPct: 'How far it must fall from its recent high before it buys.',
+    lookbackDays: 'How far back it looks for the recent high.',
+    windowHours: 'How far back it looks for the high it fell from.',
+    windowDays: 'How far back it looks for the high it fell from.',
+    furtherDropPct: 'How much further it must fall for each next buy.',
+    buyPctOfCash: `How much of ${cash} each buy spends.`,
+    maxPctOfCash: `The most one dip in one ${what} can spend, as a share of ${cash}.`,
+    maxRunsPer30d: `The most times it buys one ${what} in 30 days.`,
+    takeProfitPct: `${sells} up this much${from}. Off: it never sells for a profit.`,
+    stopLossPct: `${sells} down this much${from}. Every rule that buys needs one.`,
+    risePct: 'How far above what you paid it sells, and how much further for each next sale.',
+    sellPct: 'How much of what you hold it sells each time.',
+    trailPct: 'Sells all of it once it’s this far below its highest price.',
+  };
+  return HELP[key] ?? '';
 }
 
 /** A rule's typed settings (every one but the amount) as the text in their fields; one left off is empty. */
@@ -455,7 +523,7 @@ export function ruleProblem(template: RuleTemplate, coins: readonly TradeCoin[],
     return p.key === 'stopLossPct' ? 'Set a stop-loss: every rule needs one.' : `Set ${p.label.toLowerCase()}.`;
   }
   if (template.template === 'buy_the_dip' && params.maxPctOfCash < params.buyPctOfCash) {
-    return '"Use at most" must be at least the size of one buy.';
+    return `“${template.params.find((p) => p.key === 'maxPctOfCash')?.label}” must be at least the size of one buy.`;
   }
   return null;
 }
@@ -481,6 +549,16 @@ export function deleteRuleFacts(rule: Pick<Rule, 'lots' | 'template'>): string {
 
 /** The price at which a lot's stop-loss sells it. */
 export const stopPrice = (buyPrice: number, stopLossPct: number): number => buyPrice * (1 - stopLossPct / 100);
+
+/** For Buy the dip, which sells all of a coin at once: each coin it holds, the average paid (by quantity) and the prices that sell it. */
+export function coinExits(rule: Pick<Rule, 'lots' | 'params'>): { coin: TradeCoin; average: number; stop: number; take: number | null }[] {
+  const { stopLossPct = 0, takeProfitPct } = rule.params;
+  return [...new Set(rule.lots.map((l) => l.coin))].map((coin) => {
+    const lots = rule.lots.filter((l) => l.coin === coin);
+    const average = lots.reduce((sum, l) => sum + l.qty * l.buyPrice, 0) / lots.reduce((sum, l) => sum + l.qty, 0);
+    return { coin, average, stop: stopPrice(average, stopLossPct), take: takeProfitPct === undefined ? null : average * (1 + takeProfitPct / 100) };
+  });
+}
 
 /** What stopping a subscription hands back, for its confirm sheet: its cash and coins, nothing sold. */
 export function stopFacts(pool: Pool): string {

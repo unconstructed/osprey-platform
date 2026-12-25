@@ -26,6 +26,8 @@ export type FieldProps = Omit<TextInputProps, 'style' | 'value' | 'onChangeText'
   nativeID: string;
   /** Shown before the input, like "$". */
   prefix?: string;
+  /** Shown after the input, like "%". */
+  suffix?: string;
   value: string;
   onChangeText: (value: string) => void;
   error?: string | null;
@@ -42,6 +44,7 @@ export function Field({
   label,
   nativeID,
   prefix,
+  suffix,
   value,
   onChangeText,
   onBlur,
@@ -104,6 +107,7 @@ export function Field({
             : { accessibilityHint: error || shownHint || undefined })}
           style={[styles.input, size === 'text' && styles.inputText]}
         />
+        {suffix ? <Text style={text.readout}>{suffix}</Text> : null}
       </View>
       {shownHint ? (
         <Text nativeID={hintId} style={[text.readout, styles.message]}>

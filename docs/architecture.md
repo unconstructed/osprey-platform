@@ -328,7 +328,7 @@ stock_subscriptions too, so its money, pause, Delete, the kill switch and the ad
 for the mixes. A rule that buys keeps its own book: at least 100 USD kept from free stock cash, which hand orders,
 mixes and other rules can't spend or sell. Take profit and Trailing stop keep no book: they sell only your own
 free shares (on Osprey's shared Demo account, the shares your own orders bought), and their orders count as yours.
-Settings are fixed once a rule starts; Delete sells nothing. At most 20 live rules (placeholder). How a rule is
+Settings are fixed once a rule starts, but its money can change; Delete sells nothing. At most 20 live rules (placeholder). How a rule is
 checked once a day and trades follows.
 
 #### A stock rule, checked once a day (built, Alpaca paper)

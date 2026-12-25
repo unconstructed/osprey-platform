@@ -3,20 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
-import { useApi, usePaper } from '../../api/hooks';
+import { useAccount, useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Details, Led, Loaded, Row, Section } from '../../components/ui';
-import { formatPct, formatUsd } from '../../lib/format';
+import { checkAmount, formatPct, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
-import { DEFAULT_FEE_BUDGET, defaultSettings, dipExample, FEE_BUDGET_HELP, isCustom, LOSS_LIMIT_HELP, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
-import { LevelTag, Lines, MixBar, ModelRecordView, SettingFields, shared } from './parts';
+import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LOSS_LIMIT_HELP, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { SubscriptionMoney } from './MoneyCard';
+import { LevelTag, Lines, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
+import { StrategyDoes } from './WhatItDoes';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
-  const money = usePaper() ? 'paper money' : 'real money';
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const subs = useApi('subscriptions', api.getSubscriptions);
@@ -24,10 +26,14 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const strategy = q.data;
   // What's typed in the settings; null until something is, so our recommendations show.
   const [typed, setTyped] = useState<Record<string, string> | null>(null);
-  const [open, setOpen] = useState(false); // our settings are shown closed: most people keep them
   const texts = typed ?? (strategy ? settingTexts(defaultSettings(strategy)) : {});
   const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
+  const [amount, setAmount] = useState('');
+  const free = useAccount().data?.free.cash;
+  const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
+  let section = 0;
+  const n = () => String(++section).padStart(2, '0');
   // Your own mix: no coin, more than 100% in all, or a mix no level allows can't be set up.
   const fit = strategy?.own ? levelFit(strategy, read.values, levels.data) : null;
 
@@ -36,7 +42,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
     <Button
       label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
-      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values })}
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount })}
       disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : null))}
     />
   ) : undefined;
@@ -46,10 +52,32 @@ export function StrategyScreen({ slug }: { slug: string }) {
       <Loaded q={q} label="Loading the strategy" skeleton={<StrategySkeleton />}>
         {(s) => {
           const preview = mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level));
-          const example = dipExample(read.values, preview);
           return (
             <>
-              <Section n="01" title="Strategy">
+              <StrategyDoes strategy={s} values={read.values} preview={preview} usd={usd} style={shared.gap16} />
+
+              {/* Its money comes first: how much to put in, or what's in the one you run. */}
+              {!mine.length ? (
+                <CryptoMoney n={n()} value={amount} onChange={setAmount} />
+              ) : (
+                <Section n={n()} title="Your money in it">
+                  {mine.length === 1 ? <SubscriptionMoney sub={mine[0]} /> : null}
+                  <Card style={[styles.clip, mine.length === 1 && shared.gap8]}>
+                    {mine.map((x, i) => (
+                      <Row
+                        key={x.id}
+                        first={i === 0}
+                        label={mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
+                        detail={`${formatUsd(x.allocationUsd)} put in · ${x.status === 'paused' ? 'paused' : x.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
+                        value={x.sleeve.valueUsd !== null ? formatUsd(x.sleeve.valueUsd) : undefined}
+                        onPress={() => nav.push({ name: 'subscription', id: x.id })}
+                      />
+                    ))}
+                  </Card>
+                </Section>
+              )}
+
+              <Section n={n()} title="Strategy">
                 <Card padded>
                   <View style={shared.head}>
                     {s.own ? <Text style={text.label}>Level comes from your mix</Text> : <LevelTag level={s.level} />}
@@ -66,7 +94,21 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="02" title="How it works">
+              <Section n={n()} title="Settings" hint={<Hint id="strategySettings" />}>
+                <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
+                {!s.own && isCustom(s, read.values) ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} /> : null}
+                <Details label="Loss limit and fee budget" style={shared.gap8}>
+                  <Text style={text.fine}>
+                    {[
+                      `You set both when you ${s.own ? 'start' : 'subscribe'}.`,
+                      `Loss limit: ${LOSS_LIMIT_HELP} We suggest ${s.own ? 'your mix’s level’s budget' : formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}.`,
+                      `Fee budget: ${FEE_BUDGET_HELP} We suggest ${formatPct(DEFAULT_FEE_BUDGET)}.`,
+                    ].join('\n\n')}
+                  </Text>
+                </Details>
+              </Section>
+
+              <Section n={n()} title="How it works">
                 <Card padded>
                   <Details label={`See the ${s.howItWorks.length} steps`}>
                     <View style={shared.gap8}>
@@ -76,7 +118,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="03" title="Risks">
+              <Section n={n()} title="Risks">
                 <Card padded>
                   {/* The main risk always shows; the rest fold away. */}
                   <Lines items={s.risks.slice(0, 1)} />
@@ -88,7 +130,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="04" title="Coins">
+              <Section n={n()} title="Coins">
                 <Card>
                   {s.coins.map((c, i) => (
                     <Row key={c} first={i === 0} label={coinName(c)} value={c} />
@@ -97,7 +139,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="05" title={s.own ? 'Track record' : 'Model account'}>
+              <Section n={n()} title={s.own ? 'Track record' : 'Model account'}>
                 <Card padded>
                   {s.own ? (
                     <Text style={text.body}>None: it’s your mix, not one of our strategies, so there is no model account.</Text>
@@ -108,69 +150,6 @@ export function StrategyScreen({ slug }: { slug: string }) {
                     </>
                   )}
                 </Card>
-              </Section>
-
-              <Section n="06" title="Settings" hint={<Hint id="strategySettings" />}>
-                <Card padded>
-                  <Text style={text.body}>{s.own || open ? 'Tap a pick or type your own.' : 'Our recommended settings.'}</Text>
-                  <MixBar preview={preview} style={shared.gap16} />
-                  {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
-                  {s.own || open ? (
-                    <View style={shared.gap24}>
-                      <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
-                    </View>
-                  ) : (
-                    <Button label="Change settings" variant="ghost" onPress={() => setOpen(true)} style={shared.gap8} />
-                  )}
-                  {!s.own && open && isCustom(s, read.values) ? (
-                    <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} />
-                  ) : null}
-                  <View style={shared.gap24}>
-                    <Text style={text.name}>Loss limit</Text>
-                    <Text style={[text.fine, shared.gap4]}>
-                      {s.own
-                        ? 'Pauses it after a big fall. We recommend your mix’s level’s budget.'
-                        : `Pauses it after a big fall. We recommend ${formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}.`}
-                    </Text>
-                    <Details label="More">
-                      <Text style={text.fine}>
-                        {`${LOSS_LIMIT_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}.`}
-                      </Text>
-                    </Details>
-                  </View>
-                  <View style={shared.gap24}>
-                    <Text style={text.name}>Fee budget</Text>
-                    <Text style={[text.fine, shared.gap4]}>{`A cap on fees. We recommend ${formatPct(DEFAULT_FEE_BUDGET)}.`}</Text>
-                    <Details label="More">
-                      <Text style={text.fine}>{`${FEE_BUDGET_HELP} You set it when you ${s.own ? 'start' : 'subscribe'}.`}</Text>
-                    </Details>
-                  </View>
-                </Card>
-              </Section>
-
-              <Section n="07" title={mine.length ? 'Yours' : 'Start it'}>
-                {mine.length ? (
-                  <Card style={styles.clip}>
-                    {mine.map((x, i) => (
-                      <Row
-                        key={x.id}
-                        first={i === 0}
-                        label={mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
-                        detail={`${formatUsd(x.allocationUsd)} put in · ${x.status === 'paused' ? 'paused' : x.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
-                        value={x.sleeve.valueUsd !== null ? formatUsd(x.sleeve.valueUsd) : undefined}
-                        onPress={() => nav.push({ name: 'subscription', id: x.id })}
-                      />
-                    ))}
-                  </Card>
-                ) : (
-                  <Card padded>
-                    <Text style={text.body}>
-                      {s.own
-                        ? `Pick your mix, how much of your ${money} to put in, and how it trades.`
-                        : `Put in some of your ${money} and start. Our recommended settings are already filled in.`}
-                    </Text>
-                  </Card>
-                )}
               </Section>
             </>
           );

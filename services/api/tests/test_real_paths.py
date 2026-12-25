@@ -203,6 +203,40 @@ def test_a_hand_trade_needs_its_own_key_and_answers_sending(w: World) -> None:
 
 # --- rules and recurring buys ---
 
+def test_a_part_sold_stop_loss_closes_the_oldest_lots_first(w: World) -> None:
+    """Buy the dip sells its lots in one sell: when only some of its legs trade, the rest stays open."""
+    env = w.env
+    ok(w.owner.post("/api/permission/grant", json={}))
+    t = int((env.clock.now() - timedelta(hours=1)).timestamp()) // 300 * 300
+    env.prices.add_candles("ETH", [Candle(t, 2000, 2000, 2000, 2000)])
+    rule = ok(w.owner.post("/api/rules", json={"template": "buy_the_dip", "mode": "auto", "coins": ["ETH"], "params": {
+        "dropPct": 5, "lookbackDays": 1, "buyPctOfCash": 10, "furtherDropPct": 5, "maxPctOfCash": 20,
+        "stopLossPct": 10}}))
+    for p in (1900, 1800):
+        env.advance(minutes=1)
+        price(w, "ETH", p)
+        scheduler.run_job("rules", env.clock.now())
+        w.drive()
+    env.advance(minutes=1)
+    price(w, "ETH", 1650)
+    scheduler.run_job("rules", env.clock.now())
+    [sell] = swaps_of(w, side="sell")
+    with env.session() as s:
+        first, second = s.scalars(select(RuleLot).where(RuleLot.rule_id == rule["id"]).order_by(RuleLot.at)).all()
+        row = s.get(RealSwap, sell.id)
+        assert row is not None
+        row.status, row.done_e12 = "failed", first.qty_e12 + 10**6  # the first lot and a bit of the second
+        row.done_at = env.clock.now()
+        s.commit()
+        ids, left = (first.id, second.id), second.qty_e12 - 10**6
+    env.advance(minutes=1)
+    scheduler.run_job("rules", env.clock.now())
+    with env.session() as s:
+        a, b = (s.get(RuleLot, i) for i in ids)
+        assert a is not None and b is not None
+        assert a.closed_at is not None and b.closed_at is None and b.qty_e12 == left
+
+
 def test_a_stop_loss_retries_a_failed_swap_and_closes_its_lot_only_once_booked(w: World) -> None:
     env = w.env
     ok(w.owner.post("/api/permission/grant", json={}))

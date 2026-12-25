@@ -53,7 +53,7 @@ export const HINTS = {
   },
   stockHowMuch: {
     title: 'How much',
-    body: 'It stays in your stock cash, kept for this mix; hand trades can’t use it. Stop the mix and its cash is free stock cash again; its shares stay yours to sell by hand.',
+    body: 'It stays in your stock cash, kept for this mix or rule; hand trades can’t use it. Stop it and its cash is free stock cash again; its shares stay yours to sell by hand.',
   },
   howItTrades: {
     title: 'How it trades',
@@ -72,8 +72,8 @@ export const HINTS = {
     body: 'A safety net. If a coin the rule bought falls this far below what the rule paid, the rule sells it, so a small loss doesn’t turn into a big one.',
   },
   openLots: {
-    title: 'Open lots',
-    body: 'Each buy the rule makes is a lot. A lot stays open until its stop-loss (or take-profit, if set) sells it. A rule only ever sells its own lots.',
+    title: 'Open buys',
+    body: 'What the rule bought and still holds. Its stop-loss (or take-profit, if set) sells it. Buy the dip sells all of a coin at once, from the average price paid. A rule only ever sells what it bought.',
   },
   stockQuiz: {
     title: 'The risk quiz',

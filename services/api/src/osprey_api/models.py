@@ -305,11 +305,11 @@ class MonthlyLossLimit(Base):
 
 
 class AutoTopUp(Base):
-    """A strategy's auto top-up (topups.py; no row: off): moves this much free cash into a crypto subscription or a
-    stock mix every week or month. Its own table because the alpha has no migrations."""
+    """A strategy's auto top-up (topups.py; no row: off): moves this much free cash into a crypto subscription, a
+    stock mix or a stock rule that buys every week or month. Its own table because the alpha has no migrations."""
 
     __tablename__ = "auto_top_ups"
-    target_id: Mapped[str] = mapped_column(Id, primary_key=True)  # the subscription's or the stock mix run's id
+    target_id: Mapped[str] = mapped_column(Id, primary_key=True)  # the subscription's or the stock run's id
     stock: Mapped[bool]
     usd_cents: Mapped[int] = mapped_column(Cents)
     every: Mapped[str] = mapped_column(String(6))  # week | month

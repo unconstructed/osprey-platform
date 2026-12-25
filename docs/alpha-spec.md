@@ -128,10 +128,11 @@ compose.yaml            postgres + api + seven engines (engine-<strategy> x6, en
   - one **sleeve** per strategy subscription: on subscribe, `allocationUsd` of free cash moves into the sleeve;
     the strategy trades only inside its sleeve; on stop, the sleeve's cash and coins move back to the free pool
     (nothing is sold).
-  - **Its money** can change while it runs (crypto strategies and stock mixes, not stock rules): added money comes from
-    free cash; only a strategy's own cash comes back out, and nothing is sold. Added money buys toward the strategy's
-    latest targets at once (never a sale; the dip buyer keeps it as cash for the next dip); a stock mix invests it at
-    its next check. Its high moves in step, so a fall still counts toward the loss limit.
+  - **Its money** can change while it runs (crypto strategies, stock mixes, and stock rules that buy): added money
+    comes from free cash; only a strategy's own cash comes back out, and nothing is sold. Added money buys toward the
+    strategy's latest targets at once (never a sale; the dip buyer keeps it as cash for the next dip); a stock mix
+    invests it at its next check; a stock rule keeps it as cash for its next buy, with no new Test it first. Its high
+    moves in step, so a fall still counts toward the loss limit.
   - **Auto top-up** (`topups.py`, table `auto_top_ups`; off by default): an amount of free cash every Monday or on the
     1st, at 12:00 UTC. Skipped, with an inbox note, when free cash or a real-money cap doesn't allow it, and skipped
     while paused; never made up. A stock account that can't be read is tried again for a day.
@@ -369,7 +370,9 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   book, a buy at most the rule's cash, a sell-only sale its percent of yours then.
 - **Lots:** never stored. Each filled buy is a lot (shares, fill price, New York day of its order); a sell closes the
   lots it names, oldest first, and a part fill leaves the rest open. A lot is sold after a close its stop-loss (2 to
-  50%, required) below its price, or its optional take-profit (2 to 100%) above it.
+  50%, required) below its price, or its optional take-profit (2 to 100%) above it. Buy the dip measures from the
+  average paid a share and sells all its lots of a symbol at once (owner, 2026-12-24); a sale at a loss ends its
+  buying in that dip.
 - **Splits:** each look keeps the close it saw; a close 20% or more away from it the next time is a split, recorded in
   the rule's state. Lots bought before it, and Buy at a price's price, are multiplied by its ratio. Books' share
   counts don't follow, and Take profit stops selling that symbol (what you paid is in the old prices).
@@ -378,8 +381,9 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   Nautilus backtest, with the rule's money (sell-only: 10,000 USD of its shares bought at the start), fills at the
   next open and placeholder costs, against SPY. A rule starts only with a finished test (done or failed) of exactly
   its settings and money.
-- **Controls:** Pause, Resume, Auto-trade or Approve each trade (`PATCH /stocks/rules/{id}`) and Delete (nothing is
-  sold). Pause everything, the kill switch and `halted:rule:<template>` stop its looks and its stop-loss sales.
+- **Controls:** Pause, Resume, Auto-trade or Approve each trade, money in or out and auto top-up
+  (`PATCH /stocks/rules/{id}`), and Delete (nothing is sold). Pause everything, the kill switch and
+  `halted:rule:<template>` stop its looks and its stop-loss sales.
 - **Placeholders live in data** (`placeholder: true` on each template: every range and default, the window, the 20%
   split move), never in the app's wording.
 
@@ -400,7 +404,8 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   if it had its own rule: its own dip, buys, cap or count, lots, and waiting approval. One trade per coin per check.
   - `buy_the_dip`: when a coin falls `dropPct` from its high over `lookbackDays`, buy `buyPctOfCash`% of free
     cash; buy again at each further `furtherDropPct` fall; stop when `maxPctOfCash`% of the cash there was when its
-    dip began is used. The dip resets when the price makes a new high. With several coins the cap is per coin, so
+    dip began is used. The dip resets when the price makes a new high, and a stop-loss ends its buying until
+    then. With several coins the cap is per coin, so
     several dips at once can use more than `maxPctOfCash`% in all (the builder says so; owner, 2026-12-06: "keep it
     per coin").
   - `price_drop`: buy `usd` of a coin when it falls `dropPct` within `windowHours`; at most `maxRunsPer30d` times
@@ -424,8 +429,9 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
     open no lots; in Auto-trade they need the permission but none of their coins in it. Held under $1, they wait.
   - A coin taken off a rule keeps its open lots' stop-loss (and take-profit) until they are sold.
   - Each buy opens a **lot** for the rule. A lot is sold when the price falls `stopLossPct` below its buy price
-    (and, if set, rises `takeProfitPct` above it). Rules sell only their own lots, capped by what the free pool
-    still holds.
+    (and, if set, rises `takeProfitPct` above it). Buy the dip has one sell point per coin instead (owner,
+    2026-12-24): both are measured from the average paid for its open lots of the coin, and they are sold together.
+    Rules sell only their own lots, capped by what the free pool still holds.
 ## 9. Customer controls
 
 - **Limits:** `maxPerTradeUsd` and `maxPerDayUsd` are the customer's own and optional: `null` is no limit, the

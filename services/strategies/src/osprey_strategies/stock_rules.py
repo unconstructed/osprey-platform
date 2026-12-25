@@ -35,8 +35,9 @@ Each carries a `label` ("stop-loss", "dip buy", ...) and a `why` ("SPY closed at
 **Lots** (open_lots: worked out from fills, never stored). Each filled buy opens a lot: its shares, its fill price and
 its day. A sell closes the lots it names (all of a symbol's lots if it names none), oldest first; a part fill leaves
 the rest open. Lots are then trimmed, newest first, to the book's shares (shares traded outside Osprey). At each look a
-lot is sold when the close is stopLossPct or more below its price, or, if set, takeProfitPct or more above it. An exit
-wins over the template's own trade of that symbol in that session.
+lot is sold when the close is stopLossPct or more below its price, or, if set, takeProfitPct or more above it. Buy the
+dip sells all its lots of a symbol at once, from the average paid a share (owner, 2026-12-24), and buys no more of it in
+a dip that ended in a sale at a loss. An exit wins over the template's own trade of that symbol in that session.
 
 **Splits.** Each look keeps the last close it saw (seen). When the next look's closes put that day's close SPLIT_MOVE
 or more away from it, a split is recorded with its ratio (new / old). A lot bought on or before `day` is multiplied by
@@ -102,7 +103,7 @@ class Template:
 
 # Every exit is at least 2% from the buy price, as in crypto.
 STOP_LOSS = Param("stopLossPct", "Stop-loss", "a stop-loss (how far below the buy price to sell)", 2, 50, "%", 10)
-TAKE_PROFIT = Param("takeProfitPct", "Take-profit (optional)", "a take-profit (how far above the buy price to sell)",
+TAKE_PROFIT = Param("takeProfitPct", "Take profit", "a take-profit (how far above the buy price to sell)",
                     2, 100, "%", None, optional=True)
 AMOUNT = Param("usd", "Amount", "the amount to buy", MIN_AMOUNT_USD, MAX_USD, "usd", 100)
 MONEY = Param("allocationUsd", "Money for this rule", "the money for this rule", MIN_MONEY_USD, MAX_USD, "usd", None)
@@ -110,12 +111,12 @@ MONEY = Param("allocationUsd", "Money for this rule", "the money for this rule",
 TEMPLATES: dict[str, Template] = {t.key: t for t in (
     Template("buy_the_dip", "Buy the dip", "Buys when the price closes well below its recent high, and again at each "
              "further fall, up to a cap.", True, False, (
-                 Param("dropPct", "Fall from the high", "how far it must fall from its high", 1, 50, "%", 5),
+                 Param("dropPct", "First fall", "how far it must fall from its high", 1, 50, "%", 5),
                  Param("lookbackDays", "Look back", "how many trading days back to look for the high", 5, 60, "days",
                        20, whole=True),
                  Param("buyPctOfCash", "Each buy", "how much of its cash each buy uses", 1, 100, "%", 25),
-                 Param("furtherDropPct", "Buy again every further", "the further fall between buys", 1, 50, "%", 5),
-                 Param("maxPctOfCash", "Use at most", "the most of its cash one dip may use", 1, 100, "%", 100),
+                 Param("furtherDropPct", "Then every", "the further fall between buys", 1, 50, "%", 5),
+                 Param("maxPctOfCash", "Most a stock", "the most of its cash one dip may use", 1, 100, "%", 100),
                  STOP_LOSS, TAKE_PROFIT)),
     Template("price_drop", "Price drop", "Buys a set amount when the price falls fast, a limited number of times a "
              "month.", True, False, (
@@ -123,21 +124,21 @@ TEMPLATES: dict[str, Template] = {t.key: t for t in (
                  Param("dropPct", "Fall", "how far it must fall", 1, 50, "%", 5),
                  Param("windowDays", "Within", "how many trading days the fall may take", 1, 20, "days", 5,
                        whole=True),
-                 Param("maxRunsPer30d", "At most, per 30 days", "how many times it may buy in 30 days", 1, 20, "", 4,
+                 Param("maxRunsPer30d", "Most a month", "how many times it may buy in 30 days", 1, 20, "", 4,
                        whole=True),
                  STOP_LOSS, TAKE_PROFIT)),
     Template("buy_at_price", "Buy at a price", "Buys a set amount once, when the price closes at or below the price "
              "you pick.", True, True, (
                  AMOUNT,
-                 Param("price", "Buy at or below", "the price to buy at", 0.01, 1_000_000, "price", None),
+                 Param("price", "Buy at", "the price to buy at", 0.01, 1_000_000, "price", None),
                  STOP_LOSS, TAKE_PROFIT)),
     Template("take_profit", "Take profit", "Sells part of your shares when they close a set % above what you paid, "
              "and again each time they rise that much more.", False, False, (
-                 Param("risePct", "Up from what you paid", "how far above what you paid to sell", 2, 500, "%", 20),
-                 Param("sellPct", "Sell each time", "how much of your shares to sell each time", 1, 100, "%", 25))),
+                 Param("risePct", "Each rise", "how far above what you paid to sell", 2, 500, "%", 20),
+                 Param("sellPct", "Each sale", "how much of your shares to sell each time", 1, 100, "%", 25))),
     Template("trailing_stop", "Trailing stop", "Sells all your shares when they close a set % below their highest "
              "close since you've held them.", False, False, (
-                 Param("trailPct", "Fall from its highest", "how far below its highest close to sell", 2, 50, "%",
+                 Param("trailPct", "Fall", "how far below its highest close to sell", 2, 50, "%",
                        10),)),
 )}
 
@@ -283,7 +284,7 @@ def validate(settings: Mapping[str, Any] | None, can_trade: Callable[[str], bool
     filled in. `can_trade`, when given, says whether the broker offers a symbol. Raises ValueError with a message for
     the customer: an unknown template or setting; not 1 to MAX_SYMBOLS good symbols (one for Buy at a price); no
     stop-loss on a rule that buys; a value out of range or not whole; under MIN_MONEY_USD for a rule that buys, or
-    any money for one that only sells; an amount over the money; Use at most under Each buy."""
+    any money for one that only sells; an amount over the money; Most a stock under Each buy."""
     settings = settings or {}
     for k in settings:
         if k not in SETTING_KEYS:
@@ -323,28 +324,28 @@ def default_name(rule: Mapping[str, Any]) -> str:
 def summary_text(rule: Mapping[str, Any]) -> str:
     """What a rule does, in plain words (the "What it does" line)."""
     t, symbols, p = _check(rule.get("template"), rule.get("symbols"), rule.get("params"))
-    exits = f"after a close {p.get('stopLossPct', 0):g}% or more below its price"
-    if "takeProfitPct" in p:
-        exits += f", or {p['takeProfitPct']:g}% or more above it"
+    each = " for each stock" if len(symbols) > 1 else ""
+    one = "one closes" if len(symbols) > 1 else "it closes"
+    up = f"up {p['takeProfitPct']:g}% or " if "takeProfitPct" in p else ""
+    exits = f"when it closes {up}down {p.get('stopLossPct', 0):g}%."
     if t.key == "buy_the_dip":
-        return (f"When {_few(symbols, 'or')} closes {p['dropPct']:g}% or more below its highest close of the last "
-                f"{_days(p['lookbackDays'])}, it buys with {p['buyPctOfCash']:g}% of the cash it has then, and again "
-                f"after each further {p['furtherDropPct']:g}% fall, using at most {p['maxPctOfCash']:g}% of that "
-                f"cash. Each buy is sold {exits}.")
+        return (f"Buys with {p['buyPctOfCash']:g}% of its cash when {_few(symbols, 'or')} closes {p['dropPct']:g}% "
+                f"below its {p['lookbackDays']:g}-day high, again every further {p['furtherDropPct']:g}%, up to "
+                f"{p['maxPctOfCash']:g}%{each}. Sells {'all of a stock' if len(symbols) > 1 else 'it all'} "
+                f"{exits[:-1]} from the average price paid.")
     if t.key == "price_drop":
-        return (f"Buys {usd_text(p['usd'])} of {_few(symbols, 'or')} after it closes {p['dropPct']:g}% or more below "
-                f"its highest close of the last {_days(p['windowDays'])}, at most {p['maxRunsPer30d']:g} "
-                f"time{'' if p['maxRunsPer30d'] == 1 else 's'} in 30 days. Each buy is sold {exits}.")
+        return (f"Buys {usd_text(p['usd'])} of {_few(symbols, 'or')} when {one} {p['dropPct']:g}% below its "
+                f"{p['windowDays']:g}-day high, at most {p['maxRunsPer30d']:g} "
+                f"time{'' if p['maxRunsPer30d'] == 1 else 's'} in 30 days{each}. Sells each buy {exits}")
     if t.key == "buy_at_price":
-        return (f"Buys {usd_text(p['usd'])} of {symbols[0]} once, after a close at or below "
-                f"{price_text(p['price'])}. The buy is sold {exits}.")
+        return (f"Buys {usd_text(p['usd'])} of {symbols[0]} once, when it closes at {price_text(p['price'])} or "
+                f"lower. Sells it {exits}")
     if t.key == "take_profit":
-        start = f"When your {_few(symbols)} shares close {p['risePct']:g}% or more above what you paid, it sells"
+        when = f"of your {_few(symbols)} shares when they close {p['risePct']:g}% above what you paid"
         if p["sellPct"] >= 100:
-            return f"{start} all of them."
-        return (f"{start} {p['sellPct']:g}% of them, and again each time they close {p['risePct']:g}% above its "
-                "last sale.")
-    return (f"Sells all your {_few(symbols)} shares after a close {p['trailPct']:g}% or more below their highest close "
+            return f"Sells all {when}."
+        return f"Sells {p['sellPct']:g}% {when}, and again at each further {p['risePct']:g}% rise."
+    return (f"Sells all your {_few(symbols)} shares when they close {p['trailPct']:g}% below their highest close "
             "since you've held them.")
 
 
@@ -500,13 +501,29 @@ def _exit_prices(cost: float, params: Mapping[str, Any]) -> tuple[float, float |
     return stop, take
 
 
-def lot_view(lot: Lot, params: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, Any]:
-    """A lot for the rule's page (StockRuleLot): what it was bought at, and the closes that sell it, in today's
-    prices (split ratios applied)."""
-    splits = (state.get(lot.symbol) or {}).get("splits") or ()
-    stop, take = _exit_prices(lot.price * split_ratio(splits, lot.day, lot.price), params)
-    return {"symbol": lot.symbol, "qty": lot.qty, "buyPrice": lot.price, "boughtOn": lot.day,
-            "stopPrice": round(stop, 4), "takeProfitPrice": None if take is None else round(take, 4)}
+def _paid(lots: Sequence[Lot], splits: Sequence[Mapping[str, Any]], together: bool) -> list[float]:
+    """What each of a symbol's lots' exits are measured from, in today's prices (split ratios applied): its own price,
+    or `together` (Buy the dip) the average paid a share."""
+    ratios = [split_ratio(splits, lot.day, lot.price) for lot in lots]
+    own = [lot.price * r for lot, r in zip(lots, ratios, strict=True)]
+    if not together or len(lots) < 2:
+        return own
+    average = sum(lot.qty * lot.price for lot in lots) / sum(lot.qty / r for lot, r in zip(lots, ratios, strict=True))
+    return [average] * len(lots)
+
+
+def lot_views(rule: Mapping[str, Any], lots: Sequence[Lot], state: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The open lots for the rule's page (StockRuleLot): what each was bought at, and the closes that sell it, in
+    today's prices."""
+    together = rule["template"] == "buy_the_dip"
+    exits: dict[str, tuple[float, float | None]] = {}
+    for sym in {lot.symbol for lot in lots}:
+        mine = [lot for lot in lots if lot.symbol == sym]
+        paid = _paid(mine, (state.get(sym) or {}).get("splits") or (), together)
+        exits |= {lot.id: _exit_prices(cost, rule["params"]) for lot, cost in zip(mine, paid, strict=True)}
+    return [{"symbol": lot.symbol, "qty": lot.qty, "buyPrice": lot.price, "boughtOn": lot.day,
+             "stopPrice": round(exits[lot.id][0], 4),
+             "takeProfitPrice": None if (take := exits[lot.id][1]) is None else round(take, 4)} for lot in lots]
 
 
 # --- deciding ---
@@ -550,13 +567,12 @@ def _at_or_below(x: float, limit: float) -> bool:
 
 
 def _exit(sym: str, close: float, lots: Sequence[Lot], params: Mapping[str, Any],
-          splits: Sequence[Mapping[str, Any]]) -> RuleAction | None:
-    """One sell of every lot of the symbol at its stop-loss or take-profit (oldest MAX_LOTS)."""
-    hits: list[tuple[Lot, float, bool]] = []  # (lot, its price in today's prices, at its stop-loss)
-    for lot in lots:
-        if lot.price <= 0:  # no price to measure from
-            continue
-        cost = lot.price * split_ratio(splits, lot.day, lot.price)
+          splits: Sequence[Mapping[str, Any]], together: bool) -> RuleAction | None:
+    """One sell of every lot of the symbol at its stop-loss or take-profit (oldest MAX_LOTS). `together`: all of them
+    or none, from the average paid."""
+    hits: list[tuple[Lot, float, bool]] = []  # (lot, what it's measured from in today's prices, at its stop-loss)
+    lots = [lot for lot in lots if lot.price > 0]  # else no price to measure from
+    for lot, cost in zip(lots, _paid(lots, splits, together), strict=True):
         stop, take = _exit_prices(cost, params)
         if _at_or_below(close, stop):
             hits.append((lot, cost, True))
@@ -569,11 +585,12 @@ def _exit(sym: str, close: float, lots: Sequence[Lot], params: Mapping[str, Any]
     stops = sum(1 for _, _, s in hits if s)
     takes = len(hits) - stops
     label = "stop-loss" if not takes else "take-profit" if not stops else "stop-loss and take-profit"
-    if len(hits) == 1:
+    if len(hits) == 1 or together:
         cost = hits[0][1]
         where = "below" if stops else "above"
-        why = f"{sym} closed at {price_text(close)}, {_pct(abs(close / cost - 1))} {where} the {price_text(cost)} it " \
-              "was bought at."
+        paid = "it was bought at" if len(hits) == 1 else "average paid"
+        why = f"{sym} closed at {price_text(close)}, {_pct(abs(close / cost - 1))} {where} the {price_text(cost)} " \
+              f"{paid}."
     else:
         parts = []
         if stops:
@@ -592,8 +609,8 @@ def _buy(sym: str, usd: float, close: float, as_of: str, label: str, why: str) -
 def _dip(sym: str, bars: Sequence[tuple[str, float]], s: dict[str, Any], p: Mapping[str, Any],
          fills: Sequence[Fill], cash: float, room: float, as_of: str) -> RuleAction | None:
     """Buy the dip: a dip begins at a close dropPct below the lookback's high; buy n+1 comes at dropPct + n x
-    furtherDropPct below it (n: filled buys since the dip began); it ends on a close above the high, or when its
-    start is out of the closes' reach."""
+    furtherDropPct below it (n: filled buys since the dip began), and none after a sale at a loss; it ends on a close
+    above the high, or when its start is out of the closes' reach."""
     back, close = int(p["lookbackDays"]), bars[-1][1]
     days = [d for d, _ in bars]
     dip, high = s.get("dip"), 0.0
@@ -617,6 +634,8 @@ def _dip(sym: str, bars: Sequence[tuple[str, float]], s: dict[str, Any], p: Mapp
     fall = 1 - close / high
     if fall < (p["dropPct"] + len(buys) * p["furtherDropPct"]) / 100 - EPS:
         return None
+    if _sold_at_a_loss(sym, fills, dip["from"], s.get("splits") or ()):
+        return None
     start = float(dip["startCash"])
     spent = sum(f.qty * f.price for f in buys)
     usd = _cents(min(start * p["buyPctOfCash"] / 100, start * p["maxPctOfCash"] / 100 - spent, room))
@@ -627,6 +646,18 @@ def _dip(sym: str, bars: Sequence[tuple[str, float]], s: dict[str, Any], p: Mapp
     if buys:
         why += f" Buy {len(buys) + 1} of this dip."
     return _buy(sym, usd, close, as_of, LABELS["buy_the_dip"], why)
+
+
+def _sold_at_a_loss(sym: str, fills: Sequence[Fill], since: str, splits: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the rule sold the symbol for less than its lots' average after `since`: a stop-loss."""
+    bought = {f.id: Lot(f.id, sym, f.qty, f.price, f.day) for f in fills if f.side == "buy" and f.symbol == sym}
+    for f in fills:
+        if f.side != "sell" or f.symbol != sym or f.day <= since:
+            continue
+        lots = [bought[i] for i in f.lots if i in bought]
+        if lots and f.price * split_ratio(splits, f.day, f.price) < _paid(lots, splits, True)[0]:
+            return True
+    return False
 
 
 def _drop(sym: str, bars: Sequence[tuple[str, float]], p: Mapping[str, Any], fills: Sequence[Fill], room: float,
@@ -711,7 +742,7 @@ def _sells_yours(t: Template, sym: str, bars: Sequence[tuple[str, float]], s: di
 def decide(rule: Mapping[str, Any], closes: Mapping[str, Sequence[Sequence[Any]]], state: Mapping[str, Any],
            facts: Mapping[str, Any], as_of: str | date) -> RuleDecision:
     """One session's decision for a rule (see the module's contract). For each symbol with a close on `as_of`:
-    splits first, then exits (rules that buy: every lot at its stop-loss or take-profit, in one sell), then the
+    splits first, then exits (rules that buy: the lots at their stop-loss or take-profit, in one sell), then the
     template's own trade. At most one action per symbol; buys together stay within the rule's cash."""
     t, symbols, p = _check(rule.get("template"), rule.get("symbols"), rule.get("params"))
     day, since = str(as_of), str(rule.get("since") or "")
@@ -734,7 +765,8 @@ def decide(rule: Mapping[str, Any], closes: Mapping[str, Sequence[Sequence[Any]]
         close = bars[-1][1]
         action: RuleAction | None = None
         if t.buys:
-            action = _exit(sym, close, [lot for lot in lots if lot.symbol == sym], p, splits)
+            action = _exit(sym, close, [lot for lot in lots if lot.symbol == sym], p, splits,
+                           t.key == "buy_the_dip")
             if action is None and sym in symbols:
                 if t.key == "buy_the_dip":
                     action = _dip(sym, bars, s, p, fills, cash, room, day)

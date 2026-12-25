@@ -11,7 +11,8 @@ import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen 
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
 import { useTradeCoins } from '../../state/session';
-import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, LEVEL_NAMES, LEVEL_ORDER, levelRank, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { NumberTile, SheetRow, SheetTile, Tiles } from './tiles';
 
 // Pieces the Strategies tab's screens share.
 
@@ -30,6 +31,27 @@ export function ModeChoice({ value, onChange }: { value: Mode; onChange: (m: Mod
       <Text style={[text.body, styles.gap8]}>{MODE_HELP[value]}</Text>
     </View>
   );
+}
+
+/** How it trades, as a row in its own card that opens the choice. */
+export function ModeRow({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
+  return (
+    <Card style={styles.clip}>
+      <SheetRow first label="How it trades" value={MODE_NAMES[value]}>
+        <ModeChoice value={value} onChange={onChange} />
+      </SheetRow>
+    </Card>
+  );
+}
+
+/** A strategy's loss limit, as a box beside its settings. */
+export function LossLimitTile({ value, onChange, options, suggested }: { value: string; onChange: (t: string) => void; options: readonly number[]; suggested?: number }) {
+  return <NumberTile label="Loss limit" help={LOSS_LIMIT_HELP} unit="%" sign="−" options={options} recommended={suggested} range={LOSS_LIMIT_RANGE} value={value} onChange={onChange} />;
+}
+
+/** A strategy's fee budget, as a box beside its settings. */
+export function FeeBudgetTile({ value, onChange }: { value: string; onChange: (t: string) => void }) {
+  return <NumberTile label="Fee budget" help={FEE_BUDGET_HELP} unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={value} onChange={onChange} />;
 }
 
 /** One line on what the auto-trading permission lacks. */
@@ -476,19 +498,26 @@ export function PriceSetting({
 type SettingsProps = { strategy: Pick<Strategy, 'settings' | 'own' | 'coins'>; texts: Record<string, string>; onChange: (key: string, text: string) => void };
 
 /**
- * Every setting of a strategy as a NumberSetting: our picks, the one we recommend, and a field for your own value.
- * Your own mix picks its coins first.
+ * Every setting of a strategy as a box that opens a sheet: our picks, the one we recommend, and your own value. Your
+ * own mix picks its coins first. `children`: more boxes after its own (its loss limit and fee budget).
  */
-export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
-  if (strategy.own) return <OwnMixFields strategy={strategy} texts={texts} onChange={onChange} />;
+export function SettingFields({ strategy, texts, onChange, children }: SettingsProps & { children?: ReactNode }) {
+  if (strategy.own) {
+    return (
+      <OwnMixFields strategy={strategy} texts={texts} onChange={onChange}>
+        {children}
+      </OwnMixFields>
+    );
+  }
   return (
-    <View style={shared.stack}>
+    <Tiles>
       {strategy.settings.map((s) => (
-        <NumberSetting
+        <NumberTile
           key={s.key}
           label={s.label}
           help={s.help}
           unit={s.unit}
+          sign={s.key === 'takeProfitPct' ? '+' : s.key === 'stopLossPct' ? '−' : undefined}
           options={s.options}
           recommended={s.default}
           range={s}
@@ -497,16 +526,17 @@ export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
           zeroLabel={s.off ? 'Off' : undefined}
         />
       ))}
-    </View>
+      {children}
+    </Tiles>
   );
 }
 
 /**
  * Your own mix: the coins in it, a share for each (no recommendation: it's your mix), then the other settings. A coin
- * taken out is set to 0; one put in starts at 10%. A coin whose share is typed down to 0 keeps its field while this
- * form is open, so a 0 on the way to another number doesn't take it out.
+ * taken out is set to 0; one put in starts at 10%. A coin whose share is typed down to 0 keeps its box while this form
+ * is open, so a 0 on the way to another number doesn't take it out.
  */
-function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
+function OwnMixFields({ strategy, texts, onChange, children }: SettingsProps & { children?: ReactNode }) {
   // Real money offers its real coins only (the server refuses others).
   const tradable = useTradeCoins();
   const coins = strategy.coins.filter((c) => tradable.includes(c));
@@ -518,8 +548,15 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
     return s && (kept.has(c) || parseNumber(texts[s.key] ?? '', s) !== 0);
   });
   return (
-    <View style={shared.stack}>
-      <View>
+    <Tiles>
+      <SheetTile
+        label="Coins"
+        help="Pick the coins, then a share of the money for each. The rest is cash."
+        value={!picked.length ? 'Pick' : picked.length <= 4 ? picked.join(', ') : `${picked.length} coins`}
+        bad={!picked.length}
+        wide
+        tall
+      >
         <Choices
           label="Coins"
           options={coins}
@@ -532,14 +569,19 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
             onChange(ownMixKey(c), on ? '10' : '0');
           }}
         />
-        <Text style={[text.fine, styles.gap4]}>Pick the coins, then a share of the money for each. The rest is cash.</Text>
-      </View>
+      </SheetTile>
+      {strategy.settings
+        .filter((s) => !shares.has(s.key))
+        .map((s) => (
+          <NumberTile key={s.key} label={s.label} help={s.help} unit={s.unit} options={s.options} recommended={s.default} range={s} value={texts[s.key] ?? ''} onChange={(v) => onChange(s.key, v)} />
+        ))}
       {picked.map((c) => {
         const s = share(c);
         return s ? (
-          <NumberSetting
+          <NumberTile
             key={s.key}
             label={s.label}
+            help={`How much of the money is in ${coinName(c)}.`}
             unit={s.unit}
             options={s.options}
             range={s}
@@ -551,22 +593,8 @@ function OwnMixFields({ strategy, texts, onChange }: SettingsProps) {
           />
         ) : null;
       })}
-      {strategy.settings
-        .filter((s) => !shares.has(s.key))
-        .map((s) => (
-          <NumberSetting
-            key={s.key}
-            label={s.label}
-            help={s.help}
-            unit={s.unit}
-            options={s.options}
-            recommended={s.default}
-            range={s}
-            value={texts[s.key] ?? ''}
-            onChange={(v) => onChange(s.key, v)}
-          />
-        ))}
-    </View>
+      {children}
+    </Tiles>
   );
 }
 
@@ -575,20 +603,23 @@ const PART_TINTS = [color.accent, color.sage, color.mustard, color.ink2, color.g
 /**
  * A strategy's money as one bar: a tinted part per coin, the sunk rest is cash, with the shares printed under it. It
  * redraws as the settings change. `tints`: a tint per part instead of the coins' (a stock mix's stocks, bonds and
- * T-bills).
+ * T-bills). `dark`: drawn on the dark "What it does" card.
  */
-export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?: readonly string[]; style?: StyleProp<ViewStyle> }) {
-  const tint = (i: number) => tints?.[i] ?? PART_TINTS[i % PART_TINTS.length];
+export function MixBar({ preview, tints, dark = false, style }: { preview: MixPreview; tints?: readonly string[]; dark?: boolean; style?: StyleProp<ViewStyle> }) {
+  const tint = (i: number) => {
+    const t = tints?.[i] ?? PART_TINTS[i % PART_TINTS.length];
+    return dark && t === color.graphite ? color.onDisplay2 : t; // graphite is lost on the dark card
+  };
   const held = preview.parts.reduce((sum, p) => sum + p.share, 0);
   const cash = Math.max(0, 1 - held);
   const pct = (share: number) => formatPct(share * 100, share * 100 >= 10 || Number.isInteger(Math.round(share * 1000) / 10) ? 0 : 1);
   const words = [...preview.parts.map((p) => `${pct(p.share)} ${p.label}`), cash > 0.0005 ? `${pct(cash)} cash` : null].filter(Boolean).join(', ');
   return (
     <View style={style} accessibilityRole="image" accessibilityLabel={`${preview.caption}: ${words}.`}>
-      {preview.caption ? <Text style={text.small}>{preview.caption}</Text> : null}
-      <View style={styles.mixBar}>
+      {preview.caption ? <Text style={[text.small, dark && styles.dim]}>{preview.caption}</Text> : null}
+      <View style={[styles.mixBar, dark && styles.mixBarDark]}>
         {preview.parts.map((p, i) => (
-          <View key={p.key} style={[styles.mixPart, { flexGrow: p.share, backgroundColor: tint(i) }]} />
+          <View key={p.key} style={[styles.mixPart, dark && styles.mixPartDark, { flexGrow: p.share, backgroundColor: tint(i) }]} />
         ))}
         {cash > 0.0005 ? <View style={{ flexGrow: cash }} /> : null}
       </View>
@@ -596,13 +627,13 @@ export function MixBar({ preview, tints, style }: { preview: MixPreview; tints?:
         {preview.parts.map((p, i) => (
           <View key={p.key} style={styles.mixKey}>
             <View style={[styles.mixDot, { backgroundColor: tint(i) }]} />
-            <Text style={text.readout}>{`${p.label} ${pct(p.share)}`}</Text>
+            <Text style={[text.readout, dark && styles.onDark]}>{`${p.label} ${pct(p.share)}`}</Text>
           </View>
         ))}
         {cash > 0.0005 ? (
           <View style={styles.mixKey}>
-            <View style={[styles.mixDot, styles.mixDotCash]} />
-            <Text style={text.readout}>{`Cash ${pct(cash)}`}</Text>
+            <View style={[styles.mixDot, dark ? styles.mixDotCashDark : styles.mixDotCash]} />
+            <Text style={[text.readout, dark && styles.onDark]}>{`Cash ${pct(cash)}`}</Text>
           </View>
         ) : null}
       </View>
@@ -674,6 +705,7 @@ export const shared = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
   gap4: shared.gap4,
   gap8: shared.gap8,
   gap16: shared.gap16,
@@ -709,6 +741,11 @@ const styles = StyleSheet.create({
   // A 44 pt target around the ruler, without moving it.
   mixBar: { height: 12, marginTop: 6, borderRadius: 6, flexDirection: 'row', overflow: 'hidden', backgroundColor: color.sunk, boxShadow: shadow.inset },
   mixPart: { flexBasis: 0, borderRightWidth: 1, borderRightColor: color.surface },
+  mixBarDark: { backgroundColor: color.onDisplayWash, boxShadow: undefined },
+  mixPartDark: { borderRightColor: color.display },
+  mixDotCashDark: { borderWidth: 1, borderColor: color.onDisplay2 },
+  onDark: { color: color.onDisplay },
+  dim: { color: color.onDisplay2 },
   mixLegend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, marginTop: 6 },
   mixKey: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mixDot: { width: 8, height: 8, borderRadius: 4 },

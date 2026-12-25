@@ -39,7 +39,7 @@
     },
     {
       "key": "btcSplitPct",
-      "label": "BTC part of the crypto",
+      "label": "BTC part",
       "help": "How much of the crypto share is BTC. The rest is ETH.",
       "unit": "%",
       "options": [

@@ -167,7 +167,8 @@ def test_the_frozen_decisions_cover_each_rule() -> None:
 
     dip = actions("buy-the-dip-spy-vxus")
     labels = Counter(a["label"] for _, a in dip)
-    assert labels["dip buy"] > 20 and labels["stop-loss"] > 5 and labels["take-profit"] > 5
+    # one sale of every lot at once, so far fewer sales than buys
+    assert labels["dip buy"] > 20 and labels["stop-loss"] > 5 and labels["take-profit"] > 3
     assert {a["symbol"] for _, a in dip} == {"SPY", "VXUS"}
     assert any("Buy 3 of this dip" in a["why"] for _, a in dip)  # buys again at each further fall
     assert any(len(a["lots"]) > 1 for _, a in dip if a["side"] == "sell")  # one sell for every lot at its exit

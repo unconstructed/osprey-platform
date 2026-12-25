@@ -137,7 +137,7 @@ function RuleCard({ rule, busy, onOpen, onToggle, onDelete }: { rule: Rule; busy
           {ruleSummary(rule.template, rule.params, rule.coins)}
         </Text>
         <Text style={[text.small, shared.gap12]}>
-          {`${ruleBuys(rule.template) ? `${lots ? `${lots} open ${lots === 1 ? 'lot' : 'lots'}` : 'No open lots'} · ` : 'Sells only · '}${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
+          {`${ruleBuys(rule.template) ? `${lots ? `${lots} open ${lots === 1 ? 'buy' : 'buys'}` : 'No open buys'} · ` : 'Sells only · '}${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
         </Text>
       </Tap>
       <View style={[shared.buttons, { paddingHorizontal: cardPad, paddingBottom: cardPad, paddingTop: 4 }]}>

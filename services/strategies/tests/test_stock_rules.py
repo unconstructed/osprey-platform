@@ -15,7 +15,7 @@ from osprey_strategies.stock_rules import (
     decide,
     default_name,
     holding_cost,
-    lot_view,
+    lot_views,
     open_lots,
     record_split,
     split_ratio,
@@ -180,21 +180,22 @@ def test_names_and_what_it_does():
     assert default_name(AT) == "Buy SPY at $90.00"
     assert default_name(DROP) == "Buy SPY after a 5% drop"
     assert summary_text(dip) == (
-        "When SPY closes 5% or more below its highest close of the last 20 trading days, it buys with 25% of the cash "
-        "it has then, and again after each further 5% fall, using at most 100% of that cash. Each buy is sold after "
-        "a close 10% or more below its price.")
+        "Buys with 25% of its cash when SPY closes 5% below its 20-day high, again every further 5%, up to 100%. "
+        "Sells it all when it closes down 10% from the average price paid.")
+    assert summary_text(dip | {"symbols": ["SPY", "QQQ"]}) == (
+        "Buys with 25% of its cash when SPY or QQQ closes 5% below its 20-day high, again every further 5%, up to "
+        "100% for each stock. Sells all of a stock when it closes down 10% from the average price paid.")
     assert summary_text(AT | {"params": AT["params"] | {"takeProfitPct": 15}}) == (
-        "Buys $100 of SPY once, after a close at or below $90.00. The buy is sold after a close 10% or more below "
-        "its price, or 15% or more above it.")
+        "Buys $100 of SPY once, when it closes at $90.00 or lower. Sells it when it closes up 15% or down 10%.")
     assert summary_text(DROP | {"params": DROP["params"] | {"windowDays": 1, "maxRunsPer30d": 1}}) == (
-        "Buys $100 of SPY after it closes 5% or more below its highest close of the last 1 trading day, at most 1 "
-        "time in 30 days. Each buy is sold after a close 30% or more below its price.")
-    assert summary_text(TP) == ("When your AAPL shares close 20% or more above what you paid, it sells 25% of them, "
-                                "and again each time they close 20% above its last sale.")
+        "Buys $100 of SPY when it closes 5% below its 1-day high, at most 1 time in 30 days. Sells each buy when it "
+        "closes down 30%.")
+    assert summary_text(TP) == ("Sells 25% of your AAPL shares when they close 20% above what you paid, and again at "
+                                "each further 20% rise.")
     assert summary_text(TP | {"params": {"sellPct": 100}}) == \
-        "When your AAPL shares close 20% or more above what you paid, it sells all of them."
-    assert summary_text(TRAIL) == ("Sells all your AAPL shares after a close 10% or more below their highest close "
-                                   "since you've held them.")
+        "Sells all of your AAPL shares when they close 20% above what you paid."
+    assert summary_text(TRAIL) == ("Sells all your AAPL shares when they close 10% below their highest close since "
+                                   "you've held them.")
 
 
 # --- lots and what you paid ---
@@ -266,12 +267,26 @@ def test_holding_cost_is_first_in_first_out():
 
 def test_lot_view_gives_the_closes_that_sell_it():
     lot = Lot("a", "SPY", 0.41, 590.12, DAYS[30])
-    params = {"stopLossPct": 10, "takeProfitPct": 20}
-    assert lot_view(lot, params, {}) == {"symbol": "SPY", "qty": 0.41, "buyPrice": 590.12, "boughtOn": DAYS[30],
-                                         "stopPrice": 531.108, "takeProfitPrice": 708.144}
-    assert lot_view(lot, {"stopLossPct": 10}, {})["takeProfitPrice"] is None
+    rule = DROP | {"params": {"stopLossPct": 10, "takeProfitPct": 20}}
+    assert lot_views(rule, [lot], {}) == [{"symbol": "SPY", "qty": 0.41, "buyPrice": 590.12, "boughtOn": DAYS[30],
+                                           "stopPrice": 531.108, "takeProfitPrice": 708.144}]
+    assert lot_views(rule | {"params": {"stopLossPct": 10}}, [lot], {})[0]["takeProfitPrice"] is None
     split = {"SPY": {"splits": [{"day": DAYS[31], "asOf": DAYS[32], "ratio": 0.25, "close": 600}]}}
-    assert lot_view(lot, params, split)["stopPrice"] == pytest.approx(132.777)
+    assert lot_views(rule, [lot], split)[0]["stopPrice"] == pytest.approx(132.777)
+
+
+def test_buy_the_dips_lots_share_the_closes_that_sell_them():
+    lots = [Lot("a", "SPY", 1, 100, DAYS[30]), Lot("q", "QQQ", 2, 400, DAYS[30]), Lot("b", "SPY", 3, 80, DAYS[34])]
+    params = {"stopLossPct": 10, "takeProfitPct": 20}
+    got = lot_views(DIP | {"params": params}, lots, {})
+    assert [(x["symbol"], x["buyPrice"]) for x in got] == [("SPY", 100), ("QQQ", 400), ("SPY", 80)]
+    # SPY: (100 + 3 x 80) / 4 shares = $85 a share; QQQ on its own.
+    assert [(x["stopPrice"], x["takeProfitPrice"]) for x in got] == [(76.5, 102), (360, 480), (76.5, 102)]
+    assert [x["stopPrice"] for x in lot_views(DROP | {"params": params}, lots, {})] == [90, 360, 72]
+    # A 4:1 split after the first buy: its $100 share is four at $25, so (100 + 3 x 20) / 7 = $22.857.
+    split = {"SPY": {"splits": [{"day": DAYS[31], "asOf": DAYS[32], "ratio": 0.25, "close": 100}]}}
+    after = [lots[0], Lot("b", "SPY", 3, 20, DAYS[34])]
+    assert lot_views(DIP | {"params": params}, after, split)[0]["stopPrice"] == pytest.approx(160 / 7 * 0.9, abs=1e-4)
 
 
 # --- Buy the dip ---
@@ -363,8 +378,40 @@ def test_buy_at_a_price_buys_once_at_or_below_its_price():
 
 # --- exits ---
 
+def test_buy_the_dip_sells_all_its_lots_at_once_from_the_average_paid():
+    rule = DIP | {"params": DIP["params"] | {"stopLossPct": 10, "takeProfitPct": 10}}
+    fills = [buy("a", "SPY", 1, 100, DAYS[1]), buy("b", "SPY", 3, 80, DAYS[2])]  # $85 a share on average
+    facts = {"cash": 0, "shares": {"SPY": 4}, "fills": fills}
+    # 88: past the first buy's own stop-loss and the second's own take-profit, but neither for the average.
+    assert decide(rule, flat_then(88, level=88), {}, facts, AS_OF).actions == ()
+    (a,) = decide(rule, flat_then(93.5, level=93.5), {}, facts, AS_OF).actions
+    assert (a.side, a.qty, a.lots, a.label) == ("sell", 4, ("a", "b"), "take-profit")
+    assert a.why == "SPY closed at $93.50, 10.0% above the $85.00 average paid."
+    (a,) = decide(rule, flat_then(76.5, level=76.5), {}, facts, AS_OF).actions
+    assert (a.qty, a.label, a.why) == (4, "stop-loss", "SPY closed at $76.50, 10.0% below the $85.00 average paid.")
+
+
+def test_a_stop_loss_ends_the_buying_in_its_dip():
+    start = DAYS[-6]
+    state = {"SPY": {"seen": [DAYS[-2], 88], "dip": {"from": start, "startCash": 1000}}}
+    closes = {"SPY": bars([100] * 34 + [95, 94, 88, 88, 88, 84])}
+    fills = [buy("a", "SPY", 2.5, 95, DAYS[-5]), sell("s", "SPY", 2.5, 85, DAYS[-3], lots=["a"])]
+    facts = {"cash": 960, "shares": {}, "fills": fills}
+    d = decide(DIP, closes, state, facts, AS_OF)  # 16% below the high: past the second step
+    assert d.actions == () and d.state["SPY"]["dip"] == {"from": start, "startCash": 1000}
+    # Sold for more than it paid instead: the second step buys.
+    gain = [fills[0], sell("s", "SPY", 2.5, 97, DAYS[-3], lots=["a"])]
+    assert decide(DIP, closes, state, facts | {"fills": gain}, AS_OF).actions[0].usd == 250
+    # A loss from before this dip began doesn't count.
+    old = [buy("o", "SPY", 1, 120, DAYS[1]), sell("s", "SPY", 1, 100, DAYS[2], lots=["o"]), fills[0]]
+    assert decide(DIP, closes, state, facts | {"fills": old, "shares": {"SPY": 2.5}}, AS_OF).actions[0].usd == 250
+    # A close above the high ends the dip, so the next fall buys again.
+    d = decide(DIP, {"SPY": bars([100] * 34 + [95, 94, 88, 88, 88, 101])}, state, facts, AS_OF)
+    assert d.actions == () and "dip" not in d.state["SPY"]
+
+
 def test_every_lot_at_its_stop_loss_sells_in_one_action():
-    rule = DIP | {"params": DIP["params"] | {"stopLossPct": 10}}
+    rule = DROP | {"params": DROP["params"] | {"stopLossPct": 10}}
     fills = [buy("a", "SPY", 1, 100, DAYS[1]), buy("b", "SPY", 2, 102, DAYS[2]), buy("c", "SPY", 1, 80, DAYS[3])]
     facts = {"cash": 500, "shares": {"SPY": 4}, "fills": fills}
     (a,) = decide(rule, flat_then(88, level=88), {}, facts, AS_OF).actions
@@ -379,7 +426,7 @@ def test_every_lot_at_its_stop_loss_sells_in_one_action():
 
 
 def test_a_take_profit_lot_sells_and_an_exit_wins_over_a_buy():
-    rule = DIP | {"params": DIP["params"] | {"stopLossPct": 10, "takeProfitPct": 10}}
+    rule = DROP | {"params": DROP["params"] | {"stopLossPct": 10, "takeProfitPct": 10}}
     fills = [buy("a", "SPY", 1, 100, DAYS[1]), buy("c", "SPY", 1, 80, DAYS[3])]
     (a,) = decide(rule, flat_then(88, level=88), {}, {"cash": 500, "shares": {"SPY": 2}, "fills": fills},
                   AS_OF).actions

@@ -1,5 +1,6 @@
-"""Auto top-up: every week (Monday) or month (the 1st), an amount of free cash moves into a crypto strategy or a stock
-mix, the same way as when the customer adds money by hand. At 12:00 UTC, before the US stock market opens.
+"""Auto top-up: every week (Monday) or month (the 1st), an amount of free cash moves into a crypto strategy, a stock mix
+or a stock rule that buys, the same way as when the customer adds money by hand. At 12:00 UTC, before the US stock
+market opens.
 
 A top-up is all or nothing. One that can't be made (not enough free cash, a real-money cap) is skipped with an inbox
 note, and one due while the strategy or everything is paused is skipped; neither is made up later.
@@ -37,6 +38,8 @@ def save(session: Session, target: Subscription | StockSubscription, change: Map
     stock = isinstance(target, StockSubscription)
     if target.status == "stopped":
         raise bad_request("stopped", "This strategy has stopped.")
+    if isinstance(target, StockSubscription) and target.mix in stockmix.SELLS_YOURS:
+        raise bad_request("bad_change", "This rule only sells shares you hold, so it has no money of its own.")
     t = session.get(AutoTopUp, target.id)
     if change is None:
         if t is None:

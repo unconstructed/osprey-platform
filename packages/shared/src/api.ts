@@ -667,14 +667,16 @@ export type StockRule = {
   createdAt: Iso;
   lastTradeAt: Iso | null;
   waitingRebalanceId: string | null;
+  autoTopUp: AutoTopUp | null;
   nextCheckAt: Iso | null;
 };
 /** POST /stocks/rules: testId is a finished Test it first (done or failed) of exactly these settings. name: the
  * default name when left out. */
 export type StockRuleRequest = StockRuleSettings & { name?: string; mode?: 'approve' | 'auto'; testId: string; realMoney?: boolean };
-/** PATCH /stocks/rules/{id}: pause (a trade waiting for your OK is skipped), resume, or switch mode. Settings never
- * change: DELETE /stocks/rules/{id} stops the rule (nothing is sold) and a new one can be made. */
-export type StockRuleChange = { mode?: 'approve' | 'auto'; paused?: boolean };
+/** PATCH /stocks/rules/{id}: pause (a trade waiting for your OK is skipped), resume, switch mode, or change the money
+ * of a rule that buys (autoTopUp null turns it off). Settings never change: DELETE /stocks/rules/{id} stops the rule
+ * (nothing is sold) and a new one can be made. */
+export type StockRuleChange = { mode?: 'approve' | 'auto'; paused?: boolean; allocationUsd?: Usd; autoTopUp?: AutoTopUpChange };
 /** Test it first for a stock rule (POST /stocks/rules/tests {rule}, GET /stocks/rules/tests/{id}), as StockTest. The
  * result's "mix" line is the rule's; it starts with allocationUsd, or 10,000 USD of the watched shares for a rule that
  * only sells. */

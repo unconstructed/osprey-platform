@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 
 import { useStockMixes, useStockSubscriptions } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
@@ -7,9 +8,12 @@ import { Button, Card, Details, Empty, Loaded, Row, Section } from '../../compon
 import { formatPct } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
+import { StockMoney } from './HowMuch';
+import { StockRunMoney } from './MoneyCard';
 import { LevelTag, Lines, MixBar, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, splitText, worstDropLine } from './stockMixes';
+import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, stockMixDoes, worstDropLine } from './stockMixes';
+import { WhatItDoes } from './WhatItDoes';
 
 /**
  * One of Osprey's stock mixes: what it holds, how it trades, gain protection, risks, its benchmark, costs and loss
@@ -22,6 +26,9 @@ export function StockMixScreen({ slug }: { slug: string }) {
   const mix = mixes.data?.find((m) => m.slug === slug);
   const mine = runs.data?.find((r) => r.mix === slug && r.status !== 'stopped');
   const split = splitPreview(mix?.holdings ?? []);
+  const [amount, setAmount] = useState('');
+  let section = 0;
+  const n = () => String(++section).padStart(2, '0');
 
   // The screen's one action, in the thumb zone: start it, or open the one you run. Until your mixes are read, it
   // can't know which: Start waits (and says why when they couldn't be read).
@@ -30,7 +37,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
   ) : mine ? (
     <Button label={`Open your ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockRun', id: mine.id })} />
   ) : (
-    <Button label={`Start ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: mix.slug })} />
+    <Button label={`Start ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: mix.slug, amount })} />
   );
 
   return (
@@ -41,25 +48,38 @@ export function StockMixScreen({ slug }: { slug: string }) {
             <Empty title="We don’t have that stock mix" body="It may have been renamed. The stock mixes are under Strategies." action={{ label: 'Back', onPress: nav.back }} />
           ) : (
             <>
-              <Section n="01" title="Mix">
+              <WhatItDoes
+                summary={stockMixDoes(mix.holdings, mix.settings)}
+                picture={<MixBar dark preview={split} tints={split.tints} />}
+                style={shared.gap16}
+              />
+
+              {/* Its money comes first: how much to put in, or what's in the one you run. */}
+              {mine ? (
+                <Section n={n()} title="Your money in it">
+                  <StockRunMoney run={mine} />
+                </Section>
+              ) : (
+                <StockMoney n={n()} value={amount} onChange={setAmount} />
+              )}
+
+              <Section n={n()} title="Mix">
                 <Card padded>
                   <LevelTag level={mix.level} />
                   <Text style={[text.title, shared.gap8]}>{mix.name}</Text>
                   <Text style={[text.body, shared.gap8]}>{mix.summary}</Text>
-                  <MixBar preview={split} tints={split.tints} style={shared.gap16} />
-                  <Text style={[text.body, shared.gap8, shared.ink]}>{splitText(mix.holdings)}</Text>
                   {worstDropLine(mix.history) ? <Text style={[text.body, shared.gap8]}>{worstDropLine(mix.history)}</Text> : null}
                   {mix.placeholder ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
                 </Card>
               </Section>
 
-              <Section n="02" title="How it works">
+              <Section n={n()} title="How it works">
                 <Card padded>
                   <Lines items={mix.howItWorks} />
                 </Card>
               </Section>
 
-              <Section n="03" title="Holdings">
+              <Section n={n()} title="Holdings">
                 <Card style={styles.clip}>
                   {mix.holdings.map((h, i) => (
                     <Row key={h.symbol} first={i === 0} label={h.name} detail={`${h.symbol} · ${PART_NAMES[h.part]}`} value={formatPct(h.pct)} />
@@ -67,14 +87,14 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n="04" title="Gain protection" hint={<Hint id="gainProtection" />}>
+              <Section n={n()} title="Gain protection" hint={<Hint id="gainProtection" />}>
                 <Card padded>
                   <Text style={text.body}>{OSPREY_PROTECTION}</Text>
                 </Card>
               </Section>
 
               {mix.history ? (
-                <Section n="05" title={`In the past, ${mix.history.from}–${mix.history.to}`}>
+                <Section n={n()} title={`In the past, ${mix.history.from}–${mix.history.to}`}>
                   <Card style={styles.clip}>
                     {mix.history.falls.map((f, i) => (
                       <Row key={f.name} first={i === 0} label={`${f.name} drop`} detail={`S&P 500: ${fallText(f.sp500Pct)}`} value={fallText(f.pct)} />
@@ -88,7 +108,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Section>
               ) : null}
 
-              <Section n={mix.history ? '06' : '05'} title="Risks">
+              <Section n={n()} title="Risks">
                 <Card padded>
                   {/* The main risk always shows; the rest fold away. */}
                   <Lines items={mix.risks.slice(0, 1)} />
@@ -100,7 +120,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n={mix.history ? '07' : '06'} title="Costs and limits">
+              <Section n={n()} title="Costs and limits">
                 <Card style={styles.clip}>
                   <Row first label="Benchmark" detail="What it's measured against" value={mix.benchmark === 'SPY' ? 'S&P 500 (SPY)' : mix.benchmark} />
                   <Row label="Costs" detail="No commission at Alpaca" value="$0" />
@@ -108,17 +128,10 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n={mix.history ? '08' : '07'} title={mine ? 'Yours' : 'Start it'}>
+              <Section n={n()} title="Make it mine">
                 <Card padded>
-                  <Text style={text.body}>
-                    {mine
-                      ? `You’re running ${mix.name}. Open it to see what it holds now and when it next checks its mix.`
-                      : 'Keep some stock cash for it and start. Its first trades come after the market opens, about 30 minutes in.'}
-                  </Text>
-                  <View style={shared.gap16}>
-                    <Button label="Make it mine" variant="secondary" onPress={() => nav.push({ name: 'stockBuild', from: mix.slug })} />
-                  </View>
-                  <Text style={[text.fine, shared.gap8]}>Copies this mix into Your own stock mix, to change its holdings and test it on real past prices.</Text>
+                  <Text style={text.body}>Copies this mix into Your own stock mix, to change its holdings and test it on real past prices.</Text>
+                  <Button label="Make it mine" variant="secondary" onPress={() => nav.push({ name: 'stockBuild', from: mix.slug, amount })} style={shared.gap16} />
                 </Card>
               </Section>
             </>

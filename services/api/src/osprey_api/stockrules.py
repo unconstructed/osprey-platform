@@ -11,9 +11,9 @@ the account lock, pausing, stopping, the kill switch and the admin halt (halted:
 - Take profit and Trailing stop (stockmix.SELLS_YOURS) keep no book (allocation 0): they sell only your own free
   shares (yours()), and their orders count as yours (stocklevels.hand_orders).
 
-Settings are fixed once a rule starts: change pauses it or switches its mode (stockmix.update), Delete stops it
-(stockmix.stop) and sells nothing. A rule starts only after Test it first ran for exactly its settings and money
-(stocktests.request_rule).
+Settings are fixed once a rule starts: change pauses it, switches its mode or moves its money (stockmix.update),
+Delete stops it (stockmix.stop) and sells nothing. A rule starts only after Test it first ran for exactly its settings
+and money (stocktests.request_rule); money moved later needs no new test.
 
 Once a session, in the trading window, a rule is on engine-stocks' work list (job: its facts and rev), which decides
 it on daily closes with stock_rules.decide() and posts its actions; decided() turns them into one trade (a
@@ -179,11 +179,12 @@ def start(session: Session, user: User, now: datetime, *, settings: Mapping[str,
 
 
 def update(session: Session, user: User, run: StockSubscription, now: datetime, *, paused: bool | None = None,
-           mode: str | None = None) -> None:
-    """Pause (a waiting trade is skipped), resume, or switch mode. Settings never change. A paused real-money rule
-    always resumes, even when its amount a buy is now over a lowered cap a trade: its stop-loss and take-profit sells
-    must keep protecting shares it holds; its buys over the cap are refused at send (stocks.send). Commits."""
-    stockmix.update(session, user, run, now, paused=paused, mode=mode)
+           mode: str | None = None, allocation_cents: int | None = None) -> None:
+    """Pause (a waiting trade is skipped), resume, switch mode, or add or take out money. Settings never change. A
+    paused real-money rule always resumes, even when its amount a buy is now over a lowered cap a trade: its stop-loss
+    and take-profit sells must keep protecting shares it holds; its buys over the cap are refused at send
+    (stocks.send). Commits."""
+    stockmix.update(session, user, run, now, paused=paused, mode=mode, allocation_cents=allocation_cents)
 
 
 def buy_cents(params: Mapping[str, Any], allocation_cents: int) -> int:
@@ -464,6 +465,8 @@ def rule_json(session: Session, run: StockSubscription, now: datetime, w: Window
     """The API's StockRule. A rule that buys shows its book (value, cash, shares) and its open buys with the closes
     that sell them; Take profit and Trailing stop show your shares they watch. A stopped rule shows neither: its
     shares and cash became yours."""
+    from . import topups
+
     spec = template_of(run)
     s = run.settings
     live = run.status != "stopped"
@@ -482,7 +485,7 @@ def rule_json(session: Session, run: StockSubscription, now: datetime, w: Window
             v = q * prices[sym] if sym in prices else None
             holdings.append({"symbol": sym, "qty": float(q), "valueUsd": _f(v) if v is not None else None})
         shares = {sym: float(q) for sym, q in b.shares.items()}
-        lots = [sr.lot_view(lot, s["params"], run.state or {}) for lot in sr.open_lots(fills(session, run), shares)]
+        lots = sr.lot_views(s, sr.open_lots(fills(session, run), shares), run.state or {})
     last = session.scalars(select(StockRebalance).where(StockRebalance.subscription_id == run.id,
                                                         StockRebalance.status == "done")
                            .order_by(StockRebalance.created_at.desc())).first()
@@ -494,5 +497,5 @@ def rule_json(session: Session, run: StockSubscription, now: datetime, w: Window
             "valueUsd": _f(value) if value is not None else None, "cashUsd": _f(cash), "holdings": holdings,
             "lots": lots, "yourShares": _your_shares(session, run, now) if not spec.buys and live else [],
             "createdAt": iso(run.created_at), "lastTradeAt": iso(last.created_at) if last else None,
-            "waitingRebalanceId": waiting,
+            "waitingRebalanceId": waiting, "autoTopUp": topups.to_json(session, run.id) if live else None,
             "nextCheckAt": iso(stockmix.next_check(run, w if w is not None else stockmix.window(now), now))}

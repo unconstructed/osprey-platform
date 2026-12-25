@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
+import { useApi, useRun, type ApiKey } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -15,12 +15,12 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, DEFAULT_FEE_BUDGET, dipExample, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
-import { MoneyCard } from './MoneyCard';
-import { FillRows, MixBar, ModeChoice, NumberSetting, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { changedSettings, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { SubscriptionMoney } from './MoneyCard';
+import { FeeBudgetTile, FillRows, LossLimitTile, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { StrategyDoes } from './WhatItDoes';
 import { ValueSkeleton } from './skeletons';
 
-const MIN_ALLOCATION = 10;
 const AFTER_CHANGE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
 
 /** Manage a subscription: value, fees, its money (add, take out, auto top-up), holdings, recent fills, change settings, mode, loss limit and fee budget, pause, stop. */
@@ -58,7 +58,6 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const { run, busy } = useRun();
   const activity = useApi('activity:recent100', () => api.getActivity({ limit: 100 }));
   const permission = useApi('permission', api.getPermission);
-  const account = useAccount();
   const form = useChangeForm(sub, s);
   const [stopping, setStopping] = useState(false);
   const value = sub.sleeve.valueUsd;
@@ -67,7 +66,6 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   const status = subscriptionStatus(sub, me.pause.paused, [s], permission.data);
   const feeBudget = feeBudgetText(sub);
 
-  const change = async (patch: api.SubscriptionPatch, success: string) => !!(await run(() => api.updateSubscription(sub.id, patch), { invalidates: AFTER_CHANGE, success }));
   const setStatus = (status: Subscription['status']) =>
     run(() => api.updateSubscription(sub.id, { status }), { invalidates: AFTER_CHANGE, success: status === 'paused' ? 'Paused' : 'Running again' });
 
@@ -121,30 +119,20 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
       </Section>
 
       <Section n="02" title="Money">
-        <MoneyCard
-          putIn={sub.allocationUsd}
-          cash={sub.sleeve.cash}
-          free={account.data?.free.cash}
-          min={MIN_ALLOCATION}
-          addNote={'lookbackHours' in sub.settings ? 'It waits as cash for the next dip.' : 'It buys what the strategy holds now.'}
-          topUp={sub.autoTopUp}
-          onMove={(allocationUsd, success) => change({ allocationUsd }, success)}
-          onTopUp={(autoTopUp, success) => change({ autoTopUp }, success)}
-          busy={busy}
-        />
+        <SubscriptionMoney sub={sub} />
       </Section>
 
-      <Section n="03" title="Holdings">
+      <ChangeFields form={form} strategy={s} />
+
+      <Section n="04" title="Holdings">
         <PoolRows pool={sub.sleeve} />
       </Section>
 
-      <Section n="04" title="Recent trades">
+      <Section n="05" title="Recent trades">
         <Loaded q={activity} label="Loading its trades" skeleton={<RowsSkeleton label="Loading its trades" rows={2} />}>
           {(list) => <FillRows entries={fillsOf(list, { subscriptionId: sub.id }).slice(0, 10)} empty="No trades yet in this strategy." />}
         </Loaded>
       </Section>
-
-      <ChangeFields form={form} strategy={s} />
 
       <Section n="06" title="Pause or stop" hint={<Hint id="pauseOrStop" />}>
         <Card padded>
@@ -260,58 +248,43 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   };
 }
 
-/** Section 05: the change form's fields. Save and Undo are pinned by the screen. */
+/** What it does, then section 03: the change form's fields. Save and Undo are pinned by the screen. */
 function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strategy }) {
   const nav = useNav();
   const { sub, settings, texts, setTexts, fit } = form;
   const levels = useApi('riskLevels', api.getRiskLevels);
   const budget = form.lossOptions[form.lossOptions.length - 1];
   const preview = mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level));
-  const example = dipExample(settings, preview, sub.allocationUsd);
+  const custom = isCustom(s, settings);
   return (
-    <Section n="05" title="Change it">
-      <Card padded>
-        <MixBar preview={preview} />
-        {example ? <Text style={[text.body, shared.gap12, shared.ink]}>{example}</Text> : null}
-        <View style={[shared.stack, shared.gap24]}>
-          <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))} />
-          <Text style={text.fine}>
-            {s.own
-              ? fit.level === null
-                ? fit.problem
-                : `${mixText(ownMixTargets(settings))} · ${LEVEL_NAMES[fit.level]} level`
-              : isCustom(s, settings)
-                ? 'Your own settings: the strategy engine decides with them every 5 minutes.'
-                : 'Our recommended settings: follows the model account.'}
-          </Text>
+    <>
+      <StrategyDoes strategy={s} values={settings} preview={preview} usd={sub.allocationUsd} style={shared.gap24} />
+      <Section n="03" title="Settings">
+        <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
+          <LossLimitTile value={form.lossText} onChange={form.setLossText} options={form.lossOptions} suggested={budget} />
+          <FeeBudgetTile value={form.feeText} onChange={form.setFeeText} />
+        </SettingFields>
+        <Text style={[text.fine, shared.gap8]}>
+          {s.own
+            ? fit.level === null
+              ? fit.problem
+              : `${LEVEL_NAMES[fit.level]} level`
+            : custom
+              ? 'Your own settings: the strategy engine decides with them every 5 minutes.'
+              : 'Our recommended settings: follows the model account.'}
+        </Text>
+        <View style={shared.gap8}>
+          <ModeRow value={form.mode} onChange={form.setMode} />
         </View>
-
-        <View style={shared.gap24}>
-          <ModeChoice value={form.mode} onChange={form.setMode} />
-          {form.need ? (
-            <View style={shared.gap8}>
-              <Text style={[text.body, shared.ink]}>
-                {`${permissionText(form.need)} ${form.need.kind === 'coins' && form.need.coins.length < subscriptionCoins(s, settings).length ? `Its ${listText(form.need.coins)} trades will be` : 'Its trades will be'} blocked until it does.`}
-              </Text>
-              <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
-            </View>
-          ) : null}
-        </View>
-
-        <View style={shared.gap24}>
-          <NumberSetting label="Loss limit" unit="%" options={form.lossOptions} recommended={budget} range={LOSS_LIMIT_RANGE} value={form.lossText} onChange={form.setLossText} />
-          <Details label="What this means" style={shared.gap4}>
-            <Text style={text.fine}>{LOSS_LIMIT_HELP}</Text>
-          </Details>
-        </View>
-
-        <View style={shared.gap24}>
-          <NumberSetting label="Fee budget" unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={form.feeText} onChange={form.setFeeText} />
-          <Details label="What this means" style={shared.gap4}>
-            <Text style={text.fine}>{FEE_BUDGET_HELP}</Text>
-          </Details>
-        </View>
-      </Card>
-    </Section>
+        {form.need ? (
+          <Card padded style={shared.gap8}>
+            <Text style={[text.body, shared.ink]}>
+              {`${permissionText(form.need)} ${form.need.kind === 'coins' && form.need.coins.length < subscriptionCoins(s, settings).length ? `Its ${listText(form.need.coins)} trades will be` : 'Its trades will be'} blocked until it does.`}
+            </Text>
+            <Button label="Open the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
+          </Card>
+        ) : null}
+      </Section>
+    </>
   );
 }

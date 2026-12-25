@@ -12,14 +12,14 @@ import { formatPrice, formatQty, formatWhen } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { useTradeCoins } from '../../state/session';
 import { color, text } from '../../theme';
-import { changedParams, deleteRuleFacts, fillsOf, formatDay, ruleSummary, stopPrice } from './logic';
+import { changedParams, coinExits, deleteRuleFacts, fillsOf, formatDay, stopPrice } from './logic';
 import { FillRows, shared } from './parts';
 import { RuleForm, valuesOf, type RuleValues } from './RuleForm';
 import { RowsSkeleton } from '../home/skeletons';
 import { AFTER_RULE_CHANGE } from './RulesScreen';
 import { FormSkeleton } from './skeletons';
 
-/** One rule: what it does, its open lots, change it, its trades, pause and delete. */
+/** One rule: what it does, what it holds, change it, its trades, pause and delete. */
 export function RuleScreen({ id }: { id: string }) {
   const nav = useNav();
   const rules = useApi('rules', api.getRules);
@@ -62,6 +62,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
   const [saved, flash] = useSavedFlash();
   const on = rule.status === 'active';
   const stopLoss = Number(rule.params.stopLossPct);
+  const together = rule.template === 'buy_the_dip';
   const takeProfit = rule.params.takeProfitPct !== undefined ? Number(rule.params.takeProfitPct) : null;
 
   const patchOf = (v: RuleValues) => {
@@ -97,7 +98,7 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
       disabledReason={(v) => (Object.keys(patchOf(v)).length ? null : 'Nothing changed yet.')}
       onSubmit={(v) => void save(v)}
     >
-      {({ fields, values, problem, submit, reset, next }) => {
+      {({ does, fields, values, problem, submit, reset, next }) => {
         // Undo and Save come up in the thumb zone once something differs from the saved rule.
         const pinned = saved ? (
           <SavedBar label="Changes saved" />
@@ -106,7 +107,8 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
         ) : undefined;
         return (
           <ScreenFrame title={rule.name} pinned={pinned}>
-            <Section n="01" title={template.name}>
+            {does}
+            <Section n="01" title="Status">
               <Card padded>
                 <View style={shared.between}>
                   <View style={shared.head}>
@@ -115,8 +117,6 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
                   </View>
                   <ModeBadge mode={rule.mode} />
                 </View>
-                <Text style={[text.heading, shared.gap8]}>{rule.name}</Text>
-                <Text style={[text.body, shared.gap4]}>{ruleSummary(rule.template, rule.params, rule.coins)}</Text>
                 <Text style={[text.fine, shared.gap8]}>
                   {`Made ${formatDay(rule.createdAt)} · ${rule.lastRunAt ? `last traded ${formatWhen(rule.lastRunAt)}` : 'no trades yet'}`}
                 </Text>
@@ -124,10 +124,10 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
             </Section>
 
             {template.buys ? (
-            <Section n="02" title="Open lots" hint={<Hint id="openLots" />}>
+            <Section n="02" title="Open buys" hint={<Hint id="openLots" />}>
               {rule.lots.length === 0 ? (
                 <Card padded>
-                  <Text style={text.body}>No open lots. Each buy opens one; it is sold at the stop-loss{takeProfit !== null ? ' or the take-profit' : ''}.</Text>
+                  <Text style={text.body}>None yet. What it buys shows here until its stop-loss{takeProfit !== null ? ' or take-profit' : ''} sells it.</Text>
                 </Card>
               ) : (
                 <Card>
@@ -136,9 +136,18 @@ function Manage({ rule, template, coins }: { rule: Rule; template: RuleTemplate;
                       key={`${lot.at}-${i}`}
                       first={i === 0}
                       label={`${formatQty(lot.qty)} ${lot.coin} at ${formatPrice(lot.buyPrice)}`}
-                      detail={`Bought ${formatWhen(lot.at)} · sells below ${formatPrice(stopPrice(lot.buyPrice, stopLoss))}${takeProfit !== null ? ` or above ${formatPrice(lot.buyPrice * (1 + takeProfit / 100))}` : ''}`}
+                      detail={`Bought ${formatWhen(lot.at)}${together ? '' : ` · sells below ${formatPrice(stopPrice(lot.buyPrice, stopLoss))}${takeProfit !== null ? ` or above ${formatPrice(lot.buyPrice * (1 + takeProfit / 100))}` : ''}`}`}
                     />
                   ))}
+                  {together
+                    ? coinExits(rule).map((e) => (
+                        <Row
+                          key={e.coin}
+                          label={`Sells all ${e.coin} below ${formatPrice(e.stop)}${e.take !== null ? ` or above ${formatPrice(e.take)}` : ''}`}
+                          detail={`From the ${formatPrice(e.average)} average paid`}
+                        />
+                      ))
+                    : null}
                 </Card>
               )}
             </Section>

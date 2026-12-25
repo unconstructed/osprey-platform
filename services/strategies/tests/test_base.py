@@ -19,9 +19,9 @@ def test_exits_closer_than_2_percent_are_refused_and_0_turns_the_stop_loss_off()
     spec = by_slug("dip-buy-btc").spec
     assert validate_settings(spec, {"stopLossPct": 0, "takeProfitPct": 2})["stopLossPct"] == 0
     assert validate_settings(spec, {"stopLossPct": 2})["stopLossPct"] == 2
-    with pytest.raises(ValueError, match="Stop-loss at must be a whole number from 2% to 50%, or 0 for off."):
+    with pytest.raises(ValueError, match="Stop-loss must be a whole number from 2% to 50%, or 0 for off."):
         validate_settings(spec, {"stopLossPct": 1})
-    with pytest.raises(ValueError, match="Take profit at must be a whole number from 2% to 100%."):
+    with pytest.raises(ValueError, match="Take profit must be a whole number from 2% to 100%."):
         validate_settings(spec, {"takeProfitPct": 1})
     stop = next(s for s in spec.to_json()["settings"] if s["key"] == "stopLossPct")
     assert (stop["min"], stop["off"]) == (2, True)
@@ -78,6 +78,6 @@ def test_a_huge_whole_number_is_refused_like_any_other():
         try:
             validate_settings(spec, {"stopLossPct": value})
         except ValueError as e:
-            assert str(e) == "Stop-loss at must be a whole number from 2% to 50%, or 0 for off."
+            assert str(e) == "Stop-loss must be a whole number from 2% to 50%, or 0 for off."
         else:
             raise AssertionError(value)

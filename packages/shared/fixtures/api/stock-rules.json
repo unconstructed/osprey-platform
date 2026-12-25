@@ -37,22 +37,23 @@
           "qty": 0.5,
           "buyPrice": 600.0,
           "boughtOn": "2026-11-30",
-          "stopPrice": 540.0,
-          "takeProfitPrice": 720.0
+          "stopPrice": 528.0,
+          "takeProfitPrice": 704.0
         },
         {
           "symbol": "SPY",
           "qty": 0.25,
           "buyPrice": 560.0,
           "boughtOn": "2026-11-30",
-          "stopPrice": 504.0,
-          "takeProfitPrice": 672.0
+          "stopPrice": 528.0,
+          "takeProfitPrice": 704.0
         }
       ],
       "yourShares": [],
       "createdAt": "2026-11-30T16:00:00Z",
       "lastTradeAt": "2026-11-30T16:00:20Z",
       "waitingRebalanceId": null,
+      "autoTopUp": null,
       "nextCheckAt": "2026-12-01T15:00:00Z"
     }
   ]
