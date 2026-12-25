@@ -38,7 +38,7 @@
       },
       {
         "key": "btcSplitPct",
-        "label": "BTC part of the crypto",
+        "label": "BTC part",
         "help": "How much of the crypto share is BTC. The rest is ETH.",
         "unit": "%",
         "options": [
@@ -117,7 +117,7 @@
       },
       {
         "key": "btcSplitPct",
-        "label": "BTC part of the crypto",
+        "label": "BTC part",
         "help": "How much of the crypto share is BTC. The rest is ETH.",
         "unit": "%",
         "options": [
@@ -234,7 +234,7 @@
       },
       {
         "key": "takeProfitPct",
-        "label": "Take profit at",
+        "label": "Take profit",
         "help": "Sells all of it once BTC is this far above its average buy price.",
         "unit": "%",
         "options": [
@@ -250,7 +250,7 @@
       },
       {
         "key": "stopLossPct",
-        "label": "Stop-loss at",
+        "label": "Stop-loss",
         "help": "Sells all of it if BTC falls this far below its average buy price.",
         "unit": "%",
         "options": [
@@ -266,7 +266,7 @@
       },
       {
         "key": "lookbackHours",
-        "label": "Look-back period",
+        "label": "Look back",
         "help": "How far back it looks for BTC's recent high.",
         "unit": "hours",
         "options": [

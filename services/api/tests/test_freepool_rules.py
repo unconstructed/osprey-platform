@@ -196,6 +196,88 @@ def test_lots_sell_on_take_profit_and_stop_loss_capped_by_the_free_pool(env: Env
     assert rule_now(user)["lots"] == [] and user.get("/api/account").json()["free"]["qty"] == {}
 
 
+def test_buy_the_dip_sells_all_it_bought_at_once_from_the_average_paid(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=3))
+    make_rule(user, "buy_the_dip", DIP | {"stopLossPct": 10, "takeProfitPct": 8})
+    run(env, 47_500)
+    run(env, 45_000)  # two buys of $1,000: $46,216.22 paid a coin on average
+    run(env, 49_300)  # 9.6% above the second buy, 6.7% above the average: nothing
+    assert [x["side"] for x in fills(user)] == ["buy", "buy"]
+    run(env, 49_950)  # 8.1% above the average, still under the dip's high
+    f = fills(user)
+    assert [x["side"] for x in f] == ["buy", "buy", "sell"]
+    assert f[2]["qty"] == pytest.approx(f[0]["qty"] + f[1]["qty"], abs=1e-12)
+    assert f[2]["why"] == ('Your rule "Buy the BTC dip": take-profit. BTC is 8.1% above the $46,216.22 average paid.')
+    assert rule_now(user)["lots"] == [] and user.get("/api/account").json()["free"]["qty"] == {}
+    run(env, 42_500)  # the same dip's third step: a take-profit doesn't end it
+    assert [x["usd"] for x in fills(user)[3:]] == [500]
+
+
+def test_a_stop_loss_ends_buy_the_dips_buying_until_a_new_high(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "BTC", 50_000, timedelta(hours=3))
+    make_rule(user, "buy_the_dip", DIP | {"stopLossPct": 6})
+    run(env, 47_500)
+    run(env, 44_600)  # 6.1% below the buy: sold, though 10.8% below the high is also the second step
+    f = fills(user)
+    assert [x["side"] for x in f] == ["buy", "sell"]
+    assert f[1]["why"].endswith("stop-loss. BTC is 6.1% below the $47,500.00 it was bought at.")
+    run(env, 44_600)
+    run(env, 42_000)  # further steps of the same dip: no more buys
+    assert len(fills(user)) == 2
+    run(env, 50_100)  # a new high ends the dip
+    run(env, 47_500)
+    assert [x["side"] for x in fills(user)] == ["buy", "sell", "buy"]
+
+
+def test_an_approved_stop_loss_sells_every_lot_and_ends_the_dip(env: Env, user: TestClient) -> None:
+    bar(env, "BTC", 50_000, timedelta(hours=3))
+    rule = make_rule(user, "buy_the_dip", DIP | {"stopLossPct": 10}, mode="approve")
+
+    def approve() -> None:
+        [a] = user.get("/api/approvals?status=pending").json()
+        assert user.post(f"/api/approvals/{a['id']}/approve").status_code == 200
+        run(env)
+
+    for price in (47_500, 45_000):
+        run(env, price)
+        approve()
+    bought = [x["qty"] for x in fills(user)]
+    assert len(rule_now(user)["lots"]) == 2
+    run(env, 41_500)  # 10.2% below the average paid
+    [ask] = user.get("/api/approvals?status=pending").json()
+    assert ask["why"] == 'Your rule "Buy the BTC dip": stop-loss. BTC is 10.2% below the $46,216.22 average paid.'
+    approve()
+    f = fills(user)
+    assert f[-1]["side"] == "sell" and f[-1]["qty"] == pytest.approx(sum(bought), abs=1e-12)
+    assert rule_now(user)["lots"] == [] and user.get("/api/account").json()["free"]["qty"] == {}
+    run(env, 41_000)
+    assert user.get("/api/approvals?status=pending").json() == []  # the dip's buying is over
+    with env.session() as s:
+        r = s.get(Rule, rule["id"])
+        assert r is not None and r.state["dips"]["BTC"]["stopped"] is True and r.state["selling"] == {}
+
+
+def test_a_sell_waiting_from_before_lists_of_lots_still_closes_its_lot(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    bar(env, "ETH", 2_000, timedelta(hours=1))
+    rule = make_rule(user, "price_drop", DROP | {"stopLossPct": 10})
+    run(env, 1_890, "ETH")
+    assert user.patch(f"/api/rules/{rule['id']}", json={"mode": "approve"}).status_code == 200
+    run(env, 1_690, "ETH")
+    [ask] = user.get("/api/approvals?status=pending").json()
+    with env.session() as s:  # as it was stored before 2026-12-25: one lot's id
+        r = s.get(Rule, rule["id"])
+        assert r is not None
+        [lot] = r.state["selling"][ask["id"]]["lots"]
+        r.state = r.state | {"selling": {ask["id"]: lot}}
+        s.commit()
+    assert user.post(f"/api/approvals/{ask['id']}/approve").status_code == 200
+    run(env)
+    assert rule_now(user)["lots"] == [] and user.get("/api/account").json()["free"]["qty"] == {}
+
+
 def test_approve_mode_waits_and_the_lot_opens_when_approved(env: Env, user: TestClient) -> None:
     bar(env, "ETH", 2_000, timedelta(hours=1))
     make_rule(user, "price_drop", DROP, mode="approve")
@@ -233,7 +315,8 @@ def test_each_coin_has_its_own_dip_buys_and_cap(env: Env, user: TestClient) -> N
     rule = make_rule(user, "buy_the_dip", DIP | {"coins": ["BTC", "ETH"]})
     detail = user.get("/api/activity").json()[0]["detail"]
     assert detail.startswith("Buys 10% of free cash when BTC or ETH is 5% below its 1-day high, again every "
-                             "further 5%, up to 25% for each coin; stop-loss 30%.")
+                             "further 5%, up to 25% for each coin. Sells all of a coin when it's down 30% from the "
+                             "average price paid.")
     env.set_price("ETH", 1_896)
     run(env, 47_400)  # both 5.2% down in the same minute: one buy each, BTC first
     f = fills(user)

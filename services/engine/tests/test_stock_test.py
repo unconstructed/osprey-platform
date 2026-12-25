@@ -279,13 +279,13 @@ def test_take_profit_and_trailing_stop_start_with_10000_usd_of_the_shares_they_w
 
 
 def test_a_rule_sells_and_its_trades_count() -> None:
-    def zigzag(i: int) -> float:  # falls 20% and climbs back, again and again
-        return 100 - 20 * abs((i % 40) - 20) / 20
+    def zigzag(i: int) -> float:  # falls 20% and climbs back to a new high, again and again
+        return 100 + i * 0.01 - 20 * abs((i % 40) - 20) / 20
 
     spy = series(RISING, zigzag)
     dip = rule("buy_the_dip", ["SPY"], {"dropPct": 5, "stopLossPct": 2}, 1000)
     result = run_rule_test(dip, {"SPY": spy}, END)
-    # Without sales its money would be gone after 4 buys of 25%: it buys the falls and sells at its stop-losses.
+    # Without sales its money would be gone after 4 buys of 25%: it buys each fall and sells at its stop-loss.
     assert result["trades"] > 20 and result["mix"]["endUsd"] != 1000
     sell_all = RuleAction("SPY", "sell", pct=100)
     assert rule_sell_qty(sell_all, 1.234567891) == 1.234567891

@@ -12,6 +12,7 @@ import { Button, Card, Choice, Loaded, Section, Tap } from '../../components/ui'
 import { useNav } from '../../nav/nav';
 import { color, radius, text } from '../../theme';
 import { unlocksAt } from '../trade/access';
+import { StockMoney } from './HowMuch';
 import { MixBar, NumberSetting, shared } from './parts';
 import { FormSkeleton } from './skeletons';
 import { StockSearch, TestCard, TEST_POLL_MS, TESTING } from './stockParts';
@@ -40,7 +41,9 @@ import {
   wholeOf,
   type DraftHolding,
   type MixDraft,
+  stockMixDoes,
 } from './stockMixes';
+import { WhatItDoes } from './WhatItDoes';
 
 
 /**
@@ -48,22 +51,23 @@ import {
  * stock search (what your access allows), gain protection, the drop guard and the drift band. Then Test it first on
  * real past prices; Start is offered once a finished test of exactly these settings exists.
  */
-export function StockBuildScreen({ from }: { from?: string }) {
+export function StockBuildScreen({ from, amount }: { from?: string; amount?: string }) {
   const mixes = useStockMixes();
-  if (!from) return <Builder />;
+  if (!from) return <Builder typed={amount} />;
   return (
     <Loaded q={mixes} label="Loading the mix" skeleton={<FormSkeleton label="Loading the mix" />}>
-      {(list) => <Builder source={list.find((m) => m.slug === from)} />}
+      {(list) => <Builder source={list.find((m) => m.slug === from)} typed={amount} />}
     </Loaded>
   );
 }
 
-function Builder({ source }: { source?: StockMix }) {
+function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
   const nav = useNav();
   const { run, busy } = useRun();
   const profile = useStockProfile().data;
   const guide = useStockLevels().data;
   const [draft, setDraft] = useState<MixDraft>(() => draftOf(source));
+  const [amount, setAmount] = useState(typed ?? '');
   const [testId, setTestId] = useState<string | null>(null);
   const test = useApi(testId ? `stockTest:${testId}` : null, () => api.getStockTest(testId ?? ''));
 
@@ -97,7 +101,7 @@ function Builder({ source }: { source?: StockMix }) {
 
   const done = test.data && (state === 'done' || state === 'failed') ? test.data : null;
   const pinned = done ? (
-    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: OWN_STOCKS, settings: done.settings, testId: done.id })} />
+    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: OWN_STOCKS, settings: done.settings, testId: done.id, amount })} />
   ) : (
     <Button
       label={state === 'stale' ? 'Test it again' : 'Test it first'}
@@ -107,21 +111,28 @@ function Builder({ source }: { source?: StockMix }) {
       disabledReason={problem ?? (state === 'testing' ? TESTING : null)}
     />
   );
-  const preview = holdingsPreview(settings.holdings.map((h) => ({ symbol: h.symbol, pct: Number.isFinite(h.pct) ? h.pct : 0 })), 'Your mix');
+  const preview = holdingsPreview(settings.holdings.map((h) => ({ symbol: h.symbol, pct: Number.isFinite(h.pct) ? h.pct : 0 })));
 
   return (
     <ScreenFrame title="Your own stock mix" pinned={pinned}>
-      <Section n="01" title="Your mix" hint={<Hint id="ownStockMix" />}>
-        <Card padded>
-          {source ? <Text style={[text.fine, styles.bottom8]}>{`A copy of ${source.name}. Change anything; ${source.name} itself stays as it is.`}</Text> : null}
-          {draft.holdings.length ? (
-            <MixBar preview={preview} tints={preview.tints} />
-          ) : (
+      {draft.holdings.length ? (
+        <WhatItDoes
+          summary={problem ? 'Give each holding a share of the money, 100% or less in all. The rest stays in cash.' : stockMixDoes(settings.holdings, settings)}
+          picture={<MixBar dark preview={preview} tints={preview.tints} />}
+          style={shared.gap16}
+        />
+      ) : null}
+      <StockMoney n="01" value={amount} onChange={setAmount} />
+
+      <Section n="02" title="Your mix" hint={<Hint id="ownStockMix" />}>
+        {source ? <Text style={[text.fine, styles.bottom8]}>{`A copy of ${source.name}. Change anything; ${source.name} itself stays as it is.`}</Text> : null}
+        {!draft.holdings.length ? (
+          <Card padded>
             <Text style={text.body}>Add funds or stocks below, then give each a share of the money. The rest stays in cash.</Text>
-          )}
-        </Card>
+          </Card>
+        ) : null}
         {draft.holdings.length ? (
-          <Card style={[styles.clip, shared.gap8]}>
+          <Card style={styles.clip}>
             {draft.holdings.map((h, i) => (
               <HoldingRow key={h.symbol} h={h} first={i === 0} profile={profile} guide={guide} onChange={(t) => setHolding(h.symbol, t)} onRemove={() => remove(h.symbol)} />
             ))}
@@ -132,7 +143,7 @@ function Builder({ source }: { source?: StockMix }) {
         ) : null}
       </Section>
 
-      <Section n="02" title="Add holdings">
+      <Section n="03" title="Add holdings">
         <StockSearch
           whyNot={(symbol) => addProblem(draft.holdings, symbol)}
           locks
@@ -143,7 +154,7 @@ function Builder({ source }: { source?: StockMix }) {
         />
       </Section>
 
-      <Section n="03" title="Gain protection" hint={<Hint id="gainProtection" />}>
+      <Section n="04" title="Gain protection" hint={<Hint id="gainProtection" />}>
         <Card padded>
           <Choice<number>
             label="Moves to T-bills"
@@ -171,7 +182,7 @@ function Builder({ source }: { source?: StockMix }) {
         </Card>
       </Section>
 
-      <Section n="04" title="Rebalancing">
+      <Section n="05" title="Rebalancing">
         <Card padded>
           <NumberSetting
             label="Drift band"
@@ -186,7 +197,7 @@ function Builder({ source }: { source?: StockMix }) {
         </Card>
       </Section>
 
-      <Section n="05" title="Test it first" hint={<Hint id="stockTestFirst" />}>
+      <Section n="06" title="Test it first" hint={<Hint id="stockTestFirst" />}>
         <TestCard test={test.data} state={state} subject="mix" loadError={test.error?.message} onRetry={() => void testIt()} retryProblem={problem} busy={busy} />
       </Section>
     </ScreenFrame>

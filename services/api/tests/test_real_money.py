@@ -715,6 +715,11 @@ def test_a_real_rule_that_buys_starts_only_within_the_cap_a_trade_and_always_res
            "allocationUsd": 100}
     rule = ok(make(buy))
     assert rule["owner"] == "real"
+    dip = ok(make({**dip, "allocationUsd": 200}))  # $100 a buy: adding money would take a buy over the cap
+    assert error(owner.patch(f"/api/stocks/rules/{dip['id']}", json={"allocationUsd": 202})) == (
+        "real_money_cap", "Real money is capped at $100 a trade: this rule's biggest buy would be $101.")
+    assert error(owner.patch(f"/api/stocks/rules/{rule['id']}", json={"allocationUsd": 400})) == (
+        "real_money_cap", "Real money is capped at $500 in stocks: this rule would take it to $600.")
     change(real_money_max_trade_usd=1.0)
     sells = ok(make({"template": "take_profit", "symbols": ["SPY"], "params": {"risePct": 20, "sellPct": 50}}))
     assert sells["owner"] == "real"  # it never buys: no cap

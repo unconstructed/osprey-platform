@@ -30,9 +30,9 @@ def message(r: Any) -> str:
 def test_exits_under_2_percent_and_switching_under_6_hours_are_refused(user: TestClient) -> None:
     sub = {"allocationUsd": 1000, "mode": "approve"}
     r = user.post("/api/subscriptions", json=sub | {"strategy": "dip-buy-btc", "settings": {"takeProfitPct": 1}})
-    assert message(r) == "Take profit at must be a whole number from 2% to 100%."
+    assert message(r) == "Take profit must be a whole number from 2% to 100%."
     r = user.post("/api/subscriptions", json=sub | {"strategy": "dip-buy-btc", "settings": {"stopLossPct": 1}})
-    assert message(r) == "Stop-loss at must be a whole number from 2% to 50%, or 0 for off."
+    assert message(r) == "Stop-loss must be a whole number from 2% to 50%, or 0 for off."
     r = user.post("/api/subscriptions", json=sub | {"strategy": "momentum-bold", "settings": {"rotateHours": 5}})
     assert message(r) == "Switch every must be a whole number from 6 hours to 720 hours."
     assert message(user.post("/api/rules", json=body("price_drop", DROP | {"stopLossPct": 1.5}))) == (
@@ -66,13 +66,13 @@ def test_older_settings_under_the_new_lowest_are_raised_at_startup(env: Env, use
 
     inbox = {m["title"]: m["body"] for m in user.get("/api/inbox").json() if m["kind"] == "settings_raised"}
     assert inbox == {
-        "We raised a setting of BTC dip buyer": "Take profit at 2% (was 1%). That's the new lowest: below it, fees "
+        "We raised a setting of BTC dip buyer": "Take profit 2% (was 1%). That's the new lowest: below it, fees "
                                                 "can take most of the gains. You can change it in the strategy's "
                                                 "settings.",
         "We raised a setting of Bold momentum": "Switch every 6 hours (was 1 hour). That's the new lowest: below it, "
                                                 "fees can take most of the gains. You can change it in the "
                                                 "strategy's settings.",
-        f"We raised a setting of your rule {rule['name']}": "Stop-loss 2% (was 1%); Take-profit 2% (was 1.5%). "
+        f"We raised a setting of your rule {rule['name']}": "Stop-loss 2% (was 1%); Take profit 2% (was 1.5%). "
                                                             "That's the new lowest: below it, the fees on the buy "
                                                             "and the sell take most of the move. You can change it "
                                                             "in the rule's settings.",
@@ -80,7 +80,7 @@ def test_older_settings_under_the_new_lowest_are_raised_at_startup(env: Env, use
     changed = [a["detail"] for a in user.get("/api/activity").json() if a["kind"] == "subscription_changed"]
     assert sorted(changed) == [
         "Switch every 6 hours (was 1 hour): the new lowest, so fees don't take most of the gains.",
-        "Take profit at 2% (was 1%): the new lowest, so fees don't take most of the gains.",
+        "Take profit 2% (was 1%): the new lowest, so fees don't take most of the gains.",
     ]
 
 

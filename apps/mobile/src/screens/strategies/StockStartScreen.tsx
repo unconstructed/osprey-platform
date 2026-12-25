@@ -7,7 +7,7 @@ import { useApi, useRun, useStockAccount, useStockMixes, useStockSubscriptions, 
 import { Hint } from '../../components/Hint';
 import { useToast } from '../../components/Toast';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { AmountField, Button, Card, Details, Empty, Led, Loaded, RealMoneyBadge, RealMoneyNote, Section } from '../../components/ui';
+import { Button, Card, Details, Empty, Led, Loaded, RealMoneyBadge, RealMoneyNote, Section } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { formWords, isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
@@ -16,26 +16,26 @@ import { color, text } from '../../theme';
 import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { parseNumber } from './logic';
-import { MeasureTable, MixBar, MODE_NAMES, NumberSetting, OptionRow, shared, type Mode } from './parts';
+import { StockMoney } from './HowMuch';
+import { MeasureTable, MixBar, MODE_NAMES, OptionRow, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 import {
-  freeCashText,
   holdingsPreview,
   lossLimitText,
-  MIN_MIX_USD,
   OWN_LOSS_LIMIT,
   OWN_STOCKS,
   permissionOn,
-  rebalanceText,
   sameSettings,
   splitPreview,
-  splitText,
   startedText,
   startProblem,
   STOCK_LOSS_PICKS,
   STOCK_LOSS_RANGE,
   testText,
+  stockMixDoes,
 } from './stockMixes';
+import { NumberTile, SheetTile, Tiles } from './tiles';
+import { WhatItDoes } from './WhatItDoes';
 
 const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stockRebalances', 'realMoney'];
 
@@ -45,7 +45,7 @@ const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stoc
  * Test it first. With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
  * says realMoney: true (409 from the server if that changed meanwhile).
  */
-export function StockStartScreen({ mix: slug, settings, testId }: { mix: string; settings?: StockMixSettings; testId?: string }) {
+export function StockStartScreen({ mix: slug, settings, testId, amount: typed }: { mix: string; settings?: StockMixSettings; testId?: string; amount?: string }) {
   const nav = useNav();
   const { me } = useSession();
   const { run, busy } = useRun();
@@ -62,7 +62,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
   const real = isReal(owner);
   const words = formWords({ owner, ownerName: account.data?.ownerName, failed: !!account.error });
 
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(typed ?? '');
   const [mode, setMode] = useState<Mode>('approve');
   const [lossText, setLossText] = useState<string | null>(null); // null: the mix's own loss limit
   const budget = mix?.lossLimitPct ?? OWN_LOSS_LIMIT;
@@ -111,6 +111,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
 
   const pinned = <Button label="Start" accessibilityLabel={`Start ${name}`} variant="primary" onPress={() => void start()} loading={busy} disabledReason={problem} />;
   const ownSplit = holdingsPreview(settings?.holdings ?? []);
+  const shownSettings = mix?.settings ?? settings;
 
   return (
     <ScreenFrame title={`Start ${name}`} pinned={pinned}>
@@ -123,29 +124,16 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
               {real ? (
                 <RealMoneyNote body="Real money is on: this mix will run with real dollars in your Alpaca account for its whole life." style={styles.top16} />
               ) : null}
-              <Section n="01" title="Your mix">
-                <Card padded>
-                  {mix ? (
-                    <>
-                      <MixBar preview={split} tints={split.tints} />
-                      <Text style={[text.body, shared.gap8, shared.ink]}>{splitText(mix.holdings)}</Text>
-                    </>
-                  ) : (
-                    <MixBar preview={ownSplit} tints={ownSplit.tints} />
-                  )}
-                  <Text style={[text.fine, shared.gap8]}>{rebalanceText((mix?.settings ?? settings) ?? { bandPct: 25, bandPoints: 0 })}</Text>
-                </Card>
-              </Section>
+              {shownSettings ? (
+                <WhatItDoes
+                  summary={stockMixDoes(mix?.holdings ?? shownSettings.holdings, shownSettings)}
+                  picture={mix ? <MixBar dark preview={split} tints={split.tints} /> : <MixBar dark preview={ownSplit} tints={ownSplit.tints} />}
+                  style={shared.gap16}
+                />
+              ) : null}
+              <StockMoney n="01" value={amount} onChange={setAmount} note={words.money} />
 
-              <Section n="02" title="How much" hint={<Hint id="stockHowMuch" />}>
-                <Card padded>
-                  <AmountField label="Keep for it" value={amount} onChange={(t) => setAmount(t)} hint={`At least ${formatUsd(MIN_MIX_USD, 0)}.`} />
-                  <Text style={[text.body, shared.gap8]}>{account.data ? freeCashText(account.data) : account.error ? `Can't check your stock cash: ${account.error.message}` : 'Checking your stock cash…'}</Text>
-                  <Text style={[text.fine, shared.gap4]}>{`It stays in your stock cash, kept for this mix.${words.money ? ` ${words.money}` : ''}`}</Text>
-                </Card>
-              </Section>
-
-              <Section n="03" title="Where it runs" meta={real ? <RealMoneyBadge /> : undefined}>
+              <Section n="02" title="Where it runs" meta={real ? <RealMoneyBadge /> : undefined}>
                 <Card padded>
                   <Text style={text.name}>{words.name}</Text>
                   <Text style={[text.fine, shared.gap4]}>
@@ -158,24 +146,39 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                 </Card>
               </Section>
 
-              <Section n="04" title="How it trades" hint={<Hint id="howItTrades" />}>
-                <Card style={styles.clip}>
-                  <View accessibilityRole="radiogroup" accessibilityLabel="How it trades">
-                    <OptionRow
-                      first
-                      label={MODE_NAMES.approve}
-                      detail="Each rebalance waits for your OK on Home and in Approvals. Nothing trades without your yes."
-                      checked={mode === 'approve'}
-                      onPress={() => setMode('approve')}
-                    />
-                    <OptionRow
-                      label={MODE_NAMES.auto}
-                      detail="Trades on its own in the trading window. Needs the auto-trading permission."
-                      checked={mode === 'auto'}
-                      onPress={() => setMode('auto')}
-                    />
-                  </View>
-                </Card>
+              <Section n="03" title="Settings" hint={<Hint id="howItTrades" />}>
+                <Tiles>
+                  <NumberTile
+                    label="Loss limit"
+                    help={`${lossLimitText(lossLimit ?? budget)} Its shares stay in ${words.account} and keep rising and falling with prices.`}
+                    unit="%"
+                    sign="−"
+                    options={STOCK_LOSS_PICKS}
+                    recommended={budget}
+                    range={STOCK_LOSS_RANGE}
+                    value={lossShown}
+                    onChange={setLossText}
+                  />
+                  <SheetTile label="How it trades" value={MODE_NAMES[mode]} wide>
+                    <Card style={styles.clip}>
+                      <View accessibilityRole="radiogroup" accessibilityLabel="How it trades">
+                        <OptionRow
+                          first
+                          label={MODE_NAMES.approve}
+                          detail="Each rebalance waits for your OK on Home and in Approvals."
+                          checked={mode === 'approve'}
+                          onPress={() => setMode('approve')}
+                        />
+                        <OptionRow
+                          label={MODE_NAMES.auto}
+                          detail="Trades on its own in the trading window. Needs the auto-trading permission."
+                          checked={mode === 'auto'}
+                          onPress={() => setMode('auto')}
+                        />
+                      </View>
+                    </Card>
+                  </SheetTile>
+                </Tiles>
                 {mode === 'auto' && allowed === false ? (
                   <Card padded style={shared.gap8}>
                     <View style={shared.head}>
@@ -189,17 +192,8 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                 {me.pause.paused ? <Text style={[text.body, shared.gap8, shared.ink]}>Everything is paused right now, so it won’t trade until you resume in Account.</Text> : null}
               </Section>
 
-              <Section n="05" title="Loss limit">
-                <Card padded>
-                  <NumberSetting label="Pause it after a fall of" unit="%" options={STOCK_LOSS_PICKS} recommended={budget} range={STOCK_LOSS_RANGE} value={lossShown} onChange={setLossText} />
-                  <Details label="What this means" style={shared.gap8}>
-                    <Text style={text.fine}>{`${lossLimitText(lossLimit ?? budget)} Its shares stay in ${words.account} and keep rising and falling with prices.`}</Text>
-                  </Details>
-                </Card>
-              </Section>
-
               {own ? (
-                <Section n="06" title="Test it first">
+                <Section n="04" title="Test it first">
                   <Card padded>
                     {!testId || (test.data && !shownTest) ? (
                       <Text style={text.body}>Test it first: run the test for these exact holdings before you start.</Text>
@@ -221,7 +215,7 @@ export function StockStartScreen({ mix: slug, settings, testId }: { mix: string;
                 </Section>
               ) : null}
 
-              <Section n={own ? '07' : '06'} title="Start">
+              <Section n={own ? '05' : '04'} title="Start">
                 <Card padded>
                   <Text style={text.body}>
                     {usd !== null

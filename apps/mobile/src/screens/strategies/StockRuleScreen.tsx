@@ -12,17 +12,20 @@ import { formatSignedUsd, formatUsd, formatWhen, readsAsLoss } from '../../lib/f
 import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
-import { color, radius, shadow, text } from '../../theme';
+import { color, text } from '../../theme';
 import { useRebalanceActions } from '../home/useRebalanceActions';
 import { sharesText } from '../trade/stocks';
 import { formatDay, ruleBuys } from './logic';
+import { StockRunMoney } from './MoneyCard';
 import { MODE_NAMES, shared } from './parts';
+import { EXAMPLE_USD, rulePicture } from './picture';
 import { ValueSkeleton } from './skeletons';
 import { AFTER_RULE_CHANGE } from './StockRuleNewScreen';
-import { checkedText, deleteRuleText, lotText, ruleStatusText, stockRuleSummary, stoppedText } from './stockRules';
+import { checkedText, deleteRuleText, openBuyTexts, ruleStatusText, stockRuleSummary, stoppedText } from './stockRules';
+import { RulePicture, WhatItDoes } from './WhatItDoes';
 
-/** A stock rule you made: its status and what it does, its money and open buys (or your shares it watches), a trade
- * waiting for you, Pause or Resume, and Delete. Its settings never change: delete it and make a new one. */
+/** A stock rule you made: its value and money (or your shares it watches), what it does, its holdings and open buys, a
+ * trade waiting for you, Pause or Resume, and Delete. Its settings never change: delete it and make a new one. */
 export function StockRuleScreen({ id }: { id: string }) {
   const nav = useNav();
   const rules = useStockRules();
@@ -53,8 +56,10 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
   const status = ruleStatusText(rule, { allPaused: me.pause.paused, placing });
   const card = actions.cards[0];
   const value = rule.valueUsd;
+  const held = rule.holdings.filter((h) => h.qty > 0);
   const change = value !== null ? formatSignedUsd(value - rule.allocationUsd) : null;
   const takeProfit = rule.params.takeProfitPct !== undefined;
+  const picture = rulePicture(rule.template, rule.params, rule.allocationUsd || EXAMPLE_USD);
   let section = 0;
   const n = () => String(++section).padStart(2, '0');
 
@@ -69,7 +74,7 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
   return (
     <ScreenFrame title={rule.name}>
       {stale ? <StaleNote error={stale} /> : null}
-      <Section n={n()} title="Status" hint={<Hint id="stockRuleCheck" />} meta={isReal(rule.owner) ? <RealMoneyBadge /> : undefined}>
+      <Section n={n()} title={buys && !stopped ? 'Value' : 'Status'} hint={<Hint id="stockRuleCheck" />} meta={isReal(rule.owner) ? <RealMoneyBadge /> : undefined}>
         <Card padded>
           <View style={shared.between}>
             <View style={[shared.head, shared.grow]}>
@@ -78,10 +83,21 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
             </View>
             {stopped ? null : <ModeBadge mode={rule.mode} />}
           </View>
-          <View style={[styles.readout, shared.gap12]}>
-            <Text style={text.small}>What it does</Text>
-            <Text style={[text.body, shared.ink, shared.gap4]}>{stockRuleSummary(rule.template, rule.symbols, rule.params)}</Text>
-          </View>
+          {!stopped && buys ? (
+            <>
+              {value !== null ? <MoneyText value={value} format={formatUsd} style={[text.cash, shared.gap12]} /> : <Text style={[text.heading, shared.gap12]}>No price right now</Text>}
+              <Text style={[text.readout, shared.gap4]}>
+                {change !== null ? (
+                  <>
+                    <Text style={readsAsLoss(change) ? shared.loss : shared.ink}>{change}</Text>
+                    {` on the ${formatUsd(rule.allocationUsd)} you put in`}
+                  </>
+                ) : (
+                  `${formatUsd(rule.allocationUsd)} put in`
+                )}
+              </Text>
+            </>
+          ) : null}
           {stopped ? null : <Text style={[text.body, shared.gap12]}>{checkedText(buys)}</Text>}
           <Text style={[text.fine, shared.gap12]}>
             {[`Made ${formatDay(rule.createdAt)}`, rule.lastTradeAt ? `last traded ${formatWhen(rule.lastTradeAt)}` : 'no trades yet', `runs in ${rule.ownerName}`].join(' · ')}
@@ -95,25 +111,23 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
       </Section>
 
       {!stopped && buys ? (
-        <Section n={n()} title="Its money">
-          <Card padded>
-            {value !== null ? <MoneyText value={value} format={formatUsd} style={text.cash} /> : <Text style={text.heading}>No price right now</Text>}
-            <Text style={[text.readout, shared.gap4]}>
-              {change !== null ? (
-                <>
-                  <Text style={readsAsLoss(change) ? shared.loss : shared.ink}>{change}</Text>
-                  {` since you started (${formatUsd(rule.allocationUsd)})`}
-                </>
-              ) : (
-                `${formatUsd(rule.allocationUsd)} kept for it`
-              )}
-            </Text>
-          </Card>
-          <Card style={[styles.clip, shared.gap8]}>
-            {rule.holdings.map((h, i) => (
+        <Section n={n()} title="Money">
+          <StockRunMoney run={rule} />
+        </Section>
+      ) : null}
+
+      <WhatItDoes
+        summary={stockRuleSummary(rule.template, rule.symbols, rule.params)}
+        picture={picture ? <RulePicture picture={picture} /> : undefined}
+        style={styles.does}
+      />
+
+      {!stopped && held.length ? (
+        <Section n={n()} title="Holdings">
+          <Card style={styles.clip}>
+            {held.map((h, i) => (
               <Row key={h.symbol} first={i === 0} label={h.symbol} detail={`${sharesText(h.qty)} shares`} value={h.valueUsd !== null ? formatUsd(h.valueUsd) : '—'} />
             ))}
-            <Row first={!rule.holdings.length} label="Cash" detail="Its own stock cash, for its next buys" value={formatUsd(rule.cashUsd)} />
           </Card>
         </Section>
       ) : null}
@@ -134,9 +148,9 @@ function RulePage({ rule, stale }: { rule: StockRule; stale?: { message: string 
         <Section n={n()} title="Open buys">
           {rule.lots.length ? (
             <Card style={styles.clip}>
-              {rule.lots.map((lot, i) => (
-                <View key={`${lot.symbol}${lot.boughtOn}${i}`} style={[styles.lot, i > 0 && styles.rule]}>
-                  <Text style={text.body}>{lotText(lot, rule.params.stopLossPct)}</Text>
+              {openBuyTexts(rule).map((line, i) => (
+                <View key={i} style={[styles.lot, i > 0 && styles.rule]}>
+                  <Text style={text.body}>{line}</Text>
                 </View>
               ))}
             </Card>
@@ -198,5 +212,5 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   lot: { paddingHorizontal: 16, paddingVertical: 12 },
-  readout: { padding: 12, borderRadius: radius.sm, backgroundColor: color.sunk, boxShadow: shadow.inset },
+  does: { marginTop: 16 },
 });

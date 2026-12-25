@@ -670,11 +670,10 @@ def test_a_rules_book_lots_and_facts(env: Env, user: TestClient) -> None:
     rule = rule_of(user, dip["id"])
     assert rule["holdings"] == [{"symbol": "SPY", "qty": 0.75, "valueUsd": 450.0}]  # at $600 now
     assert rule["cashUsd"] == 560 and rule["valueUsd"] == 1010
+    exits = {"stopPrice": 528.0, "takeProfitPrice": 704.0}  # both from the $586.67 average paid
     assert rule["lots"] == [
-        {"symbol": "SPY", "qty": 0.5, "buyPrice": 600.0, "boughtOn": "2026-11-30", "stopPrice": 540.0,
-         "takeProfitPrice": 720.0},
-        {"symbol": "SPY", "qty": 0.25, "buyPrice": 560.0, "boughtOn": "2026-11-30", "stopPrice": 504.0,
-         "takeProfitPrice": 672.0}]
+        {"symbol": "SPY", "qty": 0.5, "buyPrice": 600.0, "boughtOn": "2026-11-30"} | exits,
+        {"symbol": "SPY", "qty": 0.25, "buyPrice": 560.0, "boughtOn": "2026-11-30"} | exits]
     assert rule["lastTradeAt"] == "2026-11-30T16:00:20Z"
     assert rule_of(user, take["id"])["yourShares"] == [{"symbol": "SPY", "qty": 0.0}]  # the book's, never yours
     save_fixture("stock-rules", {"rules": [rule]})  # one shape of params (TS types a mixed list's params as a union)

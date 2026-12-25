@@ -27,7 +27,6 @@ export function sharePriceText(p: number): string {
 const usdText = (v: number): string => formatOption(v, 'usd');
 /** "SPY", "SPY and QQQ", "SPY, QQQ and DIA", or "5 stocks" past three. */
 const few = (symbols: readonly string[], last: 'and' | 'or' = 'and'): string => (symbols.length <= 3 ? listText(symbols, last) : `${symbols.length} stocks`);
-const tradingDays = (n: number): string => `${n} trading day${n === 1 ? '' : 's'}`;
 
 /** The name the API gives a rule left unnamed: "Buy the SPY dip", "Trailing stop on AAPL at 10%". */
 export function stockRuleName(template: RuleKind, symbols: readonly string[], p: Params): string {
@@ -41,28 +40,26 @@ export function stockRuleName(template: RuleKind, symbols: readonly string[], p:
 
 /** What a rule does, in plain words (the "What it does" line; stock_rules.summary_text). */
 export function stockRuleSummary(template: RuleKind, symbols: readonly string[], p: Params): string {
-  let exits = `after a close ${p.stopLossPct ?? 0}% or more below its price`;
-  if (p.takeProfitPct !== undefined) exits += `, or ${p.takeProfitPct}% or more above it`;
+  const each = symbols.length > 1 ? ' for each stock' : '';
+  const exits = `when it closes ${p.takeProfitPct !== undefined ? `up ${p.takeProfitPct}% or ` : ''}down ${p.stopLossPct ?? 0}%.`;
   if (template === 'buy_the_dip') {
     return (
-      `When ${few(symbols, 'or')} closes ${p.dropPct}% or more below its highest close of the last ${tradingDays(p.lookbackDays)}, ` +
-      `it buys with ${p.buyPctOfCash}% of the cash it has then, and again after each further ${p.furtherDropPct}% fall, ` +
-      `using at most ${p.maxPctOfCash}% of that cash. Each buy is sold ${exits}.`
+      `Buys with ${p.buyPctOfCash}% of its cash when ${few(symbols, 'or')} closes ${p.dropPct}% below its ${p.lookbackDays}-day high, ` +
+      `again every further ${p.furtherDropPct}%, up to ${p.maxPctOfCash}%${each}. Sells ${symbols.length > 1 ? 'all of a stock' : 'it all'} ${exits.slice(0, -1)} from the average price paid.`
     );
   }
   if (template === 'price_drop') {
     return (
-      `Buys ${usdText(p.usd)} of ${few(symbols, 'or')} after it closes ${p.dropPct}% or more below its highest close of the last ` +
-      `${tradingDays(p.windowDays)}, at most ${p.maxRunsPer30d} time${p.maxRunsPer30d === 1 ? '' : 's'} in 30 days. Each buy is sold ${exits}.`
+      `Buys ${usdText(p.usd)} of ${few(symbols, 'or')} when ${symbols.length > 1 ? 'one' : 'it'} closes ${p.dropPct}% below its ${p.windowDays}-day high, ` +
+      `at most ${p.maxRunsPer30d} time${p.maxRunsPer30d === 1 ? '' : 's'} in 30 days${each}. Sells each buy ${exits}`
     );
   }
-  if (template === 'buy_at_price') return `Buys ${usdText(p.usd)} of ${symbols[0]} once, after a close at or below ${sharePriceText(p.price)}. The buy is sold ${exits}.`;
+  if (template === 'buy_at_price') return `Buys ${usdText(p.usd)} of ${symbols[0]} once, when it closes at ${sharePriceText(p.price)} or lower. Sells it ${exits}`;
   if (template === 'take_profit') {
-    const start = `When your ${few(symbols)} shares close ${p.risePct}% or more above what you paid, it sells`;
-    if (p.sellPct >= 100) return `${start} all of them.`;
-    return `${start} ${p.sellPct}% of them, and again each time they close ${p.risePct}% above its last sale.`;
+    const when = `of your ${few(symbols)} shares when they close ${p.risePct}% above what you paid`;
+    return p.sellPct >= 100 ? `Sells all ${when}.` : `Sells ${p.sellPct}% ${when}, and again at each further ${p.risePct}% rise.`;
   }
-  return `Sells all your ${few(symbols)} shares after a close ${p.trailPct}% or more below their highest close since you've held them.`;
+  return `Sells all your ${few(symbols)} shares when they close ${p.trailPct}% below their highest close since you've held them.`;
 }
 
 // The form (StockRuleNewScreen): a draft as typed, and what it means.
@@ -204,11 +201,12 @@ export function ruleTestState(test: Pick<StockRuleTest, 'status' | 'rule'> | und
 
 /** A share's price and the gap risk, beside the stop-loss (rules that buy) or the settings (rules that only sell).
  * `ask`: with Approve each trade, each trade waits for your OK. */
-export function onceADayText(o: { buys: boolean; mode: 'approve' | 'auto' }): { title: string; body: string; ask: string | null } {
+export function onceADayText(o: { buys: boolean; mode: 'approve' | 'auto' }): { title: string; short: string; body: string; ask: string | null } {
   const what = o.buys ? 'a stop-loss' : 'this rule’s sale';
   const past = o.buys ? 'your stop-loss' : 'the close that set it off';
   return {
     title: 'Checked once a day, after the close',
+    short: `A fast fall can go well past ${past}.`,
     body:
       'This rule looks at each trading day’s closing price. Anything it decides is traded the next trading day, from 10:00 AM New York time. ' +
       `So ${what} isn’t instant: if a price falls fast during the day, or opens lower after news, the sale can come well below ${past}.`,
@@ -260,6 +258,18 @@ export function lotText(lot: StockRuleLot, stopLossPct?: number): string {
   const stop = `${sharesText(lot.qty)} ${lot.symbol} bought at ${sharePriceText(lot.buyPrice)} on ${dayText(lot.boughtOn)} · stop-loss: sells after a close at or below ${sharePriceText(lot.stopPrice)}`;
   const both = lot.takeProfitPrice !== null ? `${stop} · take-profit: after a close at or above ${sharePriceText(lot.takeProfitPrice)}` : stop;
   return split ? `${both} (prices after a split)` : both;
+}
+
+/** A rule's open buys, a line each; Buy the dip's by stock, with the closes that sell all of it. */
+export function openBuyTexts(rule: Pick<StockRule, 'template' | 'params' | 'lots'>): string[] {
+  if (rule.template !== 'buy_the_dip') return rule.lots.map((l) => lotText(l, rule.params.stopLossPct));
+  return [...new Set(rule.lots.map((l) => l.symbol))].map((symbol) => {
+    const lots = rule.lots.filter((l) => l.symbol === symbol);
+    const bought = listText(lots.map((l) => `${sharesText(l.qty)} at ${sharePriceText(l.buyPrice)} on ${dayText(l.boughtOn)}`));
+    const { stopPrice, takeProfitPrice } = lots[0];
+    const take = takeProfitPrice === null ? '' : ` or at or above ${sharePriceText(takeProfitPrice)}`;
+    return `${symbol}: ${bought}. Sells it all after a close at or below ${sharePriceText(stopPrice)}${take}.`;
+  });
 }
 
 /** What a stopped rule's page says: deleted by you, or stopped when you disconnected your own account or when

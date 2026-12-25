@@ -10,7 +10,7 @@
     "params": [
       {
         "key": "dropPct",
-        "label": "Fall from the high",
+        "label": "First fall",
         "min": 1,
         "max": 50,
         "unit": "%",
@@ -40,7 +40,7 @@
       },
       {
         "key": "furtherDropPct",
-        "label": "Buy again every further",
+        "label": "Then every",
         "min": 1,
         "max": 50,
         "unit": "%",
@@ -50,7 +50,7 @@
       },
       {
         "key": "maxPctOfCash",
-        "label": "Use at most",
+        "label": "Most a stock",
         "min": 1,
         "max": 100,
         "unit": "%",
@@ -70,7 +70,7 @@
       },
       {
         "key": "takeProfitPct",
-        "label": "Take-profit (optional)",
+        "label": "Take profit",
         "min": 2,
         "max": 100,
         "unit": "%",
@@ -121,7 +121,7 @@
       },
       {
         "key": "maxRunsPer30d",
-        "label": "At most, per 30 days",
+        "label": "Most a month",
         "min": 1,
         "max": 20,
         "unit": "",
@@ -141,7 +141,7 @@
       },
       {
         "key": "takeProfitPct",
-        "label": "Take-profit (optional)",
+        "label": "Take profit",
         "min": 2,
         "max": 100,
         "unit": "%",
@@ -172,7 +172,7 @@
       },
       {
         "key": "price",
-        "label": "Buy at or below",
+        "label": "Buy at",
         "min": 0.01,
         "max": 1000000,
         "unit": "price",
@@ -192,7 +192,7 @@
       },
       {
         "key": "takeProfitPct",
-        "label": "Take-profit (optional)",
+        "label": "Take profit",
         "min": 2,
         "max": 100,
         "unit": "%",
@@ -213,7 +213,7 @@
     "params": [
       {
         "key": "risePct",
-        "label": "Up from what you paid",
+        "label": "Each rise",
         "min": 2,
         "max": 500,
         "unit": "%",
@@ -223,7 +223,7 @@
       },
       {
         "key": "sellPct",
-        "label": "Sell each time",
+        "label": "Each sale",
         "min": 1,
         "max": 100,
         "unit": "%",
@@ -244,7 +244,7 @@
     "params": [
       {
         "key": "trailPct",
-        "label": "Fall from its highest",
+        "label": "Fall",
         "min": 2,
         "max": 50,
         "unit": "%",

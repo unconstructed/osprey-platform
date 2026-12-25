@@ -362,7 +362,8 @@ live rule are the same code.
   can only make Take profit wait. At most 20 live rules per customer.
 - **Lots and the stop-loss:** every rule that buys needs a stop-loss (2 to 50%, 10% suggested), with an optional
   take-profit (2 to 100%). Each filled buy is a lot; a lot is sold after a close that far below (or above) its
-  price, and a part fill leaves the rest open. **Splits:** a close 20% or more away from the one the rule last saw
+  price, and a part fill leaves the rest open. Buy the dip sells all its lots of a stock at once, from the average
+  price paid (owner, 2026-12-24), and after a stop-loss buys no more of it in that dip. **Splits:** a close 20% or more away from the one the rule last saw
   counts as a split, and moves its lots' prices (and Buy at a price's price) to match.
 - **The once-a-day warning**, in the app beside the stop-loss: "Checked once a day, after the close". A stop-loss
   sells the next trading day, so a fast fall, or a lower open after news, can go past it. Your per-trade and per-day
@@ -374,7 +375,8 @@ live rule are the same code.
   (about 10 years, from late 2016), checked once a day, with the rule's money (or 10,000 USD of the shares a Take
   profit or Trailing stop rule watches, bought at the start), trading costs, against the S&P 500 with the same money.
 - **Controls:** Pause and Resume, and Delete (nothing is sold: a rule's cash and shares become free). To change a
-  rule's settings, delete it and make a new one. Pause everything, the kill switch and halting a kind of rule
+  rule's settings, delete it and make a new one; money can be added or taken out while it runs, by hand or with auto
+  top-up (owner, 2026-12-24: "for all strategies"). Pause everything, the kill switch and halting a kind of rule
   (`halted:rule:<template>`) stop its looks and its stop-loss sales.
 - **In the app:** Strategies, Stocks, **Your stock rules**: each rule's row, Make a stock rule (pick the kind, its
   stocks, settings, stop-loss, money and how it trades, then Test it first and Start this rule), and its page (its

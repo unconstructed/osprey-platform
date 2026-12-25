@@ -39,6 +39,7 @@ import {
   shortSpanText,
   splitPreview,
   splitText,
+  stockMixDoes,
   startProblem,
   stepPct,
   testCostText,
@@ -54,6 +55,22 @@ const explorer = mixes[4];
 const run = subscriptionsFixture.subscriptions[0] as StockSubscription;
 const rebalance = rebalancesFixture.rebalances[0] as StockRebalance;
 const result = (testFixture as StockTest).result!;
+
+describe('what a stock mix does', () => {
+  const settings = steady.settings;
+  it('says an Osprey mix by its parts, and when it trades', () => {
+    expect(stockMixDoes(steady.holdings, settings)).toBe(`Keeps ${splitText(steady.holdings).replace(/ · (?=[^·]*$)/, ' and ').replaceAll(' · ', ', ')}. ${rebalanceText(settings)}`);
+  });
+  it('says your own mix by symbol, with the cash left', () => {
+    const own = { ...settings, protectPct: 50 };
+    expect(stockMixDoes([{ symbol: 'VTI', pct: 60 }, { symbol: 'BND', pct: 30 }], own)).toBe(
+      `Keeps 60% VTI, 30% BND and 10% cash. ${rebalanceText(own)} Gain protection moves stocks to T-bills when the S&P 500 falls below its 200-day average.`,
+    );
+    expect(stockMixDoes([], settings)).toMatch(/^All cash until you add a fund or stock\./);
+    const many = ['A', 'B', 'C', 'D', 'E', 'F'].map((symbol) => ({ symbol, pct: 10 }));
+    expect(stockMixDoes(many, settings)).toMatch(/^Keeps 6 holdings at the shares you set\./);
+  });
+});
 
 describe('a mix split into stocks, bonds and T-bills', () => {
   it('gives three parts in sage, mustard and graphite, never orange', () => {

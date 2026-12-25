@@ -1,12 +1,16 @@
-import type { AutoTopUp, AutoTopUpChange } from '@osprey/shared';
+import type { AutoTopUp, AutoTopUpChange, StockRule, StockSubscription, Subscription } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import * as api from '../../api/client';
+import { useAccount, useRun, useStockAccount, type ApiKey } from '../../api/hooks';
 import { AmountField, Button, Card, Choice, Segmented, Toggle } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { color, text } from '../../theme';
 import { moneyMove, topUpText, type MoveKind } from './logic';
+import { MIN_STRATEGY_USD } from './HowMuch';
 import { shared } from './parts';
+import { MIN_MIX_USD } from './stockMixes';
 
 const MOVES: { value: MoveKind; label: string }[] = [
   { value: 'add', label: 'Add' },
@@ -31,8 +35,8 @@ type Props = {
   busy: boolean;
 };
 
-/** A strategy's money: what's in it, add or take out, and auto top-up. Crypto strategies and stock mixes. */
-export function MoneyCard({ putIn, cash, free, min, addNote, topUp, onMove, onTopUp, busy }: Props) {
+/** A strategy's money: what's in it, add or take out, and auto top-up. */
+function MoneyCard({ putIn, cash, free, min, addNote, topUp, onMove, onTopUp, busy }: Props) {
   const [kind, setKind] = useState<MoveKind>('add');
   const [amount, setAmount] = useState('');
   const move = moneyMove(kind, { putIn, cash, free, min });
@@ -64,6 +68,55 @@ export function MoneyCard({ putIn, cash, free, min, addNote, topUp, onMove, onTo
       />
       <TopUp topUp={topUp} onTopUp={onTopUp} busy={busy} />
     </Card>
+  );
+}
+
+type Move = { allocationUsd?: number; autoTopUp?: AutoTopUpChange };
+/** What moving money in or out changes on other screens. */
+const AFTER_CRYPTO: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'inbox'];
+const AFTER_STOCKS: ApiKey[] = ['stockSubscriptions', 'stockRules', 'stockRebalances', 'stocks', 'activity', 'inbox'];
+
+function useMoves(send: (change: Move) => Promise<unknown>, invalidates: ApiKey[]) {
+  const { run, busy } = useRun();
+  const move = async (change: Move, success: string) => !!(await run(() => send(change), { invalidates, success }));
+  return {
+    busy,
+    onMove: (allocationUsd: number, done: string) => move({ allocationUsd }, done),
+    onTopUp: (autoTopUp: AutoTopUpChange, done: string) => move({ autoTopUp }, done),
+  };
+}
+
+/** The money in a crypto strategy you run. */
+export function SubscriptionMoney({ sub }: { sub: Subscription }) {
+  const moves = useMoves((change) => api.updateSubscription(sub.id, change), AFTER_CRYPTO);
+  return (
+    <MoneyCard
+      putIn={sub.allocationUsd}
+      cash={sub.sleeve.cash}
+      free={useAccount().data?.free.cash}
+      min={MIN_STRATEGY_USD}
+      addNote={'lookbackHours' in sub.settings ? 'It waits as cash for the next dip.' : 'It buys what the strategy holds now.'}
+      topUp={sub.autoTopUp}
+      {...moves}
+    />
+  );
+}
+
+/** The money in a stock mix or a stock rule you run. */
+export function StockRunMoney({ run }: { run: StockSubscription | StockRule }) {
+  const rule = 'template' in run;
+  const moves = useMoves((change) => (rule ? api.updateStockRule(run.id, change) : api.updateStockMix(run.id, change)), AFTER_STOCKS);
+  const account = useStockAccount();
+  return (
+    <MoneyCard
+      putIn={run.allocationUsd}
+      cash={run.cashUsd}
+      free={account.data ? Math.max(0, account.data.freeCash) : undefined}
+      min={MIN_MIX_USD}
+      addNote={rule ? 'It waits as cash for the next buy.' : "It's invested at the mix's next check, in market hours."}
+      topUp={run.autoTopUp}
+      {...moves}
+    />
   );
 }
 

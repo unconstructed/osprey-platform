@@ -22,13 +22,13 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 export type StrategiesRoute =
   | { name: 'strategies' }
   | { name: 'strategy'; slug: string }
-  | { name: 'subscribe'; slug: string; settings?: Record<string, number> }
+  | { name: 'subscribe'; slug: string; settings?: Record<string, number>; amount?: string }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'stockQuiz' }
   | { name: 'stockMix'; slug: string }
-  | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string }
-  | { name: 'stockBuild'; from?: string }
+  | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string; amount?: string }
+  | { name: 'stockBuild'; from?: string; amount?: string }
   | { name: 'stockRun'; id: string }
   | { name: 'stockRuleNew' }
   | { name: 'stockRule'; id: string }
@@ -46,7 +46,7 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'strategy':
       return <StrategyScreen slug={route.slug} />;
     case 'subscribe':
-      return <SubscribeScreen slug={route.slug} settings={route.settings} />;
+      return <SubscribeScreen slug={route.slug} settings={route.settings} amount={route.amount} />;
     case 'subscription':
       return <SubscriptionScreen id={route.id} />;
     case 'level':
@@ -56,9 +56,9 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'stockMix':
       return <StockMixScreen slug={route.slug} />;
     case 'stockStart':
-      return <StockStartScreen mix={route.mix} settings={route.settings} testId={route.testId} />;
+      return <StockStartScreen mix={route.mix} settings={route.settings} testId={route.testId} amount={route.amount} />;
     case 'stockBuild':
-      return <StockBuildScreen from={route.from} />;
+      return <StockBuildScreen from={route.from} amount={route.amount} />;
     case 'stockRun':
       return <StockRunScreen id={route.id} />;
     case 'stockRuleNew':

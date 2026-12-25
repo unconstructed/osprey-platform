@@ -28,5 +28,6 @@
   "createdAt": "2026-11-30T16:00:00Z",
   "lastTradeAt": null,
   "waitingRebalanceId": null,
+  "autoTopUp": null,
   "nextCheckAt": "2026-12-01T15:00:00Z"
 }

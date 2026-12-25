@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -190,18 +191,25 @@ def _resized(session: Session, a: Approval, price: Decimal) -> int:
 
 
 def _free_sell_qty(session: Session, a: Approval) -> int | None:
-    """The coins (qty_e12) a free-pool sell sells: a rule's lot (what the free pool still holds of it), or all the
+    """The coins (qty_e12) a free-pool sell sells: a rule's lots (what the free pool still holds of them), or all the
     free pool holds for a rule's sell of everything (a trailing stop: "all"). None for any other sell (it keeps its
     amount)."""
     held = accounts.holdings(session, accounts.free_pool(session, a.account_id).id).get(a.coin, 0)
     if a.source == "rule" and a.rule_id:
         rule = session.get(Rule, a.rule_id)
-        lot_id = (rule.state or {}).get("selling", {}).get(a.id) if rule else None
-        if lot_id == "all":
+        sells = (rule.state or {}).get("selling", {}).get(a.id) if rule else None
+        if sells == "all":
             return held
-        lot = session.get(RuleLot, lot_id) if lot_id else None
-        return None if lot is None else min(lot.qty_e12, held)
+        lots = selling_lots(session, sells)
+        return min(sum(lot.qty_e12 for lot in lots), held) if lots else None
     return None
+
+
+def selling_lots(session: Session, sells: Any) -> list[RuleLot]:
+    """The lots of a rule's sell under way, from its state's "selling": {"lots": [ids, oldest first], "stop"}, or one
+    lot's id (a sell from before 2026-12-25)."""
+    ids = sells["lots"] if isinstance(sells, dict) else [sells] if sells and sells != "all" else []
+    return [lot for i in ids if (lot := session.get(RuleLot, i)) is not None]
 
 
 def skip(session: Session, user_key: str, approval_id: str, now: datetime) -> Approval:

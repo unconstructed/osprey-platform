@@ -5,6 +5,7 @@ import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-t
 import {
   changedParams,
   changedSettings,
+  coinExits,
   defaultRuleName,
   defaultSettings,
   deleteRuleFacts,
@@ -23,10 +24,12 @@ import {
   moneyMove,
   topUpText,
   modelRecord,
+  nearPicks,
   numberProblem,
   ownMixKey,
   ownMixTargets,
   subscriptionCoins,
+  paramHelp,
   paramRange,
   paramSteps,
   paramTexts,
@@ -38,6 +41,7 @@ import {
   ruleBuys,
   ruleProblem,
   ruleSummary,
+  ruleTiles,
   settingTexts,
   dipExample,
   simpleText,
@@ -45,6 +49,7 @@ import {
   startingText,
   stopFacts,
   stopPrice,
+  strategyDoes,
 } from '../logic';
 
 const templates = ruleTemplates as RuleTemplate[];
@@ -211,10 +216,10 @@ describe('rule settings', () => {
     expect(typed.params).toEqual({ ...start, dropPct: 7.5, stopLossPct: 12, takeProfitPct: 9 });
     expect(readRule(dip, btc, { ...start, takeProfitPct: 9 }, texts).params).toEqual(start);
     // what can't be read is said, and never sent as something else
-    expect(readRule(dip, btc, base, { ...texts, dropPct: '60' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
+    expect(readRule(dip, btc, base, { ...texts, dropPct: '60' }).problem).toBe('First fall: type a number from 1% to 50%.');
     expect(readRule(dip, btc, base, { ...texts, lookbackDays: '2.5' }).problem).toBe('Look back: type a whole number from 1 day to 7 days.');
-    expect(readRule(dip, btc, base, { ...texts, dropPct: '' }).problem).toBe('Fall from the high: type a number from 1% to 50%.');
-    expect(readRule(dip, btc, base, { ...texts, takeProfitPct: 'abc' }).problem).toBe('Take-profit (optional): type a number from 2% to 100%.');
+    expect(readRule(dip, btc, base, { ...texts, dropPct: '' }).problem).toBe('First fall: type a number from 1% to 50%.');
+    expect(readRule(dip, btc, base, { ...texts, takeProfitPct: 'abc' }).problem).toBe('Take profit: type a number from 2% to 100%.');
     expect(readRule(dip, btc, base, { ...texts, stopLossPct: '' }).problem).toBe('Set a stop-loss: every rule needs one.');
     expect(readRule(dip, btc, base, { ...texts, stopLossPct: '0' }).problem).toBe('Stop-loss: type a number from 2% to 50%.');
     expect(readRule(dip, btc, base, { ...texts, buyPctOfCash: '40' }).problem).toMatch(/at least the size of one buy/);
@@ -236,15 +241,15 @@ describe('rule settings', () => {
   it('read as one line', () => {
     const dropParams = { usd: 50, dropPct: 5, windowHours: 24, maxRunsPer30d: 1, stopLossPct: 10, takeProfitPct: 8 };
     expect(ruleSummary('price_drop', dropParams, ['ETH'])).toBe(
-      'Buys $50 of ETH when it falls 5% within 24 hours, at most 1 time in 30 days. Stop-loss 10%, take-profit 8%.',
+      'Buys $50 of ETH when it falls 5% within 24 hours, at most 1 time in 30 days. Sells each buy when it’s up 8% or down 10%.',
     );
     // several coins: each has its own count or cap, in the same words as the API's ledger
     expect(ruleSummary('price_drop', dropParams, ['BTC', 'ETH', 'SOL'])).toBe(
-      'Buys $50 of BTC, ETH or SOL when one falls 5% within 24 hours, at most 1 time in 30 days for each coin. Stop-loss 10%, take-profit 8%.',
+      'Buys $50 of BTC, ETH or SOL when one falls 5% within 24 hours, at most 1 time in 30 days for each coin. Sells each buy when it’s up 8% or down 10%.',
     );
     const dipParams = { dropPct: 5, lookbackDays: 1, buyPctOfCash: 10, furtherDropPct: 5, maxPctOfCash: 25, stopLossPct: 30 };
     expect(ruleSummary('buy_the_dip', dipParams, ['BTC', 'ETH'])).toBe(
-      'Buys 10% of free cash when BTC or ETH is 5% below its 1-day high, again every further 5%, up to 25% for each coin. Stop-loss 30%.',
+      'Buys 10% of free cash when BTC or ETH is 5% below its 1-day high, again every further 5%, up to 25% for each coin. Sells all of a coin when it’s down 30% from the average price paid.',
     );
   });
   it('are named as the API names them', () => {
@@ -270,7 +275,7 @@ describe('rule settings', () => {
     expect(texts.price).toBe('');
     expect(readRule(atPrice, ['BTC'], { usd: 100 }, texts).problem).toBe('Type the price to buy at.');
     expect(readRule(atPrice, ['BTC'], { usd: 100 }, { ...texts, price: '0.1234567' }).problem).toBe(
-      'Buy at or below: type a number from $0.000001 to $10,000,000.',
+      'Buy at: type a number from $0.000001 to $10,000,000.',
     );
     expect(readRule(atPrice, ['BTC'], { usd: 100 }, { ...texts, price: '58900.5' })).toEqual({
       params: { usd: 100, price: 58900.5, stopLossPct: 10 },
@@ -278,7 +283,7 @@ describe('rule settings', () => {
     });
     expect(ruleProblem(atPrice, ['BTC', 'ETH'], { usd: 100, price: 5, stopLossPct: 10 })).toBe('Pick one coin.');
     expect(ruleSummary('buy_at_price', { usd: 100, price: 58900, stopLossPct: 10 }, ['BTC'])).toBe(
-      'Buys $100 of BTC once, when its price is $58,900 or lower. Stop-loss 10%.',
+      'Buys $100 of BTC once, when its price is $58,900 or lower. Sells it when it’s down 10%.',
     );
   });
   it('take profit and trailing stop: sell what you hold, no stop-loss', () => {
@@ -293,6 +298,23 @@ describe('rule settings', () => {
     expect(ruleSummary('trailing_stop', { trailPct: 10 }, ['BTC', 'ETH'])).toBe(
       'Sells all the BTC or ETH you hold when one falls 10% from its highest price since you bought it for each coin.',
     );
+  });
+  it('lay their settings out: what they buy first, then the limit and the exits', () => {
+    const keys = (t: RuleTemplate) => [ruleTiles(t).main.map((p) => p.key), ruleTiles(t).exits.map((p) => p.key)];
+    expect(keys(dip)).toEqual([['lookbackDays', 'dropPct', 'buyPctOfCash', 'furtherDropPct'], ['maxPctOfCash', 'takeProfitPct', 'stopLossPct']]);
+    expect(keys(atPrice)).toEqual([['usd', 'price'], ['takeProfitPct', 'stopLossPct']]);
+    expect(keys(takeProfit)).toEqual([['risePct', 'sellPct'], []]);
+    // every setting of every kind has a line for its sheet
+    for (const t of templates) for (const p of t.params) expect(paramHelp(p.key, 'coin')).not.toBe('');
+    expect(paramHelp('stopLossPct', 'coin', 'buy_the_dip')).toMatch(/^Sells all of a coin once .* from the average price paid\./);
+    expect(paramHelp('stopLossPct', 'coin', 'price_drop')).toMatch(/^Sells a buy once/);
+  });
+  it('offer a few picks around ours', () => {
+    expect(nearPicks([1, 2, 3, 5, 8, 10, 15, 20], 5)).toEqual([2, 3, 5, 8, 10]);
+    expect(nearPicks([1, 2, 3, 5, 8, 10], 1)).toEqual([1, 2, 3, 5, 8]);
+    expect(nearPicks([1, 2, 3, 5, 8, 10], 10)).toEqual([2, 3, 5, 8, 10]);
+    expect(nearPicks([24, 72, 168], 72)).toEqual([24, 72, 168]);
+    expect(nearPicks([])).toEqual([]);
   });
   it('send changes, and null for a setting turned off', () => {
     expect(changedParams({ dropPct: 5, stopLossPct: 10, takeProfitPct: 5 }, { dropPct: 7, stopLossPct: 10 })).toEqual({ dropPct: 7, takeProfitPct: null });
@@ -362,6 +384,24 @@ describe('what a destructive confirm says', () => {
   });
 });
 
+describe('coinExits', () => {
+  it('gives each coin one set of prices, from the average paid by quantity', () => {
+    const at = '2026-12-24T12:00:00Z';
+    const lots = [
+      { coin: 'BTC' as const, qty: 0.01, buyPrice: 100_000, at },
+      { coin: 'ETH' as const, qty: 1, buyPrice: 4_000, at },
+      { coin: 'BTC' as const, qty: 0.03, buyPrice: 80_000, at },
+    ];
+    const [btc, eth] = coinExits({ lots, params: { stopLossPct: 10, takeProfitPct: 20 } });
+    expect(btc.coin).toBe('BTC');
+    expect(btc.average).toBeCloseTo(85_000, 6);
+    expect(btc.stop).toBeCloseTo(76_500, 6);
+    expect(btc.take).toBeCloseTo(102_000, 6);
+    expect(eth.stop).toBeCloseTo(3_600, 6);
+    expect(coinExits({ lots, params: { stopLossPct: 10 } })[0].take).toBeNull();
+  });
+});
+
 describe('dipExample', () => {
   const dip = { own: false, coins: ['BTC' as const] };
   const level = { minCashPct: 10, maxCoinPct: 70 };
@@ -371,6 +411,31 @@ describe('dipExample', () => {
     const more = { ...v, buySharePct: 100, stopLossPct: 5 };
     expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: every time BTC falls 3%, it buys $175, once. It sells it all when BTC is 3% above the average price paid, or down 5%.');
     expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
+  });
+});
+
+describe('what a strategy does', () => {
+  const level = { minCashPct: 10, maxCoinPct: 70 };
+  const own = { own: false, summary: 'Its own words.' };
+  it('says a mix’s shares, its cash and when it trades back', () => {
+    const preview = { caption: '', parts: [{ label: 'BTC', share: 0.25 }, { label: 'ETH', share: 0.15 }] } as never;
+    expect(strategyDoes(own, { bandPct: 5 }, preview)).toBe('Keeps 25% BTC, 15% ETH and 60% cash. When a coin drifts more than 5% from its share, it trades back.');
+  });
+  it('uses the dip buyer’s own example', () => {
+    const v = { dropPct: 3, buySharePct: 10, takeProfitPct: 3, stopLossPct: 0 };
+    const preview = mixPreview({ own: false, coins: ['BTC' as const] }, v, level);
+    expect(strategyDoes(own, v, preview, 250)).toBe(dipExample(v, preview, 250));
+  });
+  it('says how the momentum strategy picks', () => {
+    const v = { topK: 2, lookbackHours: 168, rotateHours: 24 };
+    const two = { caption: '', parts: [{ label: '1st', share: 0.4 }, { label: '2nd', share: 0.4 }] } as never;
+    expect(strategyDoes(own, v, two)).toBe(
+      'Holds the 2 coins that rose most in the last 7 days, in equal parts, and looks again every 24 hours. A falling coin’s part stays in cash.',
+    );
+  });
+  it('waits for coins in your own mix', () => {
+    expect(strategyDoes({ own: true, summary: '' }, {}, { caption: '', parts: [] })).toBe('All cash until you pick your coins.');
+    expect(strategyDoes(own, {}, { caption: '', parts: [] })).toBe('Its own words.');
   });
 });
 

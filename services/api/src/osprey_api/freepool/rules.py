@@ -6,7 +6,7 @@ its own dip, buys, cap, count, lots and trailing high.
 - buy_the_dip: when a coin falls dropPct from its high over lookbackDays, buy buyPctOfCash% of the free cash there
   was when its dip began; buy again at each further furtherDropPct fall (dropPct, dropPct + furtherDropPct, ...);
   stop when maxPctOfCash% of that cash is used. The dip resets when the price goes above the high it was measured
-  from.
+  from; once a stop-loss has sold, the rule buys no more of the coin until then.
 - price_drop: buy `usd` of a coin when it falls dropPct within windowHours (measured from after its last buy);
   at most maxRunsPer30d times in any 30 days.
 - buy_at_price (one coin): buy `usd` of it once, when its price is at or below `price`. A new price (or coin) arms
@@ -18,7 +18,8 @@ its own dip, buys, cap, count, lots and trailing high.
 - trailing_stop: sell all the free pool's coin when its price falls trailPct from its highest since the free pool
   began holding it (or since the rule was made, if later).
 - Each buy fill opens a lot. A lot is sold when the price is stopLossPct below its buy price (or takeProfitPct
-  above, if set), capped by what the free pool still holds. Take profit and Trailing stop only sell: no lots.
+  above, if set), capped by what the free pool still holds. Buy the dip sells all its lots of a coin at once, from
+  the average price paid for them (owner, 2026-12-24). Take profit and Trailing stop only sell: no lots.
 
 One trade per coin per check, and none for a coin while one of its trades waits for the user's OK. A trade that
 isn't made (blocked, skipped, expired) is tried again the next UTC day at the earliest (its decision key holds the
@@ -54,6 +55,7 @@ from ..realcrypto import book as real_book
 from ..realcrypto import coins as real_coins
 from ..realcrypto import swaps as real_swaps
 from ..taxexport import fifo_take, trade_fills
+from ..trading.approvals import selling_lots
 from ..trading.catchup import UNKNOWN
 from ..trading.intent import Side, TradeIntent
 from ..trading.router import fmt_price, submit
@@ -77,39 +79,39 @@ class Param:
 # Every exit is at least 2% from the buy price: below that, the fees on the buy and the sell (about 0.6%) take most
 # of the move (owner, 2026-12-06). Take profit's rise and the trailing stop's fall follow the same rule.
 STOP_LOSS = Param("a stop-loss (how far below the buy price to sell)", "Stop-loss", 2, 50, "%", 10)
-TAKE_PROFIT = Param("a take-profit (how far above the buy price to sell)", "Take-profit (optional)", 2, 100, "%",
+TAKE_PROFIT = Param("a take-profit (how far above the buy price to sell)", "Take profit", 2, 100, "%",
                     None, optional=True)
 TEMPLATES: dict[str, dict[str, Any]] = {
     "buy_the_dip": {"name": "Buy the dip", "summary": "Buys when a coin falls from its recent high, and again at "
                                                       "each further fall, up to a cap.", "params": {
-        "dropPct": Param("how far it must fall from its high", "Fall from the high", 1, 50, "%", 5),
+        "dropPct": Param("how far it must fall from its high", "First fall", 1, 50, "%", 5),
         "lookbackDays": Param("how many days back to look for the high", "Look back", 1, 7, "days", 7, whole=True),
         "buyPctOfCash": Param("how much of your free cash each buy uses", "Each buy", 1, 100, "%", 10),
-        "furtherDropPct": Param("the further fall between buys", "Buy again every further", 1, 50, "%", 5),
-        "maxPctOfCash": Param("the most of your free cash this rule may use", "Use at most", 1, 100, "%", 30),
+        "furtherDropPct": Param("the further fall between buys", "Then every", 1, 50, "%", 5),
+        "maxPctOfCash": Param("the most of your free cash this rule may use", "Most a coin", 1, 100, "%", 30),
         "stopLossPct": STOP_LOSS, "takeProfitPct": TAKE_PROFIT}},
     "price_drop": {"name": "Price drop", "summary": "Buys a set amount when a coin falls fast, a limited number of "
                                                     "times a month.", "params": {
         "usd": Param("the amount to buy", "Amount", 1, MAX_AMOUNT_USD, "usd", 100),
         "dropPct": Param("how far it must fall", "Fall", 1, 50, "%", 5),
         "windowHours": Param("the time window", "Within", 1, 168, "hours", 24, whole=True),
-        "maxRunsPer30d": Param("how many times it may buy in 30 days", "At most, per 30 days", 1, 30, "", 4,
+        "maxRunsPer30d": Param("how many times it may buy in 30 days", "Most a month", 1, 30, "", 4,
                                whole=True),
         "stopLossPct": STOP_LOSS, "takeProfitPct": TAKE_PROFIT}},
     "buy_at_price": {"name": "Buy at a price", "summary": "Buys a set amount of a coin once, when its price drops to "
                                                           "the price you pick.", "one_coin": True, "params": {
         "usd": Param("the amount to buy", "Amount", 1, MAX_AMOUNT_USD, "usd", 100),
-        "price": Param("the price to buy at", "Buy at or below", 0.000001, 10_000_000, "price", None),
+        "price": Param("the price to buy at", "Buy at", 0.000001, 10_000_000, "price", None),
         "stopLossPct": STOP_LOSS, "takeProfitPct": TAKE_PROFIT}},
     "take_profit": {"name": "Take profit", "summary": "Sells part of a coin you hold when it's up a set % from what "
                                                       "you paid, and again each time it rises that much more.",
                     "sells": True, "params": {
-        "risePct": Param("how far above what you paid to sell", "Up from what you paid", 2, 500, "%", 20),
-        "sellPct": Param("how much of the coin to sell each time", "Sell each time", 1, 100, "%", 25)}},
+        "risePct": Param("how far above what you paid to sell", "Each rise", 2, 500, "%", 20),
+        "sellPct": Param("how much of the coin to sell each time", "Each sale", 1, 100, "%", 25)}},
     "trailing_stop": {"name": "Trailing stop", "summary": "Sells all of a coin you hold when it falls a set % from "
                                                           "its highest price since you bought it.", "sells": True,
                       "params": {
-        "trailPct": Param("how far below its highest price to sell", "Fall from its highest", 2, 50, "%", 10)}},
+        "trailPct": Param("how far below its highest price to sell", "Fall", 2, 50, "%", 10)}},
 }
 
 
@@ -340,7 +342,7 @@ def raise_to_minimums(session: Session, now: datetime) -> None:
             v = params.get(key)
             if isinstance(v, int | float) and not isinstance(v, bool) and v < p.lo:
                 params[key] = int(p.lo)
-                raised.append(f"{p.label.removesuffix(' (optional)')} {_fmt(p.lo, p.unit)} (was {_fmt(v, p.unit)})")
+                raised.append(f"{p.label} {_fmt(p.lo, p.unit)} (was {_fmt(v, p.unit)})")
         if raised:
             rule.params = params
             _ledger(session, rule, now, "Rule changed")
@@ -366,8 +368,12 @@ def _ledger(session: Session, rule: Rule, now: datetime, title: str) -> None:
     each = " for each coin" if several else ""
     exit_ = ""
     if "stopLossPct" in p:
-        exit_ = f"; stop-loss {p['stopLossPct']:g}%" + (f", take-profit {p['takeProfitPct']:g}%"
-                                                         if "takeProfitPct" in p else "")
+        up = f"up {p['takeProfitPct']:g}% or " if "takeProfitPct" in p else ""
+        exits = f"when it's {up}down {p['stopLossPct']:g}%"
+        if rule.template == "buy_the_dip":
+            exit_ = f". Sells {'all of a coin' if several else 'it all'} {exits} from the average price paid"
+        else:
+            exit_ = f". Sells {'it' if rule.template == 'buy_at_price' else 'each buy'} {exits}"
     if rule.template == "buy_the_dip":
         what = (f"Buys {p['buyPctOfCash']:g}% of free cash when {coins} is {p['dropPct']:g}% below its "
                 f"{p['lookbackDays']}-day high, again every further {p['furtherDropPct']:g}%, up to "
@@ -399,7 +405,8 @@ class Action:
     cents: int
     why: str
     key: str
-    lot: RuleLot | None = None
+    lots: tuple[RuleLot, ...] = ()
+    stop: bool = False  # a stop-loss
     sell_all: bool = False
 
 
@@ -466,15 +473,17 @@ def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Ac
         source="rule", why=action.why, mode=rule.mode,  # type: ignore[arg-type]
         source_id=rule.id, source_name=rule.name, decision_key=key, sell_all=action.sell_all), now)
     # A repeat too: a crash may have lost what the first run wrote here.
-    if action.lot is not None and res.status == "filled":
-        action.lot.closed_at, rule.last_run_at = now, now
-    elif res.status == "pending" and res.approval is not None and (action.lot is not None or action.sell_all):
-        # Sized again when approved: the lot, or all the free pool holds then (approvals._free_sell_qty).
-        sells = action.lot.id if action.lot is not None else "all"
+    sells = {"lots": [lot.id for lot in action.lots], "stop": action.stop} if action.lots else "all"
+    if action.lots and res.status == "filled":
+        dips = _dips(rule)
+        _sold(rule, dips, action.lots, action.stop, now)
+        rule.state = _with_dips(rule.state, dips)
+    elif res.status == "pending" and res.approval is not None and (action.lots or action.sell_all):
+        # Sized again when approved: the lots, or all the free pool holds then (approvals._free_sell_qty).
         rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {res.approval.id: sells}}
-    elif res.status == "sending" and res.swap is not None and action.lot is not None:
-        # The real book: the lot closes once the swap is booked (_sync), and stays open if it ends without it.
-        rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {f"swap:{res.swap.id}": action.lot.id}}
+    elif res.status == "sending" and res.swap is not None and action.lots:
+        # The real book: the lots close once the swap is booked (_sync), and stay open if it ends without it.
+        rule.state = rule.state | {"selling": rule.state.get("selling", {}) | {f"swap:{res.swap.id}": sells}}
     _sync(session, rule, now)  # an Auto buy's lot shows at once, and its coin's dip counts it
 
 
@@ -501,6 +510,15 @@ def _real_tries(session: Session, rule: Rule, coin: str,
             max(gaps) if gaps else None)
 
 
+def _sold(rule: Rule, dips: dict[str, Any], lots: Sequence[RuleLot], stop: bool, at: datetime) -> None:
+    """Closes the lots a sell sold. A stop-loss ends the buying in its coin's dip (`dips` is changed)."""
+    for lot in lots:
+        lot.closed_at = at
+        if stop and (dip := dips.get(lot.coin)):
+            dips[lot.coin] = dip | {"stopped": True}
+    rule.last_run_at = at
+
+
 def _sync(session: Session, rule: Rule, now: datetime) -> None:
     """Opens a lot for each new buy fill of the rule (Auto or approved) and closes lots whose sell was approved."""
     dips = _dips(rule)
@@ -516,54 +534,64 @@ def _sync(session: Session, rule: Rule, now: datetime) -> None:
         if dip := dips.get(f.coin):
             dips[f.coin] = dip | {"usedCents": dip["usedCents"] + f.usd_cents, "steps": dip["steps"] + 1}
     selling = dict(state.get("selling", {}))
-    for approval_id, lot_id in list(selling.items()):
+    for approval_id, sells in list(selling.items()):
+        stop = isinstance(sells, dict) and sells["stop"]
         if approval_id.startswith("swap:"):  # the real book: a sell on its way to Base
             swap = session.get(RealSwap, approval_id.removeprefix("swap:"))
             if swap is not None and swap.status in real_swaps.ACTIVE:
                 continue
             del selling[approval_id]
-            lot = session.get(RuleLot, lot_id)
-            if swap is not None and swap.status == "confirmed" and lot is not None:
-                lot.closed_at, rule.last_run_at = swap.done_at or now, swap.done_at or now
-            elif swap is not None and lot is not None and swap.done_e12:  # some legs sold: the rest stays the lot
-                lot.qty_e12 = max(lot.qty_e12 - swap.done_e12, 0)
+            lots = selling_lots(session, sells)
+            if swap is not None and swap.status == "confirmed" and lots:
+                _sold(rule, dips, lots, stop, swap.done_at or now)
+            elif swap is not None and swap.done_e12:  # some legs sold, the oldest lots first: the rest stays open
+                sold = swap.done_e12
+                for lot in lots:
+                    take = min(lot.qty_e12, sold)
+                    lot.qty_e12, sold = lot.qty_e12 - take, sold - take
+                    if lot.qty_e12 == 0:
+                        lot.closed_at = swap.done_at or now
             continue
         a = session.get(Approval, approval_id)
         if a is not None and a.status in ("pending", "sending"):
             continue
         del selling[approval_id]
-        lot = session.get(RuleLot, lot_id)
-        if a is not None and a.status == "approved" and lot is not None:
-            lot.closed_at, rule.last_run_at = a.decided_at or now, a.decided_at or now
+        if a is not None and a.status == "approved" and (lots := selling_lots(session, sells)):
+            _sold(rule, dips, lots, stop, a.decided_at or now)
     state["selling"] = selling
     rule.state = state
     session.flush()
 
 
 def _sell_action(session: Session, rule: Rule, now: datetime, coin: str) -> Action | None:
-    """A stop-loss or take-profit sell of the coin's oldest lot that needs one, capped by what the free pool holds."""
+    """A stop-loss or take-profit sell, capped by what the free pool holds: all the coin's lots at once from the
+    average paid (Buy the dip), else the oldest lot that needs one."""
     p = rule.params
-    held = accounts.holdings(session, accounts.free_pool(session, rule.account_id).id)
-    for lot in session.scalars(select(RuleLot).where(RuleLot.rule_id == rule.id, RuleLot.coin == coin,
-                                                     RuleLot.closed_at.is_(None)).order_by(RuleLot.at)).all():
-        price = get_prices().price(lot.coin, now)
-        if price is None:
+    price = get_prices().price(coin, now)
+    if price is None:
+        return None
+    held = accounts.holdings(session, accounts.free_pool(session, rule.account_id).id).get(coin, 0)
+    lots = session.scalars(select(RuleLot).where(RuleLot.rule_id == rule.id, RuleLot.coin == coin,
+                                                 RuleLot.closed_at.is_(None)).order_by(RuleLot.at)).all()
+    for group in [lots] if rule.template == "buy_the_dip" and lots else [[lot] for lot in lots]:
+        q = sum(lot.qty_e12 for lot in group)
+        paid = group[0].buy_price
+        if len(group) > 1 and q:
+            paid = sum((lot.qty_e12 * lot.buy_price for lot in group), Decimal(0)) / q
+        change = (price - paid) / paid * 100
+        stop = change <= -Decimal(str(p["stopLossPct"]))
+        if not stop and not ("takeProfitPct" in p and change >= Decimal(str(p["takeProfitPct"]))):
             continue
-        change = (price - lot.buy_price) / lot.buy_price * 100
-        if change <= -Decimal(str(p["stopLossPct"])):
-            why = (f'Your rule "{rule.name}": stop-loss. {lot.coin} is {-change:.1f}% below the '
-                   f"{fmt_price(lot.buy_price)} it was bought at.")
-        elif "takeProfitPct" in p and change >= Decimal(str(p["takeProfitPct"])):
-            why = (f'Your rule "{rule.name}": take-profit. {lot.coin} is {change:.1f}% above the '
-                   f"{fmt_price(lot.buy_price)} it was bought at.")
-        else:
+        cents = int(value_cents_of(min(q, held), price))
+        if cents < MIN_ORDER_CENTS:  # the free pool no longer holds these lots: nothing to sell
+            for lot in group:
+                lot.closed_at = now
             continue
-        q = min(lot.qty_e12, held.get(lot.coin, 0))
-        cents = int(value_cents_of(q, price))
-        if cents < MIN_ORDER_CENTS:  # the free pool no longer holds this lot: nothing to sell
-            lot.closed_at = now
-            continue
-        return Action(lot.coin, "sell", cents, why, f"sell:{lot.id}:{now.date()}", lot)
+        what = f"the {fmt_price(paid)} it was bought at" if len(group) == 1 else f"the {fmt_price(paid)} average paid"
+        why = (f'Your rule "{rule.name}": {"stop-loss" if stop else "take-profit"}. {coin} is {abs(change):.1f}% '
+               f"{'below' if stop else 'above'} {what}.")
+        # The newest lot is in the key: a buy since a refused sell moves the average, so it is a new trade.
+        return Action(coin, "sell", cents, why, f"sell:{group[-1].id}:{now.date()}", tuple(group), stop)
     return None
 
 
@@ -632,7 +660,7 @@ def _dip(session: Session, rule: Rule, acc: Account, now: datetime, coin: str, p
         return None
     ref = Decimal(dip["high"])
     drop = (ref - price) / ref * 100
-    if drop < Decimal(str(p["dropPct"])) + dip["steps"] * Decimal(str(p["furtherDropPct"])):
+    if dip.get("stopped") or drop < Decimal(str(p["dropPct"])) + dip["steps"] * Decimal(str(p["furtherDropPct"])):
         return None
     start = Decimal(dip["startCents"])
     room = start * Decimal(str(p["maxPctOfCash"])) / 100 - dip["usedCents"]
