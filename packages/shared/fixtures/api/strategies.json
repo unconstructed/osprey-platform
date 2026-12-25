@@ -181,10 +181,10 @@
     "slug": "dip-buy-btc",
     "name": "BTC dip buyer",
     "level": "balanced",
-    "summary": "Buys BTC when it dips. Sells when it bounces back.",
+    "summary": "Buys BTC every time it dips. Sells when it bounces back.",
     "howItWorks": [
       "Waits in cash and watches BTC's recent high.",
-      "When BTC falls far enough below it, it buys: once, or in chunks if BTC keeps falling. You choose.",
+      "Every time BTC falls far enough below it, it buys the same amount again, up to 70% of the money.",
       "When BTC is up enough from the average price it paid, it sells all the BTC it bought.",
       "If the stop-loss is on, a big enough fall sells it all too. Then it waits for the next dip."
     ],
@@ -203,7 +203,7 @@
       {
         "key": "dropPct",
         "label": "Fall to buy",
-        "help": "How far BTC must fall from its recent high.",
+        "help": "How far BTC must fall from its recent high, each time.",
         "unit": "%",
         "options": [
           2,
@@ -218,49 +218,18 @@
       },
       {
         "key": "buySharePct",
-        "label": "Most to spend",
-        "help": "Share of the money you put in, 70% at most. The rest stays cash.",
+        "label": "Each buy",
+        "help": "Share of the money you put in. It stops at 70% in all; the rest stays cash.",
         "unit": "%",
         "options": [
+          5,
+          10,
           25,
-          50,
-          70
+          50
         ],
-        "default": 50,
+        "default": 10,
         "min": 5,
         "max": 100,
-        "off": false
-      },
-      {
-        "key": "buyCount",
-        "label": "Split into",
-        "help": "1 buys it all at once. More keeps buying in equal chunks as BTC falls.",
-        "unit": "buys",
-        "options": [
-          1,
-          3,
-          5,
-          10
-        ],
-        "default": 1,
-        "min": 1,
-        "max": 20,
-        "off": false
-      },
-      {
-        "key": "nextDropPct",
-        "label": "Fall between buys",
-        "help": "How far BTC must fall from the last buy to buy again.",
-        "unit": "%",
-        "options": [
-          1,
-          2,
-          3,
-          5
-        ],
-        "default": 3,
-        "min": 1,
-        "max": 50,
         "off": false
       },
       {

@@ -134,7 +134,7 @@ CASES = [
     ("steady-mix", {}),
     ("dip-buy-btc", {}),
     ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "stopLossPct": 2, "lookbackHours": 6}),
-    ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "lookbackHours": 6, "buyCount": 5, "nextDropPct": 1}),
+    ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "lookbackHours": 6, "buySharePct": 15}),
     ("dip-buy-btc", {"dropPct": 4, "stopLossPct": 7, "lookbackHours": 12}),  # typed values; stop-loss on
     ("momentum-bold", {"lookbackHours": 24, "rotateHours": 6}),
     ("momentum-explorer", {"lookbackHours": 24, "rotateHours": 6}),
@@ -189,7 +189,7 @@ class CustomerApi:
 CUSTOMERS = [
     ("steady-mix", {"cryptoSharePct": 37, "btcSplitPct": 55, "bandPct": 5}),
     ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "stopLossPct": 2, "lookbackHours": 6}),
-    ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "lookbackHours": 6, "buyCount": 5, "nextDropPct": 1}),
+    ("dip-buy-btc", {"dropPct": 2, "takeProfitPct": 2, "lookbackHours": 6, "buySharePct": 15}),
     ("momentum-bold", {"topK": 2, "lookbackHours": 24, "rotateHours": 6}),
     ("own-mix", {"btcPct": 30, "ethPct": 20, "solPct": 20, "bandPct": 5}),  # no model account: customers only
 ]

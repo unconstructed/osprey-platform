@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from conftest import Env, save_fixture
 from fastapi.testclient import TestClient
 from osprey_strategies import Bar, by_slug, own_mix
@@ -325,30 +326,35 @@ def test_patch_and_stop_return_the_sleeve_without_selling(env: Env, user: TestCl
     assert kinds(user)[:2] == ["subscription_stopped", "subscription_changed"]
 
 
-def test_the_dip_buyer_buys_in_equal_chunks_up_to_its_share(env: Env, user: TestClient) -> None:
+def test_the_dip_buyer_buys_the_same_amount_on_every_dip_up_to_70_percent(env: Env, user: TestClient) -> None:
     user.post("/api/permission/grant")
     add_bars(env, {"BTC": 50_000})
-    sub = subscribe(user, strategy="dip-buy-btc", settings={"buyCount": 4})  # $500 of $1,000, 3% apart
+    sub = subscribe(user, strategy="dip-buy-btc", settings={"buySharePct": 25})
     engine_decides(env, "dip-buy-btc")
-    for price in (48_000, 46_000, 44_000, 40_000, 36_000):
+    for price in (48_000, 47_500, 46_000, 44_000, 40_000):
         env.advance(minutes=5)
         env.set_price("BTC", price)
         add_bars(env, {"BTC": price})
         engine_decides(env, "dip-buy-btc")
     buys = [a["fill"]["usd"] for a in user.get("/api/activity").json() if a["kind"] == "trade"]
-    assert len(buys) == 4 and all(124 < b < 127 for b in buys)  # a chunk, and the last buys' fees made up
-    assert 495 < next(s for s in user.get("/api/subscriptions").json() if s["id"] == sub["id"])["sleeve"]["cash"] <= 500
+    assert [round(b, -1) for b in buys] == [200, 250, 250]  # newest first: the last one stops at $700 in all
+    assert 295 < next(s for s in user.get("/api/subscriptions").json() if s["id"] == sub["id"])["sleeve"]["cash"] <= 300
 
 
-def test_a_setting_added_later_gets_its_default_at_startup(env: Env, user: TestClient) -> None:
-    sub = subscribe(user, strategy="dip-buy-btc", settings={"dropPct": 5})
+def test_leaving_the_model_account_averages_the_buys_that_are_still_held(env: Env, user: TestClient) -> None:
+    user.post("/api/permission/grant")
+    sub = subscribe(user, strategy="dip-buy-btc")
+    post_signals(env, signal(env, "sig-1", 0.2))
+    env.advance(minutes=5)
+    env.set_price("BTC", 40_000)
+    post_signals(env, signal(env, "sig-2", 0.4))
+    fills = [a["fill"] for a in user.get("/api/activity").json() if a["kind"] == "trade"]
+    user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"takeProfitPct": 5}})
+    paid, held = sum(f["qty"] * f["price"] for f in fills), sum(f["qty"] for f in fills)
     with env.session() as s:
         row = s.get(Subscription, sub["id"])
-        assert row is not None
-        row.settings = {"dropPct": 5, "buySharePct": 50, "takeProfitPct": 3, "stopLossPct": 0, "lookbackHours": 24}
-        s.commit()
-        subscriptions.refresh_defaults(s)
-        assert row.settings == sub["settings"]
+        assert row is not None and row.state["entry_price"] == pytest.approx(paid / held)
+        assert row.state["spent"] == pytest.approx(paid / 1000, abs=0.002)
 
 
 def test_the_engine_rebalances_a_subscription_on_its_own_settings(env: Env, user: TestClient) -> None:
@@ -378,11 +384,13 @@ def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: Test
     sub = subscribe(user, strategy="dip-buy-btc")
     post_signals(env, signal(env, "sig-1", 0.5))
     held = user.get("/api/subscriptions").json()[0]["sleeve"]["qty"]["BTC"]
+    last_buy = env.clock.now().timestamp()
     r = user.patch(f"/api/subscriptions/{sub['id']}", json={"settings": {"stopLossPct": 5}})
     assert r.json()["customSettings"] is True
     with env.session() as s:
         row = s.get(Subscription, sub["id"])
-        assert row is not None and row.state == {"in_position": True, "entry_price": 50_000.0, "exit_t": None}
+        assert row is not None and row.state == {"in_position": True, "entry_price": 50_000.0, "last_t": last_buy,
+                                                 "spent": pytest.approx(0.5, abs=0.001)}
     env.advance(minutes=5)
     add_bars(env, {"BTC": 50_000})
     engine_decides(env, "dip-buy-btc")
@@ -403,7 +411,8 @@ def test_a_setting_changed_while_holding_keeps_the_position(env: Env, user: Test
     add_bars(env, {"BTC": 47_000})
     engine_decides(env, "dip-buy-btc")
     last = user.get("/api/activity").json()[0]["fill"]
-    assert last["side"] == "sell" and last["why"] == "BTC fell 6.0% since the buy at $50,000, so the stop-loss sold it"
+    assert last["side"] == "sell"
+    assert last["why"] == "BTC fell 6.0% below the average buy price of $50,000, so the stop-loss sold it"
     assert user.get("/api/subscriptions").json()[0]["sleeve"]["qty"] == {}
     # a mix has no position to keep: its first own run rebalances to the new mix, as before
     mix = subscribe(other)

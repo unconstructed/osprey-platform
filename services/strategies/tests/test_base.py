@@ -9,7 +9,7 @@ from osprey_strategies.base import mix_text, pct_text
 def test_validate_fills_defaults():
     spec = by_slug("dip-buy-btc").spec
     assert validate_settings(spec, None) == {
-        "dropPct": 3, "buySharePct": 50, "buyCount": 1, "nextDropPct": 3, "takeProfitPct": 3, "stopLossPct": 0,
+        "dropPct": 3, "buySharePct": 10, "takeProfitPct": 3, "stopLossPct": 0,
         "lookbackHours": 24,
     }
     assert validate_settings(spec, {"dropPct": 5.0})["dropPct"] == 5
@@ -48,7 +48,7 @@ def test_validate_message_units():
 def test_validate_takes_any_typed_whole_number_in_the_range():
     spec = by_slug("dip-buy-btc").spec
     assert validate_settings(spec, {"dropPct": 4, "stopLossPct": 5, "lookbackHours": 12.0}) == {
-        "dropPct": 4, "buySharePct": 50, "buyCount": 1, "nextDropPct": 3, "takeProfitPct": 3, "stopLossPct": 5,
+        "dropPct": 4, "buySharePct": 10, "takeProfitPct": 3, "stopLossPct": 5,
         "lookbackHours": 12}
 
 

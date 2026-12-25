@@ -40,7 +40,6 @@ import {
   ruleSummary,
   settingTexts,
   dipExample,
-  settingShown,
   simpleText,
   startingEntries,
   startingText,
@@ -134,7 +133,7 @@ describe('strategy settings', () => {
     expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { btcPct: 60, ethPct: 50 }).parts.map((p) => p.share)).toEqual([0.6, 0.5]);
     expect(mixPreview({ own: true, coins: ['BTC'] }, { btcPct: 100 }, steady).parts[0]?.share).toBe(1);
     const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
-    expect(dip.caption).toBe('All cash while it waits. After a 3% fall');
+    expect(dip.caption).toBe('All cash while it waits. The most it buys');
     expect(dip.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.7 }]);
     const top = mixPreview({ own: false, coins: ['BTC', 'ETH', 'SOL', 'LINK'] }, { topK: 3 }, { minCashPct: 0, maxCoinPct: 70 });
     expect(top.parts.map((p) => p.label)).toEqual(['No. 1', 'No. 2', 'No. 3']);
@@ -367,15 +366,10 @@ describe('dipExample', () => {
   const dip = { own: false, coins: ['BTC' as const] };
   const level = { minCashPct: 10, maxCoinPct: 70 };
   it('says the dip buyer’s share in dollars of what is put in, capped by its level', () => {
-    const v = { dropPct: 3, buySharePct: 50, takeProfitPct: 3, stopLossPct: 0 };
-    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: on a dip it buys $500 of BTC once, then sells it all when it’s up 3%.');
+    const v = { dropPct: 3, buySharePct: 10, takeProfitPct: 3, stopLossPct: 0 };
+    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: every time BTC falls 3%, it buys $100, up to $700. It sells it all when BTC is 3% above the average price paid.');
     const more = { ...v, buySharePct: 100, stopLossPct: 5 };
-    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: on a dip it buys $175 of BTC once, then sells it all when it’s up 3%, or down 5%.');
-    const chunks = { ...v, buyCount: 4, nextDropPct: 3 };
-    expect(dipExample(chunks, mixPreview(dip, chunks, level))).toBe('Put in $1,000: on a dip it buys $125 of BTC, then the same again each time BTC falls 3% more, up to $500. It sells it all when it’s up 3% on the average price.');
-    const tight = { ...chunks, stopLossPct: 3 };
-    expect(dipExample(tight, mixPreview(dip, tight, level))).toMatch(/or down 3%\. Your stop-loss sells before the second buy: set it wider\.$/);
-    expect([settingShown('nextDropPct', { buyCount: '1' }), settingShown('nextDropPct', { buyCount: '3' }), settingShown('dropPct', {})]).toEqual([false, true, true]);
+    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: every time BTC falls 3%, it buys $175, once. It sells it all when BTC is 3% above the average price paid, or down 5%.');
     expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
   });
 });

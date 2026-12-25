@@ -99,7 +99,7 @@ export function readSettings(
   const values: Record<string, number> = {};
   for (const s of strategy.settings) {
     const n = parseNumber(texts[s.key] ?? '', s);
-    if (n === null && problem === null && settingShown(s.key, texts)) problem = `${s.label}: ${(numberProblem(texts[s.key] ?? '', s, s.unit) ?? '').toLowerCase()}`;
+    if (n === null && problem === null) problem = `${s.label}: ${(numberProblem(texts[s.key] ?? '', s, s.unit) ?? '').toLowerCase()}`;
     values[s.key] = n ?? fallback[s.key] ?? s.default;
   }
   return { values, problem };
@@ -136,8 +136,8 @@ export function mixPreview(
   }
   if (values.buySharePct !== undefined) {
     return {
-      caption: (values.buyCount ?? 1) > 1 ? 'All cash while it waits. After every buy' : `All cash while it waits. After a ${values.dropPct ?? 0}% fall`,
-      parts: fit([{ key: 'BTC', label: 'BTC', share: values.buySharePct / 100 }]),
+      caption: 'All cash while it waits. The most it buys',
+      parts: fit([{ key: 'BTC', label: 'BTC', share: 1 }]),
     };
   }
   if (values.topK !== undefined) {
@@ -157,20 +157,12 @@ export function mixPreview(
 export function dipExample(values: Record<string, number>, preview: MixPreview, usd: number | null = null): string | null {
   if (values.buySharePct === undefined) return null;
   const put = usd ?? 1000;
-  const buys = put * preview.parts.reduce((sum, p) => sum + p.share, 0);
+  const most = put * preview.parts.reduce((sum, p) => sum + p.share, 0);
+  const each = Math.min((put * values.buySharePct) / 100, most);
   const money = (n: number) => formatUsd(n, Number.isInteger(n) ? 0 : 2);
   const stop = values.stopLossPct ? `, or down ${values.stopLossPct}%` : '';
-  const start = `${usd === null ? 'Put in' : 'You put in'} ${money(put)}: on a dip it buys`;
-  const count = values.buyCount ?? 1;
-  if (count === 1) return `${start} ${money(buys)} of BTC once, then sells it all when it’s up ${values.takeProfitPct}%${stop}.`;
-  const gap = values.nextDropPct ?? 0;
-  const early = values.stopLossPct && values.stopLossPct <= gap ? ' Your stop-loss sells before the second buy: set it wider.' : '';
-  return `${start} ${money(Math.floor((buys / count) * 100) / 100)} of BTC, then the same again each time BTC falls ${gap}% more, up to ${money(buys)}. It sells it all when it’s up ${values.takeProfitPct}% on the average price${stop}.${early}`;
-}
-
-/** The fall between buys only counts when the dip buyer buys in chunks. */
-export function settingShown(key: string, texts: Record<string, string>): boolean {
-  return key !== 'nextDropPct' || Number(texts.buyCount ?? 1) > 1;
+  const upTo = each < most ? `, up to ${money(most)}` : ', once';
+  return `${usd === null ? 'Put in' : 'You put in'} ${money(put)}: every time BTC falls ${values.dropPct}%, it buys ${money(each)}${upTo}. It sells it all when BTC is ${values.takeProfitPct}% above the average price paid${stop}.`;
 }
 
 /** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */

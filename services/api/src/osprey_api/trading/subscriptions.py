@@ -19,7 +19,7 @@ from .. import accounts, ledger, risklevels, scheduler
 from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Fill, ModelAccount, Pool, SignalReceived, Subscription, User, iso, strategy_halted
-from ..money import moved_peak, qty, usd, value_cents
+from ..money import moved_peak, qty, qty_dec, usd, value_cents
 from ..prices import get_prices
 from ..realcrypto import book as real_book
 from ..realcrypto import coins as real_coins
@@ -185,21 +185,29 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
 def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
     """decide()'s state for a subscription that leaves the model account for its own settings. The API never ran
     decide() for it, and a first run with no state can trade away what it holds (the dip buyer would sell its BTC
-    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, at the
-    price of its latest buy."""
+    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, with the
+    average price of the buys that made it, the share of the sleeve's money spent on them, and the latest one's time."""
     state_holding = by_slug(sub.strategy).state_holding
     if state_holding is None:
         return {}
     pool = accounts.get_pool(session, sub.account_id, sub.id)
-    bought: dict[str, float] = {}
+    bought: dict[str, tuple[float, float, float]] = {}
     if pool is not None:
-        for coin in accounts.holdings(session, pool.id):
-            last = session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
-                                   .order_by(Fill.at.desc())).first()
-            quote = get_prices().quote(coin)
-            price = last.price if last is not None else quote.price if quote is not None else None
-            if price is not None:
-                bought[coin] = float(price)
+        for coin, held in accounts.holdings(session, pool.id).items():
+            if held <= 0:
+                continue
+            left, cost, last_at = held, Decimal(0), None
+            for f in session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
+                                     .order_by(Fill.at.desc())):
+                part = min(left, f.qty_e12)
+                left, cost, last_at = left - part, cost + part * f.price, last_at or f.at
+                if left <= 0:
+                    break
+            if last_at is None:
+                continue
+            price = float(cost / (held - left))
+            spent = float(qty_dec(held)) * price
+            bought[coin] = (price, spent / (spent + pool.cash_cents / 100), last_at.timestamp())
     return state_holding(bought)
 
 
@@ -215,11 +223,6 @@ def refresh_defaults(session: Session) -> None:
             defaults = validate_settings(entry.spec, None)
             if sub.settings != defaults:
                 sub.settings = defaults
-    for sub in session.scalars(select(Subscription).where(Subscription.custom_settings.is_(True),
-                                                          Subscription.status != "stopped")):
-        entry = next((e for e in ALL if e.spec.slug == sub.strategy), None)
-        if entry is not None and not entry.spec.own:  # a setting added since (the dip buyer's chunks): its default
-            sub.settings = {s.key: s.default for s in entry.spec.settings} | sub.settings
     for sub in session.scalars(select(Subscription).where(Subscription.strategy == own_mix.SPEC.slug)):
         if "cryptoSharePct" in sub.settings:
             sub.settings = validate_settings(own_mix.SPEC, own_mix.upgrade(sub.settings))

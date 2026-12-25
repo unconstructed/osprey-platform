@@ -200,7 +200,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, at once or in equal chunks each time BTC falls further, up to its share of the money (owner, 2026-12-24); sells all of it on a bounce or, when on, a stop-loss, from the average price paid | dropPct 1-50 (3), buySharePct 5-100 (50), buyCount 1-20 (1 = all at once), nextDropPct 1-50 (3), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
+| `dip-buy-btc` | Balanced | buys BTC every time it falls dropPct from its high over the look-back (only prices since its last buy or sell count), the same amount each time, up to 70% of the money (owner, 2026-12-24); sells all of it on a bounce or, when on, a stop-loss, from the average price paid | dropPct 1-50 (3), buySharePct 5-100 (10; each buy), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 | `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 
@@ -257,7 +257,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   sleeve starts in cash and gets its starting position from the engine's first decision, within about 10 seconds.
   With no engine running, custom-settings subscriptions and Your own mix do not trade.
   A subscription that leaves the defaults while it holds coins keeps its position: a strategy that tracks one (the
-  dip buyer) gets its state from the sleeve, each coin at the price of its latest buy, so turning a stop-loss on
+  dip buyer) gets its state from the sleeve, each coin with its average buy price, the share of the money spent and its last buy's time, so turning a stop-loss on
   does not sell and start over. A subscription on the defaults stores today's defaults: at startup the API brings
   those rows up to date, so a default that changes between versions (the dip buyer's stop-loss, 3% to off) never
   leaves the app showing a setting nothing acts on.

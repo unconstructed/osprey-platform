@@ -11,7 +11,7 @@ import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen 
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
 import { useTradeCoins } from '../../state/session';
-import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, settingShown, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { LEVEL_NAMES, LEVEL_ORDER, levelRank, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 
 // Pieces the Strategies tab's screens share.
 
@@ -483,7 +483,7 @@ export function SettingFields({ strategy, texts, onChange }: SettingsProps) {
   if (strategy.own) return <OwnMixFields strategy={strategy} texts={texts} onChange={onChange} />;
   return (
     <View style={shared.stack}>
-      {strategy.settings.filter((s) => settingShown(s.key, texts)).map((s) => (
+      {strategy.settings.map((s) => (
         <NumberSetting
           key={s.key}
           label={s.label}
