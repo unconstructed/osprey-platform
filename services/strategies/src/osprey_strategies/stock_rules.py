@@ -649,12 +649,12 @@ def _dip(sym: str, bars: Sequence[tuple[str, float]], s: dict[str, Any], p: Mapp
 
 
 def _sold_at_a_loss(sym: str, fills: Sequence[Fill], since: str, splits: Sequence[Mapping[str, Any]]) -> bool:
-    """Whether the rule sold the symbol for less than its lots' average after `since`: a stop-loss."""
-    bought = {f.id: Lot(f.id, sym, f.qty, f.price, f.day) for f in fills if f.side == "buy" and f.symbol == sym}
-    for f in fills:
+    """Whether the rule sold the symbol after `since` for less than the average paid for the lots it sold, as they were
+    before that sale (an earlier one may have filled in part): a stop-loss."""
+    for i, f in enumerate(fills):
         if f.side != "sell" or f.symbol != sym or f.day <= since:
             continue
-        lots = [bought[i] for i in f.lots if i in bought]
+        lots = [lot for lot in _open_lots(fills[:i], None) if lot.id in f.lots]
         if lots and f.price * split_ratio(splits, f.day, f.price) < _paid(lots, splits, True)[0]:
             return True
     return False

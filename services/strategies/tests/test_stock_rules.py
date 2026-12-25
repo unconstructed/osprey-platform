@@ -402,6 +402,12 @@ def test_a_stop_loss_ends_the_buying_in_its_dip():
     # Sold for more than it paid instead: the second step buys.
     gain = [fills[0], sell("s", "SPY", 2.5, 97, DAYS[-3], lots=["a"])]
     assert decide(DIP, closes, state, facts | {"fills": gain}, AS_OF).actions[0].usd == 250
+    # After a sale that only partly filled, the average is of what was still open: 0.1 at 100 and 0.1 at 80, so $90.
+    partly = [buy("a", "SPY", 1, 100, DAYS[-5]), buy("b", "SPY", 0.1, 80, DAYS[-5]),
+              sell("s", "SPY", 0.9, 120, DAYS[-4], lots=["a", "b"])]
+    for price, usd in ((95, [250]), (89, [])):
+        done = [*partly, sell("t", "SPY", 0.2, price, DAYS[-3], lots=["a", "b"])]
+        assert [a.usd for a in decide(DIP, closes, state, facts | {"fills": done}, AS_OF).actions] == usd
     # A loss from before this dip began doesn't count.
     old = [buy("o", "SPY", 1, 120, DAYS[1]), sell("s", "SPY", 1, 100, DAYS[2], lots=["o"]), fills[0]]
     assert decide(DIP, closes, state, facts | {"fills": old, "shares": {"SPY": 2.5}}, AS_OF).actions[0].usd == 250
