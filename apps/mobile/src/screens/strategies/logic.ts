@@ -258,10 +258,10 @@ export function mixLine(mix: readonly { coin: TradeCoin; pct: number }[]): strin
 export const stepShare = (pct: number, by: 1 | -1): number =>
   Math.min(100, Math.max(0, by > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5));
 
-/** A share as typed: its digits as a whole percent, 100 at most; '' when there are none. */
-export function typedShare(typed: string): string {
-  const digits = typed.replace(/\D/g, '');
-  return digits && String(Math.min(100, Number(digits)));
+/** A share as typed, to the nearest whole percent and 100 at most; nothing is 0. Null when it isn't a share ("-5"). */
+export function typedShare(typed: string): number | null {
+  const n = typed.trim().replace('%', '').replace(',', '.');
+  return /^\d*\.?\d*$/.test(n) ? Math.min(100, Math.round(Number(n) || 0)) : null;
 }
 
 /** The coins a subscription buys: your own mix's coins, or the strategy's. */

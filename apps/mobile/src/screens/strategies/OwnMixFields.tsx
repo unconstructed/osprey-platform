@@ -110,11 +110,11 @@ function CoinShares({ coins, mix, onChange }: { coins: readonly TradeCoin[]; mix
 /** One coin: its name on the left; its share on the right, stepped by 5 or typed. */
 function ShareRow({ coin, pct, tint, first, onChange }: { coin: TradeCoin; pct: number; tint?: string; first: boolean; onChange: (pct: string) => void }) {
   const name = coinName(coin);
-  // An emptied box is 0 in the mix, but stays empty while you type the next number.
-  const [blank, setBlank] = useState(false);
+  // What is typed stays as typed until you leave the box ("" and "2." too); the mix has it as a whole percent.
+  const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const step = (by: 1 | -1) => {
-    setBlank(false);
+    setDraft(null);
     onChange(String(stepShare(pct, by)));
   };
   return (
@@ -128,16 +128,17 @@ function ShareRow({ coin, pct, tint, first, onChange }: { coin: TradeCoin; pct: 
       </Tap>
       <View style={[styles.box, pct > 0 && styles.boxIn, focused && styles.boxFocused]}>
         <TextInput
-          value={blank ? '' : String(pct)}
+          value={draft ?? String(pct)}
           onChangeText={(t) => {
             const next = typedShare(t);
-            setBlank(next === '');
-            onChange(next || '0');
+            if (next === null) return;
+            setDraft(next === 100 ? '100' : t);
+            onChange(String(next));
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            setBlank(false);
+            setDraft(null);
           }}
           selectTextOnFocus
           keyboardType="number-pad"

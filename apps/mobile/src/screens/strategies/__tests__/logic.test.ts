@@ -434,8 +434,10 @@ describe('the coin list of your own mix', () => {
     expect([0, 5, 12, 40, 98, 100].map((p) => stepShare(p, 1))).toEqual([5, 10, 15, 45, 100, 100]);
     expect([0, 3, 5, 12, 40, 100].map((p) => stepShare(p, -1))).toEqual([0, 0, 0, 10, 35, 95]);
   });
-  it('reads a typed share as a whole percent, 100 at most', () => {
-    expect(['', 'abc', '0', '07', '12.', '40%', '250'].map(typedShare)).toEqual(['', '', '0', '7', '12', '40', '100']);
+  it('reads a typed share as a whole percent, 100 at most, and never as another number', () => {
+    expect(['', '0', '07', '12.', '40%', '250'].map(typedShare)).toEqual([0, 0, 7, 12, 40, 100]);
+    expect(['2.5', '2,5', '2.4', '.', '99.6'].map(typedShare)).toEqual([3, 3, 2, 0, 100]); // not 25
+    expect(['-5', 'abc', '1e2', '1.2.3'].map(typedShare)).toEqual([null, null, null, null]);
   });
 });
 
