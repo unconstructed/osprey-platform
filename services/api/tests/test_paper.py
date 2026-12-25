@@ -74,6 +74,10 @@ def test_add_cash_is_there_at_once_and_is_never_a_gain(env: Env) -> None:
     assert (entry["kind"], entry["title"], entry["detail"]) == ("cash_in", "Added $2,500.50", "Paper cash.")
     assert [(t["kind"], t["status"]) for t in ok(p.get("/api/bank"))["transfers"]] == [("paper", "completed")]
 
+    for _ in range(50):
+        ok(p.post("/api/account/cash", json={"usd": 1}))
+    assert sum(t["usd"] for t in ok(p.get("/api/bank"))["transfers"]) == 2550.5  # every one, however many
+
     assert error(p.post("/api/account/cash", json={"usd": 0.5})) == (400, "too_small")
     assert error(p.post("/api/account/cash", json={"usd": 10_000_001})) == (400, "too_big")
     assert p.post("/api/account/cash", json={"usd": -5}).status_code == 422

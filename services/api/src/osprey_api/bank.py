@@ -20,8 +20,9 @@ def money(cents: int) -> str:
 
 def bank_json(session: Session, user_key: str) -> dict[str, Any]:
     link = session.get(BankLink, user_key)
+    # All of them: the app adds them up to leave added cash out of the week's and month's change.
     transfers = session.scalars(select(Transfer).where(Transfer.user_key == user_key)
-                                .order_by(Transfer.created_at.desc()).limit(50))
+                                .order_by(Transfer.created_at.desc()))
     return {"linked": None if link is None else {"name": link.name, "last4": link.last4,
                                                  "linkedAt": iso(link.linked_at)},
             "transfers": [t.to_json() for t in transfers]}
