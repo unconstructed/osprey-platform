@@ -146,7 +146,9 @@ export function BrokerScreen() {
           ) : (
             <Card padded>
               <Text style={text.body}>{!s.available ? "Alpaca's sign-in isn't set up on this server yet." : s.connected ? PAPER_ACCOUNT_WORDS.connected : PAPER_ACCOUNT_WORDS.connect}</Text>
-              {!s.available ? null : s.connected ? (
+              {!s.available ? null : s.byKey ? (
+                <Text style={[text.body, styles.gap16]}>Connected with your paper key on the server.</Text>
+              ) : s.connected ? (
                 <Button label="Disconnect" variant="secondary" onPress={() => setConfirm('paper')} style={styles.gap16} />
               ) : (
                 <>

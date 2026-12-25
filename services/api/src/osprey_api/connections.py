@@ -23,6 +23,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from . import accounts, ledger, realmoney, stocks
+from .alpaca import AlpacaBroker, key_headers
 from .broker import Broker
 from .config import get_settings
 from .errors import ApiError, not_found
@@ -77,9 +78,33 @@ def _require() -> OAuth:
     return _oauth
 
 
+def owner_paper(user_key: str) -> bool:
+    """The owner's paper account ("paper:" + REAL_MONEY_PRIVY_DID) with the owner's own paper key on the server
+    (OWNER_PAPER_KEY_ID; owner, 2026-12-24): it counts as connected, through that key, with no sign-in. Anyone else's
+    paper account still connects only with Alpaca's sign-in."""
+    s, did = get_settings(), realmoney.owner_did()
+    if did is None or not (s.owner_paper_key_id and s.owner_paper_secret_key):
+        return False
+    return user_key == accounts.PAPER_PREFIX + did
+
+
+_owner_paper_broker: tuple[str, Broker] | None = None
+
+
+def _owner_paper_account() -> Broker:
+    """The owner's paper account through the owner's paper key (one client, made again if the key changes)."""
+    global _owner_paper_broker
+    s = get_settings()
+    if _owner_paper_broker is None or _owner_paper_broker[0] != s.owner_paper_key_id:
+        _owner_paper_broker = (s.owner_paper_key_id,
+                               AlpacaBroker(key_headers(s.owner_paper_key_id, s.owner_paper_secret_key)))
+    return _owner_paper_broker[1]
+
+
 def status(session: Session, user_key: str) -> dict[str, Any]:
     c = session.get(BrokerConnection, user_key)
-    return {"available": available(), "connected": c is not None, "connectedAt": iso(c.connected_at) if c else None,
+    return {"available": available() or owner_paper(user_key), "connected": c is not None or owner_paper(user_key),
+            "connectedAt": iso(c.connected_at) if c else None, "byKey": c is None and owner_paper(user_key),
             "live": live_status(session, user_key)}
 
 
@@ -164,6 +189,10 @@ def disconnect(session: Session, user_key: str, now: datetime) -> None:
     from . import stockmix
 
     c = session.get(BrokerConnection, user_key)
+    if c is None and owner_paper(user_key):  # connected by the box's key: nothing here to take away
+        raise ApiError(409, "connected_by_key", "This paper account uses your paper key on the server. To disconnect "
+                                                "it, remove OWNER_PAPER_KEY_ID from the box's .env and run the "
+                                                "update.")
     if c is None:
         return
     with accounts.account_lock(stocks.lock_key(stocks.cache_key("own", user_key))):
@@ -227,11 +256,13 @@ def is_live_broker(b: Broker) -> bool:
 
 def connected(session: Session, user_key: str) -> bool:
     """Whether the customer has connected their own account (it may still need a new sign-in: own_broker)."""
-    return session.get(BrokerConnection, user_key) is not None
+    return owner_paper(user_key) or session.get(BrokerConnection, user_key) is not None
 
 
 def own_broker(session: Session, user_key: str) -> Broker | None:
     """The customer's own connected account, or None."""
+    if owner_paper(user_key):
+        return _owner_paper_account()
     c = session.get(BrokerConnection, user_key)
     if c is None or _oauth is None:
         return None
