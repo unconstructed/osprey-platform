@@ -374,7 +374,8 @@ export type StockHistory = { symbol: string; range: PriceRange; points: PricePoi
  * isn't set up for it), and `live`, your real-money one, for invited customers only (owner, 2026-12-20; anyone else
  * sees { available: false }). POST /brokers/alpaca/live/connect gives Alpaca's sign-in page for a live account; DELETE
  * /brokers/alpaca/live disconnects it and turns real money off. The tokens stay on the server. */
-export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null; live: LiveBroker };
+/** byKey: the owner's paper account, connected by the owner's paper key on the server (no sign-in; it can't be disconnected in the app). */
+export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null; byKey: boolean; live: LiveBroker };
 export type LiveBroker = { available: false } | { available: true; connected: boolean; connectedAt: Iso | null };
 /** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };

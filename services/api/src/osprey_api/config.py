@@ -38,6 +38,11 @@ class Settings:
     # Each connects their own LIVE Alpaca account with Alpaca's sign-in (no key of theirs on the server) and trades
     # within the caps above. Empty: nobody. Not printed (the DIDs name who trades real money).
     real_money_invited_dids: str = field(default="", repr=False)
+    # The owner's own Alpaca PAPER key (owner, 2026-12-24): the owner's paper account in the app trades stocks with it,
+    # in place of Alpaca's sign-in, until Alpaca lets Osprey's sign-in app connect. Needs REAL_MONEY_PRIVY_DID (who
+    # the owner is). Secret: only in the git-ignored .env, never printed.
+    owner_paper_key_id: str = field(default="", repr=False)
+    owner_paper_secret_key: str = field(default="", repr=False)
     # Real money for crypto, the owner only (realcrypto/; owner, 2026-12-16): Base mainnet, from the owner's own Privy
     # wallet, signed by Osprey's Privy key within these caps and a Privy policy. Off unless all of it is set
     # (realcrypto.gate.config_reasons). The secrets only in the git-ignored .env, never printed; the RPC URL holds the
@@ -84,6 +89,8 @@ def from_env() -> Settings:
         real_money_max_trade_usd=_usd(env("REAL_MONEY_MAX_TRADE_USD"), Settings.real_money_max_trade_usd),
         real_money_max_total_usd=_usd(env("REAL_MONEY_MAX_TOTAL_USD"), Settings.real_money_max_total_usd),
         real_money_invited_dids=env("REAL_MONEY_INVITED_DIDS", "").strip(),
+        owner_paper_key_id=env("OWNER_PAPER_KEY_ID", "").strip(),
+        owner_paper_secret_key=env("OWNER_PAPER_SECRET_KEY", "").strip(),
         privy_app_secret=env("PRIVY_APP_SECRET", "").strip(),
         privy_auth_key=env("PRIVY_AUTH_KEY", "").strip(),
         zerox_api_key=env("ZEROX_API_KEY", "").strip(),

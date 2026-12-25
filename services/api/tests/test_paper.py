@@ -91,6 +91,36 @@ def test_its_stocks_run_in_your_own_alpaca_paper_account_never_osprey_s(env: Env
     assert not ok(live.get("/api/brokers/alpaca"))["connected"]
 
 
+def test_the_owner_s_paper_account_can_trade_stocks_with_the_owner_s_paper_key(env: Env,
+                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """OWNER_PAPER_KEY_ID (owner, 2026-12-24): until Alpaca lets Osprey's sign-in app connect, the owner's paper
+    account trades stocks with the owner's own paper key, with no sign-in. Nobody else's paper account, never the
+    owner's live side, and never without the key and REAL_MONEY_PRIVY_DID."""
+    from fakes import FakeAlpaca
+
+    from osprey_api import connections
+
+    own = FakeAlpaca()
+    monkeypatch.setattr(connections, "_owner_paper_account", lambda: own)
+    p, other, live = paper(env), paper(env, BEN), env.privy_client(ANN)
+    take_quiz(p, QUIZ_EXPERIENCED)
+    take_quiz(other, QUIZ_EXPERIENCED)
+    needed = (403, "paper_account_needed")
+    set_settings(dataclasses.replace(get_settings(), owner_paper_key_id="PKTEST", owner_paper_secret_key="s"))
+    assert error(buy(p, 10)) == needed  # who the owner is isn't set: nobody gets the key
+    set_settings(dataclasses.replace(get_settings(), real_money_privy_did=ANN))
+    status = ok(p.get("/api/brokers/alpaca"))
+    assert status["available"] and status["connected"] and status["byKey"]
+    assert ok(buy(p, 10, realMoney=False))["owner"] == "own"
+    assert len(own.orders) == 1 and env.alpaca.orders == {}
+    assert error(buy(other, 10)) == needed  # another person's paper account still needs Alpaca's sign-in
+    assert error(live.get("/api/stocks/account")) == (403, "real_money_needed")
+    assert error(p.delete("/api/brokers/alpaca")) == (409, "connected_by_key")  # never a disconnect that does nothing
+    assert ok(buy(p, 10, realMoney=False))["owner"] == "own"
+    set_settings(dataclasses.replace(get_settings(), owner_paper_secret_key=""))
+    assert error(buy(p, 10)) == needed and len(own.orders) == 2
+
+
 def test_it_never_reaches_real_money_even_while_that_is_on(env: Env) -> None:
     invite("all")
     live, p = env.privy_client(ANN), paper(env)

@@ -86,6 +86,8 @@ services:
       REAL_MONEY_MAX_TRADE_USD: ${REAL_MONEY_MAX_TRADE_USD:-}
       REAL_MONEY_MAX_TOTAL_USD: ${REAL_MONEY_MAX_TOTAL_USD:-}
       REAL_MONEY_INVITED_DIDS: ${REAL_MONEY_INVITED_DIDS:-}
+      OWNER_PAPER_KEY_ID: ${OWNER_PAPER_KEY_ID:-}
+      OWNER_PAPER_SECRET_KEY: ${OWNER_PAPER_SECRET_KEY:-}
       # Real money for crypto, the owner only (realcrypto/). Unset: off. Secrets go to this container only.
       PRIVY_APP_SECRET: ${PRIVY_APP_SECRET:-}
       PRIVY_AUTH_KEY: ${PRIVY_AUTH_KEY:-}
