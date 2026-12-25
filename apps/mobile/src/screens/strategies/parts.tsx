@@ -11,7 +11,7 @@ import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen 
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
 import { useTradeCoins } from '../../state/session';
-import { DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, LEVEL_NAMES, LEVEL_ORDER, levelRank, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, modelRecord, numberProblem, ownMixKey, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, LEVEL_NAMES, LEVEL_ORDER, levelRank, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, modelRecord, numberProblem, ownMixKey, parseNumber, PICKED, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 import { NumberTile, SheetRow, SheetTile, Tiles } from './tiles';
 
 // Pieces the Strategies tab's screens share.
@@ -514,6 +514,7 @@ export function SettingFields({ strategy, texts, onChange, children }: SettingsP
       {strategy.settings.map((s) => (
         <NumberTile
           key={s.key}
+          id={s.key}
           label={s.label}
           help={s.help}
           unit={s.unit}
@@ -550,6 +551,7 @@ function OwnMixFields({ strategy, texts, onChange, children }: SettingsProps & {
   return (
     <Tiles>
       <SheetTile
+        id={PICKED}
         label="Coins"
         help="Pick the coins, then a share of the money for each. The rest is cash."
         value={!picked.length ? 'Pick' : picked.length <= 4 ? picked.join(', ') : `${picked.length} coins`}
@@ -573,13 +575,14 @@ function OwnMixFields({ strategy, texts, onChange, children }: SettingsProps & {
       {strategy.settings
         .filter((s) => !shares.has(s.key))
         .map((s) => (
-          <NumberTile key={s.key} label={s.label} help={s.help} unit={s.unit} options={s.options} recommended={s.default} range={s} value={texts[s.key] ?? ''} onChange={(v) => onChange(s.key, v)} />
+          <NumberTile key={s.key} id={s.key} label={s.label} help={s.help} unit={s.unit} options={s.options} recommended={s.default} range={s} value={texts[s.key] ?? ''} onChange={(v) => onChange(s.key, v)} />
         ))}
       {picked.map((c) => {
         const s = share(c);
         return s ? (
           <NumberTile
             key={s.key}
+            id={s.key}
             label={s.label}
             help={`How much of the money is in ${coinName(c)}.`}
             unit={s.unit}

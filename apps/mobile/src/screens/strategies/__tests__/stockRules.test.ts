@@ -26,6 +26,7 @@ import {
   stoppedText,
   type StockRuleDraft,
 } from '../stockRules';
+import { summaryParts, tappable } from '../logic';
 
 const templates = templatesFixture as RuleTemplate[];
 const tpl = (key: RuleTemplate['template']) => templates.find((t) => t.template === key)!;
@@ -63,6 +64,16 @@ describe('a rule’s name and what it does, as the API says them', () => {
     );
     expect(stockRuleSummary('take_profit', ['SPY', 'QQQ'], { risePct: 20, sellPct: 100 })).toBe('Sells all of your SPY and QQQ shares when they close 20% above what you paid.');
     expect(stockRuleSummary('trailing_stop', ['SPY'], { trailPct: 12 })).toBe("Sells all your SPY shares when they close 12% below their highest close since you've held them.");
+  });
+  it('opens every setting a rule has, by its key, and changes no words', () => {
+    for (const t of templates) {
+      const params = Object.fromEntries(t.params.map((p) => [p.key, p.default ?? p.min]));
+      const parts = summaryParts(stockRuleSummary(t.template, ['SPY'], params, tappable));
+      expect(parts.map((p) => p.words).join('')).toBe(stockRuleSummary(t.template, ['SPY'], params));
+      expect(new Set(parts.flatMap((p) => p.key ?? []))).toEqual(new Set([...t.params.map((p) => p.key), 'picked']));
+    }
+    expect(stockRuleSummary('trailing_stop', [], { trailPct: 12 })).toBe("Sells all the shares you pick when they close 12% below their highest close since you've held them.");
+    expect(stockRuleSummary('buy_at_price', [], { usd: 100, stopLossPct: 8 })).toBe('Buys $100 of a stock you pick once, when it closes at a price you pick or lower. Sells it when it closes down 8%.');
   });
   it('writes a share price with 2 to 4 decimals', () => {
     expect([590.12, 1234.5, 0.0123, 531.108, 5].map(sharePriceText)).toEqual(['$590.12', '$1,234.50', '$0.0123', '$531.108', '$5.00']);

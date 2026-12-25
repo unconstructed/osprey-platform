@@ -105,6 +105,28 @@ export function readSettings(
   return { values, problem };
 }
 
+/**
+ * How a "What it does" sentence says a setting's words. The words alone, unless the card can open the setting: then
+ * `tappable`, which marks them with the setting's key for `summaryParts`.
+ */
+export type Mark = (key: string, words: string) => string;
+const plain: Mark = (_, words) => words;
+export const tappable: Mark = (key, words) => `[[${key}|${words}]]`;
+/** The keys of what isn't a number setting: the coins or stocks picked, and the money put in. */
+export const PICKED = 'picked';
+export const MONEY = 'money';
+
+/** A marked sentence in pieces: plain words, and words with the key of the setting they show. */
+export function summaryParts(summary: string): { words: string; key?: string }[] {
+  return summary
+    .split(/(\[\[[^|\]]+\|[^\]]+\]\])/)
+    .filter(Boolean)
+    .map((piece) => {
+      const m = /^\[\[([^|\]]+)\|([^\]]+)\]\]$/.exec(piece);
+      return m ? { words: m[2], key: m[1] } : { words: piece };
+    });
+}
+
 export type MixPart = { key: string; label: string; share: number };
 export type MixPreview = { caption: string; parts: MixPart[] };
 
@@ -154,16 +176,23 @@ export function mixPreview(
  * The dip buyer in dollars, from its settings, so "50%" can't be read as half of all your cash: on `usd` put in, or on
  * $1,000 as an example. Null for the other strategies.
  */
-export function dipExample(values: Record<string, number>, preview: MixPreview, usd: number | null = null): string | null {
+export function dipExample(values: Record<string, number>, preview: MixPreview, usd: number | null = null, mark: Mark = plain): string | null {
   if (values.buySharePct === undefined) return null;
   const put = usd ?? 1000;
   const most = put * preview.parts.reduce((sum, p) => sum + p.share, 0);
   const each = Math.min((put * values.buySharePct) / 100, most);
   const money = (n: number) => formatUsd(n, Number.isInteger(n) ? 0 : 2);
-  const stop = values.stopLossPct ? `, or down ${values.stopLossPct}%` : '';
+  const stop = values.stopLossPct ? `, or down ${mark('stopLossPct', `${values.stopLossPct}%`)}` : '';
   const upTo = each < most ? `, up to ${money(most)}` : ', once';
-  return `${usd === null ? 'Put in' : 'You put in'} ${money(put)}: every time BTC falls ${values.dropPct}%, it buys ${money(each)}${upTo}. It sells it all when BTC is ${values.takeProfitPct}% above the average price paid${stop}.`;
+  const high = values.lookbackHours ? ` from its ${mark('lookbackHours', highOver(values.lookbackHours))} high` : '';
+  return (
+    `${usd === null ? 'Put in' : 'You put in'} ${mark(MONEY, money(put))}: every time BTC falls ${mark('dropPct', `${values.dropPct}%`)}${high}, ` +
+    `it buys ${mark('buySharePct', money(each))}${upTo}. It sells it all when BTC is ${mark('takeProfitPct', `${values.takeProfitPct}%`)} above the average price paid${stop}.`
+  );
 }
+
+/** "24-hour", "3-day": what a high is taken over. */
+const highOver = (h: number): string => (h >= 48 && h % 24 === 0 ? `${h / 24}-day` : `${h}-hour`);
 
 /** "24 hours", "3 days": hours in whole days from two days on. */
 export const hoursInWords = (h: number): string => (h >= 48 && h % 24 === 0 ? `${h / 24} days` : formatOption(h, 'hours'));
@@ -172,21 +201,30 @@ export const hoursInWords = (h: number): string => (h >= 48 && h % 24 === 0 ? `$
  * What a strategy does with these settings, in a sentence or two (its "What it does" card): the mix it keeps, the
  * dips it buys (`usd`: the money put in), or the coins it follows.
  */
-export function strategyDoes(strategy: Pick<Strategy, 'own' | 'summary'>, values: Record<string, number>, preview: MixPreview, usd: number | null = null): string {
-  const dips = dipExample(values, preview, usd);
+export function strategyDoes(
+  strategy: Pick<Strategy, 'own' | 'summary'>,
+  values: Record<string, number>,
+  preview: MixPreview,
+  usd: number | null = null,
+  mark: Mark = plain,
+): string {
+  const dips = dipExample(values, preview, usd, mark);
   if (dips) return dips;
-  if (!preview.parts.length) return strategy.own ? 'All cash until you pick your coins.' : strategy.summary;
+  if (!preview.parts.length) return strategy.own ? `All cash until you ${mark(PICKED, 'pick your coins')}.` : strategy.summary;
   if (values.topK !== undefined) {
     const k = preview.parts.length;
     return (
-      `Holds the ${k === 1 ? 'coin' : `${k} coins`} that rose most in the last ${hoursInWords(values.lookbackHours)}${k === 1 ? '' : ', in equal parts'}, ` +
-      `and looks again every ${hoursInWords(values.rotateHours)}. A falling coin’s part stays in cash.`
+      `Holds the ${mark('topK', k === 1 ? 'coin' : `${k} coins`)} that rose most in the last ${mark('lookbackHours', hoursInWords(values.lookbackHours))}${k === 1 ? '' : ', in equal parts'}, ` +
+      `and looks again every ${mark('rotateHours', hoursInWords(values.rotateHours))}. A falling coin’s part stays in cash.`
     );
   }
-  const shares = preview.parts.map((p) => `${formatPct(p.share * 100, 1)} ${p.label}`);
+  // Our mixes are one share in crypto, split between two coins; your own has a share for each coin.
+  const split = values.cryptoSharePct !== undefined;
+  const shares = preview.parts.map((p) => mark(split ? 'btcSplitPct' : `${p.label.toLowerCase()}Pct`, `${formatPct(p.share * 100, 1)} ${p.label}`));
   const cash = 1 - preview.parts.reduce((sum, p) => sum + p.share, 0);
-  if (cash > 0.0005) shares.push(`${formatPct(cash * 100, 1)} cash`);
-  return `Keeps ${listText(shares)}. When a coin drifts more than ${values.bandPct}% from its share, it trades back.`;
+  const left = `${formatPct(cash * 100, 1)} cash`;
+  if (cash > 0.0005) shares.push(split ? mark('cryptoSharePct', left) : left);
+  return `Keeps ${listText(shares)}. When a coin drifts more than ${mark('bandPct', `${values.bandPct}%`)} from its share, it trades back.`;
 }
 
 /** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
@@ -417,39 +455,48 @@ export function defaultRuleName(template: Rule['template'], params: RuleParams, 
   return `Buy ${few ? listText(coins) : `any of ${coins.length} coins`} after a ${params.dropPct}% drop`;
 }
 
+/** Whether a rule's sentence can be written: every setting it needs is set. Its coins and its price may still be to pick. */
+export function canSay(template: Pick<RuleTemplate, 'params'>, p: RuleParams): boolean {
+  return template.params.every((s) => s.optional || s.unit === 'price' || p[s.key] !== undefined);
+}
+
 /** What a rule does, in one line (the same words as the ledger). Each of several coins has its own cap or count. */
-export function ruleSummary(template: Rule['template'], p: RuleParams, coins: readonly TradeCoin[]): string {
+export function ruleSummary(template: Rule['template'], p: RuleParams, coins: readonly TradeCoin[], mark: Mark = plain): string {
+  const pct = (key: string) => mark(key, `${p[key]}%`);
   const several = coins.length > 1;
-  const when = `when it’s ${p.takeProfitPct !== undefined ? `up ${p.takeProfitPct}% or ` : ''}down ${p.stopLossPct}%`;
+  const when = `when it’s ${p.takeProfitPct !== undefined ? `up ${pct('takeProfitPct')} or ` : ''}down ${pct('stopLossPct')}`;
   const exit =
     template === 'buy_the_dip'
       ? `Sells ${several ? 'all of a coin' : 'it all'} ${when} from the average price paid.`
       : `Sells ${template === 'buy_at_price' ? 'it' : 'each buy'} ${when}.`;
   const each = several ? ' for each coin' : '';
-  const which = listText(coins, 'or');
+  const which = mark(PICKED, coins.length ? listText(coins, 'or') : 'a coin you pick');
+  const held = coins.length ? `the ${which} you hold` : `the ${mark(PICKED, 'coin you pick')}`;
+  const usd = () => mark('usd', formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2));
   const one = several ? 'one' : 'it';
   if (template === 'buy_at_price') {
-    return `Buys ${formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2)} of ${which} once, when its price is ${priceText(p.price)} or lower. ${exit}`;
+    const price = p.price === undefined ? `it falls to ${mark('price', 'a price you pick')}` : `its price is ${mark('price', priceText(p.price))} or lower`;
+    return `Buys ${usd()} of ${which} once, when ${price}. ${exit}`;
   }
   if (template === 'take_profit') {
     return (
-      `Sells ${p.sellPct}% of the ${which} you hold when ${one} is ${p.risePct}% above what you paid, ` +
+      `Sells ${pct('sellPct')} of ${held} when ${one} is ${pct('risePct')} above what you paid, ` +
       `and again at each further ${p.risePct}% rise${each}.`
     );
   }
   if (template === 'trailing_stop') {
-    return `Sells all the ${which} you hold when ${one} falls ${p.trailPct}% from its highest price since you bought it${each}.`;
+    return `Sells all ${held} when ${one} falls ${pct('trailPct')} from its highest price since you bought it${each}.`;
   }
   if (template === 'buy_the_dip') {
     return (
-      `Buys ${p.buyPctOfCash}% of free cash when ${which} is ${p.dropPct}% below its ${p.lookbackDays}-day high, ` +
-      `again every further ${p.furtherDropPct}%, up to ${p.maxPctOfCash}%${each}. ${exit}`
+      `Buys ${pct('buyPctOfCash')} of free cash when ${which} is ${pct('dropPct')} below its ${mark('lookbackDays', `${p.lookbackDays}-day`)} high, ` +
+      `again every further ${pct('furtherDropPct')}, up to ${pct('maxPctOfCash')}${each}. ${exit}`
     );
   }
   const runs = p.maxRunsPer30d;
   return (
-    `Buys ${formatUsd(p.usd, Number.isInteger(p.usd) ? 0 : 2)} of ${which} when ${several ? 'one' : 'it'} falls ${p.dropPct}% ` +
-    `within ${formatOption(p.windowHours, 'hours')}, at most ${runs} ${runs === 1 ? 'time' : 'times'} in 30 days${each}. ${exit}`
+    `Buys ${usd()} of ${which} when ${one} falls ${pct('dropPct')} ` +
+    `within ${mark('windowHours', formatOption(p.windowHours, 'hours'))}, at most ${mark('maxRunsPer30d', `${runs} ${runs === 1 ? 'time' : 'times'}`)} in 30 days${each}. ${exit}`
   );
 }
 

@@ -44,6 +44,7 @@ import {
   ruleSummary,
   ruleTiles,
   settingTexts,
+  canSay,
   dipExample,
   simpleText,
   startingEntries,
@@ -51,6 +52,8 @@ import {
   stopFacts,
   stopPrice,
   strategyDoes,
+  summaryParts,
+  tappable,
 } from '../logic';
 
 const templates = ruleTemplates as RuleTemplate[];
@@ -407,10 +410,10 @@ describe('dipExample', () => {
   const dip = { own: false, coins: ['BTC' as const] };
   const level = { minCashPct: 10, maxCoinPct: 70 };
   it('says the dip buyer’s share in dollars of what is put in, capped by its level', () => {
-    const v = { dropPct: 3, buySharePct: 10, takeProfitPct: 3, stopLossPct: 0 };
-    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: every time BTC falls 3%, it buys $100, up to $700. It sells it all when BTC is 3% above the average price paid.');
-    const more = { ...v, buySharePct: 100, stopLossPct: 5 };
-    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: every time BTC falls 3%, it buys $175, once. It sells it all when BTC is 3% above the average price paid, or down 5%.');
+    const v = { dropPct: 3, lookbackHours: 24, buySharePct: 10, takeProfitPct: 3, stopLossPct: 0 };
+    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: every time BTC falls 3% from its 24-hour high, it buys $100, up to $700. It sells it all when BTC is 3% above the average price paid.');
+    const more = { ...v, lookbackHours: 72, buySharePct: 100, stopLossPct: 5 };
+    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: every time BTC falls 3% from its 3-day high, it buys $175, once. It sells it all when BTC is 3% above the average price paid, or down 5%.');
     expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
   });
 });
@@ -437,6 +440,44 @@ describe('what a strategy does', () => {
   it('waits for coins in your own mix', () => {
     expect(strategyDoes({ own: true, summary: '' }, {}, { caption: '', parts: [] })).toBe('All cash until you pick your coins.');
     expect(strategyDoes(own, {}, { caption: '', parts: [] })).toBe('Its own words.');
+  });
+});
+
+describe('the words that open a setting', () => {
+  const wordsOf = (summary: string) => Object.fromEntries(summaryParts(summary).flatMap((p) => (p.key ? [[p.key, p.words]] : [])));
+  const said = (summary: string) => summaryParts(summary).map((p) => p.words).join('');
+
+  it('marks a strategy’s settings, and changes none of its words', () => {
+    const level = { minCashPct: 10, maxCoinPct: 70 };
+    const dip = { dropPct: 3, lookbackHours: 24, buySharePct: 10, takeProfitPct: 3, stopLossPct: 5 };
+    const preview = mixPreview({ own: false, coins: ['BTC'] }, dip, level);
+    const s = { own: false, summary: '' };
+    const marked = strategyDoes(s, dip, preview, 250, tappable);
+    expect(said(marked)).toBe(strategyDoes(s, dip, preview, 250));
+    expect(wordsOf(marked)).toEqual({ money: '$250', dropPct: '3%', lookbackHours: '24-hour', buySharePct: '$25', takeProfitPct: '3%', stopLossPct: '5%' });
+
+    const steady = { cryptoSharePct: 40, btcSplitPct: 60, bandPct: 20 };
+    expect(wordsOf(strategyDoes(s, steady, mixPreview({ own: false, coins: ['BTC', 'ETH'] }, steady), null, tappable))).toEqual({ btcSplitPct: '16% ETH', cryptoSharePct: '60% cash', bandPct: '20%' });
+    const own = { btcPct: 30, solPct: 20, bandPct: 25 };
+    expect(wordsOf(strategyDoes({ own: true, summary: '' }, own, mixPreview({ own: true, coins: ['BTC', 'SOL'] }, own), null, tappable))).toEqual({ btcPct: '30% BTC', solPct: '20% SOL', bandPct: '25%' });
+    expect(wordsOf(strategyDoes({ own: true, summary: '' }, {}, { caption: '', parts: [] }, null, tappable))).toEqual({ picked: 'pick your coins' });
+  });
+
+  it('opens every setting a rule has, by its key', () => {
+    for (const t of (ruleTemplates as RuleTemplate[])) {
+      const params = Object.fromEntries(t.params.map((p) => [p.key, p.default ?? p.min]));
+      const marked = ruleSummary(t.template, params, ['BTC', 'ETH'], tappable);
+      expect(said(marked)).toBe(ruleSummary(t.template, params, ['BTC', 'ETH']));
+      expect(Object.keys(wordsOf(marked)).sort()).toEqual([...t.params.map((p) => p.key), 'picked'].sort());
+    }
+  });
+
+  it('says a rule before its coin and price are picked, but not without a setting', () => {
+    const t = (ruleTemplates as RuleTemplate[]).find((x) => x.template === 'buy_at_price')!;
+    expect(canSay(t, { usd: 100, stopLossPct: 10 })).toBe(true);
+    expect(canSay(t, { usd: 100 })).toBe(false);
+    expect(ruleSummary('buy_at_price', { usd: 100, stopLossPct: 10 }, [])).toBe('Buys $100 of a coin you pick once, when it falls to a price you pick. Sells it when it’s down 10%.');
+    expect(ruleSummary('trailing_stop', { trailPct: 10 }, [])).toBe('Sells all the coin you pick when it falls 10% from its highest price since you bought it.');
   });
 });
 

@@ -62,6 +62,25 @@ def test_it_opens_with_its_own_paper_cash_and_trades_apart_from_the_live_side(en
     assert error(p.post("/api/bank/card", json={"usd": 50})) == (403, "no_bank_here")
 
 
+def test_add_cash_is_there_at_once_and_is_never_a_gain(env: Env) -> None:
+    p, live = paper(env), env.privy_client(ANN)
+    ok(p.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 1000}))
+    before = ok(p.get("/api/account"))
+    after = ok(p.post("/api/account/cash", json={"usd": 2500.5}))
+    assert after["free"]["cash"] == before["free"]["cash"] + 2500.5
+    assert after["totalValueUsd"] == pytest.approx(before["totalValueUsd"] + 2500.5)
+    assert (after["pnlUsd"], after["dayChangeUsd"]) == (before["pnlUsd"], before["dayChangeUsd"])
+    entry = p.get("/api/activity").json()[0]
+    assert (entry["kind"], entry["title"], entry["detail"]) == ("cash_in", "Added $2,500.50", "Paper cash.")
+    assert [(t["kind"], t["status"]) for t in ok(p.get("/api/bank"))["transfers"]] == [("paper", "completed")]
+
+    assert error(p.post("/api/account/cash", json={"usd": 0.5})) == (400, "too_small")
+    assert error(p.post("/api/account/cash", json={"usd": 10_000_001})) == (400, "too_big")
+    assert p.post("/api/account/cash", json={"usd": -5}).status_code == 422
+    assert error(live.post("/api/account/cash", json={"usd": 50})) == (403, "pretend_money_off")  # a person's own book
+    assert ok(p.post("/api/account/reset"))["free"]["cash"] == 10_000
+
+
 def test_it_needs_a_login_and_works_through_the_public_address(env: Env) -> None:
     device = env.device_client()
     device.headers["X-Osprey-Book"] = "paper"

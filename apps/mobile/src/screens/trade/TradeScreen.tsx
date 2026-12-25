@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
 import { invalidate, useAccount, useApi, useStockAccount, type ApiQuery } from '../../api/hooks';
+import { AddPaperCash } from '../../components/AddPaperCash';
 import { SearchField } from '../../components/Field';
 import { Hint } from '../../components/Hint';
 import { MoneyBadge } from '../../components/Money';
@@ -165,6 +166,7 @@ function MoneyCard({ account, quotes, onOpenCoin }: { account: Account; quotes: 
           )}
         </View>
       </View>
+      <AddPaperCash style={styles.addCash} />
       {account.sleeves.length > 0 ? (
         <Text style={[text.fine, styles.note]}>
           {`${formatUsd(inStrategies)} in strategies`}
@@ -258,6 +260,7 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   cashRow: { padding: 16, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 },
   total: { marginTop: 4, marginBottom: 6 },
+  addCash: { marginLeft: 8, marginTop: -8, marginBottom: 8 },
   note: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   row: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },

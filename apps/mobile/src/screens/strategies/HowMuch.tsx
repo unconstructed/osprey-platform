@@ -1,13 +1,16 @@
 import { Text } from 'react-native';
 
 import { useAccount, useStockAccount } from '../../api/hooks';
+import { AddPaperCash } from '../../components/AddPaperCash';
 import { Hint } from '../../components/Hint';
 import { AmountField, Card, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { text } from '../../theme';
+import { MONEY } from './logic';
 import { shared } from './parts';
 import { freeCashText, MIN_MIX_USD } from './stockMixes';
+import { SettingSheet } from './tiles';
 
 type Props = { n: string; value: string; onChange: (text: string) => void };
 
@@ -19,19 +22,26 @@ export function CryptoMoney({ n, value, onChange }: Props) {
   const { paper } = useSession();
   const free = useAccount().data?.free.cash;
   const least = `At least ${formatUsd(MIN_STRATEGY_USD, 0)}.`;
+  const field = (
+    <AmountField
+      label="Put in"
+      value={value}
+      min={MIN_STRATEGY_USD}
+      max={free}
+      onChange={onChange}
+      hint={free !== undefined ? `Free cash: ${formatUsd(free)}. ${least}` : least}
+    />
+  );
   return (
     <Section n={n} title="How much" hint={<Hint id="howMuch" />}>
       <Card padded>
-        <AmountField
-          label="Put in"
-          value={value}
-          min={MIN_STRATEGY_USD}
-          max={free}
-          onChange={onChange}
-          hint={free !== undefined ? `Free cash: ${formatUsd(free)}. ${least}` : least}
-        />
+        {field}
+        <AddPaperCash style={shared.gap8} />
         <Text style={[text.fine, shared.gap8]}>{`The most this strategy can use.${paper ? '' : ' Real money, in your wallet on Base.'}`}</Text>
       </Card>
+      <SettingSheet id={MONEY} title="How much">
+        {field}
+      </SettingSheet>
     </Section>
   );
 }

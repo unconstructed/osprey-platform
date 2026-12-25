@@ -284,7 +284,8 @@ export type Permission = {
 export type Bank = { linked: { name: string; last4: string; linkedAt: Iso } | null; transfers: Transfer[] };
 export type Transfer = {
   id: string;
-  kind: 'deposit' | 'withdrawal' | 'card';
+  /** 'paper': cash added to a paper account, there at once. */
+  kind: 'deposit' | 'withdrawal' | 'card' | 'paper';
   usd: Usd;
   status: 'pending' | 'completed';
   createdAt: Iso;

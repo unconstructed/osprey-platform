@@ -16,7 +16,7 @@ import { color, radius, shadow, text } from '../../theme';
 import { unlocksAt } from '../trade/access';
 import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
-import { paramHelp, paramSteps, parseNumber, ruleTiles, type TemplateParam } from './logic';
+import { canSay, paramHelp, paramSteps, parseNumber, PICKED, ruleTiles, tappable, type TemplateParam } from './logic';
 import { StockMoney } from './HowMuch';
 import { MODE_NAMES, OptionRow, PriceSetting, shared, type Mode } from './parts';
 import { EXAMPLE_USD, rulePicture } from './picture';
@@ -39,7 +39,7 @@ import {
   type RuleSymbol,
   type StockRuleDraft,
 } from './stockRules';
-import { NumberTile, SheetRow, SheetTile, Tiles } from './tiles';
+import { NumberTile, SheetRow, SheetTile, TapToEdit, Tiles } from './tiles';
 import { RulePicture, WhatItDoes } from './WhatItDoes';
 
 /** What a new, changed or deleted stock rule changes on other screens. */
@@ -170,7 +170,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
     if (p.unit === 'usd') {
       const { usd } = checkAmount(value, { min: p.min, max: p.max });
       return (
-        <SheetTile key={p.key} label={p.label} help={help} value={usd !== null ? formatOption(usd, 'usd') : value || 'Not set'} bad={usd === null}>
+        <SheetTile key={p.key} id={p.key} label={p.label} help={help} value={usd !== null ? formatOption(usd, 'usd') : value || 'Not set'} bad={usd === null}>
           <AmountField label={p.label} hideLabel value={value} min={p.min} max={p.max} onChange={(t) => setText(p.key, t)} hint={`From ${formatUsd(p.min, 0)}, up to the money for this rule.`} />
         </SheetTile>
       );
@@ -178,7 +178,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
     if (p.unit === 'price') {
       const price = parseNumber(value, stockParamRange(p));
       return (
-        <SheetTile key={p.key} label={p.label} help={help} value={price !== null ? formatOption(price, 'price') : value || 'Not set'} bad={price === null}>
+        <SheetTile key={p.key} id={p.key} label={p.label} help={help} value={price !== null ? formatOption(price, 'price') : value || 'Not set'} bad={price === null}>
           <PriceSetting
             label={p.label}
             symbol={priced}
@@ -195,6 +195,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
     return (
       <NumberTile
         key={p.key}
+        id={p.key}
         label={p.label}
         help={help}
         unit={unitOf(p)}
@@ -211,111 +212,114 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
 
   return (
     <ScreenFrame title="New stock rule" pinned={pinned}>
-      {real ? <RealMoneyNote body="Real money is on: this rule will trade with real dollars in your Alpaca account." style={styles.top16} /> : null}
-      <WhatItDoes
-        summary={problem ? template.summary : stockRuleSummary(template.template, settings.symbols, settings.params)}
-        picture={picture ? <RulePicture picture={picture} /> : undefined}
-        style={styles.top16}
-      />
-
-      {buys ? <StockMoney n={n()} value={draft.moneyText} onChange={(t) => change((d) => ({ ...d, moneyText: t }))} /> : null}
-
-      <Section n={n()} title="Kind of rule" hint={<Hint id="stockRules" />}>
-        <Card style={styles.clip}>
-          <SheetRow first label={template.name} tall title="Kind of rule">
-            <Card style={styles.clip}>
-              <View accessibilityRole="radiogroup" accessibilityLabel="Kind of rule">
-                {templates.map((t, i) => (
-                  <OptionRow key={t.template} first={i === 0} label={t.name} detail={t.summary} checked={t.template === template.template} onPress={() => pickKind(t.template)} />
-                ))}
-              </View>
-            </Card>
-          </SheetRow>
-        </Card>
-      </Section>
-
-      <Section n={n()} title={buys ? 'Buy' : 'Sell'}>
-        <Tiles>
-          <SheetTile
-            label={template.oneCoin ? 'Stock' : buys ? 'Stocks' : 'Your shares'}
-            title={buys ? 'What it buys' : 'Shares it watches'}
-            help={buys ? undefined : SELLS_YOURS}
-            value={!draft.symbols.length ? 'Pick' : draft.symbols.length <= 3 ? draft.symbols.map((s) => s.symbol).join(', ') : `${draft.symbols.length} stocks`}
-            bad={!draft.symbols.length}
-            wide={main.length % 3 === 1}
-            tall
-          >
-            {draft.symbols.length ? (
-              <Card style={styles.clip}>
-                {draft.symbols.map((s, i) => (
-                  <SymbolRow key={s.symbol} s={s} first={i === 0} locks={buys} profile={profile} guide={guide} onRemove={() => remove(s.symbol)} />
-                ))}
-              </Card>
-            ) : null}
-            <View style={shared.gap8}>
-              <StockSearch
-                whyNot={(symbol) => ruleAddProblem(draft.symbols, symbol, template.oneCoin)}
-                locks={buys}
-                profile={profile}
-                guide={guide}
-                onAdd={add}
-                footnote={template.oneCoin ? 'Funds and stocks Alpaca can trade in parts of a share. One for this rule: tap another to swap.' : `Funds and stocks Alpaca can trade in parts of a share. At most ${MAX_RULE_SYMBOLS}.`}
-              />
-            </View>
-          </SheetTile>
-          {main.map(tile)}
-        </Tiles>
-        {exits.length ? null : <OnceADay w={warning} />}
-      </Section>
-
-      {exits.length ? (
-        <Section n={n()} title={exits.length > 2 ? 'Limit and sell' : 'Sell'} hint={<Hint id="stockRuleCheck" />}>
-          <Tiles>{exits.map(tile)}</Tiles>
-          <OnceADay w={warning} />
-        </Section>
-      ) : null}
-
-      <Section n={n()} title="Each trade" hint={<Hint id="howItTrades" />}>
-        <Card style={styles.clip}>
-          <SheetRow first label="How it trades" value={MODE_NAMES[mode]}>
-            <Card style={styles.clip}>
-              <View accessibilityRole="radiogroup" accessibilityLabel="How it trades">
-                <OptionRow first label={MODE_NAMES.approve} detail="Each trade waits for your OK." checked={mode === 'approve'} onPress={() => setMode('approve')} />
-                <OptionRow label={MODE_NAMES.auto} detail="Trades on its own. Needs the auto-trading permission." checked={mode === 'auto'} onPress={() => setMode('auto')} />
-              </View>
-            </Card>
-          </SheetRow>
-          <SheetRow label="Name" value={name.trim() || autoName || 'Not named yet'}>
-            <TextField label="Name (optional)" value={name} onChange={setName} placeholder={autoName ?? 'A name for this rule'} maxLength={60} />
-          </SheetRow>
-        </Card>
-        {mode === 'auto' && allowed === false ? (
-          <Card padded style={shared.gap8}>
-            <View style={shared.head}>
-              <Led on tint={color.mustard} />
-              <Text style={[text.body, shared.ink, shared.grow]}>Auto-trade needs the auto-trading permission, and it is not on.</Text>
-            </View>
-            <Button label="See the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
-            <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} />
-          </Card>
-        ) : null}
-        {me.pause.paused ? <Text style={[text.body, shared.gap8, shared.ink]}>Everything is paused right now, so it won’t trade until you resume in Account.</Text> : null}
-        <Details label="Good to know" style={shared.gap8}>
-          <Text style={text.fine}>{[buys ? STOP_LOSS_WHY : SELLS_YOURS, template.note].join('\n\n')}</Text>
-        </Details>
-      </Section>
-
-      <Section n={n()} title="Test it first">
-        <TestCard
-          test={test.data}
-          state={state}
-          subject={buys ? 'rule' : 'sells'}
-          loadError={test.error?.message}
-          onRetry={() => void testIt()}
-          retryProblem={problem}
-          busy={busy}
+      <TapToEdit>
+        {real ? <RealMoneyNote body="Real money is on: this rule will trade with real dollars in your Alpaca account." style={styles.top16} /> : null}
+        <WhatItDoes
+          summary={canSay(template, settings.params) ? stockRuleSummary(template.template, settings.symbols, settings.params, tappable) : template.summary}
+          picture={picture ? <RulePicture picture={picture} /> : undefined}
+          style={styles.top16}
         />
-      </Section>
+
+        {buys ? <StockMoney n={n()} value={draft.moneyText} onChange={(t) => change((d) => ({ ...d, moneyText: t }))} /> : null}
+
+        <Section n={n()} title="Kind of rule" hint={<Hint id="stockRules" />}>
+          <Card style={styles.clip}>
+            <SheetRow first label={template.name} tall title="Kind of rule">
+              <Card style={styles.clip}>
+                <View accessibilityRole="radiogroup" accessibilityLabel="Kind of rule">
+                  {templates.map((t, i) => (
+                    <OptionRow key={t.template} first={i === 0} label={t.name} detail={t.summary} checked={t.template === template.template} onPress={() => pickKind(t.template)} />
+                  ))}
+                </View>
+              </Card>
+            </SheetRow>
+          </Card>
+        </Section>
+
+        <Section n={n()} title={buys ? 'Buy' : 'Sell'}>
+          <Tiles>
+            <SheetTile
+              id={PICKED}
+              label={template.oneCoin ? 'Stock' : buys ? 'Stocks' : 'Your shares'}
+              title={buys ? 'What it buys' : 'Shares it watches'}
+              help={buys ? undefined : SELLS_YOURS}
+              value={!draft.symbols.length ? 'Pick' : draft.symbols.length <= 3 ? draft.symbols.map((s) => s.symbol).join(', ') : `${draft.symbols.length} stocks`}
+              bad={!draft.symbols.length}
+              wide={main.length % 3 === 1}
+              tall
+            >
+              {draft.symbols.length ? (
+                <Card style={styles.clip}>
+                  {draft.symbols.map((s, i) => (
+                    <SymbolRow key={s.symbol} s={s} first={i === 0} locks={buys} profile={profile} guide={guide} onRemove={() => remove(s.symbol)} />
+                  ))}
+                </Card>
+              ) : null}
+              <View style={shared.gap8}>
+                <StockSearch
+                  whyNot={(symbol) => ruleAddProblem(draft.symbols, symbol, template.oneCoin)}
+                  locks={buys}
+                  profile={profile}
+                  guide={guide}
+                  onAdd={add}
+                  footnote={template.oneCoin ? 'Funds and stocks Alpaca can trade in parts of a share. One for this rule: tap another to swap.' : `Funds and stocks Alpaca can trade in parts of a share. At most ${MAX_RULE_SYMBOLS}.`}
+                />
+              </View>
+            </SheetTile>
+            {main.map(tile)}
+          </Tiles>
+          {exits.length ? null : <OnceADay w={warning} />}
+        </Section>
+
+        {exits.length ? (
+          <Section n={n()} title={exits.length > 2 ? 'Limit and sell' : 'Sell'} hint={<Hint id="stockRuleCheck" />}>
+            <Tiles>{exits.map(tile)}</Tiles>
+            <OnceADay w={warning} />
+          </Section>
+        ) : null}
+
+        <Section n={n()} title="Each trade" hint={<Hint id="howItTrades" />}>
+          <Card style={styles.clip}>
+            <SheetRow first label="How it trades" value={MODE_NAMES[mode]}>
+              <Card style={styles.clip}>
+                <View accessibilityRole="radiogroup" accessibilityLabel="How it trades">
+                  <OptionRow first label={MODE_NAMES.approve} detail="Each trade waits for your OK." checked={mode === 'approve'} onPress={() => setMode('approve')} />
+                  <OptionRow label={MODE_NAMES.auto} detail="Trades on its own. Needs the auto-trading permission." checked={mode === 'auto'} onPress={() => setMode('auto')} />
+                </View>
+              </Card>
+            </SheetRow>
+            <SheetRow label="Name" value={name.trim() || autoName || 'Not named yet'}>
+              <TextField label="Name (optional)" value={name} onChange={setName} placeholder={autoName ?? 'A name for this rule'} maxLength={60} />
+            </SheetRow>
+          </Card>
+          {mode === 'auto' && allowed === false ? (
+            <Card padded style={shared.gap8}>
+              <View style={shared.head}>
+                <Led on tint={color.mustard} />
+                <Text style={[text.body, shared.ink, shared.grow]}>Auto-trade needs the auto-trading permission, and it is not on.</Text>
+              </View>
+              <Button label="See the auto-trading permission" variant="ghost" onPress={() => nav.push({ name: 'permission' })} style={shared.gap8} />
+              <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} />
+            </Card>
+          ) : null}
+          {me.pause.paused ? <Text style={[text.body, shared.gap8, shared.ink]}>Everything is paused right now, so it won’t trade until you resume in Account.</Text> : null}
+          <Details label="Good to know" style={shared.gap8}>
+            <Text style={text.fine}>{[buys ? STOP_LOSS_WHY : SELLS_YOURS, template.note].join('\n\n')}</Text>
+          </Details>
+        </Section>
+
+        <Section n={n()} title="Test it first">
+          <TestCard
+            test={test.data}
+            state={state}
+            subject={buys ? 'rule' : 'sells'}
+            loadError={test.error?.message}
+            onRetry={() => void testIt()}
+            retryProblem={problem}
+            busy={busy}
+          />
+        </Section>
+      </TapToEdit>
     </ScreenFrame>
   );
 }

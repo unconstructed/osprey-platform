@@ -1,23 +1,25 @@
 import type { Strategy } from '@osprey/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { Icon } from '../../components/Icon';
-import { Appear, Tap } from '../../components/ui';
+import { Appear, Tap, webOnly } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { useLayout } from '../../hooks/layout';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
-import { strategyDoes, type MixPreview } from './logic';
+import { MONEY, strategyDoes, summaryParts, tappable, type MixPreview } from './logic';
 import { MixBar } from './parts';
 import { dipPicture, EXAMPLE_USD, pictureLayout, pictureWords, type Picture, type PicturePoint } from './picture';
+import { useOpenSetting } from './tiles';
 
 /** Folded on one card, folded on the next one opened too (until the app restarts). */
 let startOpen = true;
 
 /**
  * "What it does": a rule or strategy in a sentence on the dark display card, with its picture above it (a RulePicture,
- * a MixBar) that folds away under a caret. It follows the settings as they change.
+ * a MixBar) that folds away under a caret. It follows the settings as they change, and in a form (TapToEdit) the words
+ * it marks open their setting.
  */
 export function WhatItDoes({ summary, detail, picture, style }: { summary: string; detail?: string | null; picture?: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { cardPad } = useLayout();
@@ -54,9 +56,54 @@ export function WhatItDoes({ summary, detail, picture, style }: { summary: strin
         head
       )}
       {picture && open ? <Appear style={styles.picture}>{picture}</Appear> : null}
-      <Text style={[text.body, styles.on, !(picture && open) && styles.gap8]}>{summary}</Text>
+      <Sentence summary={summary} style={!(picture && open) && styles.gap8} />
       {detail ? <Text style={[text.fine, styles.dim, styles.gap8]}>{detail}</Text> : null}
     </View>
+  );
+}
+
+function Sentence({ summary, style }: { summary: string; style: StyleProp<TextStyle> }) {
+  const edit = useOpenSetting();
+  const parts = summaryParts(summary);
+  const editable = edit !== null && parts.some((p) => p.key !== undefined);
+  if (!editable) return <Text style={[text.body, styles.on, style]}>{parts.map((p) => p.words).join('')}</Text>;
+  return (
+    <Text style={[text.body, styles.on, styles.roomy, style]}>
+      {parts.map(({ words, key }, i) => {
+        if (key === undefined) return i > 0 ? words.replace(STOP, '') : words;
+        // The comma or full stop after a setting stays on its line.
+        return (
+          <Text key={i} style={styles.together}>
+            <Word words={words} onPress={() => edit(key)} />
+            {STOP.exec(parts[i + 1]?.words ?? '')?.[0]}
+          </Text>
+        );
+      })}
+    </Text>
+  );
+}
+
+const STOP = /^[,.:]+/;
+
+/** A setting's words in the sentence: a button that opens it. */
+function Word({ words, onPress }: { words: string; onPress: () => void }) {
+  return (
+    <Text
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${words}. Change`}
+      style={styles.word}
+      {...webOnly({
+        dataSet: { ring: 'dark' },
+        onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          onPress();
+        },
+      })}
+    >
+      {words}
+    </Text>
   );
 }
 
@@ -66,6 +113,7 @@ export function StrategyDoes({
   values,
   preview,
   usd = null,
+  fixed,
   style,
 }: {
   strategy: Pick<Strategy, 'own' | 'summary'>;
@@ -73,12 +121,14 @@ export function StrategyDoes({
   preview: MixPreview;
   /** The money put in, for the dip buyer's dollars; an example amount until it's known. */
   usd?: number | null;
+  /** What this page can't change: the money put in, or anything. */
+  fixed?: 'money' | 'all';
   style?: StyleProp<ViewStyle>;
 }) {
   const drawing = dipPicture(values, preview.parts.reduce((sum, p) => sum + p.share, 0), usd ?? EXAMPLE_USD);
   return (
     <WhatItDoes
-      summary={strategyDoes(strategy, values, preview, usd)}
+      summary={strategyDoes(strategy, values, preview, usd, (key, words) => (fixed === 'all' || (fixed === 'money' && key === MONEY) ? words : tappable(key, words)))}
       picture={drawing ? <RulePicture picture={drawing} /> : preview.parts.length ? <MixBar dark preview={{ ...preview, caption: '' }} /> : undefined}
       style={style}
     />
@@ -143,6 +193,10 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   picture: { marginTop: 8, marginBottom: 12 },
   on: { color: color.onDisplay },
+  // Room for a fingertip on each line.
+  roomy: { lineHeight: 36 },
+  word: { fontFamily: font.medium, lineHeight: 28, color: color.onDisplay, backgroundColor: color.onDisplayWash, borderRadius: 6, paddingHorizontal: 6 },
+  together: Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : {},
   dim: { color: color.onDisplay2 },
   gap8: { marginTop: 8 },
   note: { marginTop: 4, textTransform: 'none', letterSpacing: 0 },

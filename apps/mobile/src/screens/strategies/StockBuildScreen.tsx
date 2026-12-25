@@ -13,6 +13,7 @@ import { useNav } from '../../nav/nav';
 import { color, radius, text } from '../../theme';
 import { unlocksAt } from '../trade/access';
 import { StockMoney } from './HowMuch';
+import { tappable } from './logic';
 import { MixBar, NumberSetting, shared } from './parts';
 import { FormSkeleton } from './skeletons';
 import { StockSearch, TestCard, TEST_POLL_MS, TESTING } from './stockParts';
@@ -43,8 +44,8 @@ import {
   type MixDraft,
   stockMixDoes,
 } from './stockMixes';
+import { SettingSheet, TapToEdit } from './tiles';
 import { WhatItDoes } from './WhatItDoes';
-
 
 /**
  * Your own stock mix's builder, empty or a "Make it mine" copy of an Osprey mix (`from`): holdings found with the
@@ -112,94 +113,113 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
     />
   );
   const preview = holdingsPreview(settings.holdings.map((h) => ({ symbol: h.symbol, pct: Number.isFinite(h.pct) ? h.pct : 0 })));
+  const protection = (
+    <Choice<number>
+      label="Moves to T-bills"
+      options={PROTECT_PICKS}
+      value={draft.protectPct}
+      onChange={(p) => change((d) => ({ ...d, protectPct: p }))}
+      format={(p) => PROTECT_NAMES[p] ?? `${p}%`}
+    />
+  );
+  const band = (
+    <NumberSetting
+      label="Drift band"
+      unit="%"
+      options={BAND_PICKS}
+      recommended={OWN_BAND}
+      range={BAND_RANGE}
+      value={draft.bandText}
+      onChange={(t) => change((d) => ({ ...d, bandText: t }))}
+      help="It trades back to your mix on the first trading day of each month, or sooner when a holding drifts this far from its share: at 25%, a 40% share moves back once it passes 30% or 50%."
+    />
+  );
 
   return (
     <ScreenFrame title="Your own stock mix" pinned={pinned}>
-      {draft.holdings.length ? (
-        <WhatItDoes
-          summary={problem ? 'Give each holding a share of the money, 100% or less in all. The rest stays in cash.' : stockMixDoes(settings.holdings, settings)}
-          picture={<MixBar dark preview={preview} tints={preview.tints} />}
-          style={shared.gap16}
-        />
-      ) : null}
-      <StockMoney n="01" value={amount} onChange={setAmount} />
-
-      <Section n="02" title="Your mix" hint={<Hint id="ownStockMix" />}>
-        {source ? <Text style={[text.fine, styles.bottom8]}>{`A copy of ${source.name}. Change anything; ${source.name} itself stays as it is.`}</Text> : null}
-        {!draft.holdings.length ? (
-          <Card padded>
-            <Text style={text.body}>Add funds or stocks below, then give each a share of the money. The rest stays in cash.</Text>
-          </Card>
-        ) : null}
+      <TapToEdit>
         {draft.holdings.length ? (
-          <Card style={styles.clip}>
-            {draft.holdings.map((h, i) => (
-              <HoldingRow key={h.symbol} h={h} first={i === 0} profile={profile} guide={guide} onChange={(t) => setHolding(h.symbol, t)} onRemove={() => remove(h.symbol)} />
-            ))}
-            <View style={styles.cashLeft}>
-              <Text style={[text.readout, shared.ink]}>{cashLeftText(settings.holdings)}</Text>
-            </View>
-          </Card>
+          <WhatItDoes
+            summary={problem ? 'Give each holding a share of the money, 100% or less in all. The rest stays in cash.' : stockMixDoes(settings.holdings, settings, tappable)}
+            picture={<MixBar dark preview={preview} tints={preview.tints} />}
+            style={shared.gap16}
+          />
         ) : null}
-      </Section>
+        <StockMoney n="01" value={amount} onChange={setAmount} />
 
-      <Section n="03" title="Add holdings">
-        <StockSearch
-          whyNot={(symbol) => addProblem(draft.holdings, symbol)}
-          locks
-          profile={profile}
-          guide={guide}
-          onAdd={add}
-          footnote="Funds and stocks Alpaca can trade in parts of a share. At most 30 holdings."
-        />
-      </Section>
+        <Section n="02" title="Your mix" hint={<Hint id="ownStockMix" />}>
+          {source ? <Text style={[text.fine, styles.bottom8]}>{`A copy of ${source.name}. Change anything; ${source.name} itself stays as it is.`}</Text> : null}
+          {!draft.holdings.length ? (
+            <Card padded>
+              <Text style={text.body}>Add funds or stocks below, then give each a share of the money. The rest stays in cash.</Text>
+            </Card>
+          ) : null}
+          {draft.holdings.length ? (
+            <Card style={styles.clip}>
+              {draft.holdings.map((h, i) => (
+                <HoldingRow key={h.symbol} h={h} first={i === 0} profile={profile} guide={guide} onChange={(t) => setHolding(h.symbol, t)} onRemove={() => remove(h.symbol)} />
+              ))}
+              <View style={styles.cashLeft}>
+                <Text style={[text.readout, shared.ink]}>{cashLeftText(settings.holdings)}</Text>
+              </View>
+            </Card>
+          ) : null}
+        </Section>
 
-      <Section n="04" title="Gain protection" hint={<Hint id="gainProtection" />}>
-        <Card padded>
-          <Choice<number>
-            label="Moves to T-bills"
-            options={PROTECT_PICKS}
-            value={draft.protectPct}
-            onChange={(p) => change((d) => ({ ...d, protectPct: p }))}
-            format={(p) => PROTECT_NAMES[p] ?? `${p}%`}
+        <Section n="03" title="Add holdings">
+          <StockSearch
+            whyNot={(symbol) => addProblem(draft.holdings, symbol)}
+            locks
+            profile={profile}
+            guide={guide}
+            onAdd={add}
+            footnote="Funds and stocks Alpaca can trade in parts of a share. At most 30 holdings."
           />
-          <Text style={[text.fine, shared.gap8]}>{protectionText('Your mix', { protectPct: draft.protectPct, dropGuardPct: 0 })}</Text>
-          <Text style={[text.fine, shared.gap8]}>{OWN_PROTECTION_NOTE}</Text>
-          <View style={shared.gap16}>
-            <NumberSetting
-              label="Drop guard"
-              unit="%"
-              offLabel="Off"
-              options={GUARD_PICKS}
-              recommended={OWN_GUARD}
-              range={GUARD_RANGE}
-              value={draft.guardText}
-              onChange={(t) => change((d) => ({ ...d, guardText: t }))}
-              help="When your mix falls this far from its high, the gain-protection part moves to T-bills until the S&P 500 has stayed above its 200-day average for 20 sessions. Osprey tested drop guards too, and none passed."
-            />
-          </View>
-          {draft.guardText.trim() !== '' && draft.protectPct === 0 ? <Text style={[text.body, shared.gap8, shared.ink]}>Pick how much gain protection moves first.</Text> : null}
-        </Card>
-      </Section>
+        </Section>
 
-      <Section n="05" title="Rebalancing">
-        <Card padded>
-          <NumberSetting
-            label="Drift band"
-            unit="%"
-            options={BAND_PICKS}
-            recommended={OWN_BAND}
-            range={BAND_RANGE}
-            value={draft.bandText}
-            onChange={(t) => change((d) => ({ ...d, bandText: t }))}
-            help="It trades back to your mix on the first trading day of each month, or sooner when a holding drifts this far from its share: at 25%, a 40% share moves back once it passes 30% or 50%."
-          />
-        </Card>
-      </Section>
+        <Section n="04" title="Gain protection" hint={<Hint id="gainProtection" />}>
+          <Card padded>
+            {protection}
+            <Text style={[text.fine, shared.gap8]}>{protectionText('Your mix', { protectPct: draft.protectPct, dropGuardPct: 0 })}</Text>
+            <Text style={[text.fine, shared.gap8]}>{OWN_PROTECTION_NOTE}</Text>
+            <View style={shared.gap16}>
+              <NumberSetting
+                label="Drop guard"
+                unit="%"
+                offLabel="Off"
+                options={GUARD_PICKS}
+                recommended={OWN_GUARD}
+                range={GUARD_RANGE}
+                value={draft.guardText}
+                onChange={(t) => change((d) => ({ ...d, guardText: t }))}
+                help="When your mix falls this far from its high, the gain-protection part moves to T-bills until the S&P 500 has stayed above its 200-day average for 20 sessions. Osprey tested drop guards too, and none passed."
+              />
+            </View>
+            {draft.guardText.trim() !== '' && draft.protectPct === 0 ? <Text style={[text.body, shared.gap8, shared.ink]}>Pick how much gain protection moves first.</Text> : null}
+          </Card>
+        </Section>
 
-      <Section n="06" title="Test it first" hint={<Hint id="stockTestFirst" />}>
-        <TestCard test={test.data} state={state} subject="mix" loadError={test.error?.message} onRetry={() => void testIt()} retryProblem={problem} busy={busy} />
-      </Section>
+        <Section n="05" title="Rebalancing">
+          <Card padded>
+            {band}
+          </Card>
+        </Section>
+
+        <Section n="06" title="Test it first" hint={<Hint id="stockTestFirst" />}>
+          <TestCard test={test.data} state={state} subject="mix" loadError={test.error?.message} onRetry={() => void testIt()} retryProblem={problem} busy={busy} />
+        </Section>
+        {draft.holdings.map((h) => (
+          <SettingSheet key={h.symbol} id={h.symbol} title={`${h.symbol} share`}>
+            <ShareStepper h={h} onChange={(t) => setHolding(h.symbol, t)} />
+          </SettingSheet>
+        ))}
+        <SettingSheet id="protectPct" title="Gain protection">
+          {protection}
+        </SettingSheet>
+        <SettingSheet id="bandPct" title="Rebalancing">
+          {band}
+        </SettingSheet>
+      </TapToEdit>
     </ScreenFrame>
   );
 }
@@ -220,9 +240,7 @@ function HoldingRow({
   onChange: (pctText: string) => void;
   onRemove: () => void;
 }) {
-  const id = useId();
   const lock = profile && guide ? unlocksAt(h.kind, profile, guide) : null;
-  const n = wholeOf(h.pctText);
   return (
     <View style={[styles.holding, !first && styles.rule]}>
       <View style={styles.holdingHead}>
@@ -236,40 +254,49 @@ function HoldingRow({
           <Icon name="close" color={color.ink2} size={20} />
         </Tap>
       </View>
-      <View style={styles.stepper}>
-        <Tap
-          onPress={() => onChange(stepPct(h.pctText, -1))}
-          disabled={Number.isFinite(n) && n <= 1}
-          accessibilityRole="button"
-          accessibilityLabel={`${h.symbol}: 1% less`}
-          style={styles.stepTap}
-        >
-          <Icon name="dash" color={color.ink} size={20} />
-        </Tap>
-        <Field
-          label={`${h.symbol} share, in percent`}
-          hideLabel
-          size="text"
-          nativeID={`pct${id}`}
-          value={h.pctText}
-          onChangeText={onChange}
-          error={Number.isFinite(n) && n >= 1 && n <= 100 ? null : 'A whole percent from 1 to 100.'}
-          keyboardType="number-pad"
-          inputMode="numeric"
-          maxLength={3}
-          style={styles.pctField}
-        />
-        <Text style={[text.name, styles.pctUnit]}>%</Text>
-        <Tap
-          onPress={() => onChange(stepPct(h.pctText, 1))}
-          disabled={Number.isFinite(n) && n >= 100}
-          accessibilityRole="button"
-          accessibilityLabel={`${h.symbol}: 1% more`}
-          style={styles.stepTap}
-        >
-          <Icon name="plus" color={color.ink} size={20} />
-        </Tap>
-      </View>
+      <ShareStepper h={h} onChange={onChange} />
+    </View>
+  );
+}
+
+/** A holding's share: a whole percent, typed or stepped by one. */
+function ShareStepper({ h, onChange }: { h: DraftHolding; onChange: (pctText: string) => void }) {
+  const id = useId();
+  const n = wholeOf(h.pctText);
+  return (
+    <View style={styles.stepper}>
+      <Tap
+        onPress={() => onChange(stepPct(h.pctText, -1))}
+        disabled={Number.isFinite(n) && n <= 1}
+        accessibilityRole="button"
+        accessibilityLabel={`${h.symbol}: 1% less`}
+        style={styles.stepTap}
+      >
+        <Icon name="dash" color={color.ink} size={20} />
+      </Tap>
+      <Field
+        label={`${h.symbol} share, in percent`}
+        hideLabel
+        size="text"
+        nativeID={`pct${id}`}
+        value={h.pctText}
+        onChangeText={onChange}
+        error={Number.isFinite(n) && n >= 1 && n <= 100 ? null : 'A whole percent from 1 to 100.'}
+        keyboardType="number-pad"
+        inputMode="numeric"
+        maxLength={3}
+        style={styles.pctField}
+      />
+      <Text style={[text.name, styles.pctUnit]}>%</Text>
+      <Tap
+        onPress={() => onChange(stepPct(h.pctText, 1))}
+        disabled={Number.isFinite(n) && n >= 100}
+        accessibilityRole="button"
+        accessibilityLabel={`${h.symbol}: 1% more`}
+        style={styles.stepTap}
+      >
+        <Icon name="plus" color={color.ink} size={20} />
+      </Tap>
     </View>
   );
 }

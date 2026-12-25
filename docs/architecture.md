@@ -109,7 +109,7 @@ sequenceDiagram
   U->>A: Stocks: connect your Alpaca paper account (free)
   A->>API: a stock order before that is refused (403 paper_account_needed)
   API->>AL: after Alpaca's sign-in, stock orders go to the customer's own paper account
-  U->>A: Reset gives 10,000 USD again (there is no bank); Go to real money drops the header
+  U->>A: Add cash puts in more paper cash at once (POST /account/cash, a transfer of kind paper; there is no bank), Reset gives 10,000 USD again; Go to real money drops the header
   Note over A,API: Every real-money check asks for a privy: or real: user, so nothing sent with the paper header can reach real money. The app keeps each book's answers apart
 ```
 

@@ -48,6 +48,7 @@ import {
   thinIndexes,
   wholeOf,
 } from '../stockMixes';
+import { summaryParts, tappable } from '../logic';
 
 const mixes = mixesFixture.mixes as StockMix[];
 const steady = mixes[1];
@@ -66,6 +67,8 @@ describe('what a stock mix does', () => {
     expect(stockMixDoes([{ symbol: 'VTI', pct: 60 }, { symbol: 'BND', pct: 30 }], own)).toBe(
       `Keeps 60% VTI, 30% BND and 10% cash. ${rebalanceText(own)} Gain protection moves stocks to T-bills when the S&P 500 falls below its 200-day average.`,
     );
+    const marked = summaryParts(stockMixDoes([{ symbol: 'VTI', pct: 60 }, { symbol: 'BND', pct: 30 }], { ...own, bandPoints: 0 }, tappable));
+    expect(marked.flatMap((p) => (p.key ? [[p.key, p.words]] : []))).toEqual([['VTI', '60% VTI'], ['BND', '30% BND'], ['bandPct', `${own.bandPct}%`], ['protectPct', 'Gain protection']]);
     expect(stockMixDoes([], settings)).toMatch(/^All cash until you add a fund or stock\./);
     const many = ['A', 'B', 'C', 'D', 'E', 'F'].map((symbol) => ({ symbol, pct: 10 }));
     expect(stockMixDoes(many, settings)).toMatch(/^Keeps 6 holdings at the shares you set\./);

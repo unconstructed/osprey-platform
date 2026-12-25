@@ -17,8 +17,9 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
 import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, numberProblem, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, MONEY, numberProblem, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
 import { FeeBudgetTile, LossLimitTile, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { FormSkeleton } from './skeletons';
 
@@ -140,40 +141,42 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
   return (
     <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
-      <StrategyDoes strategy={s} values={settings} preview={preview} usd={usd} style={shared.gap16} />
-      <CryptoMoney n={n()} value={amount} onChange={setAmount} />
+      <TapToEdit onOpen={(key) => key !== MONEY && setMore(true)}>
+        <StrategyDoes strategy={s} values={settings} preview={preview} usd={usd} style={shared.gap16} />
+        <CryptoMoney n={n()} value={amount} onChange={setAmount} />
 
-      {more ? (
-        <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
-          <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
-            <LossLimitTile value={lossText} onChange={setLossText} options={lossOptions} suggested={budget} />
-            <FeeBudgetTile value={feeText} onChange={setFeeText} />
-          </SettingFields>
-          {budget !== undefined && level && lossLimit !== null && lossLimit > budget ? (
-            <Text style={[text.body, shared.gap8, shared.ink]}>{`That loss limit is above the ${LEVEL_NAMES[level]} level’s budget for falls, ${budget}%.`}</Text>
-          ) : null}
-          {s.own ? (
-            fit.level === null ? (
-              <Text style={[text.fine, shared.gap8]}>{fit.problem}</Text>
+        {more ? (
+          <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
+            <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
+              <LossLimitTile value={lossText} onChange={setLossText} options={lossOptions} suggested={budget} />
+              <FeeBudgetTile value={feeText} onChange={setFeeText} />
+            </SettingFields>
+            {budget !== undefined && level && lossLimit !== null && lossLimit > budget ? (
+              <Text style={[text.body, shared.gap8, shared.ink]}>{`That loss limit is above the ${LEVEL_NAMES[level]} level’s budget for falls, ${budget}%.`}</Text>
+            ) : null}
+            {s.own ? (
+              fit.level === null ? (
+                <Text style={[text.fine, shared.gap8]}>{fit.problem}</Text>
+              ) : (
+                <Details label={`${LEVEL_NAMES[fit.level]} level`} style={shared.gap8}>
+                  <Text style={text.fine}>Your mix sets its level, checked every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.</Text>
+                </Details>
+              )
             ) : (
-              <Details label={`${LEVEL_NAMES[fit.level]} level`} style={shared.gap8}>
-                <Text style={text.fine}>Your mix sets its level, checked every 5 minutes. More crypto, more in one coin, or smaller coins is a higher risk level.</Text>
-              </Details>
-            )
-          ) : (
-            <>
-              <Details label={custom ? 'Your own settings' : 'Our recommended settings'} style={shared.gap8}>
-                <Text style={text.fine}>
-                  {custom
-                    ? 'The strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
-                    : 'You follow the model account’s trades.'}
-                </Text>
-              </Details>
-              {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
-            </>
-          )}
-        </Section>
-      ) : null}
+              <>
+                <Details label={custom ? 'Your own settings' : 'Our recommended settings'} style={shared.gap8}>
+                  <Text style={text.fine}>
+                    {custom
+                      ? 'The strategy engine decides with them every 5 minutes, so you may trade differently from the model account.'
+                      : 'You follow the model account’s trades.'}
+                  </Text>
+                </Details>
+                {custom ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTexts(settingTexts(defaultSettings(s)))} style={shared.gap8} /> : null}
+              </>
+            )}
+          </Section>
+        ) : null}
+      </TapToEdit>
 
       {more ? (
         <Section n={n()} title="Each trade" hint={<Hint id="howItTrades" />}>

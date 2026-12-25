@@ -1,9 +1,10 @@
 import type { AutoTopUp, AutoTopUpChange, StockRule, StockSubscription, Subscription } from '@osprey/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useRun, useStockAccount, type ApiKey } from '../../api/hooks';
+import { AddPaperCash } from '../../components/AddPaperCash';
 import { AmountField, Button, Card, Choice, Segmented, Toggle } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { color, text } from '../../theme';
@@ -30,6 +31,8 @@ type Props = {
   min: number;
   /** What happens to money added. */
   addNote: string;
+  /** A way to get more free cash, beside what's left of it. */
+  moreCash?: ReactNode;
   topUp: AutoTopUp | null;
   /** Sends the new total put in; true when it was saved. */
   onMove: (allocationUsd: number, done: string) => Promise<boolean>;
@@ -38,7 +41,7 @@ type Props = {
 };
 
 /** A strategy's money: what's in it, add or take out, and auto top-up. */
-function MoneyCard({ putIn, invested, cash, free, min, addNote, topUp, onMove, onTopUp, busy }: Props) {
+function MoneyCard({ putIn, invested, cash, free, min, addNote, moreCash, topUp, onMove, onTopUp, busy }: Props) {
   const [kind, setKind] = useState<MoveKind>('add');
   const [amount, setAmount] = useState('');
   const move = moneyMove(kind, { putIn, cash, free, min });
@@ -60,6 +63,7 @@ function MoneyCard({ putIn, invested, cash, free, min, addNote, topUp, onMove, o
       <View style={shared.gap16}>
         <AmountField label={kind === 'add' ? 'Amount to add' : 'Amount to take out'} value={amount} onChange={setAmount} max={move.max} hint={move.hint} />
       </View>
+      {kind === 'add' ? moreCash : null}
       {kind === 'add' ? <Text style={[text.fine, shared.gap8]}>{addNote}</Text> : null}
       <Button
         label={`${kind === 'add' ? 'Add' : 'Take out'}${usd !== null ? ` ${formatUsd(usd)}` : ''}`}
@@ -99,6 +103,7 @@ export function SubscriptionMoney({ sub }: { sub: Subscription }) {
       free={useAccount().data?.free.cash}
       min={MIN_STRATEGY_USD}
       addNote={'lookbackHours' in sub.settings ? 'It waits as cash for the next dip.' : 'It buys what the strategy holds now.'}
+      moreCash={<AddPaperCash style={shared.gap8} />}
       topUp={sub.autoTopUp}
       {...moves}
     />

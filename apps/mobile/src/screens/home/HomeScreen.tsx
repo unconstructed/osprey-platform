@@ -83,8 +83,9 @@ function CryptoHome() {
 
   const [range, setRange] = useState<RangeKey>('1D');
   const account = useAccount();
-  // Money comes and goes on Base, outside Osprey: no transfers to leave out of the change.
-  const history = useValueHistory(range, account.data, NO_TRANSFERS);
+  // Added paper cash is left out of the change. Real money comes and goes on Base, outside Osprey: nothing to leave out.
+  const added = useApi(paper ? 'transfers' : null, api.getTransfers);
+  const history = useValueHistory(range, account.data, paper ? added.data : NO_TRANSFERS);
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
   const permission = useApi('permission', api.getPermission);

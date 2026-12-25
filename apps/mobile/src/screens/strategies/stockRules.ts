@@ -2,7 +2,7 @@ import type { RuleTemplate, StockKind, StockLevels, StockProfile, StockRule, Sto
 
 import { checkAmount, formatOption, formatSignedUsd, formatUsd } from '../../lib/format';
 import { nyTime, sharesText } from '../trade/stocks';
-import { listText, numberProblem, paramRange, parseNumber, type NumberRange, type TemplateParam } from './logic';
+import { listText, numberProblem, paramRange, parseNumber, PICKED, type Mark, type NumberRange, type TemplateParam } from './logic';
 import { autoProblem, lockedProblem, monthOf, type TestState } from './stockMixes';
 
 // Stock rules in words (docs/stocks-plan.md section 7): the form's draft and its problems, a rule's default name and
@@ -39,27 +39,33 @@ export function stockRuleName(template: RuleKind, symbols: readonly string[], p:
 }
 
 /** What a rule does, in plain words (the "What it does" line; stock_rules.summary_text). */
-export function stockRuleSummary(template: RuleKind, symbols: readonly string[], p: Params): string {
+export function stockRuleSummary(template: RuleKind, symbols: readonly string[], p: Params, mark: Mark = (_, words) => words): string {
+  const pct = (key: string) => mark(key, `${p[key]}%`);
+  const which = (last: 'and' | 'or') => mark(PICKED, symbols.length ? few(symbols, last) : 'a stock you pick');
+  const yours = symbols.length ? `your ${mark(PICKED, few(symbols))} shares` : mark(PICKED, 'the shares you pick');
   const each = symbols.length > 1 ? ' for each stock' : '';
-  const exits = `when it closes ${p.takeProfitPct !== undefined ? `up ${p.takeProfitPct}% or ` : ''}down ${p.stopLossPct ?? 0}%.`;
+  const exits = `when it closes ${p.takeProfitPct !== undefined ? `up ${pct('takeProfitPct')} or ` : ''}down ${pct('stopLossPct')}.`;
   if (template === 'buy_the_dip') {
     return (
-      `Buys with ${p.buyPctOfCash}% of its cash when ${few(symbols, 'or')} closes ${p.dropPct}% below its ${p.lookbackDays}-day high, ` +
-      `again every further ${p.furtherDropPct}%, up to ${p.maxPctOfCash}%${each}. Sells ${symbols.length > 1 ? 'all of a stock' : 'it all'} ${exits.slice(0, -1)} from the average price paid.`
+      `Buys with ${pct('buyPctOfCash')} of its cash when ${which('or')} closes ${pct('dropPct')} below its ${mark('lookbackDays', `${p.lookbackDays}-day`)} high, ` +
+      `again every further ${pct('furtherDropPct')}, up to ${pct('maxPctOfCash')}${each}. Sells ${symbols.length > 1 ? 'all of a stock' : 'it all'} ${exits.slice(0, -1)} from the average price paid.`
     );
   }
   if (template === 'price_drop') {
     return (
-      `Buys ${usdText(p.usd)} of ${few(symbols, 'or')} when ${symbols.length > 1 ? 'one' : 'it'} closes ${p.dropPct}% below its ${p.windowDays}-day high, ` +
-      `at most ${p.maxRunsPer30d} time${p.maxRunsPer30d === 1 ? '' : 's'} in 30 days${each}. Sells each buy ${exits}`
+      `Buys ${mark('usd', usdText(p.usd))} of ${which('or')} when ${symbols.length > 1 ? 'one' : 'it'} closes ${pct('dropPct')} below its ${mark('windowDays', `${p.windowDays}-day`)} high, ` +
+      `at most ${mark('maxRunsPer30d', `${p.maxRunsPer30d} time${p.maxRunsPer30d === 1 ? '' : 's'}`)} in 30 days${each}. Sells each buy ${exits}`
     );
   }
-  if (template === 'buy_at_price') return `Buys ${usdText(p.usd)} of ${symbols[0]} once, when it closes at ${sharePriceText(p.price)} or lower. Sells it ${exits}`;
-  if (template === 'take_profit') {
-    const when = `of your ${few(symbols)} shares when they close ${p.risePct}% above what you paid`;
-    return p.sellPct >= 100 ? `Sells all ${when}.` : `Sells ${p.sellPct}% ${when}, and again at each further ${p.risePct}% rise.`;
+  if (template === 'buy_at_price') {
+    const price = mark('price', p.price === undefined ? 'a price you pick' : sharePriceText(p.price));
+    return `Buys ${mark('usd', usdText(p.usd))} of ${which('or')} once, when it closes at ${price} or lower. Sells it ${exits}`;
   }
-  return `Sells all your ${few(symbols)} shares when they close ${p.trailPct}% below their highest close since you've held them.`;
+  if (template === 'take_profit') {
+    const when = `of ${yours} when they close ${pct('risePct')} above what you paid`;
+    return p.sellPct >= 100 ? `Sells ${mark('sellPct', 'all')} ${when}.` : `Sells ${pct('sellPct')} ${when}, and again at each further ${p.risePct}% rise.`;
+  }
+  return `Sells all ${yours} when they close ${pct('trailPct')} below their highest close since you've held them.`;
 }
 
 // The form (StockRuleNewScreen): a draft as typed, and what it means.

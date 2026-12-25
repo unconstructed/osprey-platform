@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Field } from '../../components/Field';
@@ -12,12 +12,45 @@ import { nearPicks, numberProblem, parseNumber, type NumberRange } from './logic
 // Settings as small boxes: each shows its value, and a tap opens a sheet to change it. The sheet changes the form as
 // you go, so the "What it does" card behind it is right when it closes.
 
+type Opened = { open: string | null; setOpen: (key: string | null) => void };
+const OpenedSetting = createContext<Opened | null>(null);
+
+/**
+ * Around a form and its "What it does" card: a setting's words in the sentence open the same sheet as its box. Boxes
+ * and SettingSheets take part by their `id`, the setting's key. `onOpen`: also called as one opens (to show its box).
+ */
+export function TapToEdit({ onOpen, children }: { onOpen?: (key: string) => void; children: ReactNode }) {
+  const [open, setKey] = useState<string | null>(null);
+  const value = useMemo<Opened>(
+    () => ({
+      open,
+      setOpen: (key) => {
+        setKey(key);
+        if (key !== null) onOpen?.(key);
+      },
+    }),
+    [open, onOpen],
+  );
+  return <OpenedSetting.Provider value={value}>{children}</OpenedSetting.Provider>;
+}
+
+/** Opens a setting's sheet by its key; null outside a TapToEdit, where nothing can be changed. */
+export const useOpenSetting = (): ((key: string) => void) | null => useContext(OpenedSetting)?.setOpen ?? null;
+
+function useOpened(id: string | undefined): [boolean, (open: boolean) => void] {
+  const shared = useContext(OpenedSetting);
+  const own = useState(false);
+  return id !== undefined && shared ? [shared.open === id, (on) => shared.setOpen(on ? id : null)] : own;
+}
+
 /** The boxes, three to a row. */
 export function Tiles({ children }: { children: ReactNode }) {
   return <View style={styles.tiles}>{children}</View>;
 }
 
 type SheetBody = {
+  /** The setting's key, for the words in "What it does" that open it. */
+  id?: string;
   /** The sheet's title; the label when left off. */
   title?: string;
   /** One line on what it means, at the top of the sheet. */
@@ -27,7 +60,7 @@ type SheetBody = {
   children: ReactNode;
 };
 
-function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBody, 'title'> & { open: boolean; onClose: () => void; title: string }) {
+function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBody, 'title' | 'id'> & { open: boolean; onClose: () => void; title: string }) {
   return (
     <Sheet
       visible={open}
@@ -44,8 +77,8 @@ function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBod
 }
 
 /** One box: its label over its value. `bad`: what's in it can't be used yet. `wide`: two boxes' room. */
-export function SheetTile({ label, value, bad = false, wide = false, ...body }: SheetBody & { label: string; value: string; bad?: boolean; wide?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function SheetTile({ id, label, value, bad = false, wide = false, ...body }: SheetBody & { label: string; value: string; bad?: boolean; wide?: boolean }) {
+  const [open, setOpen] = useOpened(id);
   return (
     <>
       <Tap
@@ -67,8 +100,8 @@ export function SheetTile({ label, value, bad = false, wide = false, ...body }: 
 }
 
 /** The same as a row in a card: a label, its value and a chevron. */
-export function SheetRow({ label, value, first, ...body }: SheetBody & { label: string; value?: string; first?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function SheetRow({ id, label, value, first, ...body }: SheetBody & { label: string; value?: string; first?: boolean }) {
+  const [open, setOpen] = useOpened(id);
   return (
     <>
       <Row label={label} value={value} first={first} onPress={() => setOpen(true)} />
@@ -77,7 +110,14 @@ export function SheetRow({ label, value, first, ...body }: SheetBody & { label: 
   );
 }
 
+/** A setting shown some other way on the page: only the sheet its words in "What it does" open. */
+export function SettingSheet({ id, title, ...body }: SheetBody & { id: string; title: string }) {
+  const [open, setOpen] = useOpened(id);
+  return <EditSheet {...body} title={title} open={open} onClose={() => setOpen(false)} />;
+}
+
 export type NumberTileProps = {
+  id?: string;
   label: string;
   title?: string;
   help?: string;
@@ -101,7 +141,7 @@ export type NumberTileProps = {
 const hoursText = (h: number): string => (h >= 48 && h % 24 === 0 ? `${h / 24} days` : `${h} h`);
 
 /** A number as a box: its sheet has a few picks near ours, minus and plus, and a field for any other value. */
-export function NumberTile({ label, title, help, unit = '', options, recommended, range, value, onChange, offLabel, zeroLabel, sign, wide }: NumberTileProps) {
+export function NumberTile({ id: key, label, title, help, unit = '', options, recommended, range, value, onChange, offLabel, zeroLabel, sign, wide }: NumberTileProps) {
   const id = useId();
   const n = parseNumber(value, range);
   const off = offLabel !== undefined && value.trim() === '';
@@ -125,7 +165,7 @@ export function NumberTile({ label, title, help, unit = '', options, recommended
     .filter(Boolean)
     .join(' · ');
   return (
-    <SheetTile label={label} title={title} help={help} value={bad ? value.trim() || 'Not set' : `${n ? (sign ?? '') : ''}${name(off ? null : n)}`} bad={bad} wide={wide}>
+    <SheetTile id={key} label={label} title={title} help={help} value={bad ? value.trim() || 'Not set' : `${n ? (sign ?? '') : ''}${name(off ? null : n)}`} bad={bad} wide={wide}>
       <View style={styles.stepper}>
         <Step icon="dash" label={`Less: ${label}`} onPress={() => step(-1)} disabled={n !== null && n <= range.min} />
         <Field

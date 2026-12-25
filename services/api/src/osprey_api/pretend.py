@@ -45,7 +45,7 @@ PAPER_BOOK = "paper"  # the X-Osprey-Book header's value for a person's paper ac
 ENDED_AT = "pretend_money_ended_at"  # platform setting: when it was last turned off, as ISO text; None while on
 READS = frozenset({"GET", "HEAD", "OPTIONS"})
 GONE = ApiError(403, "pretend_money_off", "This works in your paper account only. Nothing was changed.")
-NO_BANK = ApiError(403, "no_bank_here", "There is no bank here. Reset your paper account for new paper cash.")
+NO_BANK = ApiError(403, "no_bank_here", "There is no bank here. Use Add cash for more paper cash.")
 WHY = "Cancelled when pretend money moved to its own paper account."
 COPIED = ("answers", "suggested", "why", "quiz_at", "level", "level_at", "god_asked_at")  # of StockProfile
 
@@ -66,7 +66,7 @@ def refuse(request: Request) -> None:
 
 
 def refuse_bank(request: Request) -> None:
-    """The pretend bank is for the tests only: a paper account starts with its cash, and Reset gives it again."""
+    """The pretend bank is for the tests only: a paper account adds cash at once (POST /account/cash)."""
     if not on() and request.method not in READS:
         raise NO_BANK
 
