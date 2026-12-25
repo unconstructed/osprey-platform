@@ -218,9 +218,9 @@ export function strategyDoes(
       `and looks again every ${mark('rotateHours', hoursInWords(values.rotateHours))}. A falling coin’s part stays in cash.`
     );
   }
-  // Our mixes are one share in crypto, split between two coins; your own has a share for each coin.
+  // Our mixes are one share in crypto, split between two coins; your own has a list of coins with a share each.
   const split = values.cryptoSharePct !== undefined;
-  const shares = preview.parts.map((p) => mark(split ? 'btcSplitPct' : `${p.label.toLowerCase()}Pct`, `${formatPct(p.share * 100, 1)} ${p.label}`));
+  const shares = preview.parts.map((p) => mark(split ? 'btcSplitPct' : PICKED, `${formatPct(p.share * 100, 1)} ${p.label}`));
   const cash = 1 - preview.parts.reduce((sum, p) => sum + p.share, 0);
   const left = `${formatPct(cash * 100, 1)} cash`;
   if (cash > 0.0005) shares.push(split ? mark('cryptoSharePct', left) : left);
@@ -245,6 +245,23 @@ export function ownMixTargets(settings: Record<string, number>): Partial<Record<
     if (pct > 0) out[c] = pct / 100;
   }
   return out;
+}
+
+/** Your own mix in one line: "BTC 40 · ETH 25 · SOL 10", or the first three and how many more. Breaks between coins only. */
+export function mixLine(mix: readonly { coin: TradeCoin; pct: number }[]): string {
+  const shown = mix.length > 4 ? mix.slice(0, 3) : mix;
+  const more = mix.length - shown.length;
+  return [...shown.map((m) => `${m.coin}\u00a0${m.pct}`), ...(more ? [`+${more}`] : [])].join('\u00a0· ');
+}
+
+/** A coin's share a step up or down: the next multiple of 5, from 0 to 100. */
+export const stepShare = (pct: number, by: 1 | -1): number =>
+  Math.min(100, Math.max(0, by > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5));
+
+/** A share as typed, to the nearest whole percent and 100 at most; nothing is 0. Null when it isn't a share ("-5"). */
+export function typedShare(typed: string): number | null {
+  const n = typed.trim().replace('%', '').replace(',', '.');
+  return /^\d*\.?\d*$/.test(n) ? Math.min(100, Math.round(Number(n) || 0)) : null;
 }
 
 /** The coins a subscription buys: your own mix's coins, or the strategy's. */

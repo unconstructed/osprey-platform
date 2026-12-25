@@ -101,6 +101,8 @@ export type SheetProps = {
   title: string;
   /** Pinned under the scrolling body, above the keyboard and the home indicator. */
   footer?: ReactNode;
+  /** Pinned over the scrolling body, under the title. */
+  top?: ReactNode;
   children?: ReactNode;
   /** Focused once the sheet has arrived (an amount field, say). */
   initialFocusRef?: RefObject<Focusable>;
@@ -114,7 +116,7 @@ export type SheetProps = {
   snap?: readonly number[];
 };
 
-export function Sheet({ visible, onClose, onClosed, kind, title, footer, children, initialFocusRef, returnFocusRef, snap }: SheetProps) {
+export function Sheet({ visible, onClose, onClosed, kind, title, footer, top, children, initialFocusRef, returnFocusRef, snap }: SheetProps) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -282,6 +284,7 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
               <View style={styles.handle} />
               {header}
             </View>
+            {top ? <View style={styles.top}>{top}</View> : null}
             {/* With snap points the body fills the height, so the footer rests on the sheet's bottom edge. */}
             <ScrollView
               style={snapping ? styles.bodyFill : styles.body}
@@ -307,6 +310,7 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
         ]}
       >
         <View style={styles.wideHeader}>{header}</View>
+        {top ? <View style={styles.wideTop}>{top}</View> : null}
         <ScrollView style={styles.drawerBody} contentContainerStyle={styles.widePad} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
@@ -325,6 +329,7 @@ export function Sheet({ visible, onClose, onClosed, kind, title, footer, childre
           ]}
         >
           <View style={styles.wideHeader}>{header}</View>
+          {top ? <View style={styles.wideTop}>{top}</View> : null}
           <ScrollView style={styles.body} contentContainerStyle={styles.widePad} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
@@ -398,6 +403,8 @@ const styles = StyleSheet.create({
   bodyFill: { flex: 1 },
   bodyPad: { paddingHorizontal: 16, paddingBottom: 16 },
   footer: { paddingHorizontal: 16, paddingTop: 8 },
+  top: { paddingHorizontal: 16 },
+  wideTop: { paddingHorizontal: 24 },
   drawer: {
     position: 'absolute',
     top: 0,
