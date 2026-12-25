@@ -142,6 +142,7 @@ export function SearchField({
   onChangeText,
   placeholder,
   inputRef,
+  hideLabel = false,
   style,
 }: {
   label: string;
@@ -150,6 +151,8 @@ export function SearchField({
   onChangeText: (value: string) => void;
   placeholder?: string;
   inputRef?: RefObject<InputRef | null>;
+  /** Not printed (screen readers still read it): the placeholder says it. */
+  hideLabel?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const [focused, setFocused] = useState(false);
@@ -163,9 +166,11 @@ export function SearchField({
   };
   return (
     <View style={style}>
-      <Text nativeID={labelId} style={[text.label, styles.label]}>
-        {label}
-      </Text>
+      {hideLabel ? null : (
+        <Text nativeID={labelId} style={[text.label, styles.label]}>
+          {label}
+        </Text>
+      )}
       <View style={[styles.searchBox, focused ? styles.searchFocused : styles.searchIdle]}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Icon name="search" size={20} color={color.ink2} />
@@ -190,7 +195,7 @@ export function SearchField({
             if (e.nativeEvent.key === 'Escape' && value) onChangeText('');
           }}
           accessibilityLabel={label}
-          aria-labelledby={labelId}
+          aria-labelledby={hideLabel ? undefined : labelId}
           // The box's border is the focus ring, as in Field.
           {...(Platform.OS === 'web' ? { dataSet: { field: 'true' } } : null)}
           style={styles.searchInput}

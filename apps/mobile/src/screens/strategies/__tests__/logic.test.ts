@@ -51,7 +51,10 @@ import {
   startingText,
   stopFacts,
   stopPrice,
+  mixLine,
+  stepShare,
   strategyDoes,
+  typedShare,
   summaryParts,
   tappable,
 } from '../logic';
@@ -418,6 +421,24 @@ describe('dipExample', () => {
   });
 });
 
+describe('the coin list of your own mix', () => {
+  it('says the mix in one line', () => {
+    const mix = (['BTC', 'ETH', 'SOL', 'XRP', 'ADA'] as const).map((coin, i) => ({ coin, pct: 30 - i * 5 }));
+    const line = (n: number) => mixLine(mix.slice(0, n)).replace(/\u00a0/g, ' ');
+    expect(line(1)).toBe('BTC 30');
+    expect(line(4)).toBe('BTC 30 · ETH 25 · SOL 20 · XRP 15');
+    expect(line(5)).toBe('BTC 30 · ETH 25 · SOL 20 · +2');
+    expect(mixLine(mix)).toContain('BTC\u00a030\u00a0· ETH'); // a line breaks between coins, never inside one
+  });
+  it('steps a share by 5, from 0 to 100', () => {
+    expect([0, 5, 12, 40, 98, 100].map((p) => stepShare(p, 1))).toEqual([5, 10, 15, 45, 100, 100]);
+    expect([0, 3, 5, 12, 40, 100].map((p) => stepShare(p, -1))).toEqual([0, 0, 0, 10, 35, 95]);
+  });
+  it('reads a typed share as a whole percent, 100 at most', () => {
+    expect(['', 'abc', '0', '07', '12.', '40%', '250'].map(typedShare)).toEqual(['', '', '0', '7', '12', '40', '100']);
+  });
+});
+
 describe('what a strategy does', () => {
   const level = { minCashPct: 10, maxCoinPct: 70 };
   const own = { own: false, summary: 'Its own words.' };
@@ -459,7 +480,10 @@ describe('the words that open a setting', () => {
     const steady = { cryptoSharePct: 40, btcSplitPct: 60, bandPct: 20 };
     expect(wordsOf(strategyDoes(s, steady, mixPreview({ own: false, coins: ['BTC', 'ETH'] }, steady), null, tappable))).toEqual({ btcSplitPct: '16% ETH', cryptoSharePct: '60% cash', bandPct: '20%' });
     const own = { btcPct: 30, solPct: 20, bandPct: 25 };
-    expect(wordsOf(strategyDoes({ own: true, summary: '' }, own, mixPreview({ own: true, coins: ['BTC', 'SOL'] }, own), null, tappable))).toEqual({ btcPct: '30% BTC', solPct: '20% SOL', bandPct: '25%' });
+    // Your own mix: each coin opens the one list.
+    expect(strategyDoes({ own: true, summary: '' }, own, mixPreview({ own: true, coins: ['BTC', 'SOL'] }, own), null, tappable)).toMatch(
+      /^Keeps \[\[picked\|30% BTC\]\], \[\[picked\|20% SOL\]\] and 50% cash\. .*\[\[bandPct\|25%\]\]/,
+    );
     expect(wordsOf(strategyDoes({ own: true, summary: '' }, {}, { caption: '', parts: [] }, null, tappable))).toEqual({ picked: 'pick your coins' });
   });
 
