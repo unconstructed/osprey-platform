@@ -21,6 +21,7 @@ import {
   lowestFitting,
   mixPreview,
   mixText,
+  investedUsd,
   moneyMove,
   topUpText,
   modelRecord,
@@ -481,6 +482,11 @@ describe('a strategy’s money', () => {
     expect(moneyMove('takeOut', m).max).toBe(400);
     expect(moneyMove('takeOut', { ...m, cash: 1000 }).max).toBe(990);
     expect(moneyMove('takeOut', { ...m, putIn: 5 }).max).toBe(0);
+  });
+  it('splits its value into what is invested and its cash', () => {
+    expect(investedUsd(3002.92, 1800.67)).toBe(1202.25);
+    expect(investedUsd(500, 500)).toBe(0);
+    expect(investedUsd(null, 500)).toBeNull();
   });
   it('says when the next top-up is', () => {
     expect(topUpText({ usd: 50, every: 'week', nextAt: '2026-12-07T12:00:00Z' })).toBe('$50.00 every week. Next: 7 Dec 2026.');

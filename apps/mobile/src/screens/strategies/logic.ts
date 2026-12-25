@@ -295,6 +295,11 @@ export function moneyMove(kind: MoveKind, m: { putIn: number; cash: number; free
   return { max, hint: `Up to ${formatUsd(max)}. Only its cash can come out; nothing is sold.` };
 }
 
+/** What a strategy's coins or shares are worth: its value less its cash. Null while a price is missing. */
+export function investedUsd(value: number | null, cash: number): number | null {
+  return value === null ? null : Math.max(0, Math.round((value - cash) * 100) / 100);
+}
+
 /** "$50.00 every week. Next: 7 Dec 2026." */
 export function topUpText(t: AutoTopUp): string {
   return `${formatUsd(t.usd)} every ${t.every}. Next: ${formatDay(t.nextAt)}.`;

@@ -7,7 +7,7 @@ import { useAccount, useRun, useStockAccount, type ApiKey } from '../../api/hook
 import { AmountField, Button, Card, Choice, Segmented, Toggle } from '../../components/ui';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { color, text } from '../../theme';
-import { moneyMove, topUpText, type MoveKind } from './logic';
+import { investedUsd, moneyMove, topUpText, type MoveKind } from './logic';
 import { MIN_STRATEGY_USD } from './HowMuch';
 import { shared } from './parts';
 import { MIN_MIX_USD } from './stockMixes';
@@ -20,7 +20,9 @@ const EVERY = ['week', 'month'] as const;
 
 type Props = {
   putIn: number;
-  /** Its own cash now: the most that can come back out. */
+  /** What its coins or shares are worth; null while a price is missing. With `cash`, it's the strategy's value. */
+  invested: { label: string; usd: number | null };
+  /** Its own cash, not invested: the most that can come back out. */
   cash: number;
   /** Free cash to add from; undefined while it loads. */
   free: number | undefined;
@@ -36,7 +38,7 @@ type Props = {
 };
 
 /** A strategy's money: what's in it, add or take out, and auto top-up. */
-function MoneyCard({ putIn, cash, free, min, addNote, topUp, onMove, onTopUp, busy }: Props) {
+function MoneyCard({ putIn, invested, cash, free, min, addNote, topUp, onMove, onTopUp, busy }: Props) {
   const [kind, setKind] = useState<MoveKind>('add');
   const [amount, setAmount] = useState('');
   const move = moneyMove(kind, { putIn, cash, free, min });
@@ -51,8 +53,8 @@ function MoneyCard({ putIn, cash, free, min, addNote, topUp, onMove, onTopUp, bu
   return (
     <Card padded>
       <View style={shared.between}>
-        <Fact label="You put in" value={putIn} />
-        <Fact label="Its cash now" value={cash} />
+        <Fact label={invested.label} value={invested.usd} />
+        <Fact label="In cash" value={cash} />
       </View>
       <Segmented options={MOVES} value={kind} onChange={(k) => { setKind(k); setAmount(''); }} accessibilityLabel="Add or take out money" style={shared.gap16} />
       <View style={shared.gap16}>
@@ -92,6 +94,7 @@ export function SubscriptionMoney({ sub }: { sub: Subscription }) {
   return (
     <MoneyCard
       putIn={sub.allocationUsd}
+      invested={{ label: 'In coins', usd: investedUsd(sub.sleeve.valueUsd, sub.sleeve.cash) }}
       cash={sub.sleeve.cash}
       free={useAccount().data?.free.cash}
       min={MIN_STRATEGY_USD}
@@ -110,6 +113,7 @@ export function StockRunMoney({ run }: { run: StockSubscription | StockRule }) {
   return (
     <MoneyCard
       putIn={run.allocationUsd}
+      invested={{ label: 'In shares', usd: investedUsd(run.valueUsd, run.cashUsd) }}
       cash={run.cashUsd}
       free={account.data ? Math.max(0, account.data.freeCash) : undefined}
       min={MIN_MIX_USD}
@@ -120,11 +124,11 @@ export function StockRunMoney({ run }: { run: StockSubscription | StockRule }) {
   );
 }
 
-function Fact({ label, value }: { label: string; value: number }) {
+function Fact({ label, value }: { label: string; value: number | null }) {
   return (
     <View style={shared.grow}>
       <Text style={text.label}>{label}</Text>
-      <Text style={[text.heading, shared.gap4]}>{formatUsd(value)}</Text>
+      <Text style={[text.heading, shared.gap4]}>{value === null ? 'No price' : formatUsd(value)}</Text>
     </View>
   );
 }
