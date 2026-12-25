@@ -680,6 +680,8 @@ def test_a_real_mix_starts_only_within_the_caps(env: Env, owner: TestClient, liv
                                                                        "again in a minute.")
     run = ok(start(400))
     assert (run["owner"], run["allocationUsd"]) == ("real", 400)
+    r = owner.patch(f"/api/stocks/subscriptions/{run['id']}", json={"allocationUsd": 450})  # adding money is capped too
+    assert error(r) == ("real_money_cap", "Real money is capped at $500 in stocks: this mix would take it to $550.")
     buy = {"template": "buy_at_price", "symbols": ["SPY"], "params": {"usd": 50, "price": 500, "stopLossPct": 10},
            "allocationUsd": 100}  # the mix keeps $400 it hasn't spent yet: $100 + $400 + $100
     r = owner.post("/api/stocks/rules", json={**buy, "testId": add_rule_test(env, OWNER_KEY, buy), "realMoney": True})

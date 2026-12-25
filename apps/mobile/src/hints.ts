@@ -27,7 +27,7 @@ export const HINTS = {
   },
   guardrails: {
     title: 'Guardrails',
-    body: 'Your safety limits. A loss limit pauses everything automatic if your account falls that much in a day or a week. Pause everything does the same by hand. Neither one sells: you keep your coins.',
+    body: 'Your safety limits. A loss limit pauses everything automatic if your account falls that much in a day, week or month. Pause everything does the same by hand. Neither one sells: you keep your coins.',
   },
 
   // Strategies
@@ -125,7 +125,7 @@ export const HINTS = {
   },
   lossLimits: {
     title: 'Loss limits',
-    body: 'If your whole account falls this much in a day (or a week), everything automatic pauses: strategies, rules and recurring buys. Nothing is sold, and you resume when you’re ready.',
+    body: 'If your account falls this much in a day, week or month, automatic trading pauses. Nothing is sold, and you resume when you’re ready.',
   },
   permission: {
     title: 'Auto-trading permission',

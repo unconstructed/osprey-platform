@@ -6,6 +6,7 @@ import * as api from '../api/client';
 import { useRun, type ApiKey } from '../api/hooks';
 import { formatPct, formatUsd, formatWhen } from '../lib/format';
 import { useNav } from '../nav/nav';
+import { lossLimitsSummary } from '../screens/account/logic';
 import { lossToday, pauseText } from '../screens/home/summary';
 import { color, font, radius, shadow, text } from '../theme';
 import { Icon } from './Icon';
@@ -14,7 +15,7 @@ import { Button, Card, ConfirmSheet, Tap } from './ui';
 /** Lit meter segments turn to the loss colour once this much of the limit is used. */
 const WARN_AT = 0.8;
 
-// Your guardrails: the daily loss limit and what is lost today (crypto), the trade limits you set (none by default), and
+// Your guardrails: the loss limits and what is lost today (crypto), the trade limits you set (none by default), and
 // Pause everything / Resume.
 
 const AFTER_PAUSE: ApiKey[] = ['me', 'account', 'approvals', 'permission', 'subscriptions', 'rules', 'recurring', 'activity', 'inbox'];
@@ -51,8 +52,8 @@ export function GuardrailsCard({ me, account, stocks = false }: { me: Me; accoun
       {stocks ? null : (
       <>
       <Line
-        label="Daily loss limit"
-        value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? 'Off' : `${formatPct(limits.dailyLossLimitPct, 1)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
+        label={limits.dailyLossLimitPct === null ? 'Loss limits' : 'Daily loss limit'}
+        value={loss.limitUsd === null ? (limits.dailyLossLimitPct === null ? lossLimitsSummary(limits) : `${formatPct(limits.dailyLossLimitPct, 1)}`) : `${lost} / ${formatUsd(loss.limitUsd)}`}
         onPress={() => push({ name: 'lossLimits' })}
       />
       {loss.limitUsd !== null ? (
@@ -63,8 +64,7 @@ export function GuardrailsCard({ me, account, stocks = false }: { me: Me; accoun
         </View>
       ) : null}
       <Text style={[text.fine, styles.gap4]}>
-        {limits.dailyLossLimitPct === null ? `Lost today: ${lost}. ` : `${formatPct(limits.dailyLossLimitPct, 1)} of today's starting value. `}
-        Weekly loss limit: {limits.weeklyLossLimitPct === null ? 'off' : formatPct(limits.weeklyLossLimitPct, 1)}.
+        {limits.dailyLossLimitPct === null ? `Lost today: ${lost}` : lossLimitsSummary(limits)}
       </Text>
       </>
       )}

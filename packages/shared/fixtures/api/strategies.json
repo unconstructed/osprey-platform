@@ -181,18 +181,18 @@
     "slug": "dip-buy-btc",
     "name": "BTC dip buyer",
     "level": "balanced",
-    "summary": "Waits in cash, buys BTC after it falls from its recent high, and sells when it bounces back.",
+    "summary": "Buys BTC every time it dips. Sells when it bounces back.",
     "howItWorks": [
-      "Waits in cash and watches BTC's highest price over the last hours.",
-      "When BTC falls far enough below that high, it buys BTC with part of the money.",
-      "It sells all of that BTC once the price is up by the take-profit amount.",
-      "If the stop-loss is on, it also sells all of it when the price is down that much, then waits for a new fall."
+      "Waits in cash and watches BTC's recent high.",
+      "Every time BTC falls far enough below it, it buys the same amount again, up to 70% of the money.",
+      "When BTC is up enough from the average price it paid, it sells all the BTC it bought.",
+      "If the stop-loss is on, a big enough fall sells it all too. Then it waits for the next dip."
     ],
     "risks": [
-      "BTC can keep falling after a dip. With the stop-loss off it holds through the fall; your loss limit is what pauses it.",
-      "A stop-loss limits the loss but can sell near a low, and buying back in pays fees again.",
-      "Every buy and every sell pays a fee, so a tight take-profit or stop-loss that trades often costs more.",
-      "Fast markets can move past the take-profit or stop-loss before it trades."
+      "BTC can keep falling after it buys. With the stop-loss off, it holds on.",
+      "A stop-loss can sell near the low.",
+      "Every buy and sell pays a fee, so trading often costs more.",
+      "Fast markets can jump past your sell price."
     ],
     "coins": [
       "BTC"
@@ -203,7 +203,7 @@
       {
         "key": "dropPct",
         "label": "Fall to buy",
-        "help": "Buy BTC after it falls this much from its recent high.",
+        "help": "How far BTC must fall from its recent high, each time.",
         "unit": "%",
         "options": [
           2,
@@ -218,15 +218,16 @@
       },
       {
         "key": "buySharePct",
-        "label": "Amount to buy",
-        "help": "How much of the money to put into BTC on a dip (at most 70% at the Balanced level).",
+        "label": "Each buy",
+        "help": "Share of the money you put in. It stops at 70% in all; the rest stays cash.",
         "unit": "%",
         "options": [
+          5,
+          10,
           25,
-          50,
-          75
+          50
         ],
-        "default": 50,
+        "default": 10,
         "min": 5,
         "max": 100,
         "off": false
@@ -234,7 +235,7 @@
       {
         "key": "takeProfitPct",
         "label": "Take profit at",
-        "help": "Sell BTC once it is up this much from the buy price. At least 2%, so the fees on the buy and the sell (about 0.6%) don't take most of the gain.",
+        "help": "Sells all of it once BTC is this far above its average buy price.",
         "unit": "%",
         "options": [
           2,
@@ -250,7 +251,7 @@
       {
         "key": "stopLossPct",
         "label": "Stop-loss at",
-        "help": "Off unless you set it. Sells BTC if it falls this much below the buy price (at least 2%); 0 keeps it off, and it then holds through a fall and only the loss limit pauses it.",
+        "help": "Sells all of it if BTC falls this far below its average buy price.",
         "unit": "%",
         "options": [
           0,
@@ -265,17 +266,18 @@
       },
       {
         "key": "lookbackHours",
-        "label": "Recent high over",
-        "help": "How many hours back to look for BTC's recent high.",
+        "label": "Look-back period",
+        "help": "How far back it looks for BTC's recent high.",
         "unit": "hours",
         "options": [
           6,
           24,
-          72
+          72,
+          168
         ],
         "default": 24,
         "min": 1,
-        "max": 72,
+        "max": 2160,
         "off": false
       }
     ],

@@ -8,7 +8,7 @@ import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseTex
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
 const strategies = strategiesFixture as Strategy[];
-const limits: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: null };
+const limits: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: null, monthlyLossLimitPct: null };
 
 describe('the daily loss limit on Home', () => {
   it('is off without a limit, and shows nothing lost on an up day', () => {
@@ -121,9 +121,9 @@ describe('getting started on Home', () => {
     expect(startSteps(null, null, true)[0].detail).toBe('Paper money, at live prices');
   });
 
-  it('ticks the loss-limit step once a daily limit is set, and says what it does', () => {
-    const steps = startSteps(10_000, 5);
+  it('ticks the loss-limit step once any limit is set, and says what it does', () => {
+    const steps = startSteps(10_000, { ...limits, dailyLossLimitPct: 5, monthlyLossLimitPct: 20 });
     expect(steps.map((s) => s.done)).toEqual([true, true, false]);
-    expect(steps[1].detail).toBe('Everything automatic pauses after a 5% loss in a day.');
+    expect(steps[1].detail).toBe('Pauses automatic trading at 5% a day · 20% a month.');
   });
 });

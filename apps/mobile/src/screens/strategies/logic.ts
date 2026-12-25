@@ -1,5 +1,6 @@
 import type {
   ActivityEntry,
+  AutoTopUp,
   ModelAccount,
   Permission,
   Pool,
@@ -38,7 +39,9 @@ export const FEE_BUDGET_RANGE: NumberRange = { min: 0.1, max: 10, decimals: 1 };
 export const FEE_BUDGET_PICKS: readonly number[] = [0.5, 1, 2, 5];
 export const DEFAULT_FEE_BUDGET = 1;
 export const FEE_BUDGET_HELP =
-  'The most its trades should pay in fees in any 30 days, as a share of its money. Once it’s used up, the strategy buys at most once a week until its fees are back under it. Sells always go through, and a buy it waits for is made later in one trade.';
+  'The most it should pay in fees in 30 days. Past that, it buys at most once a week. Sells always go through.';
+/** A strategy's own loss limit, in words. It sells nothing (owner, 2026-12-05). */
+export const LOSS_LIMIT_HELP = 'Pauses the strategy when it falls this far below its peak. Nothing is sold: you keep its coins, and they still move with prices.';
 
 /** `off`: 0 is also accepted and turns the setting off. */
 export type NumberRange = { min: number; max: number; decimals?: number; off?: boolean };
@@ -133,8 +136,8 @@ export function mixPreview(
   }
   if (values.buySharePct !== undefined) {
     return {
-      caption: `All cash while it waits. After a ${values.dropPct ?? 0}% fall`,
-      parts: fit([{ key: 'BTC', label: 'BTC', share: values.buySharePct / 100 }]),
+      caption: 'All cash while it waits. The most it buys',
+      parts: fit([{ key: 'BTC', label: 'BTC', share: 1 }]),
     };
   }
   if (values.topK !== undefined) {
@@ -145,6 +148,21 @@ export function mixPreview(
     };
   }
   return { caption: '', parts: [] };
+}
+
+/**
+ * The dip buyer in dollars, from its settings, so "50%" can't be read as half of all your cash: on `usd` put in, or on
+ * $1,000 as an example. Null for the other strategies.
+ */
+export function dipExample(values: Record<string, number>, preview: MixPreview, usd: number | null = null): string | null {
+  if (values.buySharePct === undefined) return null;
+  const put = usd ?? 1000;
+  const most = put * preview.parts.reduce((sum, p) => sum + p.share, 0);
+  const each = Math.min((put * values.buySharePct) / 100, most);
+  const money = (n: number) => formatUsd(n, Number.isInteger(n) ? 0 : 2);
+  const stop = values.stopLossPct ? `, or down ${values.stopLossPct}%` : '';
+  const upTo = each < most ? `, up to ${money(most)}` : ', once';
+  return `${usd === null ? 'Put in' : 'You put in'} ${money(put)}: every time BTC falls ${values.dropPct}%, it buys ${money(each)}${upTo}. It sells it all when BTC is ${values.takeProfitPct}% above the average price paid${stop}.`;
 }
 
 /** Suggested loss limits: 5, 10, ... up to the level's budget for falls (the API's loss_limit_options). */
@@ -242,6 +260,20 @@ export function formatDay(iso: string): string {
   const d = new Date(iso);
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
   return `${d.getDate()} ${month} ${d.getFullYear()}`;
+}
+
+export type MoveKind = 'add' | 'takeOut';
+
+/** The most that can be added to or taken out of a strategy, and the line under the amount. */
+export function moneyMove(kind: MoveKind, m: { putIn: number; cash: number; free: number | undefined; min: number }): { max: number | undefined; hint: string } {
+  if (kind === 'add') return { max: m.free, hint: m.free === undefined ? 'Checking your free cash…' : `You have ${formatUsd(m.free)} free.` };
+  const max = Math.max(0, Math.round(Math.min(m.cash, m.putIn - m.min) * 100) / 100);
+  return { max, hint: `Up to ${formatUsd(max)}. Only its cash can come out; nothing is sold.` };
+}
+
+/** "$50.00 every week. Next: 7 Dec 2026." */
+export function topUpText(t: AutoTopUp): string {
+  return `${formatUsd(t.usd)} every ${t.every}. Next: ${formatDay(t.nextAt)}.`;
 }
 
 /** The model account's live record, in words: value, change since start, worst fall, since when. */
@@ -477,8 +509,8 @@ export function fillsOf(entries: readonly ActivityEntry[], by: { subscriptionId?
 
 /** What the simple form starts with, in words: our settings, Approve each trade and the recommended loss limit. */
 export function simpleText(lossLimit: number | null): string {
-  const loss = lossLimit !== null ? `, and it pauses if it falls ${lossLimit}% below its best` : '';
-  return `It starts on our recommended settings. It asks you before every trade${loss}. You can change these first, or any time later.`;
+  const loss = lossLimit !== null ? ` It pauses if it falls ${lossLimit}% from its peak.` : '';
+  return `Our recommended settings. It asks before every trade.${loss}`;
 }
 
 

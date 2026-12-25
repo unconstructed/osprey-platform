@@ -334,7 +334,7 @@ GROUPS = [
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
         I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
           BUILT, store=True),
-        I('db_rules', 'rules', 'with their lots; and recurring_buys', BUILT, store=True),
+        I('db_rules', 'rules', 'with their lots; recurring_buys, auto_top_ups', BUILT, store=True),
         I('db_perms', 'permissions', 'the Auto-trade permission: coins, caps, expiry', BUILT, store=True),
         I('db_bank', 'bank', 'bank_links and transfers (pretend; real for chain deposits)', BUILT, store=True),
     ]),

@@ -116,3 +116,10 @@ def holdings_of(cash_cents: int, qty_e12: Mapping[str, int], prices: Mapping[str
             out.append((coin, qty_dec(q) * p))
     out.sort(key=lambda h: h[1], reverse=True)
     return [{"coin": c, "valueUsd": round(float(v), 2)} for c, v in out]
+
+
+def moved_peak(peak: int | None, before: int | None, after: int | None) -> int | None:
+    """A peak after money moved in or out: as far above the new value, in percent, as it was above the old one."""
+    if not peak or not before or after is None:
+        return after
+    return max(round(peak * after / before), after)

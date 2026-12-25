@@ -1,9 +1,9 @@
-import type { StockSubscription } from '@osprey/shared';
+import type { StockSubscription, StockSubscriptionChange } from '@osprey/shared';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useRun, useStockMixes, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
+import { useRun, useStockAccount, useStockMixes, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { RebalanceCard } from '../../components/RebalanceCard';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Details, Empty, Led, Loaded, ModeBadge, MoneyText, RealMoneyBadge, Row, Section, StaleNote } from '../../components/ui';
@@ -15,13 +15,15 @@ import { color, text } from '../../theme';
 import { useRebalanceActions } from '../home/useRebalanceActions';
 import { sharesText } from '../trade/stocks';
 import { formatDay } from './logic';
+import { MoneyCard } from './MoneyCard';
 import { MixBar, MODE_NAMES, shared } from './parts';
 import { ValueSkeleton } from './skeletons';
 import { holdingsPreview, lossLimitText, oldVersionNote, runStatusText } from './stockMixes';
 
+const MIN_ALLOCATION = 100;
 const AFTER_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
-/** A stock mix you run: its value, what it holds now against its target, a rebalance waiting for you, Pause and Stop.
+/** A stock mix you run: its value and money, what it holds now against its target, a rebalance waiting for you, Pause and Stop.
  * One on the real-money account says REAL MONEY by its value. */
 export function StockRunScreen({ id }: { id: string }) {
   const nav = useNav();
@@ -41,6 +43,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const { me } = useSession();
   const { run: call, busy } = useRun();
   const [stopping, setStopping] = useState(false);
+  const account = useStockAccount();
   const rebalances = useStockRebalances();
   const mixes = useStockMixes();
   const oldNote = oldVersionNote(run, mixes.data?.find((m) => m.slug === run.mix));
@@ -58,6 +61,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const now = holdingsPreview(run.holdings.map((h) => ({ symbol: h.symbol, pct: h.nowPct })), 'Now');
   const target = holdingsPreview(run.holdings.map((h) => ({ symbol: h.symbol, pct: h.targetPct })), 'Target');
 
+  const update = async (patch: StockSubscriptionChange, success: string) => !!(await call(() => api.updateStockMix(run.id, patch), { invalidates: AFTER_CHANGE, success }));
   const setPaused = (p: boolean) => call(() => api.updateStockMix(run.id, { paused: p }), { invalidates: AFTER_CHANGE, success: p ? 'Paused' : 'Running again' });
   async function stop() {
     await call(() => api.stopStockMix(run.id), { invalidates: AFTER_CHANGE, success: `${run.name} stopped. Nothing was sold.` });
@@ -88,7 +92,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
               {change !== null ? (
                 <>
                   <Text style={readsAsLoss(change) ? shared.loss : shared.ink}>{change}</Text>
-                  {` since you started (${formatUsd(run.allocationUsd)})`}
+                  {` on the ${formatUsd(run.allocationUsd)} you put in`}
                 </>
               ) : (
                 `${formatUsd(run.allocationUsd)} kept for it`
@@ -107,7 +111,23 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
       </Section>
 
       {!stopped ? (
-        <Section n="02" title="Holdings">
+        <Section n="02" title="Money">
+          <MoneyCard
+            putIn={run.allocationUsd}
+            cash={run.cashUsd}
+            free={account.data ? Math.max(0, account.data.freeCash) : undefined}
+            min={MIN_ALLOCATION}
+            addNote="It's invested at the mix's next check, in market hours."
+            topUp={run.autoTopUp}
+            onMove={(allocationUsd, success) => update({ allocationUsd }, success)}
+            onTopUp={(autoTopUp, success) => update({ autoTopUp }, success)}
+            busy={busy}
+          />
+        </Section>
+      ) : null}
+
+      {!stopped ? (
+        <Section n="03" title="Holdings">
           <Card padded>
             <MixBar preview={now} tints={now.tints} />
             <MixBar preview={target} tints={target.tints} style={shared.gap16} />
@@ -128,7 +148,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
       ) : null}
 
       {card ? (
-        <Section n="03" title="Waiting for you">
+        <Section n="04" title="Waiting for you">
           <RebalanceCard
             rebalance={card.rebalance}
             outcome={card.outcome}
@@ -142,7 +162,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
         </Section>
       ) : null}
 
-      <Section n={card ? '04' : '03'} title="How it runs">
+      <Section n={stopped ? '02' : card ? '05' : '04'} title="How it runs">
         <Card style={styles.clip}>
           <Row first label="How it trades" value={MODE_NAMES[run.mode]} />
           <Row label="Loss limit" detail={lossLimitText(run.lossLimitPct)} value={formatPct(run.lossLimitPct)} />
@@ -152,7 +172,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
       </Section>
 
       {!stopped ? (
-        <Section n={card ? '05' : '04'} title="Pause or stop">
+        <Section n={card ? '06' : '05'} title="Pause or stop">
           <Card padded>
             <Text style={text.body}>{paused ? 'Resume to let it rebalance again.' : 'Pause stops its rebalances; what it holds stays put.'}</Text>
             <Details label="What happens">

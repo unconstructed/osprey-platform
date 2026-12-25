@@ -1,6 +1,7 @@
 import type { Account, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
+import { lossLimitsSummary, type LossLimits } from '../account/logic';
 
 // What Home says about the account: the loss limit used today, where the money sits, whether anything is set up.
 // Pure, for tests.
@@ -31,6 +32,7 @@ const PAUSE_REASON: Record<NonNullable<PauseState['reason']>, string> = {
   user: 'You paused everything.',
   daily_loss_limit: 'Paused by your daily loss limit.',
   weekly_loss_limit: 'Paused by your weekly loss limit.',
+  monthly_loss_limit: 'Paused by your monthly loss limit.',
 };
 
 export function pauseText(pause: PauseState): string {
@@ -111,10 +113,11 @@ export type StartStep = { key: 'account' | 'limit' | 'choose'; title: string; de
 
 /**
  * "Get started" as three steps. The account is already open, so it starts at 1 of 3 (people finish what they've
- * started); then a daily loss limit (a safety net, owner 2026-12-05) and choosing what runs on the money. It
+ * started); then a loss limit, daily, weekly or monthly (a safety net, owner 2026-12-05) and choosing what runs on the money. It
  * rewards setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | null, paper = false): StartStep[] {
+export function startSteps(valueUsd: number | null, lossLimits: LossLimits | null, paper = false): StartStep[] {
+  const limits = lossLimits ? lossLimitsSummary(lossLimits) : 'Off';
   return [
     {
       key: 'account',
@@ -124,12 +127,10 @@ export function startSteps(valueUsd: number | null, dailyLossLimitPct: number | 
     },
     {
       key: 'limit',
-      title: 'Set a daily loss limit',
+      title: 'Set a loss limit',
       detail:
-        dailyLossLimitPct === null
-          ? 'Pauses everything automatic if a day goes badly.'
-          : `Everything automatic pauses after a ${dailyLossLimitPct}% loss in a day.`,
-      done: dailyLossLimitPct !== null,
+        limits === 'Off' ? 'Pauses automatic trading after a bad day, week or month.' : `Pauses automatic trading at ${limits}.`,
+      done: limits !== 'Off',
     },
     {
       key: 'choose',

@@ -20,6 +20,8 @@ import {
   lowestFitting,
   mixPreview,
   mixText,
+  moneyMove,
+  topUpText,
   modelRecord,
   numberProblem,
   ownMixKey,
@@ -37,6 +39,7 @@ import {
   ruleProblem,
   ruleSummary,
   settingTexts,
+  dipExample,
   simpleText,
   startingEntries,
   startingText,
@@ -130,7 +133,7 @@ describe('strategy settings', () => {
     expect(mixPreview({ own: true, coins: ['BTC', 'ETH'] }, { btcPct: 60, ethPct: 50 }).parts.map((p) => p.share)).toEqual([0.6, 0.5]);
     expect(mixPreview({ own: true, coins: ['BTC'] }, { btcPct: 100 }, steady).parts[0]?.share).toBe(1);
     const dip = mixPreview({ own: false, coins: ['BTC'] }, { dropPct: 3, buySharePct: 90 }, { minCashPct: 10, maxCoinPct: 70 });
-    expect(dip.caption).toBe('All cash while it waits. After a 3% fall');
+    expect(dip.caption).toBe('All cash while it waits. The most it buys');
     expect(dip.parts).toEqual([{ key: 'BTC', label: 'BTC', share: 0.7 }]);
     const top = mixPreview({ own: false, coins: ['BTC', 'ETH', 'SOL', 'LINK'] }, { topK: 3 }, { minCashPct: 0, maxCoinPct: 70 });
     expect(top.parts.map((p) => p.label)).toEqual(['No. 1', 'No. 2', 'No. 3']);
@@ -359,10 +362,22 @@ describe('what a destructive confirm says', () => {
   });
 });
 
+describe('dipExample', () => {
+  const dip = { own: false, coins: ['BTC' as const] };
+  const level = { minCashPct: 10, maxCoinPct: 70 };
+  it('says the dip buyer’s share in dollars of what is put in, capped by its level', () => {
+    const v = { dropPct: 3, buySharePct: 10, takeProfitPct: 3, stopLossPct: 0 };
+    expect(dipExample(v, mixPreview(dip, v, level))).toBe('Put in $1,000: every time BTC falls 3%, it buys $100, up to $700. It sells it all when BTC is 3% above the average price paid.');
+    const more = { ...v, buySharePct: 100, stopLossPct: 5 };
+    expect(dipExample(more, mixPreview(dip, more, level), 250)).toBe('You put in $250: every time BTC falls 3%, it buys $175, once. It sells it all when BTC is 3% above the average price paid, or down 5%.');
+    expect(dipExample({ topK: 3 }, { caption: '', parts: [] })).toBeNull();
+  });
+});
+
 describe('simpleText', () => {
   it('says in words what the simple subscribe form starts with', () => {
-    expect(simpleText(35)).toBe('It starts on our recommended settings. It asks you before every trade, and it pauses if it falls 35% below its best. You can change these first, or any time later.');
-    expect(simpleText(null)).toBe('It starts on our recommended settings. It asks you before every trade. You can change these first, or any time later.');
+    expect(simpleText(35)).toBe('Our recommended settings. It asks before every trade. It pauses if it falls 35% from its peak.');
+    expect(simpleText(null)).toBe('Our recommended settings. It asks before every trade.');
   });
 });
 
@@ -388,5 +403,21 @@ describe("fees beside a strategy's gain", () => {
     expect(parseNumber('0.05', FEE_BUDGET_RANGE)).toBeNull();
     expect(parseNumber('11', FEE_BUDGET_RANGE)).toBeNull();
     expect(numberProblem('', FEE_BUDGET_RANGE, '%')).toBe('Type a number from 0.1% to 10%.');
+  });
+});
+
+describe('a strategy’s money', () => {
+  const m = { putIn: 1000, cash: 400, free: 250, min: 10 };
+  it('adds at most the free cash', () => {
+    expect(moneyMove('add', m)).toEqual({ max: 250, hint: 'You have $250.00 free.' });
+    expect(moneyMove('add', { ...m, free: undefined }).max).toBeUndefined();
+  });
+  it('takes out at most its cash, and leaves the minimum', () => {
+    expect(moneyMove('takeOut', m).max).toBe(400);
+    expect(moneyMove('takeOut', { ...m, cash: 1000 }).max).toBe(990);
+    expect(moneyMove('takeOut', { ...m, putIn: 5 }).max).toBe(0);
+  });
+  it('says when the next top-up is', () => {
+    expect(topUpText({ usd: 50, every: 'week', nextAt: '2026-12-07T12:00:00Z' })).toBe('$50.00 every week. Next: 7 Dec 2026.');
   });
 });

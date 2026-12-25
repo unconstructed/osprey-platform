@@ -166,6 +166,10 @@ def test_osprey_mixes_check_once_a_month_and_trade_only_past_5_points():
     far = {"SPY": 0.27, "VXUS": 0.09, "BND": 0.36, "BIL": 0.28}  # SPY 6 points over: but not a new month
     assert again(d, UP, STEADY_V3, far, 1000.0, DEC + timedelta(1)).targets is None
     d = again(d, UP, STEADY_V3, base, 1000.0, DEC + timedelta(1))
+    # money the customer added trades at the next decision, once
+    added = decide(UP, STEADY_V3, {**d.state, "added": True}, base, 1100.0, DEC + timedelta(2))
+    assert added.targets == base and added.reason == "You added money: back to 21% SPY, 9% VXUS, 40% BND, 30% BIL."
+    assert "added" not in added.state
     near = {"SPY": 0.25, "VXUS": 0.09, "BND": 0.37, "BIL": 0.29}  # 4 points at most: no trade at the monthly check
     assert again(d, UP, STEADY_V3, near, 1000.0, date(2027, 1, 4)).targets is None
     d = again(d, UP, STEADY_V3, far, 1000.0, date(2027, 1, 4))

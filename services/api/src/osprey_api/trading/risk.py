@@ -53,8 +53,9 @@ PERMISSION_HOW = "Turn it on in Account, under Auto-trading permission."
 PAUSED = {"user": "Trading is paused (you paused everything), so this automatic trade wasn't made.",
           "daily_loss_limit": "Trading is paused because your daily loss limit was reached.",
           "weekly_loss_limit": "Trading is paused because your weekly loss limit was reached.",
+          "monthly_loss_limit": "Trading is paused because your monthly loss limit was reached.",
           "wallet_short": "Trading is paused because your wallet on Base holds less than Osprey's books."}
-LOSS_PAUSES = ("daily_loss_limit", "weekly_loss_limit")
+LOSS_PAUSES = ("daily_loss_limit", "weekly_loss_limit", "monthly_loss_limit")
 DAY_WINDOW = timedelta(hours=24)
 
 

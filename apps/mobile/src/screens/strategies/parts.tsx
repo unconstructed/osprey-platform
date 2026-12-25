@@ -340,6 +340,9 @@ export function RecordStrip({ ma, style }: { ma: ModelAccount | null; style?: St
   );
 }
 
+/** Hours on a pick, short enough for one row: "6 h", "24 h", "3 days". */
+const hoursPick = (h: number): string => (h >= 48 && h % 24 === 0 ? `${h / 24} days` : `${h} h`);
+
 /**
  * A number the customer sets: quick picks (ours, with the one we recommend named) and a field to type any other value
  * in its range. The screen keeps the typed text and reads it with parseNumber. `offLabel`: an empty field is allowed
@@ -375,11 +378,13 @@ export function NumberSetting({
   const n = parseNumber(value, range);
   const off = offLabel !== undefined && value.trim() === '';
   const picks: (number | null)[] = offLabel !== undefined ? [null, ...options] : [...options];
-  const name = (o: number | null) => (o === null ? (offLabel ?? 'Off') : o === 0 && zeroLabel ? zeroLabel : formatOption(o, unit));
-  // One short line: "Recommended 3% · type 1 to 50".
+  const name = (o: number | null) => (o === null ? (offLabel ?? 'Off') : o === 0 && zeroLabel ? zeroLabel : unit === 'hours' ? hoursPick(o) : formatOption(o, unit));
+  const days = unit === 'hours' && n !== null && n >= 48 ? `${n} hours is ${formatOption(Math.round(n / 2.4) / 10, 'days')}` : null;
+  // One short line: "Recommended 3% · 1 to 50".
   const hint = [
     recommended !== undefined ? `Recommended ${name(recommended)}` : null,
-    `type ${range.min} to ${range.max}${range.off ? ', or 0 for off' : ''}${offLabel !== undefined ? ', or empty for off' : ''}`,
+    `${range.min} to ${range.max}${unit === 'hours' ? ' hours' : ''}${range.off ? ', 0 is off' : ''}${offLabel !== undefined ? ', or blank' : ''}`,
+    days,
   ]
     .filter(Boolean)
     .join(' · ');

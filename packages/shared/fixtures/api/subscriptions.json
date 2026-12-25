@@ -18,6 +18,7 @@
     "feeBudgetPct": 1.0,
     "feeBudgetUsd": 9.98,
     "nextBuyAt": null,
+    "autoTopUp": null,
     "sleeve": {
       "cash": 600.12,
       "qty": {

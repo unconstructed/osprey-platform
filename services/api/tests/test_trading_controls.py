@@ -91,3 +91,24 @@ def test_permission_reminder_and_expiry(env: Env, user: TestClient) -> None:
     assert trade(env, user, mode="auto").code == "no_permission"
     scheduler.run_job("permission_expiry", env.clock.now())
     assert kinds(user)[0] == "permission_expired" and user.get("/api/inbox").json()[0]["kind"] == "permission_expired"
+
+
+def test_monthly_loss_limit_counts_from_the_1st_and_can_be_turned_off(env: Env, user: TestClient) -> None:
+    lim = user.put("/api/me/limits", json={"monthlyLossLimitPct": 15}).json()["limits"]
+    assert (lim["dailyLossLimitPct"], lim["weeklyLossLimitPct"], lim["monthlyLossLimitPct"]) == (None, None, 15)
+    for _ in range(2):
+        user.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 2500})
+    env.set_price("BTC", 30_000)  # the account falls about 20%
+    scheduler.run_job("loss_limits", env.clock.now())
+    assert user.get("/api/me").json()["pause"]["reason"] == "monthly_loss_limit"
+    assert "this month, past your monthly loss limit of 15%" in user.get("/api/activity").json()[0]["detail"]
+    user.post("/api/me/resume")
+    scheduler.run_job("loss_limits", env.clock.now())  # once a month
+    assert user.get("/api/me").json()["pause"]["paused"] is False
+    scheduler.run_job("value_snapshots", env.clock.now())
+    env.advance(days=32)
+    scheduler.run_job("loss_limits", env.clock.now())  # a new month starts from its own value
+    assert user.get("/api/me").json()["pause"]["paused"] is False
+    off = user.put("/api/me/limits", json={"monthlyLossLimitPct": None}).json()["limits"]
+    assert off["monthlyLossLimitPct"] is None
+    assert user.put("/api/me/limits", json={"monthlyLossLimitPct": 96}).json()["error"]["code"] == "bad_limit"

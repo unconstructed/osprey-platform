@@ -19,7 +19,7 @@ from .. import accounts, ledger, risklevels, scheduler
 from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Fill, ModelAccount, Pool, SignalReceived, Subscription, User, iso, strategy_halted
-from ..money import qty, usd, value_cents
+from ..money import moved_peak, qty, qty_dec, usd, value_cents
 from ..prices import get_prices
 from ..realcrypto import book as real_book
 from ..realcrypto import coins as real_coins
@@ -109,6 +109,8 @@ def _loss_limit(level: str, pct: float | None) -> float:
 
 def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
     """The API's Subscription, with its sleeve."""
+    from .. import topups
+
     pool = accounts.get_pool(session, sub.account_id, sub.id)
     q = accounts.holdings(session, pool.id) if pool else {}
     cash = pool.cash_cents if pool else 0
@@ -120,6 +122,7 @@ def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
             "status": "paused" if sub.status == "paused" else "active", "pausedReason": sub.paused_reason,
             "createdAt": iso(sub.created_at), "fees30dUsd": usd(fees.fees_cents), "feeBudgetPct": fees.pct,
             "feeBudgetUsd": usd(fees.budget_cents), "nextBuyAt": iso(fees.next_buy_at(now)),
+            "autoTopUp": topups.to_json(session, sub.id),
             "sleeve": {"cash": usd(cash), "qty": {c: qty(n) for c, n in q.items()}, "subscriptionId": sub.id,
                        "strategy": sub.strategy, "allocationUsd": usd(sub.allocation_cents), "valueUsd": usd(value)}}
 
@@ -182,21 +185,29 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
 def _state_holding(session: Session, sub: Subscription) -> dict[str, Any]:
     """decide()'s state for a subscription that leaves the model account for its own settings. The API never ran
     decide() for it, and a first run with no state can trade away what it holds (the dip buyer would sell its BTC
-    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, at the
-    price of its latest buy."""
+    and wait for a new fall), so a strategy that tracks a position gets it from the sleeve: each coin held, with the
+    average price of the buys that made it, the share of the sleeve's money spent on them, and the latest one's time."""
     state_holding = by_slug(sub.strategy).state_holding
     if state_holding is None:
         return {}
     pool = accounts.get_pool(session, sub.account_id, sub.id)
-    bought: dict[str, float] = {}
+    bought: dict[str, tuple[float, float, float]] = {}
     if pool is not None:
-        for coin in accounts.holdings(session, pool.id):
-            last = session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
-                                   .order_by(Fill.at.desc())).first()
-            quote = get_prices().quote(coin)
-            price = last.price if last is not None else quote.price if quote is not None else None
-            if price is not None:
-                bought[coin] = float(price)
+        for coin, held in accounts.holdings(session, pool.id).items():
+            if held <= 0:
+                continue
+            left, cost, last_at = held, Decimal(0), None
+            for f in session.scalars(select(Fill).where(Fill.pool_id == pool.id, Fill.coin == coin, Fill.side == "buy")
+                                     .order_by(Fill.at.desc())):
+                part = min(left, f.qty_e12)
+                left, cost, last_at = left - part, cost + part * f.price, last_at or f.at
+                if left <= 0:
+                    break
+            if last_at is None:
+                continue
+            price = float(cost / (held - left))
+            spent = float(qty_dec(held)) * price
+            bought[coin] = (price, spent / (spent + pool.cash_cents / 100), last_at.timestamp())
     return state_holding(bought)
 
 
@@ -325,6 +336,7 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
     spec = spec_of(sub.strategy)
     changes: list[str] = []
     trigger = None
+    added = False
     with accounts.account_lock(sub.account_id):
         if mode is not None and mode != sub.mode:
             trigger = "mode"
@@ -360,8 +372,9 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
                 changes.append(f"fee budget {pct:g}%")
                 trigger = trigger or ("budget" if pct > old else None)
         if allocation_cents is not None and allocation_cents != sub.allocation_cents:
+            added = allocation_cents > sub.allocation_cents
+            changes.append(_moved_text(allocation_cents - sub.allocation_cents))
             _reallocate(session, sub, allocation_cents)
-            changes.append(f"allocation {_m(allocation_cents)}")
         if status is not None and status != sub.status:
             if status == "paused":
                 sub.status, sub.paused_reason = "paused", "You paused it."
@@ -376,6 +389,45 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
         session.commit()
         if trigger is not None and sub.status == "active":
             catchup.catch_up(session, user.key, now, trigger, sub.id)
+        if added:
+            _invest_added(session, sub, now)
+
+
+def add_money(session: Session, user: User, sub: Subscription, cents: int, now: datetime) -> None:
+    """An auto top-up (topups.py): `cents` more of free cash, as when the customer adds it. Commits."""
+    with accounts.account_lock(sub.account_id):
+        session.refresh(sub)
+        acc = session.get(Account, sub.account_id, populate_existing=True)
+        if sub.status != "active" or acc is None or acc.status != "open":
+            session.commit()
+            return
+        _reallocate(session, sub, sub.allocation_cents + cents)
+        ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed", now=now,
+                         title=f"Topped up {spec_of(sub.strategy).name}", detail=f"Auto top-up: {_moved_text(cents)}.",
+                         ref_id=sub.id)
+        session.commit()
+        _invest_added(session, sub, now)
+
+
+def _moved_text(delta_cents: int) -> str:
+    return f"added {_m(delta_cents)}" if delta_cents > 0 else f"took out {_m(-delta_cents)}"
+
+
+def _invest_added(session: Session, sub: Subscription, now: datetime) -> None:
+    """Buys toward the strategy's latest targets with money just added (never sells). A strategy that tracks a
+    position (the dip buyer) keeps it as cash for its next buy: it bought on a dip, and this isn't one. Commits."""
+    if sub.status != "active" or by_slug(sub.strategy).state_holding is not None:
+        return
+    buys = {}
+    for coin, target in (sub.targets or {}).items():
+        quote = get_prices().quote(coin)
+        if quote is None or target <= 0:
+            continue
+        sized = signals.size_to_target(session, sub.account_id, sub.id, coin, target, quote.price)
+        if sized is not None and sized[0] == "buy":
+            buys[coin] = target
+    if buys:
+        emit(session, sub, buys, f"You added money: buying toward {mix_text(sub.targets)}.", now, "add")
 
 
 _ON_WAY = ", counting buys on their way"
@@ -411,11 +463,14 @@ def _reallocate(session: Session, sub: Subscription, cents: int) -> None:
         raise bad_request("not_enough_cash", f"Only {_m(sleeve_cash)} of this strategy's money is cash right "
                                              f"now{_ON_WAY if sleeve_cash != sleeve.cash_cents else ''}, and nothing "
                                              "is sold to free up more.")
+    before = _sleeve_value(session, sub)
     if delta > 0:
         accounts.move_cash(session, free, sleeve, delta)
     else:
         accounts.move_cash(session, sleeve, free, -delta)
-    sub.allocation_cents, sub.peak_cents = cents, _sleeve_value(session, sub)
+    # The peak moves in step with the money, so a fall since then still counts toward the loss limit.
+    sub.peak_cents = moved_peak(sub.peak_cents, before, _sleeve_value(session, sub))
+    sub.allocation_cents = cents
 
 
 def stop(session: Session, user: User, sub: Subscription, now: datetime) -> None:

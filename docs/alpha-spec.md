@@ -128,6 +128,13 @@ compose.yaml            postgres + api + seven engines (engine-<strategy> x6, en
   - one **sleeve** per strategy subscription: on subscribe, `allocationUsd` of free cash moves into the sleeve;
     the strategy trades only inside its sleeve; on stop, the sleeve's cash and coins move back to the free pool
     (nothing is sold).
+  - **Its money** can change while it runs (crypto strategies and stock mixes, not stock rules): added money comes from
+    free cash; only a strategy's own cash comes back out, and nothing is sold. Added money buys toward the strategy's
+    latest targets at once (never a sale; the dip buyer keeps it as cash for the next dip); a stock mix invests it at
+    its next check. Its high moves in step, so a fall still counts toward the loss limit.
+  - **Auto top-up** (`topups.py`, table `auto_top_ups`; off by default): an amount of free cash every Monday or on the
+    1st, at 12:00 UTC. Skipped, with an inbox note, when free cash or a real-money cap doesn't allow it, and skipped
+    while paused; never made up. A stock account that can't be read is tried again for a day.
 - Hand sells can only sell free-pool coins. Totals shown to the user add every pool.
 - **Account value** = all cash + all coins at the latest price. A snapshot of each open account's value is stored
   every 5 minutes and after every trade (for charts and loss limits).
@@ -193,7 +200,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
 |---|---|---|---|
 | `cash-first-mix` | Cash-first | the same rule as steady-mix with most of it in cash | cryptoSharePct 5-30 (20), btcSplitPct 0-100 (50), bandPct 5-100 (30) |
 | `steady-mix` | Steady | BTC, ETH and cash at a set mix, rebalanced when a coin drifts out of its band | cryptoSharePct 5-80 (40), btcSplitPct 0-100 (60), bandPct 5-100 (30) |
-| `dip-buy-btc` | Balanced | buys BTC after a fall from its recent high, sells all of it on a bounce or, when on, a stop-loss | dropPct 1-50 (3), buySharePct 5-100 (50), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-72 (24) |
+| `dip-buy-btc` | Balanced | buys BTC every time it falls dropPct from its high over the look-back (only prices since its last buy or sell count), the same amount each time, up to 70% of the money (owner, 2026-12-24); sells all of it on a bounce or, when on, a stop-loss, from the average price paid | dropPct 1-50 (3), buySharePct 5-100 (10; each buy), takeProfitPct 2-100 (3), stopLossPct 0 or 2-50 (0 = off, the default: owner, 2026-12-05), lookbackHours 1-2160, 90 days (24; owner, 2026-12-24: any look-back, our pick still shown) |
 | `momentum-bold` | Bold | holds the strongest few coins of the lookback, rotates on a schedule; a coin it holds stays until it falls two places below the cut | topK 1-8 (3), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 | `momentum-explorer` | Explorer | the same rule over every coin in `COINS` | topK 1-12 (4), lookbackHours 1-168 (72), rotateHours 6-720 (24) |
 
@@ -250,7 +257,7 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   sleeve starts in cash and gets its starting position from the engine's first decision, within about 10 seconds.
   With no engine running, custom-settings subscriptions and Your own mix do not trade.
   A subscription that leaves the defaults while it holds coins keeps its position: a strategy that tracks one (the
-  dip buyer) gets its state from the sleeve, each coin at the price of its latest buy, so turning a stop-loss on
+  dip buyer) gets its state from the sleeve, each coin with its average buy price, the share of the money spent and its last buy's time, so turning a stop-loss on
   does not sell and start over. A subscription on the defaults stores today's defaults: at startup the API brings
   those rows up to date, so a default that changes between versions (the dip buyer's stop-loss, 3% to off) never
   leaves the app showing a setting nothing acts on.
@@ -425,9 +432,10 @@ keeps the rules and reuses the stock mixes' work list, rebalances, window, appro
   default for every new and reset account (owner decision, 2026-11-30: "we should not limit the
   amount of money anyone wants to trade"). The customer can set either or both and remove them again; when both are
   set, per trade is at most per day. `slippagePct` (default 2) stays: it protects the price, not the amount.
-- **Loss limits:** daily and weekly, in % of the account's value at the start of the UTC day or ISO week (default
-  off; typed, 0.5 to 95, one decimal; the app suggests a pair for the level of the riskiest strategy the customer runs, Steady's
-  when none (owner, 2026-12-05): 2/4, 4/8, 6/12, 8/16 and 10/20 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
+- **Loss limits:** daily, weekly and monthly (owner, 2026-12-24; the monthly one has its own table,
+  `monthly_loss_limits`), in % of the account's value at the start of the UTC day, ISO week or calendar month (default
+  off; typed, 0.5 to 95, one decimal; the app suggests a set for the level of the riskiest strategy the customer runs, Steady's
+  when none (owner, 2026-12-05): 2/4/8, 4/8/16, 6/12/24, 8/16/32 and 10/20/40 from Cash-first to Explorer. Those are our starting numbers, not measured. Asked of the lab (owner,
   2026-12-05): for each level's limits, how far an account falls in a day and in a week in its simulations, so
   each suggestion can be set where it trips on a bad stretch and not on an ordinary one. Also asked (owner,
   2026-12-05, "yes"): the dip buyer's fall to buy (`dropPct`, 3% today). Crypto can swing by double digits in a day,
@@ -488,8 +496,9 @@ Types (`packages/shared/src/api.ts`; `Usd` = number of dollars, `Iso` = ISO stri
 type Me = { userKey: string; kind: 'privy' | 'device'; email: string | null; accountId: string;
   limits: Limits; pause: PauseState; devTools: boolean };
 type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePct: number;  // null: no limit
-  dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null };
-type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null; since: Iso | null };
+  dailyLossLimitPct: number | null; weeklyLossLimitPct: number | null;
+  monthlyLossLimitPct: number | null };
+type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null; since: Iso | null };
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
 type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
 type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];
@@ -512,7 +521,8 @@ type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: n
 type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
   status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
-  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null; sleeve: Sleeve };
+  feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null;
+  autoTopUp: { usd: Usd; every: 'week' | 'month'; nextAt: Iso } | null; sleeve: Sleeve };
 type Approval = { id: string; createdAt: Iso; expiresAt: Iso; source: Source; sourceName: string;
   coin: TradeCoin; side: 'buy' | 'sell'; usd: Usd; priceAtDecision: number | null; why: string;
   status: 'pending' | 'approved' | 'skipped' | 'expired' | 'failed'; subscriptionId: string | null; ruleId: string | null };
@@ -551,7 +561,7 @@ the last item you have):
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
 | `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status? }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
@@ -588,7 +598,7 @@ shows the Privy wallet (web).
   running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
-  subscription (settings, mode, allocation, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
+  subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile

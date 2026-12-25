@@ -53,7 +53,7 @@ from .models import (
     kill_switch_on,
     strategy_halted,
 )
-from .money import MIN_ORDER_CENTS, to_cents, usd
+from .money import MIN_ORDER_CENTS, moved_peak, to_cents, usd
 from .stocks import NEW_YORK, OWNER_NAME, cache_key, get_stocks, lock_key
 
 if TYPE_CHECKING:
@@ -415,6 +415,8 @@ def _settings_symbols(settings: Mapping[str, Any]) -> list[str]:
 
 def run_json(session: Session, run: StockSubscription, now: datetime, w: Window | None = None) -> dict[str, Any]:
     """The API's StockSubscription. A stopped run shows no book: its shares and cash became the customer's."""
+    from . import topups
+
     name = run_name(run)
     targets: dict[str, float] = (run.state or {}).get("targets") or sm.targets_for(run.settings)
     b = book(session, run) if run.status != "stopped" else Book(Decimal(0), {})
@@ -447,6 +449,7 @@ def run_json(session: Session, run: StockSubscription, now: datetime, w: Window 
             "status": run.status, "pausedReason": run.paused_reason, "lossLimitPct": run.loss_limit_pct,
             "createdAt": iso(run.created_at), "lastRebalanceAt": iso(last.created_at) if last else None,
             "lastRebalanceWhy": short_why(last.why).capitalize() if last else None, "waitingRebalanceId": waiting,
+            "autoTopUp": topups.to_json(session, run.id) if run.status != "stopped" else None,
             "nextCheckAt": iso(next_check(run, w if w is not None else window(now), now))}
 
 
@@ -625,9 +628,10 @@ def _live_value(session: Session, run: StockSubscription, now: datetime) -> Deci
 
 
 def update(session: Session, user: User, run: StockSubscription, now: datetime, *, paused: bool | None = None,
-           mode: str | None = None, loss_limit_pct: float | None = None) -> None:
-    """Pause (a waiting rebalance is skipped), resume (its high starts again from today's value), switch mode or
-    change the loss limit. Commits. Stock rules use it too (pause and mode only)."""
+           mode: str | None = None, loss_limit_pct: float | None = None,
+           allocation_cents: int | None = None) -> None:
+    """Pause (a waiting rebalance is skipped), resume (its high starts again from today's value), switch mode,
+    change the loss limit or its money (_reallocate). Commits. Stock rules use it too (pause and mode only)."""
     name = run_name(run)
     with accounts.account_lock(lock_key(account_of(run))):
         session.refresh(run)
@@ -644,6 +648,10 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
             if pct != run.loss_limit_pct:
                 run.loss_limit_pct = float(pct)
                 changes.append(f"loss limit {pct}%")
+        if allocation_cents is not None and allocation_cents != run.allocation_cents:
+            delta = allocation_cents - run.allocation_cents
+            _reallocate(session, user.key, run, allocation_cents, now)
+            changes.append(f"added {_m(delta)}" if delta > 0 else f"took out {_m(-delta)}")
         if paused is True and run.status == "active":
             run.status, run.paused_reason = "paused", "user"
             _skip_open(session, run, now, f"Skipped when you paused the {_word(run)}.")
@@ -659,6 +667,63 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
             ledger.add_entry(session, user_key=user.key, kind="subscription_changed", now=now,
                              title=f"Changed {name}", detail=text[:1].upper() + text[1:] + ".", ref_id=run.id)
         session.commit()
+
+
+def add_money(session: Session, user: User, run: StockSubscription, cents: int, now: datetime) -> None:
+    """An auto top-up (topups.py): `cents` more of free stock cash, as when the customer adds it. Commits."""
+    with accounts.account_lock(lock_key(account_of(run))):
+        session.refresh(run)
+        if run.status == "active":
+            _reallocate(session, user.key, run, run.allocation_cents + cents, now)
+            ledger.add_entry(session, user_key=user.key, kind="subscription_changed", now=now,
+                             title=f"Topped up {run_name(run)}", detail=f"Auto top-up: added {_m(cents)}.",
+                             amount_cents=cents, ref_id=run.id)
+        session.commit()
+
+
+def _reallocate(session: Session, user_key: str, run: StockSubscription, cents: int, now: datetime) -> None:
+    """Moves free stock cash into the mix's book, or its cash back out (nothing is sold). Money added is invested by
+    the mix's next decision (`state["added"]`). Its highs move in step (money.moved_peak), so moving money
+    never counts as a rise or a fall. Does not commit; hold the account's lock."""
+    if is_rule(run):
+        raise bad_request("bad_change", "A stock rule's money can't be changed. Make a new rule.")
+    if cents < MIN_ALLOCATION_CENTS:
+        raise bad_request("too_small", "Keep at least $100 in a stock mix.")
+    delta, b = cents - run.allocation_cents, book(session, run)
+    if delta > 0:
+        key = account_of(run)
+        broker = stocks.broker_at(session, run.owner, run.user_key)
+        try:
+            h = get_stocks().holdings(key, broker, now, fresh=True)
+        except BrokerError as e:
+            raise ApiError(503, "broker_unavailable", e.message) from None
+        if run.owner == realmoney.OWNER:
+            top = max(Decimal(str(x["pct"])) for x in run.settings["holdings"])
+            realmoney.check_start(session, user_key, broker, delta,
+                                  to_cents((max(b.cash, Decimal(0)) * 100 + delta) * top / 10000), "mix", now)
+        free = max(free_cash(session, key, h.account.cash).free, Decimal(0))
+        if delta > to_cents(free):
+            raise bad_request("not_enough_cash", f"You have {_money(free)} of stock cash free.")
+    else:
+        if session.scalars(select(StockRebalance.id).where(StockRebalance.subscription_id == run.id,
+                                                           StockRebalance.status.in_(OPEN))).first() is not None:
+            raise bad_request("rebalancing", "It has a rebalance under way or waiting for you. Take money out after.")
+        if -delta > to_cents(max(b.cash, Decimal(0))):
+            raise bad_request("not_enough_cash", f"Only {_money(max(b.cash, Decimal(0)))} of this mix is cash right "
+                                                 "now, and nothing is sold to free up more.")
+    value = _live_value(session, run, now)
+    run.allocation_cents = cents
+    state = dict(run.state or {})
+    if value is not None and value > 0:
+        before = to_cents(value)
+        run.peak_cents = moved_peak(run.peak_cents, before, before + delta) or run.peak_cents
+        if state.get("peak"):  # the drop guard's own high, in dollars
+            state["peak"] = float(state["peak"]) * (before + delta) / before
+    else:
+        run.peak_cents = max(run.peak_cents + delta, 0)
+    if delta > 0 and state:
+        state["added"] = True
+    run.state = state
 
 
 def stop(session: Session, user: User, run: StockSubscription, now: datetime) -> None:

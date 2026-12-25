@@ -1,4 +1,4 @@
-"""Customer controls: Pause everything, resume, and the daily and weekly loss limits (spec section 9)."""
+"""Customer controls: Pause everything, resume, and the daily, weekly and monthly loss limits (spec section 9)."""
 
 from datetime import datetime, time, timedelta
 
@@ -6,11 +6,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger, pretend, scheduler
-from ..models import LedgerEntry, Permission, User
+from ..models import LedgerEntry, MonthlyLossLimit, Permission, User
 from . import approvals, catchup
 
 TITLES = {"user": "You paused everything", "daily_loss_limit": "Paused: daily loss limit reached",
           "weekly_loss_limit": "Paused: weekly loss limit reached",
+          "monthly_loss_limit": "Paused: monthly loss limit reached",
           "wallet_short": "Paused: your wallet holds less than Osprey's books"}  # the real book (realcrypto/)
 
 
@@ -28,7 +29,7 @@ def revoke_permission(session: Session, user_key: str, now: datetime, detail: st
 def pause_everything(session: Session, user: User, now: datetime, reason: str = "user",
                      detail: str | None = None) -> None:
     """Stops all automatic trading. By the user (reason "user"), it also cancels waiting trades and turns off the
-    auto-trading permission. Loss-limit pauses ("daily_loss_limit", "weekly_loss_limit") only pause. Nothing is
+    auto-trading permission. Loss-limit pauses ("daily_", "weekly_" and "monthly_loss_limit") only pause. Nothing is
     sold. When the user runs stock mixes it commits part way (stockmix.skip_waiting commits the pause with their skipped
     rebalances, under each paper account's lock); the caller commits the rest."""
     if user.paused and user.pause_reason == reason:
@@ -87,25 +88,48 @@ def loss_pct(session: Session, user_key: str, since: datetime, now: datetime) ->
     return (base + net - v) / base * 100
 
 
+def monthly_loss_limit(session: Session, user_key: str) -> float | None:
+    """The customer's monthly loss limit in percent, or None (off)."""
+    row = session.get(MonthlyLossLimit, user_key)
+    return row.pct if row is not None else None
+
+
+def set_monthly_loss_limit(session: Session, user_key: str, pct: float | None) -> None:
+    """Sets it, or turns it off (None). Does not commit."""
+    row = session.get(MonthlyLossLimit, user_key)
+    if row is not None and pct is None:
+        session.delete(row)
+    elif row is not None and pct is not None:
+        row.pct = pct
+    elif pct is not None:
+        session.add(MonthlyLossLimit(user_key=user_key, pct=pct))
+    session.flush()
+
+
 def check_loss_limits(session: Session, now: datetime) -> None:
-    """Job: pauses everything automatic when the account fell past the user's daily or weekly loss limit (UTC day,
-    ISO week). It doesn't sell. Once resumed by hand, the same limit doesn't pause again in the same day or week."""
+    """Job: pauses everything automatic when the account fell past the user's daily, weekly or monthly loss limit
+    (UTC day, ISO week, calendar month). It doesn't sell. Once resumed by hand, the same limit doesn't pause again in
+    the same day, week or month."""
     day = datetime.combine(now.date(), time(0), now.tzinfo)
     week = day - timedelta(days=now.weekday())
+    month = day.replace(day=1)
     users = session.scalars(select(User).where(User.paused.is_(False), or_(
-        User.daily_loss_limit_pct.is_not(None), User.weekly_loss_limit_pct.is_not(None))))
+        User.daily_loss_limit_pct.is_not(None), User.weekly_loss_limit_pct.is_not(None),
+        User.key.in_(select(MonthlyLossLimit.user_key)))))
     for user in list(users):
         if pretend.is_off(user.key):
             continue  # it would read the old pretend account
         with accounts.account_lock(accounts.current_account(session, user.key, now).id):  # no trade mid-valuation
             session.refresh(user)
-            _check_user(session, user, day, week, now)
+            _check_user(session, user, day, week, month, now)
             session.commit()
 
 
-def _check_user(session: Session, user: User, day: datetime, week: datetime, now: datetime) -> None:
+def _check_user(session: Session, user: User, day: datetime, week: datetime, month: datetime, now: datetime) -> None:
+    monthly = monthly_loss_limit(session, user.key)
     for reason, pct, since, when in (("daily_loss_limit", user.daily_loss_limit_pct, day, "today"),
-                                     ("weekly_loss_limit", user.weekly_loss_limit_pct, week, "this week")):
+                                     ("weekly_loss_limit", user.weekly_loss_limit_pct, week, "this week"),
+                                     ("monthly_loss_limit", monthly, month, "this month")):
         if pct is None or user.paused:
             continue
         fell = loss_pct(session, user.key, since, now)
@@ -113,7 +137,7 @@ def _check_user(session: Session, user: User, day: datetime, week: datetime, now
                 LedgerEntry.user_key == user.key, LedgerEntry.kind == "paused", LedgerEntry.at >= since,
                 LedgerEntry.title == TITLES[reason]).limit(1)).first() is not None:
             continue
-        word = "daily" if reason == "daily_loss_limit" else "weekly"
+        word = reason.split("_")[0]
         pause_everything(session, user, now, reason, detail=(
             f"Your account fell {fell:.1f}% {when}, past your {word} loss limit of {pct:g}%. Automatic "
             "trading is paused. Nothing was sold: you still hold your coins, and they keep moving with prices. "

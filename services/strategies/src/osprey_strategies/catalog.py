@@ -12,9 +12,9 @@ from .base import DecideFn, StrategySpec
 class StrategyEntry(NamedTuple):
     spec: StrategySpec
     decide: DecideFn
-    # decide()'s state for money that already holds coins (coin -> last buy price), where a fresh start would trade
-    # them away. None: a fresh start is right (a mix just rebalances).
-    state_holding: Callable[[Mapping[str, float]], dict[str, Any]] | None = None
+    # decide()'s state for money that already holds coins (coin -> average buy price, share spent, last buy
+    # time), where a fresh start would trade them away. None: a fresh start is right (a mix just rebalances).
+    state_holding: Callable[[Mapping[str, tuple[float, float, float]]], dict[str, Any]] | None = None
 
 
 ALL: tuple[StrategyEntry, ...] = (

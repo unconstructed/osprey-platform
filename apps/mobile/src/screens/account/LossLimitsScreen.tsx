@@ -5,16 +5,17 @@ import * as api from '../../api/client';
 import { invalidateAll, useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Button, Card, Led, Meta, Section } from '../../components/ui';
+import { Button, Card, Details, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { SavedBar, useSavedFlash } from '../../components/SavedBar';
 import { LEVEL_NAMES, levelFit } from '../strategies/logic';
-import { NumberSetting } from '../strategies/parts';
-import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsSummary, pauseText, readLossLimit, suggestionLevel, SUGGESTED_LOSS_LIMITS } from './logic';
+import { Lines, NumberSetting } from '../strategies/parts';
+import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsProblem, lossLimitsSummary, pauseText, readLossLimit, suggestionLevel, SUGGESTED_LOSS_LIMITS } from './logic';
 
-// Daily and weekly loss limits (PUT /me/limits): typed, with our suggestion as quick picks, for the riskiest strategy
-// you run (Steady when none). When one is hit, everything automatic pauses until you resume.
+// Daily, weekly and monthly loss limits (PUT /me/limits): typed, with our suggestion as quick picks, for the riskiest
+// strategy you run (Steady when none). When one is hit, everything automatic pauses until you resume. Few words on the
+// page; the rest folds away (owner, 2026-12-24: "still too wordy").
 
 export function LossLimitsScreen() {
   const { me } = useSession();
@@ -22,7 +23,8 @@ export function LossLimitsScreen() {
   const limits = me.limits;
   const [daily, setDaily] = useState(limits.dailyLossLimitPct === null ? '' : String(limits.dailyLossLimitPct));
   const [weekly, setWeekly] = useState(limits.weeklyLossLimitPct === null ? '' : String(limits.weeklyLossLimitPct));
-  const form = { daily: readLossLimit(daily), weekly: readLossLimit(weekly) };
+  const [monthly, setMonthly] = useState(limits.monthlyLossLimitPct === null ? '' : String(limits.monthlyLossLimitPct));
+  const form = { daily: readLossLimit(daily), weekly: readLossLimit(weekly), monthly: readLossLimit(monthly) };
   const patch = lossLimitsPatch(limits, form);
   const subs = useApi('subscriptions', api.getSubscriptions);
   const strategies = useApi('strategies', api.getStrategies);
@@ -33,15 +35,8 @@ export function LossLimitsScreen() {
   });
   const level = suggestionLevel(running);
   const suggested = SUGGESTED_LOSS_LIMITS[level];
-  const why = subs.data?.length ? `the numbers for ${LEVEL_NAMES[level]}, the riskiest level you run` : `${LEVEL_NAMES[level]}'s numbers, as you run no strategy yet`;
-  const problem =
-    form.daily === undefined || form.weekly === undefined
-      ? `Type a number from ${ACCOUNT_LOSS_RANGE.min}% to ${ACCOUNT_LOSS_RANGE.max}%, or leave it empty for off.`
-      : form.daily !== null && form.weekly !== null && form.weekly < form.daily
-        ? "The weekly limit can't be smaller than the daily one: a day's fall counts toward the week."
-        : patch
-          ? null
-          : 'Nothing changed yet.';
+  const why = subs.data?.length ? `the riskiest level you run (${LEVEL_NAMES[level]})` : `the ${LEVEL_NAMES[level]} level`;
+  const problem = lossLimitsProblem(form) ?? (patch ? null : 'Nothing changed yet.');
   const byLossLimit = me.pause.paused && me.pause.reason !== 'user';
   const [saved, flash] = useSavedFlash();
 
@@ -74,45 +69,45 @@ export function LossLimitsScreen() {
     >
       <Section n="01" title="Loss limits" hint={<Hint id="lossLimits" />} meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
-          <Text style={text.body}>
-            {`Type how far your account may fall before Osprey stops all automatic trading, or tap one of our picks. Empty means no limit. We suggest ${suggested.daily}% a day and ${suggested.weekly}% a week: ${why}.`}
-          </Text>
-          <View style={styles.gap16}>
-            <NumberSetting
-              label="Daily loss limit"
-              unit="%"
-              options={lossLimitPicks(suggested.daily)}
-              recommended={suggested.daily}
-              range={ACCOUNT_LOSS_RANGE}
-              value={daily}
-              onChange={setDaily}
-              offLabel="Off"
-              help="Counted from your account's value at the start of the day (UTC)."
-            />
-          </View>
-          <View style={styles.gap16}>
-            <NumberSetting
-              label="Weekly loss limit"
-              unit="%"
-              options={lossLimitPicks(suggested.weekly)}
-              recommended={suggested.weekly}
-              range={ACCOUNT_LOSS_RANGE}
-              value={weekly}
-              onChange={setWeekly}
-              offLabel="Off"
-              help="Counted from its value at the start of the week (Monday, UTC)."
-            />
-          </View>
+          <Text style={text.body}>Pause automatic trading if your account falls this much.</Text>
+          {(
+            [
+              ['Daily', daily, setDaily, suggested.daily],
+              ['Weekly', weekly, setWeekly, suggested.weekly],
+              ['Monthly', monthly, setMonthly, suggested.monthly],
+            ] as const
+          ).map(([label, value, onChange, pick]) => (
+            <View key={label} style={styles.gap16}>
+              <NumberSetting
+                label={label}
+                unit="%"
+                options={lossLimitPicks(pick)}
+                recommended={pick}
+                range={ACCOUNT_LOSS_RANGE}
+                value={value}
+                onChange={onChange}
+                offLabel="Off"
+              />
+            </View>
+          ))}
         </Card>
       </Section>
 
       <Section n="02" title="When one is hit">
         <Card padded>
-          <Text style={text.body}>
-            Osprey pauses everything automatic: strategies, rules and recurring buys. It doesn&apos;t sell anything: you still hold your coins, and they keep rising and falling with prices. You get
-            an inbox message, and trading stays paused until you resume it yourself, here or in Account. Cash you add or take out
-            doesn&apos;t count as a loss.
-          </Text>
+          <Text style={text.body}>Trading pauses. Nothing is sold. You turn it back on.</Text>
+          <Details label="More" style={styles.gap8}>
+            <Lines
+              items={[
+                'Strategies, rules and recurring buys stop.',
+                'You keep your coins, and they still move with prices.',
+                'Your inbox tells you.',
+                'Adding or taking out cash doesn’t count as a loss.',
+                'A day starts at midnight UTC, a week on Monday, a month on the 1st.',
+                `Our picks are for ${why}.`,
+              ]}
+            />
+          </Details>
         </Card>
       </Section>
 

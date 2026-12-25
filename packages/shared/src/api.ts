@@ -33,10 +33,11 @@ export type Limits = {
   slippagePct: number;
   dailyLossLimitPct: number | null;
   weeklyLossLimitPct: number | null;
+  monthlyLossLimitPct: number | null;
 };
 export type PauseState = {
   paused: boolean;
-  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | null;
+  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null;
   since: Iso | null;
 };
 
@@ -151,6 +152,10 @@ export type ModelAccount = {
   updatedAt: Iso;
   series: HistoryPoint[];
 };
+/** Auto top-up: this much free cash goes into a strategy every week (Monday) or month (the 1st). */
+export type AutoTopUp = { usd: Usd; every: 'week' | 'month'; nextAt: Iso };
+export type AutoTopUpChange = { usd: Usd; every: 'week' | 'month' } | null;
+
 export type Subscription = {
   id: string;
   strategy: string;
@@ -172,6 +177,8 @@ export type Subscription = {
   feeBudgetUsd: Usd;
   /** While the budget is used up and this week's buy is made: when it may buy again. */
   nextBuyAt: Iso | null;
+  /** null: off. */
+  autoTopUp: AutoTopUp | null;
   sleeve: Sleeve;
 };
 
@@ -561,6 +568,8 @@ export type StockSubscription = {
   lastRebalanceWhy: string | null;
   waitingRebalanceId: string | null;
   nextCheckAt: Iso | null;
+  /** null: off. */
+  autoTopUp: AutoTopUp | null;
 };
 /** POST /stocks/subscriptions. settings and testId are for Your own stock mix only (a finished test of the same
  * settings). lossLimitPct: 5 to 95; the mix's own by default. */
@@ -574,7 +583,8 @@ export type StockSubscriptionRequest = {
   realMoney?: boolean;
 };
 /** PATCH /stocks/subscriptions/{id}. Resuming starts the loss limit from the value then. */
-export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number };
+/** autoTopUp null turns it off. */
+export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number; allocationUsd?: Usd; autoTopUp?: AutoTopUpChange };
 /** One trade of a rebalance. Sells are by qty (usd is an estimate), buys by usd (qty null). status is its order's
  * (as StockOrder.status), or refused or skipped (never sent), or null (not sent yet). */
 export type StockLeg = { symbol: string; side: Side; usd: Usd; qty: number | null; status: string | null };
