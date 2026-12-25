@@ -186,7 +186,9 @@ is signed or booked. Run it for about a day:
 - **The inbox** says when a swap fails or gets stuck, the wallet is short, ETH for fees is low (once a day), a coin's
   price is under half the policy's, or crypto was turned off and why. These alerts are also copied to the inbox on the
   Stocks side, where a red dot on Crypto says when unread messages or trades to approve wait.
-- **Money in:** send USDC, ETH or the coins to the wallet on the Base network. Within about 5 minutes it shows as
+- **Money in:** Add money (Account, Your wallet on Base) pays by bank or card in Privy's window and delivers USDC;
+  the partner's fee shows before you pay. It needs card and bank switched on once in Privy's dashboard (Account
+  Funding). It brings no ETH for network fees: send a little yourself. Or send USDC, ETH or the coins to the wallet on the Base network. Within about 5 minutes it shows as
   "Received on Base" and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit
   and trailing stop leave them alone.
 - **Money out:** Send USDC out (Your wallet on Base) takes it from free cash; it shows as "Sent from Base". For WETH or

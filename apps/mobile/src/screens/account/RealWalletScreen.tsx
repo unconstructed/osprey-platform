@@ -9,6 +9,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
 import { useToast } from '../../components/Toast';
 import { Button, Card, ConfirmSheet, ErrorBox, Loading, Meta, RealMoneyBadge, Row, Section, TextField } from '../../components/ui';
+import { addMoneyBlocked, addMoneyErrorMessage } from '../../lib/addMoney';
 import { shortAddress, type Hex } from '../../lib/chain';
 import { formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
@@ -20,7 +21,8 @@ import { useWallet } from '../../wallet/WalletProvider';
 import { Link } from './WalletScreen';
 
 // REAL MONEY > Account > Your wallet on Base (the owner only): the wallet Osprey's books follow, its balances as the
-// server last read them (every 5 minutes), whether they match the books, ETH for network fees, Send USDC out (signed by
+// server last read them (every 5 minutes), whether they match the books, ETH for network fees, Add money by bank or card
+// (Privy's own window, lib/addMoney.ts guards it), Send USDC out (signed by
 // you in Privy's own window, lib/realSend.ts guards it) and Export key (Privy's own window: the way out if Osprey
 // breaks). Osprey's key can't send money; only you can, here.
 
@@ -54,7 +56,7 @@ export function RealWalletScreen() {
         </Card>
       ) : (
         <>
-          <AddressSection address={c.wallet.address} loggedIn={wallet.status === 'in' ? wallet.address : null} />
+          <AddMoneySection address={c.wallet.address} wallet={wallet.status === 'in' ? wallet : null} />
           <BalancesSection crypto={c} />
           {wallet.status === 'in' ? (
             <>
@@ -78,9 +80,24 @@ export function RealWalletScreen() {
   );
 }
 
-function AddressSection({ address, loggedIn }: { address: string; loggedIn: string | null }) {
+function AddMoneySection({ address, wallet }: { address: string; wallet: LoggedIn | null }) {
   const toast = useToast();
-  const differs = !!loggedIn && loggedIn.toLowerCase() !== address.toLowerCase();
+  const [paying, setPaying] = useState(false);
+  const [paid, setPaid] = useState(false);
+  const blocked = wallet ? addMoneyBlocked(wallet.address, address) : null;
+  async function pay() {
+    if (!wallet || blocked) return;
+    setPaying(true);
+    try {
+      await wallet.addMoney();
+      setPaid(true);
+    } catch (e) {
+      const message = addMoneyErrorMessage(e);
+      if (message) toast.show(message, 'error');
+    } finally {
+      setPaying(false);
+    }
+  }
   async function copy() {
     try {
       await Clipboard.setStringAsync(address);
@@ -91,15 +108,26 @@ function AddressSection({ address, loggedIn }: { address: string; loggedIn: stri
     }
   }
   return (
-    <Section n="01" title="Your address" meta={<Meta>Base</Meta>}>
-      <Card padded>
-        <Text selectable style={styles.address}>
+    <Section n="01" title="Add money" meta={<RealMoneyBadge />}>
+      {wallet ? (
+        <Card padded>
+          <Text style={text.heading}>From your bank or card</Text>
+          <Text style={[text.body, styles.gap8]}>
+            Pay in dollars and get USDC, the cash you buy coins with. The payment company checks who you are the first time, and shows its fee before you pay.
+          </Text>
+          {blocked ? <Notice tone="error" body={blocked} style={styles.gap8} /> : null}
+          {paid ? <Notice tone="info" live body="Payment sent. Your USDC shows here within about 5 minutes of arriving. A bank payment can take a few days." style={styles.gap8} /> : null}
+          <Button label="Add money" variant="primary" loading={paying} onPress={() => void pay()} disabledReason={blocked} style={styles.gap16} />
+        </Card>
+      ) : null}
+      <Card padded style={wallet ? styles.gap16 : undefined}>
+        <Text style={text.heading}>Or send crypto you already have</Text>
+        <Text selectable style={[styles.address, styles.gap8]}>
           {address}
         </Text>
         <Text style={[text.fine, styles.gap8]}>
-          To add money, send USDC (or a little ETH for network fees) to this address on Base. Only send on Base.
+          Send USDC, or a little ETH for network fees, to this address. Only send on Base.
         </Text>
-        {differs ? <Notice tone="error" body="This isn't the wallet you're logged in with. Nothing can be sent from here." style={styles.gap8} /> : null}
         <Button label="Copy address" variant="secondary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
         <Link label="See it on BaseScan" url={addressUrl(address)} />
       </Card>

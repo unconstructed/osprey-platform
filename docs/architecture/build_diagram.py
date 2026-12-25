@@ -75,7 +75,7 @@ OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
     ('0x Swap API', "the best swap route: the owner's real swaps; customers later", PARTLY, 'box'),
-    ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
+    ('Stripe, MoonPay, Coinbase', "bank and card to USDC in Privy's window (owner); cash out later", PARTLY, 'box'),
     ('Expo push', 'notifications to Apple and Google', PLANNED, 'box'),
 ])
 CHAIN = ('6', 'BLOCKCHAIN', '', [
@@ -409,7 +409,7 @@ GROUPS = [
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
-        I('ext_moonpay', 'MoonPay', 'the same, as a second partner', PLANNED),
+        I('ext_moonpay', 'Stripe and MoonPay', "bank or card to USDC, in Privy's window; owner only", PARTLY),
     ]),
     G('messages', 'cash', 'Messages', '', (36.75, 27.0, 10.0, 1.35), 1, [
         I('ext_push', 'Expo push', 'delivers notifications through Apple and Google', PLANNED),

@@ -63,7 +63,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 | **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules, the scheduler, a pretend permission, a pretend bank, the inbox, the broker plug with its Alpaca adapter for stocks, your stock level and access: the quiz, the three tiers, God mode, and the stock mixes: runs, their books, rebalances and Test it first, and stock rules: each with its own money (or none, for a rule that only sells your shares), made after Test it first, paused or deleted, and its trades raised from engine-stocks' decisions, approved or auto-traded, and the real-money switch for stocks with its caps (the owner's, and each invited customer's, with their own lower caps and their own live Alpaca connection), and for the owner's real-money crypto the swap worker: one thread, one in the whole system by a Postgres advisory lock, that signs and follows the owner's swaps one at a time, and every 5 minutes reconciles the wallet with the books and every hour checks Osprey's key and policy) and seven Nautilus engines: five crypto stand-ins (one per risk level) and one for Your own mix, each also deciding for every customer on their own settings, and engine-stocks for the five Osprey stock mixes, Your own stock mix and each stock rule (live decisions once a session, on daily closes; Test it first in a backtest, for mixes and stock rules). The swap worker is the chain watcher for the owner's own swaps. Planned: the chain watcher for customers, push, real ramps |
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own), now with the stock mixes' tables: stock_subscriptions (stock rules too), stock_mix_orders, stock_rebalances, stock_tests (rules' tests too), stock_recurring_buys, auto_top_ups (free cash moved into a strategy on a schedule, crypto too), and real money: real_money_switches, real_money_recurring, real_money_caps (a customer's own lower caps), live_broker_connections (an invited customer's live Alpaca token, encrypted), and for crypto (built, not set up yet) real_wallets,
 real_swaps, real_sign_log. A copy every night on the box (`deploy/devbox/backup.sh`; to S3 only when the owner sets a bucket). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
-| **5. Outside services** | Privy, Coinbase prices, Alpaca (stocks), the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens; for the owner's real-money crypto, the API reads the owner's wallet, Osprey's key on it and Osprey's policy from Privy's server API, api.privy.io, when crypto is turned on), Coinbase (the list of USD coins Demo trades, their prices and candles for the API and the engines, and each coin's price history for the app's charts), Alpaca (Osprey's paper account for Demo stocks and their stock mixes; the owner's own live account for real-money stocks, at api.alpaca.markets, with the owner's live key; invited customers' own live accounts, with the token from Alpaca's sign-in (env=live); with Osprey's key, stock prices and bars from the free IEX feed, daily bars from the SIP feed (free when over 15 minutes old; IEX if refused) the API reads for engine-stocks, the market's hours and the list of stocks), the free public RPC, the Cloudflare tunnel; for the owner's real-money crypto (built, not set up yet): 0x quotes (`api.0x.org`), Base mainnet through a free-tier RPC provider, and Privy sending swaps signed by Osprey's key |
+| **5. Outside services** | Privy, Coinbase prices, Alpaca (stocks), the RPC provider, 0x, Stripe and MoonPay through Privy (bank and card), Coinbase Onramp, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens; for the owner's real-money crypto, the API reads the owner's wallet, Osprey's key on it and Osprey's policy from Privy's server API, api.privy.io, when crypto is turned on), Coinbase (the list of USD coins Demo trades, their prices and candles for the API and the engines, and each coin's price history for the app's charts), Alpaca (Osprey's paper account for Demo stocks and their stock mixes; the owner's own live account for real-money stocks, at api.alpaca.markets, with the owner's live key; invited customers' own live accounts, with the token from Alpaca's sign-in (env=live); with Osprey's key, stock prices and bars from the free IEX feed, daily bars from the SIP feed (free when over 15 minutes old; IEX if refused) the API reads for engine-stocks, the market's hours and the list of stocks), the free public RPC, the Cloudflare tunnel; for the owner's real-money crypto (built, not set up yet): 0x quotes (`api.0x.org`), Base mainnet through a free-tier RPC provider, and Privy sending swaps signed by Osprey's key |
 | **6. Blockchain** | Base | The Base Sepolia test wallet is out of the app. Base mainnet (chain 8453) only for the owner's real-money crypto: built, not set up yet |
 
 ## The detailed drawing
@@ -841,6 +841,26 @@ sequenceDiagram
   A->>API: withdraw
   API->>DB: free cash taken out at once, and the transfer completes 20 seconds later
   Note over A,DB: Add cash with a card (pretend) is instant. Real cash in and out comes later, below.
+```
+
+#### Add money by bank or card (built for the owner's wallet, web only)
+
+Account, Your wallet on Base, Add money. Osprey's server takes no part until the USDC is on Base.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Owner
+  participant A as Osprey web app
+  participant P as Privy's window and its payment partner (Stripe or MoonPay)
+  participant B as Base
+  participant API as App API
+  U->>A: Add money
+  A->>P: USDC on Base, to the wallet the books follow
+  U->>P: ID check the first time, then pay by bank or card (fee shown first)
+  P->>B: send USDC to the wallet
+  API->>B: read the wallet (every 5 minutes)
+  API->>API: book it as "Received on Base", into free cash
 ```
 
 #### Cash in and cash out (planned)

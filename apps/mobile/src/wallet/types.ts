@@ -18,6 +18,9 @@ export type Wallet =
       getAccessToken: () => Promise<string | null>;
       /** Sends USDC on Base mainnet, in Privy's own window (lib/realSend.ts guards it). */
       sendRealUsdc: (to: `0x${string}`, units: bigint) => Promise<`0x${string}`>;
+      /** Privy's own window to pay by bank or card for USDC on Base, into this wallet (lib/addMoney.ts). Done once the
+       * payment is made; the USDC can land later. */
+      addMoney: () => Promise<void>;
       /** Privy's own window to copy the wallet's key. Osprey never sees it. */
       exportKey: () => Promise<void>;
       /** Adds Osprey's key to the wallet with Osprey's policy (Privy asks the person to allow it), or removes it. */

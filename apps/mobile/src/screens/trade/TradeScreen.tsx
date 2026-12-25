@@ -134,7 +134,7 @@ function CryptoTrade() {
       {paper ? null : (
       <Section n="04" title="Cash" meta={<Meta>USDC on Base</Meta>}>
         <Card style={styles.clip}>
-          <Row first label="Add cash" detail="Send USDC on Base to your wallet's address" onPress={() => nav.push({ name: 'realWallet' })} />
+          <Row first label="Add cash" detail="From your bank or card, or send USDC on Base" onPress={() => nav.push({ name: 'realWallet' })} />
           <Row label="Send USDC out" detail="From your wallet, signed by you in Privy" onPress={() => nav.push({ name: 'realWallet' })} />
         </Card>
       </Section>

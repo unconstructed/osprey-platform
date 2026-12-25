@@ -324,7 +324,8 @@ check). Then, in this order:
 8. **Fund the wallet on Base mainnet.** Its address is the owner's Privy wallet's (the same as the test wallet's);
    after step 9 the app shows it under Account, Your wallet on Base. Start with about **20 USD of USDC** and **5 USD
    of ETH** (for network fees). From Coinbase, withdraw on the **Base** network, never Ethereum. Later keep the wallet
-   near the caps, not more (the runbook says why).
+   near the caps, not more (the runbook says why). For Add money by bank or card, switch on card and bank in Privy's
+   dashboard, Account Funding.
 9. **Turn it on, in the dry run.** Open http://localhost:8000 (the port forward), log in, switch the top to **Real**,
    then Account, **Real money (crypto)**: turn it on and type REAL MONEY. Privy's window asks to allow Osprey's key on
    the wallet: allow it. If anything isn't ready, the card says what and stays off. Run the check (step 7) again: now
