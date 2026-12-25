@@ -14,7 +14,8 @@ section 15) and Stocks (Alpaca); everyone else has Stocks. The **paper account**
 
 - It is a user of its own, `paper:<did>`, chosen by the header `X-Osprey-Book: paper` with that person's Privy token (no
   login: 403). It has its own cash, strategies, rules, limits, pause, permission, approvals, Activity, inbox and tax file.
-- Crypto works at once: 10,000 USD of paper cash, every coin, the 0.3% placeholder fee. Reset gives 10,000 USD again.
+- Crypto works at once: 10,000 USD of paper cash, every coin, the 0.3% placeholder fee. Add cash
+  (`POST /account/cash`) puts in more at once, counted as money put in, never as a gain; Reset gives 10,000 USD again.
 - Stocks need the person's own Alpaca **paper** account (403 `paper_account_needed` until it is connected), never
   Osprey's. Their stock level is copied once, at opening; after that each side keeps its own.
 - Real money can't be reached from it, and its numbers never show on the real side.
@@ -562,6 +563,7 @@ the last item you have):
 | `GET /prices` | | `{ quotes: Partial<Record<TradeCoin, Quote>>, updatedAt, stale }` |
 | `GET /prices/{coin}/history?range=1d\|1w\|1m\|1y` | | `PriceHistory`: closing prices, oldest first, the live price last (Coinbase's 5-minute, hourly, 6-hourly or daily candles; kept 1 minute, 10 minutes, 30 minutes or 6 hours; when Coinbase fails, what was kept, else 503 `history_unavailable`) |
 | `GET /account` · `POST /account/reset` | | `Account` |
+| `POST /account/cash` (paper accounts) | `{usd}` | `Account`; the cash is there at once |
 | `GET /account/history?range=1d\|1w\|1m\|all` | | `{ t: number, v: Usd }[]` |
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |

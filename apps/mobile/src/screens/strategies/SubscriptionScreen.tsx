@@ -18,6 +18,7 @@ import { RowsSkeleton } from '../home/skeletons';
 import { changedSettings, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { SubscriptionMoney } from './MoneyCard';
 import { FeeBudgetTile, FillRows, LossLimitTile, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { ValueSkeleton } from './skeletons';
 
@@ -257,8 +258,8 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
   const preview = mixPreview(s, settings, levels.data?.find((l) => l.id === fit.level));
   const custom = isCustom(s, settings);
   return (
-    <>
-      <StrategyDoes strategy={s} values={settings} preview={preview} usd={sub.allocationUsd} style={shared.gap24} />
+    <TapToEdit>
+      <StrategyDoes strategy={s} values={settings} preview={preview} usd={sub.allocationUsd} fixed="money" style={shared.gap24} />
       <Section n="03" title="Settings">
         <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
           <LossLimitTile value={form.lossText} onChange={form.setLossText} options={form.lossOptions} suggested={budget} />
@@ -285,6 +286,6 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
           </Card>
         ) : null}
       </Section>
-    </>
+    </TapToEdit>
   );
 }

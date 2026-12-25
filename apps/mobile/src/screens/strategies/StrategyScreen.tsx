@@ -15,6 +15,7 @@ import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LOSS_LI
 import { SubscriptionMoney } from './MoneyCard';
 import { LevelTag, Lines, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
+import { TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
@@ -53,8 +54,9 @@ export function StrategyScreen({ slug }: { slug: string }) {
         {(s) => {
           const preview = mixPreview(s, read.values, levels.data?.find((l) => l.id === s.level));
           return (
-            <>
-              <StrategyDoes strategy={s} values={read.values} preview={preview} usd={usd} style={shared.gap16} />
+            <TapToEdit>
+              {/* With one running, these settings are for another one: yours are changed on its own page. */}
+              <StrategyDoes strategy={s} values={read.values} preview={preview} usd={usd} fixed={mine.length ? 'all' : undefined} style={shared.gap16} />
 
               {/* Its money comes first: how much to put in, or what's in the one you run. */}
               {!mine.length ? (
@@ -151,7 +153,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                   )}
                 </Card>
               </Section>
-            </>
+            </TapToEdit>
           );
         }}
       </Loaded>

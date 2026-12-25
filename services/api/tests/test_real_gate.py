@@ -208,6 +208,7 @@ def test_the_real_book_starts_at_zero_and_never_gets_pretend_cash(env: Env) -> N
     acc = ok(book.get("/api/account"))
     assert (acc["startUsd"], acc["totalValueUsd"], acc["free"]["cash"], acc["pnlUsd"]) == (0, 0, 0, 0)
     assert error(book.post("/api/account/reset")) == (403, "not_on_real_money")
+    assert error(book.post("/api/account/cash", json={"usd": 50})) == (403, "not_on_real_money")
     with env.session() as s:
         s.get(User, REAL_KEY).daily_loss_limit_pct = 10.0  # type: ignore[union-attr]
         s.commit()

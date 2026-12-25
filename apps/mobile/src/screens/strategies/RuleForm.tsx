@@ -14,6 +14,7 @@ import { usePrices } from '../../state/prices';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import {
+  canSay,
   defaultRuleName,
   listText,
   paramHelp,
@@ -22,15 +23,17 @@ import {
   paramTexts,
   parseNumber,
   permissionNeed,
+  PICKED,
   readRule,
   ruleSummary,
   ruleTiles,
+  tappable,
   type RuleParams,
   type TemplateParam,
 } from './logic';
 import { MODE_NAMES, ModeChoice, permissionText, PriceSetting, shared, type Mode } from './parts';
 import { EXAMPLE_USD, rulePicture } from './picture';
-import { NumberTile, SheetRow, SheetTile, Tiles } from './tiles';
+import { NumberTile, SheetRow, SheetTile, TapToEdit, Tiles } from './tiles';
 import { RulePicture, WhatItDoes } from './WhatItDoes';
 
 export type RuleValues = { coins: TradeCoin[]; params: RuleParams; mode: Mode; name: string };
@@ -145,7 +148,7 @@ export function RuleForm({
     if (p.unit === 'usd') {
       const { usd } = checkAmount(usdText, { min: p.min, max: p.max });
       return (
-        <SheetTile key={p.key} label={p.label} help={help} value={usd !== null ? formatOption(usd, 'usd') : usdText || 'Not set'} bad={usd === null}>
+        <SheetTile key={p.key} id={p.key} label={p.label} help={help} value={usd !== null ? formatOption(usd, 'usd') : usdText || 'Not set'} bad={usd === null}>
           <AmountField
             label={p.label}
             hideLabel
@@ -165,7 +168,7 @@ export function RuleForm({
     if (p.unit === 'price') {
       const price = parseNumber(value, paramRange(p));
       return (
-        <SheetTile key={p.key} label={p.label} help={help} value={price !== null ? formatOption(price, 'price') : value || 'Not set'} bad={price === null}>
+        <SheetTile key={p.key} id={p.key} label={p.label} help={help} value={price !== null ? formatOption(price, 'price') : value || 'Not set'} bad={price === null}>
           <PriceSetting
             label={p.label}
             symbol={picked[0]}
@@ -182,6 +185,7 @@ export function RuleForm({
     return (
       <NumberTile
         key={p.key}
+        id={p.key}
         label={p.label}
         help={help}
         unit={p.unit}
@@ -203,7 +207,7 @@ export function RuleForm({
   const modeAt = n + (exits.length ? 2 : 1);
   const does = (
     <WhatItDoes
-      summary={read.problem ? template.summary : ruleSummary(template.template, params, picked)}
+      summary={canSay(template, params) ? ruleSummary(template.template, params, picked, tappable) : template.summary}
       detail={[template.buys && free !== undefined ? `Uses your free cash, ${formatUsd(free)} now.` : null, detail].filter(Boolean).join(' ')}
       picture={picture ? <RulePicture picture={picture} /> : undefined}
       style={styles.does}
@@ -214,6 +218,7 @@ export function RuleForm({
       <Section n={num(n)} title={template.buys ? 'Buy' : 'Sell'}>
         <Tiles>
           <SheetTile
+            id={PICKED}
             label={template.oneCoin ? 'Coin' : 'Coins'}
             value={!picked.length ? 'None yet' : picked.length <= 3 ? picked.join(', ') : `${picked.length} coins`}
             bad={!picked.length || gone.length > 0}
@@ -263,7 +268,7 @@ export function RuleForm({
     </>
   );
 
-  return children({ does, fields, values, problem, submit: () => onSubmit(values), reset, next: modeAt + 1 });
+  return <TapToEdit>{children({ does, fields, values, problem, submit: () => onSubmit(values), reset, next: modeAt + 1 })}</TapToEdit>;
 }
 
 const styles = StyleSheet.create({

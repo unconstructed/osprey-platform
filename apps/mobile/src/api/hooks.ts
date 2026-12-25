@@ -46,6 +46,7 @@ export type ApiKey =
   | 'stockRuleTest'
   | 'broker'
   | 'realMoney'
+  | 'transfers'
   | 'realCrypto';
 export type CacheKey = ApiKey | `${ApiKey}:${string}`;
 

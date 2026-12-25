@@ -5,6 +5,7 @@ import type {
   Approval,
   ApprovalResult,
   AutoTopUpChange,
+  Bank,
   BrokerStatus,
   Coins,
   Health,
@@ -296,6 +297,10 @@ export const getPrices = () => request<Prices>('GET', '/prices');
 export const getCoins = () => request<Coins>('GET', '/coins');
 /** Starts the paper account again: 10,000 USD of paper cash, nothing held or running. */
 export const resetAccount = () => request<Account>('POST', '/account/reset');
+/** Money added to the paper account: the week's and month's change leaves it out. Real money has none here. */
+export const getTransfers = () => request<Bank>('GET', '/bank').then((b) => b.transfers);
+/** More paper cash, there at once. */
+export const addPaperCash = (usd: number) => request<Account>('POST', '/account/cash', { usd });
 export const getAccount = () => request<Account>('GET', '/account');
 export const getAccountHistory = (range: HistoryRange) => request<HistoryPoint[]>('GET', `/account/history${q({ range })}`);
 /** A coin's closing prices over a day, week, month or year (Coinbase's, kept by the server a while). */

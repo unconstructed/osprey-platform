@@ -1,4 +1,5 @@
-"""The pretend bank (spec section 10). No real money moves; real ones come later through Coinbase or MoonPay."""
+"""The pretend bank (spec section 10), and cash added to a paper account. No real money moves; real ones come later
+through Coinbase or MoonPay."""
 
 from datetime import datetime, timedelta
 from typing import Any
@@ -19,8 +20,9 @@ def money(cents: int) -> str:
 
 def bank_json(session: Session, user_key: str) -> dict[str, Any]:
     link = session.get(BankLink, user_key)
+    # All of them: the app adds them up to leave added cash out of the week's and month's change.
     transfers = session.scalars(select(Transfer).where(Transfer.user_key == user_key)
-                                .order_by(Transfer.created_at.desc()).limit(50))
+                                .order_by(Transfer.created_at.desc()))
     return {"linked": None if link is None else {"name": link.name, "last4": link.last4,
                                                  "linkedAt": iso(link.linked_at)},
             "transfers": [t.to_json() for t in transfers]}
@@ -51,17 +53,19 @@ def _check_amount(cents: int) -> None:
 
 
 def transfer(session: Session, user: User, kind: str, cents: int, now: datetime) -> Transfer:
-    """kind: deposit (pending ACH), withdrawal (cash taken out now, pending ACH) or card (instant). Commits."""
+    """kind: deposit (pending ACH), withdrawal (cash taken out now, pending ACH), card (instant) or paper (instant: Add
+    cash on a paper account, no bank). Commits."""
     _check_amount(cents)
     link_row = session.get(BankLink, user.key)
-    if kind != "card" and link_row is None:
+    instant = kind in ("card", "paper")
+    if not instant and link_row is None:
         raise bad_request("no_bank", "Link a pretend bank first.")
     acc = accounts.current_account(session, user.key, now)
     with accounts.account_lock(acc.id):
         free = accounts.free_pool(session, acc.id)
         if kind == "withdrawal" and cents > free.cash_cents:
             raise bad_request("not_enough_cash", f"You have {money(free.cash_cents)} of free cash to cash out.")
-        wait = timedelta(seconds=0 if kind == "card" else get_settings().pretend_ach_seconds)
+        wait = timedelta(seconds=0 if instant else get_settings().pretend_ach_seconds)
         t = Transfer(user_key=user.key, account_id=acc.id, kind=kind, usd_cents=cents, status="pending",
                      created_at=now, completes_at=now + wait)
         session.add(t)
@@ -74,7 +78,7 @@ def transfer(session: Session, user: User, kind: str, cents: int, now: datetime)
                              detail=f"To {link_row.name} ••{link_row.last4} (pretend). Taken from your free cash "
                                     "at once; the pretend transfer takes about "
                                     f"{get_settings().pretend_ach_seconds} seconds.")
-        elif kind == "card":
+        elif instant:
             _complete(session, t, now)
         session.commit()
     return t
@@ -93,9 +97,9 @@ def _complete(session: Session, t: Transfer, now: datetime) -> None:
     t.account_id = acc.id  # counted as cash in where it landed (P&L and loss limits)
     accounts.free_pool(session, acc.id).cash_cents += t.usd_cents
     how = "with a card (pretend)" if t.kind == "card" else f"from {bank}"
+    detail = "Paper cash." if t.kind == "paper" else f"Added {how}. Pretend money only."
     ledger.add_entry(session, user_key=t.user_key, account_id=acc.id, kind="cash_in", now=now,
-                     title=f"Added {money(t.usd_cents)}", detail=f"Added {how}. Pretend money only.",
-                     amount_cents=t.usd_cents, ref_id=t.id)
+                     title=f"Added {money(t.usd_cents)}", detail=detail, amount_cents=t.usd_cents, ref_id=t.id)
     if t.kind == "deposit":
         ledger.add_inbox(session, user_key=t.user_key, kind="transfer_done", now=now,
                          title=f"Your {money(t.usd_cents)} deposit arrived", body=f"From {bank}. Pretend money only.")

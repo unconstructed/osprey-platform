@@ -49,8 +49,6 @@ const ORBITS = [
 /** Approvals shown on Home; the rest are one tap away. */
 const HOME_APPROVALS = 3;
 
-const NO_TRANSFERS: never[] = [];
-
 function planetsFor(holdings: Holding[], tints: Partial<Record<Coin, string>>): Planet[] {
   return withShares(holdings)
     .slice(0, ORBITS.length)
@@ -83,8 +81,7 @@ function CryptoHome() {
 
   const [range, setRange] = useState<RangeKey>('1D');
   const account = useAccount();
-  // Money comes and goes on Base, outside Osprey: no transfers to leave out of the change.
-  const history = useValueHistory(range, account.data, NO_TRANSFERS);
+  const history = useValueHistory(range, account.data, paper);
   const approvals = usePendingApprovals();
   const actions = useApprovalActions(approvals.data, me.accountId);
   const permission = useApi('permission', api.getPermission);

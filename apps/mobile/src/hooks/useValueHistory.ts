@@ -82,14 +82,29 @@ export function periodOf(
   return { values, changeUsd, changePct: base > 0 ? (changeUsd / base) * 100 : 0, when: RANGE_WHEN[range] };
 }
 
-/** `transfers`: money added or taken out, for the week and month changes. */
+const NO_TRANSFERS: readonly Transfer[] = [];
+
+/**
+ * `paper`: added paper cash is left out of the week and month changes. Real money comes and goes on Base, outside
+ * Osprey: nothing to leave out.
+ */
 export function useValueHistory(
   range: RangeKey,
   account: Account | undefined,
-  transfers: readonly Transfer[] | undefined,
+  paper: boolean,
 ): { period: Period | null; error: ApiError | undefined; refreshing: boolean; refresh: () => Promise<void> } {
   const param = PARAM[range];
   const q = useApi(`history:${param}`, () => api.getAccountHistory(param), { pollMs: HISTORY_POLL_MS });
-  const period = q.data && account ? periodOf(range, q.data, account, transfers) : null;
-  return { period, error: q.data ? undefined : q.error, refreshing: q.refreshing, refresh: q.refresh };
+  const added = useApi(paper ? 'transfers' : null, api.getTransfers);
+  const period = q.data && account ? periodOf(range, q.data, account, paper ? added.data : NO_TRANSFERS) : null;
+  // With the history and the account's value here, only the transfers can still hold a period back.
+  const waitsOnAdded = !!q.data && !period && !!account && account.totalValueUsd !== null;
+  return {
+    period,
+    error: q.data ? (waitsOnAdded ? added.error : undefined) : q.error,
+    refreshing: q.refreshing || added.refreshing,
+    refresh: async () => {
+      await Promise.all([q.refresh(), added.refresh()]);
+    },
+  };
 }

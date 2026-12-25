@@ -702,7 +702,7 @@ class Transfer(Base):
     id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
     user_key: Mapped[str] = mapped_column(String(200), index=True)
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
-    kind: Mapped[str] = mapped_column(String(10))  # deposit | withdrawal | card
+    kind: Mapped[str] = mapped_column(String(10))  # deposit | withdrawal | card | paper
     usd_cents: Mapped[int] = mapped_column(Cents)
     status: Mapped[str] = mapped_column(String(10))  # pending | completed
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
