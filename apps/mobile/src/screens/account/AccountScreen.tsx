@@ -114,12 +114,12 @@ export function AccountScreen() {
     const pausing = sheet === 'pause';
     if (sheet === 'reset') await run(api.resetAccount, { success: 'Your paper account starts again with $10,000.' });
     else {
-      // A side that didn't answer is asked too: if it still can't be reached, the toast says so, never "Everything is paused".
-      const change = sides.filter((x) => x.pause?.paused !== pausing);
       await run(
         async () => {
-          // Each book on its own: if one fails, the other still changes, and the card shows which.
-          const done = await Promise.allSettled(change.map((x) => api.inBook(x.book, pausing ? api.pauseEverything : api.resumeTrading)));
+          // Every side is asked, whatever it shows: one that a loss limit paused still has its waiting trades and its
+          // permission until you pause it yourself, and one that didn't answer may now. The server skips what is
+          // already done. Each on its own: if one fails, the other still changes, and the card shows which.
+          const done = await Promise.allSettled(sides.map((x) => api.inBook(x.book, pausing ? api.pauseEverything : api.resumeTrading)));
           const failed = done.find((d) => d.status === 'rejected');
           if (failed) throw failed.reason;
         },
