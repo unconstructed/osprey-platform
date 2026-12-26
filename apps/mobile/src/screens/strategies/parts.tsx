@@ -10,9 +10,10 @@ import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
 import { color, duration, ease, font, radius, shadow, text } from '../../theme';
-import { DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, LEVEL_NAMES, LEVEL_ORDER, levelRank, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, modelRecord, numberProblem, parseNumber, PRICE_PICKS, pricePick, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
+import { DEFAULT_FEE_BUDGET, FEE_BUDGET_HELP, FEE_BUDGET_PICKS, FEE_BUDGET_RANGE, LEVEL_NAMES, LEVEL_ORDER, levelRank, LOSS_LIMIT_HELP, LOSS_LIMIT_RANGE, modelRecord, numberProblem, parseNumber, PRICE_PICKS, pricePick, type Limits, type LimitTexts, type MixPreview, type NumberRange, type PermissionNeed } from './logic';
 import { OwnMixFields } from './OwnMixFields';
 import { partTint, ShareBar } from './ShareBar';
+import { lossLimitText, STOCK_LOSS_PICKS, STOCK_LOSS_RANGE } from './stockMixes';
 import { NumberTile, SheetRow, Tiles } from './tiles';
 
 // Pieces the Strategies tab's screens share.
@@ -53,6 +54,33 @@ export function LossLimitTile({ value, onChange, options, suggested }: { value: 
 /** A strategy's fee budget, as a box beside its settings. */
 export function FeeBudgetTile({ value, onChange }: { value: string; onChange: (t: string) => void }) {
   return <NumberTile label="Fee budget" help={FEE_BUDGET_HELP} unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={value} onChange={onChange} />;
+}
+
+/** Both boxes, for a strategy not started yet: on its page and on its start form. */
+export function LimitTiles({ limits, typed, onChange }: { limits: Limits; typed: LimitTexts; onChange: (next: LimitTexts) => void }) {
+  return (
+    <>
+      <LossLimitTile value={limits.lossText} onChange={(loss) => onChange({ ...typed, loss })} options={limits.options} suggested={limits.suggested} />
+      <FeeBudgetTile value={typed.fee} onChange={(fee) => onChange({ ...typed, fee })} />
+    </>
+  );
+}
+
+/** A stock mix's loss limit, as a box: on an Osprey mix's page and on the start form. */
+export function StockLossTile({ value, onChange, suggested }: { value: string; onChange: (t: string) => void; suggested: number }) {
+  return (
+    <NumberTile
+      label="Loss limit"
+      help={`${lossLimitText(parseNumber(value, STOCK_LOSS_RANGE) ?? suggested)} Its shares stay in your account and keep rising and falling with prices.`}
+      unit="%"
+      sign="−"
+      options={STOCK_LOSS_PICKS}
+      recommended={suggested}
+      range={STOCK_LOSS_RANGE}
+      value={value}
+      onChange={onChange}
+    />
+  );
 }
 
 /** One line on what the auto-trading permission lacks. */

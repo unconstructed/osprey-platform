@@ -3,6 +3,7 @@ import type { ActivityEntry, Fill, RiskLevel, RuleTemplate, TradeCoin } from '@o
 import riskLevels from '../../../../../../packages/shared/risk-levels.json';
 import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-templates.json';
 import {
+  DEFAULT_LIMITS,
   changedParams,
   changedSettings,
   coinExits,
@@ -37,6 +38,7 @@ import {
   paramTexts,
   parseNumber,
   permissionNeed,
+  readLimits,
   readRule,
   readSettings,
   pricePick,
@@ -99,6 +101,18 @@ describe('your own mix', () => {
     expect(levelFit(own, { btcPct: 0 }, undefined)).toEqual({ level: null, problem: 'Pick at least one coin for your mix.' });
     expect(levelFit(own, { btcPct: 25 }, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
     expect(levelFit({ ...own, own: false }, { btcPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
+  });
+  it('suggests its level’s loss limit and a 1% fee budget until you type your own', () => {
+    const fit = { level: 'steady' as const, lossOptions: [5, 10, 35] };
+    expect(readLimits(fit, DEFAULT_LIMITS)).toEqual({ options: [5, 10, 35], suggested: 35, lossText: '35', lossLimit: 35, feeBudget: 1, problem: null, over: null, changed: false });
+    expect(readLimits(fit, { loss: '35', fee: '1' }).changed).toBe(false); // typed, but the same
+    expect(readLimits(fit, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, over: null, changed: true });
+    expect(readLimits(fit, { loss: '50', fee: '2' })).toMatchObject({ feeBudget: 2, over: 'That loss limit is above the Steady level’s budget for falls, 35%.' });
+    expect(readLimits(fit, { loss: '', fee: '1' }).problem).toMatch(/^Loss limit: /);
+    expect(readLimits(fit, { loss: null, fee: '50' }).problem).toMatch(/^Fee budget: /);
+    // A typed limit stays when the mix's level is unknown; without one there is nothing to suggest yet.
+    expect(readLimits({ level: null, problem: '' }, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, problem: null });
+    expect(readLimits({ level: null, problem: '' }, DEFAULT_LIMITS)).toMatchObject({ lossText: '', suggested: undefined, changed: false });
   });
   it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);

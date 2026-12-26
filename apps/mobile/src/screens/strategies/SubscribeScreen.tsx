@@ -17,8 +17,8 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
 import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixName, mixPreview, MONEY, numberProblem, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
-import { FeeBudgetTile, LossLimitTile, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { DEFAULT_LIMITS, defaultSettings, isCustom, LEVEL_NAMES, levelFit, mixName, mixPreview, MONEY, permissionNeed, readLimits, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins, type LimitTexts } from './logic';
+import { LimitTiles, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { FormSkeleton } from './skeletons';
@@ -27,13 +27,13 @@ const ENGINE_POLL_MS = 4000; // how often the started screen looks for the engin
 const ENGINE_WAIT_MS = 90_000; // and for how long
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
 
-/** Subscribe to a strategy: its settings (`settings`, `amount` and `named`: what was set on its page), allocation, mode, loss limit; then the starting position. */
-export function SubscribeScreen({ slug, settings, amount, named }: { slug: string; settings?: Record<string, number>; amount?: string; named?: string }) {
+/** Subscribe to a strategy: its settings (`settings`, `amount`, `named` and `limits`: what was set on its page), allocation, mode, loss limit; then the starting position. */
+export function SubscribeScreen({ slug, settings, amount, named, limits }: { slug: string; settings?: Record<string, number>; amount?: string; named?: string; limits?: LimitTexts }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
   // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
   if (q.data && done) return <Started strategy={q.data} {...done} />;
-  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} initialName={named} onDone={setDone} stale={q.error} />;
+  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} initialName={named} initialLimits={limits} onDone={setDone} stale={q.error} />;
   return (
     <ScreenFrame title="Subscribe">
       <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
@@ -45,7 +45,7 @@ export function SubscribeScreen({ slug, settings, amount, named }: { slug: strin
 
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
-function SubscribeForm({ strategy: s, initial, typed, initialName, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; initialName?: string; onDone: (r: Done) => void; stale?: { message: string } }) {
+function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits = DEFAULT_LIMITS, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; initialName?: string; initialLimits?: LimitTexts; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me, paper } = useSession();
   const nav = useNav();
   const account = useAccount();
@@ -60,24 +60,20 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, onDone, stale
   const [named, setNamed] = useState(initialName ?? ''); // your own mix's name
   const name = mixName(named, s.name);
   const [mode, setMode] = useState<Mode>('approve');
-  const [lossTyped, setLossText] = useState<string | null>(null); // null: our recommendation, the level's budget
-  const [feeText, setFeeText] = useState(String(DEFAULT_FEE_BUDGET));
+  const [typedLimits, setTypedLimits] = useState(initialLimits);
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
   // The simple form: how much, then start, on our recommendations. "Change settings" shows the rest. Your own mix,
   // or settings already changed on the strategy's page, open with everything shown.
-  const [more, setMore] = useState(() => s.own || isCustom(s, { ...defaultSettings(s), ...initial }));
+  const [more, setMore] = useState(() => s.own || isCustom(s, { ...defaultSettings(s), ...initial }) || readLimits(levelFit(s, {}, undefined), initialLimits).changed);
   let section = 0;
   const n = () => String(++section).padStart(2, '0');
 
   // Your own mix's level, and so its loss limits, move with its settings.
   const fit = levelFit(s, settings, levels.data);
   const level = fit.level;
-  const lossOptions = fit.level ? fit.lossOptions : [];
-  const budget = lossOptions[lossOptions.length - 1];
-  const lossText = lossTyped ?? (budget !== undefined ? String(budget) : '');
-  const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
-  const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
+  const limits = readLimits(fit, typedLimits);
+  const { lossLimit, feeBudget } = limits;
   const free = account.data?.free.cash;
   const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
   const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
@@ -88,8 +84,7 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, onDone, stale
     s.halted ? 'On hold right now, so it can’t be started.'
     : problem ? problem
     : fit.level === null ? fit.problem
-    : lossLimit === null ? `Loss limit: ${(numberProblem(lossText, LOSS_LIMIT_RANGE, '%') ?? '').toLowerCase()}`
-    : feeBudget === null ? `Fee budget: ${(numberProblem(feeText, FEE_BUDGET_RANGE, '%') ?? '').toLowerCase()}`
+    : limits.problem ? limits.problem
     : free === undefined ? (account.error ? `Can't check your free cash: ${account.error.message}` : 'Checking your free cash…')
     : free < MIN_STRATEGY_USD ? `You need at least ${formatUsd(MIN_STRATEGY_USD)} of free cash. You have ${formatUsd(free)}.`
     : usd === null ? `Enter how much to put in: at least ${formatUsd(MIN_STRATEGY_USD)}.`
@@ -151,12 +146,9 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, onDone, stale
           <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
             {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
             <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
-              <LossLimitTile value={lossText} onChange={setLossText} options={lossOptions} suggested={budget} />
-              <FeeBudgetTile value={feeText} onChange={setFeeText} />
+              <LimitTiles limits={limits} typed={typedLimits} onChange={setTypedLimits} />
             </SettingFields>
-            {budget !== undefined && level && lossLimit !== null && lossLimit > budget ? (
-              <Text style={[text.body, shared.gap8, shared.ink]}>{`That loss limit is above the ${LEVEL_NAMES[level]} level’s budget for falls, ${budget}%.`}</Text>
-            ) : null}
+            {limits.over ? <Text style={[text.body, shared.gap8, shared.ink]}>{limits.over}</Text> : null}
             {s.own ? (
               fit.level === null ? (
                 <Text style={[text.fine, shared.gap8]}>{fit.problem}</Text>

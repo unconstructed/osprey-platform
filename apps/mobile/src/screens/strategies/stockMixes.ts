@@ -35,6 +35,7 @@ export const OWN_STOCKS = 'own-stocks';
 export const OWN_STOCKS_NAME = 'Your own stock mix';
 /** A stock mix's loss limit: a whole percent from 5 to 95 (stock_mix.LOSS_LIMIT_RANGE). */
 export const STOCK_LOSS_RANGE: NumberRange = { min: 5, max: 95 };
+export const STOCK_LOSS_PROBLEM = `Loss limit: type a whole number from ${STOCK_LOSS_RANGE.min}% to ${STOCK_LOSS_RANGE.max}%.`;
 /** Quick picks for the loss limit: the five levels' budgets for falls. */
 export const STOCK_LOSS_PICKS: readonly number[] = [10, 20, 30, 40, 50];
 /** Your own stock mix's loss limit unless you pick another (stock_mix.OWN_LOSS_LIMIT_PCT). */
@@ -411,7 +412,7 @@ export function startProblem(o: {
   freeError?: string;
 }): string | null {
   if (o.running) return `You’re already running ${o.running}.`;
-  if (o.lossLimit === null) return `Loss limit: type a whole number from ${STOCK_LOSS_RANGE.min}% to ${STOCK_LOSS_RANGE.max}%.`;
+  if (o.lossLimit === null) return STOCK_LOSS_PROBLEM;
   if (o.usd === null) return `Enter how much to put in: at least ${formatUsd(MIN_MIX_USD)}.`;
   if (o.usd < MIN_MIX_USD) return `A stock mix starts at ${formatUsd(MIN_MIX_USD, 0)}.`;
   if (o.free === undefined) return o.freeError ? `Can't check your stock cash: ${o.freeError}` : 'Checking your free stock cash…';

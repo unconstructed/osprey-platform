@@ -17,11 +17,10 @@ import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
 import { mixName, parseNumber } from './logic';
 import { StockMoney } from './HowMuch';
-import { MeasureTable, MixBar, MODE_NAMES, OptionRow, shared, type Mode } from './parts';
+import { MeasureTable, MixBar, MODE_NAMES, OptionRow, shared, StockLossTile, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
 import {
   holdingsPreview,
-  lossLimitText,
   OWN_LOSS_LIMIT,
   OWN_STOCKS,
   OWN_STOCKS_NAME,
@@ -30,12 +29,11 @@ import {
   splitPreview,
   startedText,
   startProblem,
-  STOCK_LOSS_PICKS,
   STOCK_LOSS_RANGE,
   testText,
   stockMixDoes,
 } from './stockMixes';
-import { NumberTile, SheetTile, Tiles } from './tiles';
+import { SheetTile, Tiles } from './tiles';
 import { WhatItDoes } from './WhatItDoes';
 
 const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stockRebalances', 'realMoney'];
@@ -43,10 +41,10 @@ const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stoc
 /**
  * Start a stock mix: how much stock cash to keep for it, where it runs (fixed for its life), how it trades and its
  * loss limit. `mix` is an Osprey mix's slug, or "own-stocks" with the `settings` built, the `testId` of their
- * Test it first and the name it was given (`named`). With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
+ * Test it first and the name it was given (`named`); `loss` is the loss limit typed on the mix's page. With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
  * says realMoney: true (409 from the server if that changed meanwhile).
  */
-export function StockStartScreen({ mix: slug, settings, testId, amount: typed, named = '' }: { mix: string; settings?: StockMixSettings; testId?: string; amount?: string; named?: string }) {
+export function StockStartScreen({ mix: slug, settings, testId, amount: typed, named = '', loss }: { mix: string; settings?: StockMixSettings; testId?: string; amount?: string; named?: string; loss?: string }) {
   const nav = useNav();
   const { me } = useSession();
   const { run, busy } = useRun();
@@ -65,7 +63,7 @@ export function StockStartScreen({ mix: slug, settings, testId, amount: typed, n
 
   const [amount, setAmount] = useState(typed ?? '');
   const [mode, setMode] = useState<Mode>('approve');
-  const [lossText, setLossText] = useState<string | null>(null); // null: the mix's own loss limit
+  const [lossText, setLossText] = useState<string | null>(loss ?? null); // null: the mix's own loss limit
   const budget = mix?.lossLimitPct ?? OWN_LOSS_LIMIT;
   const lossShown = lossText ?? String(budget);
   const lossLimit = parseNumber(lossShown, STOCK_LOSS_RANGE);
@@ -149,17 +147,7 @@ export function StockStartScreen({ mix: slug, settings, testId, amount: typed, n
 
               <Section n="03" title="Settings" hint={<Hint id="howItTrades" />}>
                 <Tiles>
-                  <NumberTile
-                    label="Loss limit"
-                    help={`${lossLimitText(lossLimit ?? budget)} Its shares stay in ${words.account} and keep rising and falling with prices.`}
-                    unit="%"
-                    sign="−"
-                    options={STOCK_LOSS_PICKS}
-                    recommended={budget}
-                    range={STOCK_LOSS_RANGE}
-                    value={lossShown}
-                    onChange={setLossText}
-                  />
+                  <StockLossTile value={lossShown} onChange={setLossText} suggested={budget} />
                   <SheetTile label="How it trades" value={MODE_NAMES[mode]} wide>
                     <Card style={styles.clip}>
                       <View accessibilityRole="radiogroup" accessibilityLabel="How it trades">

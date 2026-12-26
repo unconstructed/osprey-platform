@@ -10,14 +10,16 @@ import { useNav } from '../../nav/nav';
 import { text } from '../../theme';
 import { StockMoney } from './HowMuch';
 import { StockRunMoney } from './MoneyCard';
-import { LevelTag, Lines, MixBar, shared } from './parts';
+import { parseNumber } from './logic';
+import { LevelTag, Lines, MixBar, shared, StockLossTile } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, stockMixDoes, worstDropLine } from './stockMixes';
+import { fallText, lossLimitText, OSPREY_PROTECTION, PART_NAMES, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, STOCK_LOSS_PROBLEM, STOCK_LOSS_RANGE, stockMixDoes, worstDropLine } from './stockMixes';
+import { Tiles } from './tiles';
 import { WhatItDoes } from './WhatItDoes';
 
 /**
- * One of Osprey's stock mixes: what it holds, how it trades, gain protection, risks, its benchmark, costs and loss
- * limit, then Start or Make it mine. No history figure: these mixes have no tested history until the lab's study.
+ * One of Osprey's stock mixes: how much, its loss limit, what it holds, how it trades, gain protection, risks, its
+ * benchmark and costs, then Start or Make it mine. No history figure: these mixes have no tested history until the lab's study.
  */
 export function StockMixScreen({ slug }: { slug: string }) {
   const nav = useNav();
@@ -27,6 +29,8 @@ export function StockMixScreen({ slug }: { slug: string }) {
   const mine = runs.data?.find((r) => r.mix === slug && r.status !== 'stopped');
   const split = splitPreview(mix?.holdings ?? []);
   const [amount, setAmount] = useState('');
+  const [loss, setLoss] = useState<string | null>(null); // null: the mix's own loss limit
+  const lossShown = loss ?? String(mix?.lossLimitPct ?? '');
   let section = 0;
   const n = () => String(++section).padStart(2, '0');
 
@@ -37,7 +41,7 @@ export function StockMixScreen({ slug }: { slug: string }) {
   ) : mine ? (
     <Button label={`Open your ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockRun', id: mine.id })} />
   ) : (
-    <Button label={`Start ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: mix.slug, amount })} />
+    <Button label={`Start ${mix.name}`} variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: mix.slug, amount, loss: loss ?? undefined })} disabledReason={parseNumber(lossShown, STOCK_LOSS_RANGE) === null ? STOCK_LOSS_PROBLEM : null} />
   );
 
   return (
@@ -72,6 +76,14 @@ export function StockMixScreen({ slug }: { slug: string }) {
                   {mix.placeholder ? <Text style={[text.fine, shared.gap8]}>{PLACEHOLDER_NOTE}</Text> : null}
                 </Card>
               </Section>
+
+              {mine ? null : (
+                <Section n={n()} title="Settings">
+                  <Tiles>
+                    <StockLossTile value={lossShown} onChange={setLoss} suggested={mix.lossLimitPct} />
+                  </Tiles>
+                </Section>
+              )}
 
               <Section n={n()} title="How it works">
                 <Card padded>
@@ -120,11 +132,11 @@ export function StockMixScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n={n()} title="Costs and limits">
+              <Section n={n()} title={mine ? 'Costs and limits' : 'Costs'}>
                 <Card style={styles.clip}>
                   <Row first label="Benchmark" detail="What it's measured against" value={mix.benchmark === 'SPY' ? 'S&P 500 (SPY)' : mix.benchmark} />
                   <Row label="Costs" detail="No commission at Alpaca" value="$0" />
-                  <Row label="Loss limit" detail={lossLimitText(mix.lossLimitPct)} value={formatPct(mix.lossLimitPct)} />
+                  {mine ? <Row label="Loss limit" detail={lossLimitText(mine.lossLimitPct)} value={formatPct(mine.lossLimitPct)} /> : null}
                 </Card>
               </Section>
 

@@ -7,13 +7,13 @@ import { useAccount, useApi } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Details, Led, Loaded, Row, Section } from '../../components/ui';
-import { checkAmount, formatPct, formatUsd } from '../../lib/format';
+import { checkAmount, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
 import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LOSS_LIMIT_HELP, levelFit, mixPreview, mixText, readSettings, settingTexts } from './logic';
+import { DEFAULT_LIMITS, defaultSettings, isCustom, levelFit, mixPreview, mixText, readLimits, readSettings, settingTexts, type LimitTexts } from './logic';
 import { SubscriptionMoney } from './MoneyCard';
-import { LevelTag, Lines, ModelRecordView, SettingFields, shared } from './parts';
+import { LevelTag, LimitTiles, Lines, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
 import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
@@ -32,20 +32,22 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
   const [amount, setAmount] = useState('');
   const [named, setNamed] = useState(''); // your own mix's name
+  const [typedLimits, setTypedLimits] = useState<LimitTexts>(DEFAULT_LIMITS);
   const free = useAccount().data?.free.cash;
   const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
   let section = 0;
   const n = () => String(++section).padStart(2, '0');
   // Your own mix: no coin, more than 100% in all, or a mix no level allows can't be set up.
-  const fit = strategy?.own ? levelFit(strategy, read.values, levels.data) : null;
+  const fit = strategy ? levelFit(strategy, read.values, levels.data) : null;
+  const limits = fit ? readLimits(fit, typedLimits) : null;
 
   // The screen's one action, in the thumb zone.
   const subscribe = strategy ? (
     <Button
       label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
-      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount, named })}
-      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : null))}
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount, named, limits: typedLimits })}
+      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : (limits?.problem ?? null)))}
     />
   ) : undefined;
 
@@ -99,17 +101,12 @@ export function StrategyScreen({ slug }: { slug: string }) {
 
               <Section n={n()} title="Settings" hint={<Hint id="strategySettings" />}>
                 {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
-                <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
+                <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })}>
+                  {limits ? <LimitTiles limits={limits} typed={typedLimits} onChange={setTypedLimits} /> : null}
+                </SettingFields>
+                {limits?.over ? <Text style={[text.body, shared.gap8, shared.ink]}>{limits.over}</Text> : null}
+                {mine.length ? <Text style={[text.fine, shared.gap8]}>These are for a new one. To change one you run, open it above.</Text> : null}
                 {!s.own && isCustom(s, read.values) ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} /> : null}
-                <Details label="Loss limit and fee budget" style={shared.gap8}>
-                  <Text style={text.fine}>
-                    {[
-                      `You set both when you ${s.own ? 'start' : 'subscribe'}.`,
-                      `Loss limit: ${LOSS_LIMIT_HELP} We suggest ${s.own ? 'your mix’s level’s budget' : formatPct(s.lossLimitOptions[s.lossLimitOptions.length - 1] ?? 0)}.`,
-                      `Fee budget: ${FEE_BUDGET_HELP} We suggest ${formatPct(DEFAULT_FEE_BUDGET)}.`,
-                    ].join('\n\n')}
-                  </Text>
-                </Details>
               </Section>
 
               <Section n={n()} title="How it works">
