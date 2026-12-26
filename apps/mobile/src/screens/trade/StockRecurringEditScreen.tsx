@@ -87,7 +87,7 @@ function Form({ title, existing }: { title: string; existing?: StockRecurringBuy
       <Section n="01" title="What to buy">
         {real ? (
           <RealMoneyNote
-            body={existing ? 'This recurring buy uses real dollars in your Alpaca account.' : 'Real money is on: this recurring buy will use real dollars in your Alpaca account for as long as it runs.'}
+            body={existing ? 'This recurring buy uses real dollars in your stock account.' : 'Real money is on: this recurring buy will use real dollars in your stock account for as long as it runs.'}
             style={styles.gapBelow}
           />
         ) : null}

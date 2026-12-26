@@ -22,6 +22,7 @@
       "connectedAt": "2026-11-30T12:00:00Z",
       "working": true,
       "canTrade": true,
+      "canTradeStocks": true,
       "accounts": [
         {
           "id": "acc-link-1",
@@ -49,7 +50,8 @@
               "units": 1.0,
               "value": null
             }
-          ]
+          ],
+          "tradesStocks": false
         }
       ]
     }

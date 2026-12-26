@@ -319,7 +319,8 @@ def test_a_real_buy_that_may_have_been_placed_counts_and_says_so(env: Env, owner
                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
     """A lost answer or a server error (5xx): the order may be at Alpaca, so it stays "unknown" (matched back later),
     counts toward the total, and the owner is told to check before trying again (never "try again")."""
-    unsure = ("real_money_unsure", "We couldn't tell if Alpaca got this order. Check your orders before trying again.")
+    unsure = ("real_money_unsure", "We couldn't tell if your broker got this order. "
+              "Check your orders before trying again.")
     turn_on(owner)
     live.is_open = False  # buys wait for the open
     live.error_after_accept = 504  # Alpaca took it, then answered a server error
@@ -366,7 +367,7 @@ def test_a_demo_order_that_may_have_been_placed_says_so_too(env: Env) -> None:
     take_quiz(demo, QUIZ_EXPERIENCED)
     env.alpaca.is_open = False  # it waits for the open
     env.alpaca.error_after_accept = 503
-    assert error(order(demo)) == ("broker_unsure", "We couldn't tell if Alpaca got this order. Check your orders "
+    assert error(order(demo)) == ("broker_unsure", "We couldn't tell if your broker got this order. Check your orders "
                                                    "before trying again.")
     env.alpaca.error_after_accept = None
     with env.session() as s:
@@ -637,7 +638,7 @@ def test_a_real_auto_recurring_buy_whose_answer_was_lost_says_it_was_sent(env: E
     live.lose_answer = False
     assert [p[1] for p in live.placed] == ["VOO"]
     title = "Recurring buy sent, answer lost: $60.00 of VOO"
-    body = ("We couldn't tell if Alpaca got this order. Osprey checks it with Alpaca and writes what happened in "
+    body = ("We couldn't tell if your broker got this order. Osprey checks it and writes what happened in "
             "Activity. Look at your orders before buying by hand.")
     m = owner.get("/api/inbox").json()[0]
     assert (m["kind"], m["title"], m["body"], m["read"]) == ("stock_order", title, body, False)

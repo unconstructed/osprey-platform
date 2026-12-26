@@ -175,7 +175,7 @@ def test_an_auto_trade_buy_whose_answer_was_lost_says_it_was_sent(env: Env, user
     env.alpaca.lose_answer = False
     m = user.get("/api/inbox").json()[0]
     assert (m["kind"], m["title"]) == ("stock_order", "Recurring buy sent, answer lost: $50.00 of SPY")
-    assert m["body"].startswith("We couldn't tell if Alpaca got this order.")
+    assert m["body"].startswith("We couldn't tell if your broker got this order.")
     assert not any(t.startswith("Recurring buy not made") for t in titles(user))
     env.advance(minutes=6)
     assert [(x["status"], x["usd"]) for x in user.get("/api/stocks/orders").json()] == [("filled", 50)]

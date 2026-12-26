@@ -45,11 +45,11 @@ from .money import MIN_ORDER_CENTS, to_cents
 log = logging.getLogger(__name__)
 
 OFF = "Stocks aren't switched on for this server yet."
-REAL_MONEY_NEEDED = "Connect your own Alpaca account and turn on real money for stocks in Account first."
+REAL_MONEY_NEEDED = "Connect your own stock account and turn on real money for stocks in Account first."
 PAPER_NEEDED = "Connect your own Alpaca paper account first. It's free."
 # An order whose answer was lost or was a server error (MaybeSent): it may be at Alpaca, so trying again could buy
 # twice. The same words for paper and real money (code broker_unsure or real_money_unsure).
-MAYBE_SENT = "We couldn't tell if Alpaca got this order. Check your orders before trying again."
+MAYBE_SENT = "We couldn't tell if your broker got this order. Check your orders before trying again."
 MAYBE_SENT_CODES = ("broker_unsure", "real_money_unsure")
 NEW_YORK = ZoneInfo("America/New_York")
 # Shown before anything is searched: funds first, then a few of the biggest companies.
@@ -512,7 +512,8 @@ def send(session: Session, user_key: str, owner: str, broker: Broker, symbol: st
         is_open = svc.clock(now).is_open
     except BrokerError:
         is_open = True  # unknown: Alpaca still queues an order placed while closed
-    order = StockOrder(id=order_id or new_id(), user_key=user_key, owner=owner, broker="alpaca", at=now,
+    order = StockOrder(id=order_id or new_id(), user_key=user_key, owner=owner, at=now,
+                       broker=broker.name if owner == realmoney.OWNER and broker.name != "Alpaca" else "alpaca",
                        symbol=symbol, side=side, usd_cents=usd_cents, qty=qty,
                        status="sending" if refusal is None else "rejected", market_open=is_open, updated_at=now)
     session.add(order)
@@ -584,10 +585,10 @@ DISCONNECTED = ("You disconnected the paper account it was sent to, so Osprey no
                 "it shows in that account at Alpaca.")
 NOT_CONNECTED = ("The paper account it was sent to isn't the one connected now, so Osprey no longer follows it. If "
                  "it fills, it shows in that account at Alpaca.")
-DISCONNECTED_REAL = ("You disconnected the real-money account it was sent to, so Osprey no longer follows it. If it "
-                     "fills, it shows in that account at Alpaca.")
-NOT_FOUND_REAL = ("Alpaca no longer finds it in your real-money account, so Osprey no longer follows it. Check your "
-                  "orders at Alpaca.")
+DISCONNECTED_REAL = ("Your real-money stock account isn't the one it was sent to any more, so Osprey no longer "
+                     "follows it. If it fills, it shows in that account at your broker.")
+NOT_FOUND_REAL = ("Your broker no longer finds it in your real-money account, so Osprey no longer follows it. Check "
+                  "your orders there.")
 
 
 def untrack(session: Session, order: StockOrder, now: datetime, reason: str) -> None:
@@ -645,7 +646,8 @@ def _filled(session: Session, order: StockOrder, qty: Decimal, price: Decimal, n
     title = f"{verb} {_m(cents)} of {order.symbol}"
     shares = f"{qty.quantize(Decimal('0.000001'), ROUND_DOWN).normalize():f}"
     if order.owner == realmoney.OWNER:
-        detail = f"{shares} {order.symbol} at ${price:,.2f}, in your real-money account at Alpaca."
+        detail = (f"{shares} {order.symbol} at ${price:,.2f}, in your real-money account at "
+                  f"{'Alpaca' if order.broker == 'alpaca' else order.broker}.")
     else:
         detail = f"{shares} {order.symbol} at ${price:,.2f}, no fee (Alpaca paper, {OWNER_NAME[order.owner].lower()})."
     if part:

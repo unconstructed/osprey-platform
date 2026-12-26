@@ -92,7 +92,7 @@ export function StocksOff() {
       <Empty
         title="Connect an Alpaca paper account"
         body="Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Paper crypto needs nothing: it's ready now."
-        action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+        action={{ label: 'Connect a broker', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
       />
     );
   }
@@ -113,14 +113,14 @@ export function StocksOff() {
   return status.account ? (
     <Empty
       title="Turn on real money"
-      body="Your Alpaca account is ready. Turn on real money for stocks in Account to start trading."
+      body="Your stock account is ready. Turn on real money for stocks in Account to start trading."
       action={{ label: 'Go to Account', onPress: () => nav.selectTab('account'), variant: 'primary' }}
     />
   ) : (
     <Empty
-      title="Connect your Alpaca account"
-      body="Stocks trade with real dollars in your own Alpaca account. Connect it, then turn on real money in Account."
-      action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+      title="Connect your stock account"
+      body="Stocks trade with real dollars in your own stock account. Connect it, then turn on real money in Account."
+      action={{ label: 'Connect a broker', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   );
 }
@@ -182,7 +182,7 @@ export function StockHoldingsCard() {
       <Row
         first={a.positions.length === 0}
         label="Stock cash"
-        detail={`${isReal(a.owner) ? 'Real money at Alpaca' : a.broker}. Market: ${marketText(a.market)}.`}
+        detail={`${isReal(a.owner) ? `Real money at ${a.broker}` : a.broker}. Market: ${marketText(a.market)}.`}
         right={isReal(a.owner) ? <RealMoneyBadge /> : undefined}
         value={formatUsd(a.cash)}
       />

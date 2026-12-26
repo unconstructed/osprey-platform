@@ -115,7 +115,7 @@ function About({ mix, mine, from, amount }: { mix: StockMix; mine?: StockSubscri
       <Section n={n()} title={mine ? 'Costs and limits' : 'Costs'}>
         <Card style={styles.clip}>
           <Row first label="Benchmark" detail="What it's measured against" value={mix.benchmark === 'SPY' ? 'S&P 500 (SPY)' : mix.benchmark} />
-          <Row label="Costs" detail="No commission at Alpaca" value="$0" />
+          <Row label="Costs" detail="No commission from Osprey" value="$0" />
           {mine ? <Row label="Loss limit" detail={lossLimitText(mine.lossLimitPct)} value={formatPct(mine.lossLimitPct)} /> : null}
         </Card>
       </Section>
