@@ -1,67 +1,133 @@
+import type { Me, Permission } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useApi, useInbox, useRealBookWaiting, useRealCrypto, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { invalidateAll, POLL, useApi, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile, useWaitingRebalances } from '../../api/hooks';
+import { useOpenOnSide } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Led, Meta, Row, Section, Toggle } from '../../components/ui';
-import { realMoneyFor, realWaitingText } from '../../lib/realMoney';
+import { formatUsd } from '../../lib/format';
+import { isReal, realMoneyFor, realWaitingText } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { setHintsOn, useHintsOn } from '../../state/hints';
-import { useSession } from '../../state/session';
+import { bookOf, useSession, type Side } from '../../state/session';
 import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
-import { needsPaperAccount, needsRealMoney, stocksAreOff } from '../trade/stocks';
-import { limitsSummary, lossLimitsSummary, pauseText, permissionStatus } from './logic';
-import { RealMoneySection } from './RealMoneySection';
+import { needsPaperAccount, needsRealMoney, stocksAreOff, stocksBlocked } from '../trade/stocks';
+import { accountDetail, brokersToAdd, moneyText } from './linkedBrokers';
+import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText } from './logic';
 
-// The Account tab, for the side shown: your login, Pause everything, your settings, money and messages. Crypto has your
-// wallet on Base (its own page: the switch, add money, cash out), loss limits and the tax export; Stocks has the Alpaca
-// account, the stock risk level and its real-money switch. The paper account is opened from here, and in it this screen
-// has its reset and the way back instead.
+// The Account tab: one page for crypto and stocks together, the same whichever side the app shows (owner, 2026-12-26:
+// "we should have one unified accounts page"). Your login, your accounts (stocks, crypto, your own brokers; each opens
+// its page, with its switch for real money), Pause everything, your settings, messages and tax, and the paper account.
+// On the server the owner's crypto is a book of its own, with its own pause, limits, permission and inbox: this page
+// reads both by name, and opens a page about one side on that side.
+
+const NO_ANSWER = 'Can’t be reached now';
+const limitsLine = (m: Me) => limitsSummary(m.limits);
+const permissionLine = (p: Permission) => permissionStatus(p).detail;
 
 export function AccountScreen() {
-  const { me, side, setSide, realCrypto, paper, setPaper } = useSession();
-  const stocksSide = side === 'stocks';
+  const { me, side, realCrypto, paper, setPaper } = useSession();
   const nav = useNav();
-  const permission = useApi('permission', api.getPermission);
-  const inbox = useInbox();
-  const stocks = useStockAccount();
+  const open = useOpenOnSide();
+  const hasCrypto = realCrypto || paper;
+  const twoBooks = realCrypto && !paper;
+  const cryptoBook = paper ? 'paper' : bookOf('crypto');
+  const stocksBook = paper ? 'paper' : bookOf('stocks');
+
+  const cryptoMe = useApi(twoBooks ? 'me' : null, api.getMe, { pollMs: POLL.me, book: cryptoBook });
+  const stocksMe = useApi(twoBooks ? 'me' : null, api.getMe, { pollMs: POLL.me, book: stocksBook });
+  const cryptoPermission = useApi(twoBooks ? 'permission' : null, api.getPermission, { book: cryptoBook });
+  const stocksPermission = useApi('permission', api.getPermission, { book: stocksBook });
+  const cryptoInbox = useApi(twoBooks ? 'inbox' : null, () => api.getInbox(), { pollMs: POLL.inbox, book: cryptoBook });
+  const stocksInbox = useApi('inbox', () => api.getInbox(), { pollMs: POLL.inbox, book: stocksBook });
+  const cryptoApprovals = useApi(hasCrypto ? 'approvals:pending' : null, () => api.getApprovals('pending'), { pollMs: POLL.approvals, book: cryptoBook });
+  const stockApprovals = useWaitingRebalances();
+  const wallet = useApi(hasCrypto ? 'account' : null, api.getAccount, { pollMs: POLL.account, book: cryptoBook });
+  const crypto = useApi(twoBooks ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book: cryptoBook }).data?.crypto;
+  const stockAccount = useStockAccount();
+  // No account to trade in (any more): the last answer is of the one before.
+  const stocks = { error: stockAccount.error, data: stocksBlocked(stockAccount.error) ? undefined : stockAccount.data };
   const stockProfile = useStockProfile();
   const stockGuide = useStockLevels();
-  // Real money for stocks: { available: false } for anyone who can't use it, and then nothing shows.
+  // Real money for stocks and your own brokers: { available: false } for anyone who can't use them; then nothing shows.
   const realMoney = realMoneyFor(useRealMoney().data);
+  const links = useApi(paper ? null : 'brokerLinks', api.getBrokerLinks, { pollMs: POLL.account }).data;
+  const toAdd = links?.available ? brokersToAdd(links) : [];
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const [switching, setSwitching] = useState(false);
   const hintsOn = useHintsOn();
-  // On Stocks: what waits on the crypto side (alerts and trades to approve land there).
-  const cryptoWaiting = realWaitingText(useRealBookWaiting(realCrypto && stocksSide && !paper));
-  const crypto = useRealCrypto(!stocksSide && !paper).data?.crypto;
 
-  const unread = inbox.data?.filter((m) => !m.read).length;
-  const pause = pauseText(me.pause);
-  const perm = permission.data ? permissionStatus(permission.data) : null;
-  const brokerDetail = stocks.data
-    ? `${stocks.data.broker}: ${stocks.data.ownerName}`
+  // Each side with a book of its own, its pause unknown until it answers (the side shown always has). One book: the
+  // person's own (stocks), or the paper account's.
+  const sides = twoBooks
+    ? [
+        { name: 'Crypto' as const, book: cryptoBook, pause: (cryptoMe.data ?? (side === 'crypto' ? me : undefined))?.pause },
+        { name: 'Stocks' as const, book: stocksBook, pause: (stocksMe.data ?? (side === 'stocks' ? me : undefined))?.pause },
+      ]
+    : [{ name: 'Stocks' as const, book: stocksBook, pause: me.pause }];
+  const trading = tradingText(sides);
+  const unknown = sides.find((s) => !s.pause)?.name;
+  const missing = unknown ? (unknown === 'Crypto' ? cryptoMe : stocksMe).error : undefined;
+  const checking = unknown !== undefined && !missing;
+
+  // A setting's line from its answer; a side that can't be reached says why once, on its own row above.
+  const line = <T,>(q: { data: T | undefined; error: unknown }, textOf: (data: T) => string) => (q.data ? textOf(q.data) : q.error ? NO_ANSWER : 'Loading');
+  // What waits on each side: "2 unread, 1 to approve", or null.
+  const waiting = (inbox: typeof stocksInbox, approvals: number) => realWaitingText({ unread: inbox.data?.filter((m) => !m.read).length ?? 0, approvals });
+  const newsText = (inbox: typeof stocksInbox, text: string | null) => line(inbox, () => text ?? 'Nothing new');
+  const [cryptoNews, stocksNews] = [cryptoApprovals.data?.length ?? 0, stockApprovals.data?.length ?? 0];
+  const news = twoBooks
+    ? { crypto: waiting(cryptoInbox, cryptoNews), stocks: waiting(stocksInbox, stocksNews) }
+    : { crypto: null, stocks: waiting(stocksInbox, cryptoNews + stocksNews) };
+  const both = (t: { crypto: string; stocks: string }) => (twoBooks ? bySide([{ name: 'Crypto', text: t.crypto }, { name: 'Stocks', text: t.stocks }]) : t.stocks);
+
+  // The inbox opens where something waits; else on the side shown.
+  const inboxSide: Side = !twoBooks || news[side] ? side : news.crypto ? 'crypto' : news.stocks ? 'stocks' : side;
+
+  const stocksDetail = stocks.data
+    ? isReal(stocks.data.owner)
+      ? `${stocks.data.broker}. Real money is on`
+      : `${stocks.data.broker} paper account`
     : stocksAreOff(stocks.error)
-      ? 'Stocks aren’t switched on yet'
+      ? 'Not switched on yet'
       : needsPaperAccount(stocks.error)
         ? 'Connect your Alpaca paper account'
         : needsRealMoney(stocks.error)
-        ? realMoney?.account
-          ? 'Connected. Real money is off'
-          : 'Connect your Alpaca account'
-        : (stocks.error?.message ?? 'Loading');
+          ? realMoney?.account
+            ? 'Connected. Real money is off'
+            : 'Connect your stock account'
+          : (stocks.error?.message ?? 'Loading');
+  const cryptoDetail = paper
+    ? 'Paper cash and coins'
+    : crypto
+      ? `On Base. Real money is ${crypto.on ? 'on' : 'off'}`
+      : (cryptoMe.error?.message ?? 'Your wallet on Base');
+  const cryptoTotal = wallet.data?.totalValueUsd ?? null;
   const stockLevelDetail =
     stockProfile.data && stockGuide.data
       ? levelLine(stockProfile.data, stockGuide.data)
       : (stockProfile.error ?? stockGuide.error)?.message ?? 'Loading';
 
   async function confirm() {
-    if (sheet === 'pause') await run(api.pauseEverything, { success: 'Everything is paused.' });
-    else if (sheet === 'resume') await run(api.resumeTrading, { success: 'Trading is back on.' });
-    else if (sheet === 'reset') await run(api.resetAccount, { success: 'Your paper account starts again with $10,000.' });
+    const pausing = sheet === 'pause';
+    if (sheet === 'reset') await run(api.resetAccount, { success: 'Your paper account starts again with $10,000.' });
+    else {
+      await run(
+        async () => {
+          // Every side is asked, whatever it shows: one that a loss limit paused still has its waiting trades and its
+          // permission until you pause it yourself, and one that didn't answer may now. The server skips what is
+          // already done. Each on its own: if one fails, the other still changes, and the card shows which.
+          const done = await Promise.allSettled(sides.map((x) => api.inBook(x.book, pausing ? api.pauseEverything : api.resumeTrading)));
+          const failed = done.find((d) => d.status === 'rejected');
+          if (failed) throw failed.reason;
+        },
+        { success: pausing ? 'Everything is paused.' : 'Trading is back on.' },
+      );
+    }
     setSheet(null);
     // These touch nearly everything: strategies, rules, approvals, the permission, the account.
     void invalidateAll();
@@ -74,45 +140,67 @@ export function AccountScreen() {
   }
 
   return (
-    <ScreenFrame title="Account">
+    <ScreenFrame title="Account" bothSides>
       <Section n="01" title="You" meta={<Meta led={<Led on tint={color.ink} />}>Logged in</Meta>}>
         <Card>
           <Row first label="Login" detail={me.email ? `Logged in as ${me.email}` : 'Logged in'} onPress={() => nav.push({ name: 'wallet' })} />
         </Card>
       </Section>
 
+      <Section n="02" title="Your accounts">
+        <Card>
+          <Row first label="Stocks" detail={stocksDetail} value={stocks.data ? formatUsd(stocks.data.equity) : undefined} onPress={() => void open({ name: 'broker' }, 'stocks')} />
+          {hasCrypto ? (
+            <Row
+              label="Crypto"
+              detail={cryptoDetail}
+              value={cryptoTotal === null ? undefined : formatUsd(cryptoTotal)}
+              onPress={paper ? undefined : () => void open({ name: 'realWallet' }, 'crypto')}
+            />
+          ) : null}
+          {links?.available
+            ? links.links.flatMap((l) =>
+                l.working && l.accounts.length
+                  ? l.accounts.map((a) => <Row key={a.id} label={l.name} detail={a.tradesStocks ? 'Your stocks trade here' : accountDetail(a)} value={a.loaded && a.total !== null && !a.tradesStocks ? moneyText(a.total) : undefined} onPress={() => nav.push({ name: 'linkedBrokers' })} />)
+                  : [<Row key={l.id} label={l.name} detail={l.working ? 'Loading your account' : 'Sign in again to reconnect'} onPress={() => nav.push({ name: 'linkedBrokers' })} />],
+              )
+            : null}
+          {toAdd.length ? <Row label="Connect a broker" detail={toAdd.map((b) => b.name).join(', ')} onPress={() => nav.push({ name: 'linkedBrokers' })} /> : null}
+        </Card>
+      </Section>
+
       <Section
-        n="02"
+        n="03"
         title="Trading"
         meta={
-          <Meta led={<Led on={!me.pause.paused} tint={me.pause.paused ? color.loss : color.accent} />}>
-            {me.pause.paused ? 'Paused' : 'On'}
+          <Meta led={<Led on={trading.paused === 'none'} tint={trading.paused === 'none' ? color.accent : color.loss} />}>
+            {trading.paused === 'none' ? 'On' : trading.paused === 'all' ? 'Paused' : 'Partly paused'}
           </Meta>
         }
       >
         <Card padded>
-          <Text style={text.heading}>{pause.title}</Text>
-          <Text style={[text.body, styles.gap8]}>{pause.detail}</Text>
-          {me.pause.paused ? (
-            <Button label="Resume trading" variant="primary" icon="play" onPress={() => setSheet('resume')} style={styles.gap16} />
-          ) : (
-            <Button label="Pause everything" variant="ink" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
+          <Text style={text.heading}>{trading.title}</Text>
+          <Text style={[text.body, styles.gap8]}>{trading.detail}</Text>
+          {missing ? <Text style={[text.fine, styles.gap8]}>{`${unknown} can’t be reached: ${missing.message}`}</Text> : null}
+          {trading.paused === 'none' ? null : (
+            <Button label="Resume trading" variant="primary" icon="play" onPress={() => setSheet('resume')} loading={checking} style={styles.gap16} />
           )}
-          {realCrypto && !paper ? <Text style={[text.fine, styles.gap8]}>{`This covers ${stocksSide ? 'stocks' : 'crypto'} only. ${stocksSide ? 'Crypto' : 'Stocks'} has its own, on the other side.`}</Text> : null}
+          {trading.paused === 'all' ? null : (
+            <Button label="Pause everything" variant="ink" icon="pause" onPress={() => setSheet('pause')} loading={checking} style={trading.paused === 'some' ? styles.gap8 : styles.gap16} />
+          )}
         </Card>
       </Section>
 
-      <Section n="03" title="Your settings">
+      <Section n="04" title="Your settings">
         <Card>
-          <Row first label="Limits" detail={limitsSummary(me.limits)} onPress={() => nav.push({ name: 'limits' })} />
-          {stocksSide ? (
-            <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => nav.push({ name: 'stockLevel' })} />
-          ) : (
-            <Row label="Loss limits" detail={lossLimitsSummary(me.limits)} onPress={() => nav.push({ name: 'lossLimits' })} />
-          )}
+          <Row first label="Limits" detail={both({ crypto: line(cryptoMe, limitsLine), stocks: twoBooks ? line(stocksMe, limitsLine) : limitsSummary(me.limits) })} onPress={() => nav.push({ name: 'limits' })} />
+          {hasCrypto ? (
+            <Row label="Crypto loss limits" detail={twoBooks ? line(cryptoMe, (m) => lossLimitsSummary(m.limits)) : lossLimitsSummary(me.limits)} onPress={() => void open({ name: 'lossLimits' }, 'crypto')} />
+          ) : null}
+          <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => void open({ name: 'stockLevel' }, 'stocks')} />
           <Row
             label="Auto-trading permission"
-            detail={perm ? perm.detail : permission.error ? permission.error.message : 'Loading'}
+            detail={both({ crypto: line(cryptoPermission, permissionLine), stocks: line(stocksPermission, permissionLine) })}
             onPress={() => nav.push({ name: 'permission' })}
           />
           <View style={styles.toggle}>
@@ -121,27 +209,14 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      <Section n="04" title="Money and messages">
+      <Section n="05" title={hasCrypto ? 'Messages and tax' : 'Messages'}>
         <Card>
-          {stocksSide ? (
-            <Row first label="Stock broker" detail={brokerDetail} onPress={() => nav.push({ name: 'broker' })} />
-          ) : paper ? null : (
-            <Row
-              first
-              label="Your wallet on Base"
-              detail={!crypto ? 'Add money, cash out, balances' : crypto.on ? 'Crypto is on. Add money, cash out, balances' : 'Crypto is off. Turn it on here'}
-              onPress={() => nav.push({ name: 'realWallet' })}
-            />
-          )}
-          <Row first={paper && !stocksSide} label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
-          {cryptoWaiting ? <Row label="Crypto needs you" detail={cryptoWaiting} onPress={() => setSide('crypto')} /> : null}
-          {stocksSide ? null : <Row label="Tax export" detail={`Every ${paper ? 'paper crypto' : 'crypto'} trade, as a CSV file`} onPress={() => nav.push({ name: 'taxExport' })} />}
+          <Row first label="Inbox" detail={both({ crypto: newsText(cryptoInbox, news.crypto), stocks: newsText(stocksInbox, news.stocks) })} onPress={() => void open({ name: 'inbox' }, inboxSide)} />
+          {hasCrypto ? <Row label="Crypto tax export" detail={`Every ${paper ? 'paper crypto' : 'crypto'} trade, as a CSV file`} onPress={() => void open({ name: 'taxExport' }, 'crypto')} /> : null}
         </Card>
       </Section>
 
-      {!paper && stocksSide && realMoney ? <RealMoneySection n="05" status={realMoney} /> : null}
-
-      <Section n={!paper && stocksSide && realMoney ? '06' : '05'} title="Paper account">
+      <Section n="06" title="Paper account">
         <Card padded>
           <Text style={text.body}>
             {paper

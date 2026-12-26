@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useAccount, useRun } from '../../api/hooks';
+import { SidePicker } from '../../components/AppBar';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Choice, Meta, OptionalAmountField, Section } from '../../components/ui';
@@ -19,6 +20,11 @@ const asText = (usd: number | null) => (usd === null ? '' : Number.isInteger(usd
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 
 export function LimitsScreen() {
+  // Each side has its own limits: the other's start the form again.
+  return <LimitsForm key={useSession().side} />;
+}
+
+function LimitsForm() {
   const { me, side } = useSession();
   const { run, busy } = useRun();
   const account = useAccount();
@@ -56,6 +62,7 @@ export function LimitsScreen() {
         )
       }
     >
+      <SidePicker />
       <Section n="01" title="Limits" hint={<Hint id="limits" />} meta={<Meta>Every trade</Meta>}>
         <Card padded>
           <Text style={text.body}>

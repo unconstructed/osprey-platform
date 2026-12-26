@@ -2,28 +2,33 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import * as api from '../../api/client';
-import { AFTER_BROKER_CHANGE, AFTER_REAL_MONEY_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
+import { AFTER_BROKER_CHANGE, AFTER_REAL_MONEY_CHANGE, invalidate, useApi, useRealMoney, useRun, useStockAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
-import { isReal, LIVE_ACCOUNT_WORDS, PAPER_ACCOUNT_WORDS } from '../../lib/realMoney';
+import { isReal, LIVE_ACCOUNT_WORDS, PAPER_ACCOUNT_WORDS, realMoneyFor } from '../../lib/realMoney';
 import { closeSignIn, connectWithSignIn, openSignInWindow, type SignInOutcome } from '../../lib/signInSheet';
+import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
-import { LinkedBrokersSection } from './LinkedBrokersSection';
+import { RealMoneySection } from './RealMoneySection';
 import { SignInNotice } from './SignInNotice';
 import { RowsSkeleton } from '../home/skeletons';
 import { marketText, noStockAccount, stocksAreOff } from '../trade/stocks';
 
-// Account's stock broker: your own real-money Alpaca account, connected with Alpaca's sign-in; Real money in Account
-// turns it on. In the paper account: your own Alpaca paper account, connected the same way.
+// Account's Stocks page: the account your stocks trade in, your own real-money Alpaca account, connected with Alpaca's
+// sign-in (or the way to another broker), and the switch that turns real money on. In the paper account: your own Alpaca paper account, connected the same way.
 
 /** While this screen is open, check every few seconds: the sign-in finishes in another tab or app. */
 const STATUS_POLL_MS = 5_000;
 
 export function BrokerScreen() {
   const { paper } = useSession();
+  const nav = useNav();
   const account = useStockAccount();
+  // Real money for stocks: { available: false } for anyone who can't use it, and then its switch doesn't show.
+  const realMoney = realMoneyFor(useRealMoney().data);
+  const links = useApi(paper ? null : 'brokerLinks', api.getBrokerLinks).data;
   const status = useApi('broker', api.getBrokerStatus, { pollMs: STATUS_POLL_MS });
   const { run, busy } = useRun();
   const live = useRun();
@@ -32,7 +37,8 @@ export function BrokerScreen() {
   const [liveOutcome, setLiveOutcome] = useState<SignInOutcome | null>(null);
   const off = stocksAreOff(account.error);
   const waiting = noStockAccount(account.error);
-  const a = account.data;
+  // No account to trade in (any more): the last answer is of the one before.
+  const a = off || waiting ? undefined : account.data;
   const s = status.data;
   // Connected or disconnected elsewhere: the account shown, and its stock mixes and rules, must follow (the status
   // itself just came in).
@@ -80,10 +86,10 @@ export function BrokerScreen() {
   };
 
   return (
-    <ScreenFrame title="Stock broker">
+    <ScreenFrame title="Stocks">
       <Section
         n="01"
-        title="Alpaca"
+        title="Stock account"
         meta={isReal(a?.owner) ? <RealMoneyBadge /> : <Meta led={<Led on={!!a} tint={color.ink} />}>{off ? 'Not switched on' : waiting ? (paper ? 'Not connected' : 'Real money is off') : a ? 'Paper' : 'Checking'}</Meta>}
       >
         {off ? (
@@ -95,10 +101,10 @@ export function BrokerScreen() {
             <Text style={text.body}>
               {paper
                 ? 'Connect your own Alpaca paper account below to trade paper stocks.'
+                : realMoney?.account
+                ? 'Your account is connected. Turn on real money below to trade with it.'
                 : s?.live.available
-                ? s.live.connected
-                  ? 'Your account is connected. Turn on real money in Account to trade with it.'
-                  : 'Connect your real-money Alpaca account below, then turn on real money in Account.'
+                ? 'Connect your real-money Alpaca account below, then turn on real money.'
                 : "Connecting a real-money Alpaca account isn't open on this server yet."}
             </Text>
           </Card>
@@ -115,14 +121,14 @@ export function BrokerScreen() {
           </Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          {`Alpaca keeps the record of your cash, holdings and orders.${paper ? '' : ' Osprey trades within the caps under Real money in Account.'}`}
+          {`${a?.broker ?? (paper ? 'Alpaca' : 'Your broker')} keeps the record of your cash, holdings and orders.${paper ? '' : ' Osprey trades within your caps.'}`}
         </Text>
       </Section>
 
       {off || paper || !s?.live.available ? null : (
         <Section
           n="02"
-          title="Your real-money account"
+          title="Alpaca"
           meta={<Meta led={<Led on={s.live.connected} tint={color.danger} still />}>{s.live.connected ? 'Connected' : 'Not connected'}</Meta>}
         >
           <Card padded>
@@ -139,8 +145,13 @@ export function BrokerScreen() {
           <Text style={[text.fine, styles.gap8]}>{LIVE_ACCOUNT_WORDS.fine}</Text>
         </Section>
       )}
+      {!links?.available ? null : (
+        <Card style={styles.gap16}>
+          <Row first label="Use another broker" detail="Trade stocks at a broker you already have" onPress={() => nav.push({ name: 'linkedBrokers' })} />
+        </Card>
+      )}
 
-      {paper ? null : <LinkedBrokersSection n={off || !s?.live.available ? '02' : '03'} />}
+      {paper || !realMoney ? null : <RealMoneySection n={off || !s?.live.available ? '02' : '03'} status={realMoney} />}
 
       {off || !paper ? null : (
         <Section n="02" title="Your paper account" meta={s ? <Meta led={<Led on={s.connected} tint={color.mustard} still />}>{s.connected ? 'Connected' : 'Not connected'}</Meta> : undefined}>

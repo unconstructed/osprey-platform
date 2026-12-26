@@ -23,7 +23,7 @@ import { Chip } from '../trade/parts';
 import { RealCryptoSection } from './RealCryptoSection';
 import { Link } from './WalletScreen';
 
-// Account > Your wallet on Base: everything about your own crypto wallet on one page. Turn crypto on (first while it is
+// Account > Crypto: everything about your own crypto wallet on one page. Turn crypto on (first while it is
 // off, near the end once it is on), Add money by bank or card (Privy's own window, lib/addMoney.ts guards it) or by
 // sending USDC in, what is in the wallet as the server last read it (every 5 minutes), Cash out (USDC to Coinbase, say,
 // which pays your bank; signed by your own login, lib/realSend.ts guards it) and Export key (Privy's own window: the way
@@ -54,7 +54,7 @@ export function RealWalletScreen() {
   let count = 0;
   const n = () => String(++count).padStart(2, '0');
   return (
-    <ScreenFrame title="Your wallet on Base" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
+    <ScreenFrame title="Crypto" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
       {!c ? (
         q.error ? (
           <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />

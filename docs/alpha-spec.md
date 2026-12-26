@@ -617,11 +617,13 @@ shows the Privy wallet (web).
   them all off; it is kept on the device (`osprey.hints`), not on the server.
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
-- **Account:** login and wallet (Live on web: address, copy, test balances, faucets, send test USDC), Demo/Live,
-  limits, loss limits, Pause everything / Resume, auto-trading permission (grant, revoke, expiry),
-  linked bank, tax export (web: download; phone: share), inbox, reset Demo, developer tools when `devTools`. For
-  stocks: the stock broker, and the stock risk level with the three access tiers and God mode (`docs/stocks-plan.md`
-  section 4).
+- **Account:** one page, the same whichever side (Crypto or Stocks) the rest of the app shows (owner, 2026-12-26).
+  Top to bottom: login; **Your accounts** (Stocks: the Alpaca account and its real-money switch; Crypto: the wallet
+  on Base, its real-money switch, deposit and send; each linked broker, and Connect a broker), each with what it
+  holds; **Trading**, one Pause everything / Resume for both sides; settings (limits, crypto loss limits, stock risk
+  level with the access tiers and God mode, auto-trading permission, hints); inbox and crypto tax export; the paper
+  account (open, reset, or back to real money). Limits, loss limits, permission and inbox are kept per side: with
+  both sides on real money, their page has a Crypto / Stocks switch.
 - API base URL: `EXPO_PUBLIC_API_URL`, else on web the same origin's `/api` (or `http://localhost:8000/api` from
   the Expo dev server on port 8081). Device id: a UUID kept in AsyncStorage. On web when logged in, send the Privy
   access token too. If the API can't be reached, say so plainly and offer Retry.
@@ -665,7 +667,7 @@ forward (the public address too if the owner is on the invite list; `infra/PROD.
     pause automation and sell nothing; the owner can change them).
   - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
     transfer, and a shortfall pauses everything.
-  - The app: Account, **Your wallet on Base** is one page with the switch, Add money (bank or card in Privy's window, or
+  - The app: Account, **Crypto** is one page with the switch, Add money (bank or card in Privy's window, or
     USDC to the address), what the wallet holds, Cash out (USDC to an address on Base, signed by the person's own Privy
     login, fee out of the USDC) and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
     what runs on it. Every trade shows its fees, "Powered by CoW Protocol" and its terms first.

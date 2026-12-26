@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRealCrypto, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
+import { SidePicker } from '../../components/AppBar';
 import { Hint } from '../../components/Hint';
 import { MoneyBadge } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -44,6 +45,7 @@ const STOCKS_PERMISSION =
 const TITLE = 'Auto-trading permission';
 
 export function PermissionScreen() {
+  const { side } = useSession();
   const q = useApi('permission', api.getPermission);
   // Lives here, not in the form: a grant brings a new answer, which starts the form again.
   const [granted, flash] = useSavedFlash();
@@ -51,14 +53,15 @@ export function PermissionScreen() {
   if (!p) {
     return (
       <ScreenFrame title={TITLE}>
+        <SidePicker />
         <Loaded q={q} label="Loading the permission" skeleton={<FormSkeleton label="Loading the permission" sections={2} />}>
           {() => null}
         </Loaded>
       </ScreenFrame>
     );
   }
-  // A new answer (granted, revoked, new caps) starts the form again from it.
-  return <PermissionBody key={`${p.status}:${p.grantedAt}:${p.maxPerTradeUsd}:${p.maxPerDayUsd}`} q={q} p={p} granted={granted} onGranted={flash} />;
+  // A new answer (granted, revoked, new caps, the other side's) starts the form again from it.
+  return <PermissionBody key={`${side}:${p.status}:${p.grantedAt}:${p.maxPerTradeUsd}:${p.maxPerDayUsd}`} q={q} p={p} granted={granted} onGranted={flash} />;
 }
 
 function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>; p: Permission; granted: boolean; onGranted: () => void }) {
@@ -148,6 +151,7 @@ function Body({
       }
     >
       <Loaded q={q}>{() => null}</Loaded>
+      <SidePicker />
       <Section n="01" title="Permission" hint={<Hint id="permission" />} meta={<Meta led={<Led on={status.on} tint={color.ink} />}>{status.label}</Meta>}>
         <Card>
           <View style={styles.pad}>

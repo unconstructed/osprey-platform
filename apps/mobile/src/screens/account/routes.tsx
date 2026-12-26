@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { AccountScreen } from './AccountScreen';
 import { BrokerScreen } from './BrokerScreen';
+import { LinkedBrokersScreen } from './LinkedBrokersScreen';
 import { LimitsScreen } from './LimitsScreen';
 import { LossLimitsScreen } from './LossLimitsScreen';
 import { PermissionScreen } from './PermissionScreen';
@@ -21,6 +22,7 @@ export type AccountRoute =
   | { name: 'permission' }
   | { name: 'taxExport' }
   | { name: 'broker' }
+  | { name: 'linkedBrokers' }
   | { name: 'stockLevel' };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
@@ -33,6 +35,7 @@ export const ACCOUNT_ROUTES = {
   permission: true,
   taxExport: true,
   broker: true,
+  linkedBrokers: true,
   stockLevel: true,
 } satisfies Record<AccountRoute['name'], true>;
 
@@ -54,6 +57,8 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
       return <TaxExportScreen />;
     case 'broker':
       return <BrokerScreen />;
+    case 'linkedBrokers':
+      return <LinkedBrokersScreen />;
     case 'stockLevel':
       return <StockLevelScreen />;
   }

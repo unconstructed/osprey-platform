@@ -27,7 +27,7 @@ import { useWallet } from '../../wallet/WalletProvider';
 import { Readout } from '../trade/parts';
 import { SwapTerms } from '../trade/RealSwaps';
 
-// Your wallet on Base > the switch: what it is, Osprey's caps (the app can't change them) and how much of them is used.
+// Account > Crypto > the switch: what it is, Osprey's caps (the app can't change them) and how much of them is used.
 // Turning on asks for REAL MONEY typed, then adds Osprey's key to the wallet in Privy's own window, then asks the
 // server, which checks with Privy that the key is there with exactly Osprey's policy; if the server refuses, the key is
 // taken off again. Turning off removes the key.
