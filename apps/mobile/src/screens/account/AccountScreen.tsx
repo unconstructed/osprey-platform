@@ -16,12 +16,14 @@ import { useSession, type Side } from '../../state/session';
 import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
 import { needsPaperAccount, needsRealMoney, stocksAreOff, stocksBlocked } from '../trade/stocks';
-import { accountDetail, brokersToAdd, moneyText } from './linkedBrokers';
+import { AccountMark, Rows } from './AccountPage';
+import { accountsTotal, markOf, stocksHome } from './accounts';
+import { brokersToAdd, coinbaseLine, linkedDetail } from './linkedBrokers';
 import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText, type SidePause } from './logic';
 
 // The Account tab: one page for crypto and stocks together, the same whichever side the app shows (owner, 2026-12-26:
-// "we should have one unified accounts page"). Your login, your accounts (stocks, crypto, your own brokers; each opens
-// its page, with its switch for real money), Pause everything, your settings, messages and tax, and the paper account.
+// "we should have one unified accounts page"). Your accounts first, with one total (stocks, crypto, your own brokers;
+// each opens its page), then Pause everything, your settings, messages and tax, your login, and the paper account.
 // On the server the owner's crypto is a book of its own, with its own pause, limits, permission and inbox: this page
 // reads both by name, and opens a page about one side on that side.
 
@@ -39,7 +41,6 @@ function useCoinbaseBook(on: boolean) {
     permission: useApi(on ? 'permission' : null, api.getPermission, { book }),
     inbox: useApi(on ? 'inbox' : null, () => api.getInbox(), { pollMs: POLL.inbox, book }),
     approvals: useApi(on ? 'approvals:pending' : null, () => api.getApprovals('pending'), { pollMs: POLL.approvals, book }),
-    account: useApi(on ? 'account' : null, api.getAccount, { pollMs: POLL.account, book }),
     money: useApi(on ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book }),
   };
 }
@@ -73,6 +74,9 @@ export function AccountScreen() {
   const realMoney = realMoneyFor(useRealMoney().data);
   const links = useApi(paper ? null : 'brokerLinks', api.getBrokerLinks, { pollMs: POLL.account }).data;
   const toAdd = links?.available ? brokersToAdd(links) : [];
+  const connected = links?.available ? links.links : [];
+  // Where your stocks trade when that isn't Alpaca: its money is counted there, once.
+  const home = stocksHome(connected);
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -129,6 +133,13 @@ export function AccountScreen() {
       ? `On Base. Real money is ${crypto.on ? 'on' : 'off'}`
       : (cryptoMe.error?.message ?? 'Your wallet on Base');
   const cryptoTotal = wallet.data?.totalValueUsd ?? null;
+  // Everything in your accounts, or nothing while one of them can't be read. Without a stock account there is nothing in it.
+  const noStocks = !!home || needsPaperAccount(stocks.error) || stocksAreOff(stocks.error) || (needsRealMoney(stocks.error) && !realMoney?.account);
+  const total = accountsTotal([
+    stocks.data && !home ? stocks.data.equity : noStocks ? 0 : null,
+    hasCrypto ? cryptoTotal : 0,
+    ...(paper ? [] : !links ? [null] : connected.flatMap((l) => (l.working && l.accounts.length ? l.accounts.map((a) => (a.loaded ? a.total : null)) : [null]))),
+  ]);
   const stockLevelDetail =
     stockProfile.data && stockGuide.data
       ? levelLine(stockProfile.data, stockGuide.data)
@@ -163,44 +174,47 @@ export function AccountScreen() {
 
   return (
     <ScreenFrame title="Account" bothSides>
-      <Section n="01" title="You" meta={<Meta led={<Led on tint={color.ink} />}>Logged in</Meta>}>
-        <Card>
-          <Row first label="Login" detail={me.email ? `Logged in as ${me.email}` : 'Logged in'} onPress={() => nav.push({ name: 'wallet' })} />
-        </Card>
-      </Section>
-
-      <Section n="02" title="Your accounts">
-        <Card>
-          <Row first label="Stocks" detail={stocksDetail} value={stocks.data ? formatUsd(stocks.data.equity) : undefined} onPress={() => void open({ name: 'broker' }, 'stocks')} />
+      <Section n="01" title="Your accounts" meta={total ? <Meta>{formatUsd(total)}</Meta> : undefined}>
+        <Rows>
+          <Row
+            mark={<AccountMark letters="S" />}
+            label="Stocks"
+            detail={home ? `They trade at ${home.link.name}` : stocksDetail}
+            value={stocks.data && !home ? formatUsd(stocks.data.equity) : undefined}
+            onPress={() => void open({ name: 'broker' }, 'stocks')}
+          />
           {hasCrypto ? (
             <Row
+              mark={<AccountMark letters="C" />}
               label="Crypto"
               detail={cryptoDetail}
               value={cryptoTotal === null ? undefined : formatUsd(cryptoTotal)}
-              onPress={paper ? undefined : () => void open({ name: 'realWallet' }, 'crypto', 'real')}
+              onPress={() => void open({ name: 'realWallet' }, 'crypto', 'real')}
             />
           ) : null}
-          {cb.on ? (
-            <Row
-              label="Crypto in Coinbase"
-              detail={cb.money.data?.crypto ? `Real money is ${cb.money.data.crypto.on ? 'on' : 'off'}` : (cb.money.error?.message ?? 'Loading')}
-              value={cb.account.data?.totalValueUsd != null && cb.money.data?.crypto?.changedAt ? formatUsd(cb.account.data.totalValueUsd) : undefined}
-              onPress={() => void open({ name: 'realWallet' }, 'crypto', 'coinbase')}
-            />
+          {connected.flatMap((l) =>
+            l.working && l.accounts.length
+              ? l.accounts.map((a) => (
+                  <Row
+                    key={a.id}
+                    mark={<AccountMark letters={markOf(l.name)} />}
+                    label={l.name}
+                    detail={linkedDetail(a, l.name === 'Coinbase' && cb.on ? { on: cb.money.data?.crypto?.on } : undefined)}
+                    value={a.loaded && a.total !== null ? formatUsd(a.total) : undefined}
+                    onPress={() => nav.push({ name: 'linkedAccount', link: l.id, account: a.id })}
+                  />
+                ))
+              : [<Row key={l.id} mark={<AccountMark letters={markOf(l.name)} />} label={l.name} detail={l.working ? 'Loading your account' : 'Sign in again to reconnect'} onPress={() => nav.push({ name: 'linkedBrokers' })} />],
+          )}
+          {cb.on && !connected.some((l) => l.name === 'Coinbase' && l.accounts.length) ? (
+            <Row mark={<AccountMark letters="CB" />} label="Crypto in Coinbase" detail={coinbaseLine(cb.money.data?.crypto, cb.money.error)} onPress={() => void open({ name: 'realWallet' }, 'crypto', 'coinbase')} />
           ) : null}
-          {links?.available
-            ? links.links.flatMap((l) =>
-                l.working && l.accounts.length
-                  ? l.accounts.map((a) => <Row key={a.id} label={l.name} detail={a.tradesStocks ? 'Your stocks trade here' : accountDetail(a)} value={a.loaded && a.total !== null && !a.tradesStocks ? moneyText(a.total) : undefined} onPress={() => nav.push({ name: 'linkedBrokers' })} />)
-                  : [<Row key={l.id} label={l.name} detail={l.working ? 'Loading your account' : 'Sign in again to reconnect'} onPress={() => nav.push({ name: 'linkedBrokers' })} />],
-              )
-            : null}
-          {toAdd.length ? <Row label="Connect a broker" detail={toAdd.map((b) => b.name).join(', ')} onPress={() => nav.push({ name: 'linkedBrokers' })} /> : null}
-        </Card>
+          {toAdd.length ? <Row mark={<AccountMark letters="+" />} label="Connect a broker" detail={toAdd.map((b) => b.name).join(', ')} onPress={() => nav.push({ name: 'linkedBrokers' })} /> : null}
+        </Rows>
       </Section>
 
       <Section
-        n="03"
+        n="02"
         title="Trading"
         meta={
           <Meta led={<Led on={trading.paused === 'none'} tint={trading.paused === 'none' ? color.accent : color.loss} />}>
@@ -221,7 +235,7 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      <Section n="04" title="Your settings">
+      <Section n="03" title="Your settings">
         <Card>
           <Row first label="Limits" detail={both({ crypto: line(cryptoMe, limitsLine), coinbase: line(cb.me, limitsLine), stocks: twoBooks ? line(stocksMe, limitsLine) : limitsSummary(me.limits) })} onPress={() => nav.push({ name: 'limits' })} />
           {hasCrypto ? (
@@ -243,10 +257,16 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      <Section n="05" title={hasCrypto ? 'Messages and tax' : 'Messages'}>
+      <Section n="04" title={hasCrypto ? 'Messages and tax' : 'Messages'}>
         <Card>
           <Row first label="Inbox" detail={both({ crypto: newsText(cryptoInbox, news.crypto), coinbase: newsText(cb.inbox, cbNews), stocks: newsText(stocksInbox, news.stocks) })} onPress={() => void open({ name: 'inbox' }, inboxSide, inboxBook)} />
           {hasCrypto ? <Row label="Crypto tax export" detail={`Every ${paper ? 'paper crypto' : 'crypto'} trade, as a CSV file`} onPress={() => void open({ name: 'taxExport' }, 'crypto')} /> : null}
+        </Card>
+      </Section>
+
+      <Section n="05" title="You">
+        <Card>
+          <Row first label="Login" detail={me.email ? `Logged in as ${me.email}` : 'Logged in'} onPress={() => nav.push({ name: 'wallet' })} />
         </Card>
       </Section>
 

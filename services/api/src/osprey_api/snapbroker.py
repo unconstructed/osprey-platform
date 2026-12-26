@@ -9,20 +9,25 @@ before the order goes out: when the answer is lost, the order is found again in 
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from .broker import FINAL, BrokerAccount, BrokerError, Capabilities, Order, Position, Side
+from .broker import FINAL, BrokerAccount, BrokerError, Capabilities, Move, MoveKind, Order, Position, Side
 from .clock import get_clock
 from .db import session_scope
 from .models import SnapTradeOrder, StockOrder
 from .snaptrade import SnapTrade, SnapUser
 
+NEW_YORK = ZoneInfo("America/New_York")
 STOCKS = {"stock", "adr", "cef", "etf", "mutualfund", "preferred_stock"}
 # SnapTrade's words for where an order is -> ours. Anything else is still open.
 STATUS = {"EXECUTED": "filled", "PARTIAL": "partially_filled", "PARTIALLY_EXECUTED": "partially_filled",
           "REJECTED": "rejected", "FAILED": "rejected", "CANCELED": "canceled", "PARTIAL_CANCELED": "canceled",
           "REPLACED": "canceled", "EXPIRED": "expired"}
+# SnapTrade's words for what happened in an account -> ours. The rest (fees, interest, options) isn't shown.
+MOVES: dict[str, MoveKind] = {"CONTRIBUTION": "deposit", "WITHDRAWAL": "withdrawal", "BUY": "buy", "SELL": "sell",
+                              "DIVIDEND": "dividend"}
 CLOCKS_APART = timedelta(minutes=1)  # the broker's clock and ours
 PRICE_MOVES = Decimal("0.05")  # how far a dollar order's worth may be from what we asked for, to still be ours
 
@@ -50,6 +55,22 @@ def _leg(o: dict[str, Any]) -> tuple[str, str] | None:
     if what.get("kind") not in STOCKS or legs[0].get("action") not in ("BUY", "SELL"):
         return None
     return str(what.get("raw_symbol") or what.get("symbol") or ""), legs[0]["action"].lower()
+
+
+def history(snap: SnapTrade, user: SnapUser, account_id: str) -> list[Move]:
+    """An account's latest deposits, withdrawals, trades and dividends, newest first."""
+    out = list[Move]()
+    for t in snap.transactions(user, account_id, ",".join(MOVES), 100):
+        kind, at, what = MOVES.get(str(t.get("type"))), _time(t.get("date")), t.get("instrument") or {}
+        if kind is None or at is None or what.get("kind") == "option":  # BUY and SELL bring the option trades along
+            continue
+        usd, qty = dec(t.get("amount")), dec(t.get("units"))
+        if (t.get("priced_in") or {}).get("code") not in (None, "USD", "USDC"):
+            usd = None
+        out.append(Move(str(t.get("transaction_id")), at.astimezone(NEW_YORK).date(), kind,
+                        str(what.get("raw_symbol") or what.get("symbol") or "") or None,
+                        abs(qty) if qty else None, None if usd is None else abs(usd)))
+    return out
 
 
 class SnapBroker:
@@ -111,6 +132,9 @@ class SnapBroker:
                 SnapTradeOrder.account_id == self._account, StockOrder.side == "buy",
                 StockOrder.updated_at > as_of, StockOrder.status.in_(tuple(FINAL)))).all()
         return sum((q * p for q, p in rows if q and p), Decimal(0))
+
+    def history(self) -> list[Move]:
+        return history(self._snap, self._user, self._account)
 
     # --- orders ---
 

@@ -36,9 +36,6 @@ export function capsText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>
   return `Up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks.`;
 }
 
-/** What the card says it is, in two sentences. */
-export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own stock account. Only you can see this.';
-
 /** The card's line while there is no real-money account to trade in (a customer connects their own first). */
 export const NO_ACCOUNT_TEXT =
   'Connect your own real-money stock account first.';
@@ -77,6 +74,13 @@ export function capField(usd: number, limitUsd: number): string {
 export function usedValue(s: Pick<RealMoneyStatus, 'on' | 'usedUsd'>): string | null {
   if (!s.on) return null;
   return s.usedUsd === null ? "Can't read it now" : capDollars(s.usedUsd);
+}
+
+/** Your caps in one line: "$100 a trade, $500 in stocks. $450 in stocks now". */
+export function capsLine(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' | 'on' | 'usedUsd'>): string {
+  const line = `${capDollars(s.maxTradeUsd)} a trade, ${capDollars(s.maxTotalUsd)} in stocks`;
+  const used = usedValue(s);
+  return used === null ? line : s.usedUsd === null ? `${line}. ${used}` : `${line}. ${used} in stocks now`;
 }
 
 /** The confirm sheet that turns it on. */
@@ -120,7 +124,6 @@ export function formWords(o: { owner: StockOwner | undefined; ownerName: string 
 export const PAPER_ACCOUNT_WORDS = {
   connect:
     'Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Alpaca’s own page opens over the app: sign in there and pick your paper account.',
-  connected: 'Your paper stock orders go to your own Alpaca paper account. Osprey never sees your Alpaca password, and the app never holds the access.',
   disconnected: 'Disconnected. Nothing was sold.',
   disconnectBody:
     'Your paper stock mixes and rules stop, and Osprey forgets its access to your Alpaca paper account. Nothing there is sold or moved. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
@@ -130,8 +133,6 @@ export const PAPER_ACCOUNT_WORDS = {
 export const LIVE_ACCOUNT_WORDS = {
   connect:
     'Trade stocks with real dollars in your own stock account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
-  connected:
-    'Your real-money Alpaca account is connected. Osprey only trades it while real money is on, within your caps.',
   fine: 'Osprey never sees your Alpaca password, and the app never holds the access. Connecting another account, or disconnecting this one, turns real money off first.',
   disconnected: 'Disconnected. Real money is off. Nothing was sold.',
   disconnectBody:

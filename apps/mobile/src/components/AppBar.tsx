@@ -33,13 +33,14 @@ export function Wordmark() {
 }
 
 /** Opens a page on the side it is about, switching the app to that side first. The server may refuse it (a toast says
- * why), and then nothing opens. `at`: which crypto book, when the page is about one. The paper account has one book for both sides, so there it just opens. */
-export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook) => Promise<void> {
+ * why), and then nothing opens. `at`: which crypto book, when the page is about one. `keep`: Back returns to this page,
+ * which both sides have. The paper account has one book for both sides, so there it just opens. */
+export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook, keep?: boolean) => Promise<void> {
   const { side, setSide, cryptoBook, paper } = useSession();
-  const { push, tab } = useNav();
-  return async (route, on, at = cryptoBook) => {
+  const { push, tab, route: here } = useNav();
+  return async (route, on, at = cryptoBook, keep = false) => {
     if (paper || (on === side && (on === 'stocks' || at === cryptoBook))) return push(route);
-    landOn({ tab, route });
+    landOn({ tab, route, under: keep ? here : undefined });
     if (!(await setSide(on, at))) landOn(null);
   };
 }

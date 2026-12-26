@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 
 import { AccountScreen } from './AccountScreen';
 import { BrokerScreen } from './BrokerScreen';
+import { LinkedAccountScreen } from './LinkedAccountScreen';
 import { LinkedBrokersScreen } from './LinkedBrokersScreen';
 import { LimitsScreen } from './LimitsScreen';
 import { LossLimitsScreen } from './LossLimitsScreen';
 import { PermissionScreen } from './PermissionScreen';
-import { CryptoScreen } from './RealWalletScreen';
+import { CryptoDepositScreen, CryptoScreen, CryptoWithdrawScreen } from './RealWalletScreen';
 import { StockLevelScreen } from './StockLevelScreen';
 import { TaxExportScreen } from './TaxExportScreen';
 import { WalletScreen } from './WalletScreen';
@@ -17,12 +18,16 @@ export type AccountRoute =
   | { name: 'account' }
   | { name: 'wallet' }
   | { name: 'realWallet' }
+  | { name: 'cryptoDeposit' }
+  | { name: 'cryptoWithdraw' }
   | { name: 'limits' }
   | { name: 'lossLimits' }
   | { name: 'permission' }
   | { name: 'taxExport' }
   | { name: 'broker' }
   | { name: 'linkedBrokers' }
+  /** One account at a connected broker: the link's id, and the account's in it. */
+  | { name: 'linkedAccount'; link: string; account: string }
   | { name: 'stockLevel' };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
@@ -30,12 +35,15 @@ export const ACCOUNT_ROUTES = {
   account: true,
   wallet: true,
   realWallet: true,
+  cryptoDeposit: true,
+  cryptoWithdraw: true,
   limits: true,
   lossLimits: true,
   permission: true,
   taxExport: true,
   broker: true,
   linkedBrokers: true,
+  linkedAccount: true,
   stockLevel: true,
 } satisfies Record<AccountRoute['name'], true>;
 
@@ -47,6 +55,10 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
       return <WalletScreen />;
     case 'realWallet':
       return <CryptoScreen />;
+    case 'cryptoDeposit':
+      return <CryptoDepositScreen />;
+    case 'cryptoWithdraw':
+      return <CryptoWithdrawScreen />;
     case 'limits':
       return <LimitsScreen />;
     case 'lossLimits':
@@ -59,6 +71,8 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
       return <BrokerScreen />;
     case 'linkedBrokers':
       return <LinkedBrokersScreen />;
+    case 'linkedAccount':
+      return <LinkedAccountScreen link={route.link} account={route.account} />;
     case 'stockLevel':
       return <StockLevelScreen />;
   }

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {
   Account,
+  AccountMove,
   ActivityEntry,
   Approval,
   ApprovalResult,
@@ -327,6 +328,8 @@ export const getStockQuotes = (symbols: string[]) => request<StockQuote[]>('GET'
 export const getStockHistory = (symbol: string, range: PriceRange) => request<StockHistory>('GET', `/stocks/${seg(symbol)}/history${q({ range })}`);
 /** The paper account's cash, holdings and the market's hours, as the broker reports them. */
 export const getStockAccount = () => request<StockAccount>('GET', '/stocks/account');
+/** Money in and out of that account and its trades, as the broker has them. */
+export const getStockAccountHistory = () => request<AccountMove[]>('GET', '/stocks/account-history');
 /** A market order in dollars. Placed while the market is closed, it waits for the open. */
 export const placeStockOrder = (order: StockOrderRequest) => request<StockOrder>('POST', '/stocks/orders', order);
 export const getStockOrders = () => request<StockOrder[]>('GET', '/stocks/orders');
@@ -341,6 +344,8 @@ export const startAlpacaLiveConnect = () => request<{ url: string }>('POST', '/b
 export const disconnectAlpacaLive = () => request<BrokerStatus>('DELETE', '/brokers/alpaca/live');
 /** Your own broker, through SnapTrade: the ones to pick from, and those connected with their cash and holdings. */
 export const getBrokerLinks = () => request<BrokerLinks>('GET', '/brokers/linked');
+/** Money in and out of one of its accounts and its trades. SnapTrade reads them about once a day. */
+export const getLinkedHistory = (link: string, account: string) => request<AccountMove[]>('GET', `/brokers/linked/${seg(link)}/accounts/${seg(account)}/history`);
 /** Where to send you: the connect page for that broker. `reconnect`: a connection that stopped working. */
 export const connectBroker = (broker: string, reconnect?: string) => request<{ url: string }>('POST', '/brokers/linked/connect', { broker, reconnect });
 /** Your real-money stock orders go to this account, or no longer do. Real money for stocks turns off first. */

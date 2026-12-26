@@ -5,37 +5,33 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { AFTER_REAL_MONEY_CHANGE, useRun } from '../../api/hooks';
 import { Sheet, SheetActions } from '../../components/Sheet';
-import { Button, Card, ConfirmSheet, Led, Meta, RealMoneyBadge, Section, TextField, Toggle } from '../../components/ui';
+import { Button, ConfirmSheet, Row, TextField, Toggle } from '../../components/ui';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import {
   capDollars,
   capField,
+  capsLine,
   capsNote,
   NO_ACCOUNT_TEXT,
   readCap,
-  REAL_MONEY_ABOUT,
   REAL_MONEY_CONFIRM,
   TURN_OFF_TEXT,
   turnOnText,
   typedRealMoney,
-  usedValue,
 } from '../../lib/realMoney';
 import { color, text } from '../../theme';
-import { Readout } from '../trade/parts';
 
-// The "Real money (stocks)" card on Account's Stocks page, for the owner and invited customers: shown when GET
-// /stocks/real-money says available, and everyone else sees nothing of it. What it is, your caps (lower your own, at
-// most the server's), how much is in stocks, and the switch. A customer connects their own real-money Alpaca account
-// above it first. Turning it on asks for REAL MONEY typed in a sheet, then Face ID or a fingerprint where the
-// phone has one; turning it off says what stops.
+// Real money for stocks, two rows on Account's Stocks page for whoever may use it (GET /stocks/real-money says
+// available; everyone else sees nothing of it): the switch, and your caps (lower your own, at most the server's).
+// Turning it on asks for REAL MONEY typed in a sheet, then Face ID or a fingerprint where the phone has one; turning
+// it off says what stops.
 
-export function RealMoneySection({ n, status: s }: { n: string; status: RealMoneyStatus }) {
+export function RealMoneyRows({ status: s, first = false }: { status: RealMoneyStatus; first?: boolean }) {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'on' | 'off' | 'caps' | null>(null);
   const [typed, setTyped] = useState('');
   const [tradeCap, setTradeCap] = useState('');
   const [totalCap, setTotalCap] = useState('');
-  const used = usedValue(s);
   const typedIt = typedRealMoney(typed);
   const trade = readCap(tradeCap, s.limitTradeUsd, 'a trade');
   const total = readCap(totalCap, s.limitTotalUsd, 'in stocks');
@@ -68,35 +64,21 @@ export function RealMoneySection({ n, status: s }: { n: string; status: RealMone
   };
 
   return (
-    <Section
-      n={n}
-      title="Real money (stocks)"
-      meta={<Meta led={<Led on={s.on} tint={s.on ? color.danger : color.ink2} still />}>{s.on ? 'On' : 'Off'}</Meta>}
-    >
-      <Card padded>
-        {s.on ? <RealMoneyBadge style={styles.gapBelow} /> : null}
-        <Text style={text.body}>{REAL_MONEY_ABOUT}</Text>
-        <View style={styles.gap16}>
-          <Readout
-            lines={[
-              { label: 'Most a trade', value: capDollars(s.maxTradeUsd) },
-              { label: 'Most in stocks', value: capDollars(s.maxTotalUsd) },
-              ...(used !== null ? [{ label: 'In stocks now', value: used, strong: true }] : []),
-            ]}
+    <>
+      {!s.account && !s.on ? (
+        <Row first={first} label="Real money for stocks" detail={NO_ACCOUNT_TEXT} />
+      ) : (
+        <View style={[styles.toggle, !first && styles.rule]}>
+          <Toggle
+            label="Real money for stocks"
+            hint={s.on ? 'On: your stock orders use real dollars' : 'Off: no stocks trade'}
+            value={s.on}
+            onChange={(on) => setSheet(on ? 'on' : 'off')}
+            disabled={busy}
           />
         </View>
-        <Text style={[text.fine, styles.gap8]}>{capsNote(s)}</Text>
-        <Button label="Lower your caps" variant="secondary" onPress={openCaps} style={styles.gap16} />
-        {!s.account && !s.on ? (
-          <View style={styles.toggle}>
-            <Text style={[text.body, styles.gap8]}>{NO_ACCOUNT_TEXT}</Text>
-          </View>
-        ) : (
-          <View style={styles.toggle}>
-            <Toggle label="Real money for stocks" value={s.on} onChange={(on) => setSheet(on ? 'on' : 'off')} disabled={busy} />
-          </View>
-        )}
-      </Card>
+      )}
+      <Row label="Your caps" detail={capsLine(s)} onPress={openCaps} />
 
       <Sheet
         visible={sheet === 'caps'}
@@ -116,15 +98,14 @@ export function RealMoneySection({ n, status: s }: { n: string; status: RealMone
           </SheetActions>
         }
       >
-        <Text style={text.body}>
-          Set your own, lower caps. Osprey allows at most {capDollars(s.limitTradeUsd)} a trade and {capDollars(s.limitTotalUsd)} in stocks. Leave one empty to use Osprey’s.
-        </Text>
+        <Text style={text.body}>Set your own, lower caps. Leave one empty to use Osprey’s.</Text>
         <View style={styles.gap16}>
           <TextField label="Most a trade, in dollars" value={tradeCap} onChange={setTradeCap} placeholder={`Osprey’s: ${capDollars(s.limitTradeUsd)}`} keyboardType="decimal-pad" maxLength={12} error={trade.problem} />
         </View>
         <View style={styles.gap16}>
           <TextField label="Most in stocks, in dollars" value={totalCap} onChange={setTotalCap} placeholder={`Osprey’s: ${capDollars(s.limitTotalUsd)}`} keyboardType="decimal-pad" maxLength={12} error={total.problem} />
         </View>
+        <Text style={[text.fine, styles.gap16]}>{capsNote(s)}</Text>
       </Sheet>
 
       <Sheet
@@ -161,14 +142,13 @@ export function RealMoneySection({ n, status: s }: { n: string; status: RealMone
         onConfirm={() => void turnOff()}
         onCancel={close}
       />
-    </Section>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  gapBelow: { marginBottom: 12 },
-  // The switch under a rule, like Account's other switch rows.
-  toggle: { marginTop: 12, paddingTop: 4, borderTopWidth: 1, borderTopColor: color.line },
+  // A switch row in a list card: the rows' inset and the rule above.
+  toggle: { paddingHorizontal: 16, paddingVertical: 4 },
+  rule: { borderTopWidth: 1, borderTopColor: color.line },
 });

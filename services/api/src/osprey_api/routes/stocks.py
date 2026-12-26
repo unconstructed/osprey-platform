@@ -91,6 +91,16 @@ def account(db: Db, user: CurrentUser) -> dict[str, Any]:
         raise _unavailable(e) from None
 
 
+@router.get("/stocks/account-history")
+def account_history(db: Db, user: CurrentUser) -> list[dict[str, Any]]:
+    """Money in and out of that account and its trades, newest first, as the broker has them."""
+    _svc()
+    try:
+        return stocks.history_json(stocks.broker_for(db, user.key)[1].history())
+    except BrokerError as e:
+        raise _unavailable(e) from None
+
+
 class OrderBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=12)
     side: Literal["buy", "sell"]

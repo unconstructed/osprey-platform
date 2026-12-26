@@ -224,6 +224,38 @@ def test_alpaca_adapter_sends_keys_only_in_headers_to_paper() -> None:
         raise AssertionError("expected a refusal")
 
 
+def test_the_accounts_history(env: Env, user: TestClient) -> None:
+    rows = [
+        {"id": "a1", "activity_type": "FILL", "order_id": "o1", "transaction_time": "2026-12-24T01:30:00Z",
+         "type": "fill", "price": "200", "qty": "0.5", "side": "buy", "symbol": "AAPL"},
+        {"id": "a2", "activity_type": "FILL", "order_id": "o1", "transaction_time": "2026-12-24T01:29:00Z",
+         "type": "partial_fill", "price": "190", "qty": "0.5", "side": "buy", "symbol": "AAPL"},
+        {"id": "a3", "activity_type": "DIV", "date": "2026-12-22", "net_amount": "1.02", "symbol": "SPY"},
+        {"id": "a4", "activity_type": "CSD", "date": "2026-12-21", "net_amount": "500"},
+        {"id": "a5", "activity_type": "CSW", "date": "2026-12-23", "net_amount": "-80"}]
+    asked: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        asked.append(req)
+        return httpx.Response(200, json=rows)
+
+    broker = AlpacaBroker({}, httpx.Client(base_url=PAPER_URL, transport=httpx.MockTransport(handler)))
+    moves = broker.history()
+    assert asked[0].url.path == "/v2/account/activities"
+    # an order filled in two parts is one line, on its New York day; then newest first
+    assert [(m.day.isoformat(), m.kind, m.symbol, m.usd) for m in moves] == [
+        ("2026-12-23", "buy", "AAPL", 195), ("2026-12-23", "withdrawal", None, 80),
+        ("2026-12-22", "dividend", "SPY", Decimal("1.02")), ("2026-12-21", "deposit", None, 500)]
+    assert moves[0].qty == 1
+
+    env.alpaca.moves = moves
+    shown = user.get("/api/stocks/account-history").json()
+    save_fixture("account-history", shown)
+    assert shown[0] == {"id": "o1", "day": "2026-12-23", "kind": "buy", "symbol": "AAPL", "qty": 1.0, "usd": 195.0}
+    env.alpaca.down = True
+    assert user.get("/api/stocks/account-history").json()["error"]["code"] == "broker_unavailable"
+
+
 def test_the_order_is_recorded_before_it_is_sent(env: Env, user: TestClient) -> None:
     env.alpaca.lose_answer = True
     buy(user, usd=10)

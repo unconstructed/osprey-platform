@@ -406,7 +406,7 @@ GROUPS = [
             'list', BUILT),
           I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
             'sign-in); with the switch on, capped', BUILT),
-          I('snaptrade', 'SnapTrade', "a customer's other broker: holdings, stock orders, crypto at Coinbase (owner first)", BUILT),
+          I('snaptrade', 'SnapTrade', "a customer's other broker: holdings, history, stock orders, crypto at Coinbase (owner first)", BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),

@@ -76,12 +76,16 @@ export function Card({
   return <View style={[card.base, padded && { padding: cardPad }, style]}>{children}</View>;
 }
 
-/** A numbered label: "01 — BALANCE". */
-export function Label({ n, title, dark = false }: { n: string; title: string; dark?: boolean }) {
+/** A numbered label: "01 — BALANCE", or just its words. */
+export function Label({ n, title, dark = false }: { n?: string; title: string; dark?: boolean }) {
   return (
     <View style={styles.label}>
-      <Text style={[text.label, text.labelStrong, dark && { color: color.onDisplay }]}>{n}</Text>
-      <View style={[styles.labelRule, { backgroundColor: dark ? color.onDisplay2 : color.ink2 }]} />
+      {n === undefined ? null : (
+        <>
+          <Text style={[text.label, text.labelStrong, dark && { color: color.onDisplay }]}>{n}</Text>
+          <View style={[styles.labelRule, { backgroundColor: dark ? color.onDisplay2 : color.ink2 }]} />
+        </>
+      )}
       <Text style={[text.label, dark && { color: color.onDisplay2 }]}>{title}</Text>
     </View>
   );
@@ -348,7 +352,7 @@ function useLabelFade(hidden: boolean): Animated.Value {
   return opacity;
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink' | 'dark';
 
 type Look = { bg: string; fg: string; border?: string; overlay: string };
 const LOOKS: Record<ButtonVariant, Look> = {
@@ -360,6 +364,8 @@ const LOOKS: Record<ButtonVariant, Look> = {
   ghost: { bg: color.sunk, fg: color.ink, overlay: color.inkWash },
   // Solid ink: a strong second choice that isn't the screen's action.
   ink: { bg: color.ink, fg: color.onDisplay, overlay: color.onDisplayWash },
+  // Outlined in light, on a dark card.
+  dark: { bg: 'transparent', fg: color.onDisplay, border: color.onDisplay2, overlay: color.onDisplayWash },
   // Hover darkens: a light wash would take the label under 4.5:1 on the loss colour.
   danger: { bg: color.danger, fg: color.onDanger, overlay: color.inkWash },
 };
@@ -424,6 +430,7 @@ export function Button({
         onPress={loading ? undefined : onPress}
         disabled={off}
         feedback={loading ? 'none' : 'scale'}
+        dark={variant === 'dark'}
         lift={!loading}
         hoverOverlay={loading ? undefined : look.overlay}
         haptic={loading ? undefined : haptic}
@@ -1115,18 +1122,24 @@ export function Toggle({
   );
 }
 
-/** One line in a list card: a label (and detail), a value, and a chevron when it opens something. */
+/** One line in a list card: a mark, a label (and detail), a value (and detail), and a chevron when it opens something. */
 export function Row({
+  mark,
   label,
   value,
+  valueDetail,
   detail,
   onPress,
   chevron,
   first = false,
   right,
 }: {
+  /** On the left: a CoinMark, an account's mark. */
+  mark?: ReactNode;
   label: string;
   value?: string;
+  /** Under the value: a gain, say. */
+  valueDetail?: string;
   detail?: string;
   onPress?: () => void;
   /** Defaults to true when the row opens something. */
@@ -1139,6 +1152,7 @@ export function Row({
   const showChevron = chevron ?? !!onPress;
   const body = (
     <>
+      {mark ? <View style={styles.rowMark}>{mark}</View> : null}
       <View style={styles.grow}>
         <Text style={text.name} numberOfLines={2}>
           {label}
@@ -1146,7 +1160,12 @@ export function Row({
         {detail ? <Text style={[text.fine, styles.gap4]}>{detail}</Text> : null}
       </View>
       {right}
-      {value !== undefined ? <Text style={[text.number, styles.rowValue]}>{value}</Text> : null}
+      {value !== undefined ? (
+        <View>
+          <Text style={[text.number, styles.rowValue]}>{value}</Text>
+          {valueDetail ? <Text style={[text.fine, styles.gap4, styles.rowValue, readsAsLoss(valueDetail) && styles.loss]}>{valueDetail}</Text> : null}
+        </View>
+      ) : null}
       {showChevron ? <Icon name="chevron" color={color.ink2} size={20} /> : null}
     </>
   );
@@ -1425,6 +1444,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   rowValue: { textAlign: 'right' },
+  rowMark: { marginRight: 4 },
   emptyCentre: { alignItems: 'center' },
   emptyIcon: { opacity: 0.6, marginBottom: 16 },
   centreText: { textAlign: 'center' },

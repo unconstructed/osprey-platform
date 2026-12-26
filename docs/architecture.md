@@ -262,6 +262,12 @@ A lost answer is looked for in the account's orders and never sent again; one no
 pauses that book's automatic trading and tells the person to look in Coinbase. A Coinbase that holds less than the books
 pauses it too. Disconnecting turns it off; nothing is sold.
 
+**Its page** (Account, then the account) shows what is in it and its history: `GET
+/brokers/linked/{link}/accounts/{account}/history` reads its last 100 deposits, withdrawals, trades and dividends from
+SnapTrade, which updates them once a day; nothing is stored. Alpaca's page has the same from `GET
+/stocks/account-history` (Alpaca's account activities). Osprey can't move money at a broker: Deposit and Withdraw say
+how and open the broker's own site. Crypto in the wallet has its history from Osprey's Activity.
+
 Disconnect removes the connection at SnapTrade; nothing is sold. Not offered in the paper account.
 
 #### The risk quiz, your stock level and God mode (built)
@@ -819,9 +825,9 @@ Everyone else has only the Stocks side with real money.
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
-- **Crypto** (Account), one page: the switch (first while crypto is off), Add money (bank or card in
-  Privy's window, or the address to send USDC to), the balances as reconciliation last read them and whether they match
-  the books, Cash out and Export key.
+- **Crypto** (Account), one page: what is in it, Deposit (the address to send USDC to, or Add money: bank
+  or card in Privy's window), Withdraw, the coins, the history, the switch (first while crypto is off), whether the
+  wallet matches the books, and Export key.
 - **Fees and CoW's terms** show before every trade and before crypto is turned on (`SwapTerms`; CoW's terms for apps
   ask for it).
 
@@ -833,7 +839,7 @@ sequenceDiagram
   participant P as Privy
   participant B as Base mainnet
   participant API as App API
-  O->>A: Account, Crypto, Cash out: address (their Coinbase account, say) and amount
+  O->>A: Account, Crypto, Withdraw: address (their Coinbase account, say) and amount
   A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance less 10 cents for the fee, and a warning past free cash
   O->>A: reads the full address and the amount, and says Send
   A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
@@ -918,7 +924,7 @@ sequenceDiagram
 
 #### Add money by bank or card (built for the owner's wallet, web only)
 
-Account, Crypto, Add money. Osprey's server takes no part until the USDC is on Base.
+Account, Crypto, Deposit, Add money. Osprey's server takes no part until the USDC is on Base.
 
 ```mermaid
 sequenceDiagram

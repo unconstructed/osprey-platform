@@ -411,6 +411,18 @@ export type LinkedAccount = {
   /** Your real-money stock orders go here (instead of Alpaca). */
   tradesStocks: boolean;
 };
+/** One line of an account's history at its broker, whoever made it, newest first: GET /stocks/account-history (the
+ * account of GET /stocks/account) and GET /brokers/linked/{link}/accounts/{account}/history (read about once a day).
+ * `usd`: its size, never negative; null when it isn't in dollars or the broker doesn't say. `qty`: trades only. */
+export type AccountMove = {
+  id: string;
+  /** The day in New York: "2026-12-23". */
+  day: string;
+  kind: 'deposit' | 'withdrawal' | 'buy' | 'sell' | 'dividend';
+  symbol: string | null;
+  qty: number | null;
+  usd: Usd | null;
+};
 export type LinkedHolding = { symbol: string; name: string; units: number; value: Usd | null };
 /** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };

@@ -22,7 +22,7 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import accounts, ledger, realmoney, stocks
+from . import accounts, ledger, realmoney, snapbroker, stocks
 from .broker import BrokerError
 from .config import get_settings
 from .connections import box
@@ -293,6 +293,17 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
                          detail="Osprey no longer has access to it. Nothing was sold.")
         session.commit()
     _seen.pop(user_key, None)
+
+
+def history(session: Session, user_key: str, link_id: str, account_id: str) -> list[dict[str, Any]]:
+    """Money in and out of one connected account and its trades, newest first."""
+    snap, user, link = _require(user_key), _user(session, user_key), session.get(LinkedBroker, link_id)
+    if user is None or link is None or link.user_key != user_key or link.removed:
+        raise not_found()
+    try:
+        return stocks.history_json(snapbroker.history(snap, user, account_id))
+    except BrokerError as e:
+        raise (not_found() if e.status == 404 else _unreachable(e)) from None
 
 
 def reach(session: Session, user_key: str) -> tuple[SnapTrade, SnapUser] | None:
