@@ -304,6 +304,15 @@ class MonthlyLossLimit(Base):
     pct: Mapped[float]
 
 
+class MixName(Base):
+    """The customer's name for a mix of their own (mixnames.py; no row: "Your own mix"). Its own table because the
+    alpha has no migrations."""
+
+    __tablename__ = "mix_names"
+    target_id: Mapped[str] = mapped_column(Id, primary_key=True)  # the subscription's or the stock run's id
+    name: Mapped[str] = mapped_column(String(40))
+
+
 class AutoTopUp(Base):
     """A strategy's auto top-up (topups.py; no row: off): moves this much free cash into a crypto subscription, a
     stock mix or a stock rule that buys every week or month. Its own table because the alpha has no migrations."""

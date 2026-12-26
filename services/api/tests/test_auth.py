@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from conftest import ADMIN_TOKEN, ENGINE_TOKEN, Env
 from starlette.requests import Request
@@ -10,6 +12,14 @@ from osprey_api.errors import ApiError
 def test_privy_token_identifies_a_privy_user(env: Env) -> None:
     me = env.privy_client("did:privy:abc").get("/api/me").json()
     assert me["userKey"] == "privy:did:privy:abc" and me["kind"] == "privy"
+
+
+def test_logins_work_from_the_first_second_after_the_machine_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from conftest import APP_ID, FakePrivy
+
+    monkeypatch.setattr(auth, "time", SimpleNamespace(monotonic=lambda: 5.0))  # seconds since it started
+    privy = FakePrivy()
+    assert auth.PrivyVerifier(APP_ID, privy.jwks).verify(privy.token("did:privy:abc"))["sub"] == "did:privy:abc"
 
 
 @pytest.mark.parametrize("kwargs", [{"expires_in": -10}, {"aud": "another-app"}, {"iss": "evil.example"}])

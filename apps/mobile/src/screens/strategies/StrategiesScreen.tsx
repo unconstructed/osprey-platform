@@ -46,7 +46,6 @@ export function StrategiesScreen() {
   const paused = me.pause.paused;
   const { run } = useRun();
   const [filter, setFilter] = useState<Filter>('all');
-  const nameOf = (slug: string) => strategies.data?.find((s) => s.slug === slug)?.name ?? slug;
 
   // Pull to refresh (phones): everything on the side shown asks again. The Stocks side's own reads (shared by key).
   const stockQueries = [
@@ -114,7 +113,7 @@ export function StrategiesScreen() {
                   <SubscriptionRow
                     key={s.id}
                     sub={s}
-                    name={nameOf(s.strategy)}
+                    name={s.name}
                     first={i === 0}
                     status={subscriptionStatus(s, paused, strategies.data, permission.data)}
                     live={runState(runnableOf(s, strategies.data), paused, permission.data)}

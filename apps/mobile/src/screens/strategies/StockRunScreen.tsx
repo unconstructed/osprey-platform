@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useRun, useStockMixes, useStockRebalances, useStockSubscriptions, type ApiKey } from '../../api/hooks';
 import { RebalanceCard } from '../../components/RebalanceCard';
+import { SavedBar, UndoSaveBar, useSavedFlash } from '../../components/SavedBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Details, Empty, Led, Loaded, ModeBadge, MoneyText, RealMoneyBadge, Row, Section, StaleNote } from '../../components/ui';
 import { formatPct, formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
@@ -14,17 +15,18 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { useRebalanceActions } from '../home/useRebalanceActions';
 import { sharesText } from '../trade/stocks';
-import { formatDay } from './logic';
+import { formatDay, nameChange } from './logic';
 import { StockRunMoney } from './MoneyCard';
 import { MixBar, MODE_NAMES, shared } from './parts';
 import { ValueSkeleton } from './skeletons';
-import { holdingsPreview, lossLimitText, oldVersionNote, runStatusText, stockMixDoes } from './stockMixes';
+import { holdingsPreview, lossLimitText, oldVersionNote, OWN_STOCKS_NAME, runStatusText, stockMixDoes } from './stockMixes';
+import { NameTile } from './tiles';
 import { WhatItDoes } from './WhatItDoes';
 
 const AFTER_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
 
 /** A stock mix you run: its value and money, what it holds now against its target, a rebalance waiting for you, Pause and Stop.
- * One on the real-money account says REAL MONEY by its value. */
+ * Your own can be renamed. One on the real-money account says REAL MONEY by its value. */
 export function StockRunScreen({ id }: { id: string }) {
   const nav = useNav();
   const runs = useStockSubscriptions();
@@ -43,6 +45,10 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const { me } = useSession();
   const { run: call, busy } = useRun();
   const [stopping, setStopping] = useState(false);
+  const givenName = run.name === OWN_STOCKS_NAME ? '' : run.name; // your own mix's, once you name it
+  const [named, setNamed] = useState(givenName);
+  const rename = run.own ? nameChange(named, run.name, OWN_STOCKS_NAME) : null;
+  const [saved, flash] = useSavedFlash();
   const rebalances = useStockRebalances();
   const mixes = useStockMixes();
   const mix = mixes.data?.find((m) => m.slug === run.mix);
@@ -62,13 +68,18 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
   const target = holdingsPreview(run.holdings.map((h) => ({ symbol: h.symbol, pct: h.targetPct })), 'Target');
 
   const setPaused = (p: boolean) => call(() => api.updateStockMix(run.id, { paused: p }), { invalidates: AFTER_CHANGE, success: p ? 'Paused' : 'Running again' });
+  async function saveName(name: string) {
+    if (await call(() => api.updateStockMix(run.id, { name }), { invalidates: AFTER_CHANGE })) flash();
+  }
   async function stop() {
     await call(() => api.stopStockMix(run.id), { invalidates: AFTER_CHANGE, success: `${run.name} stopped. Nothing was sold.` });
     setStopping(false);
   }
 
+  const pinned = saved ? <SavedBar label="Changes saved" /> : rename !== null ? <UndoSaveBar onUndo={() => setNamed(givenName)} onSave={() => void saveName(rename)} busy={busy} problem={null} /> : undefined;
+
   return (
-    <ScreenFrame title={run.name}>
+    <ScreenFrame title={run.name} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
       <Section n="01" title="Value" meta={real ? <RealMoneyBadge /> : undefined}>
         <Card padded>
@@ -161,6 +172,7 @@ function Running({ run, stale }: { run: StockSubscription; stale?: { message: st
       ) : null}
 
       <Section n={stopped ? '02' : card ? '05' : '04'} title="How it runs">
+        {run.own && !stopped ? <NameTile value={named} onChange={setNamed} unnamed={OWN_STOCKS_NAME} /> : null}
         <Card style={styles.clip}>
           <Row first label="How it trades" value={MODE_NAMES[run.mode]} />
           <Row label="Loss limit" detail={lossLimitText(run.lossLimitPct)} value={formatPct(run.lossLimitPct)} />

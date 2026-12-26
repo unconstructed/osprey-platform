@@ -258,6 +258,18 @@ export function mixLine(mix: readonly { coin: TradeCoin; pct: number }[]): strin
 export const stepShare = (pct: number, by: 1 | -1): number =>
   Math.min(100, Math.max(0, by > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5));
 
+/** A name as typed, on one line, as the API keeps it (mixnames.clean). */
+const tidyName = (typed: string): string => typed.trim().replace(/\s+/g, ' ');
+
+/** What a mix of your own will be called: the name typed, or `unnamed` ("Your own mix") without one. */
+export const mixName = (typed: string, unnamed: string): string => tidyName(typed) || unnamed;
+
+/** The name to save when it differs from the `saved` one ('' takes the name off); null when nothing changed. */
+export function nameChange(typed: string, saved: string, unnamed: string): string | null {
+  const name = mixName(typed, unnamed);
+  return name === saved ? null : name === unnamed ? '' : name;
+}
+
 /** A share as typed, to the nearest whole percent and 100 at most; nothing is 0. Null when it isn't a share ("-5"). */
 export function typedShare(typed: string): number | null {
   const n = typed.trim().replace('%', '').replace(',', '.');
@@ -278,6 +290,9 @@ export function lowestFitting(targets: Partial<Record<TradeCoin, number>>, level
   return [...levels].sort((a, b) => levelRank(a.id) - levelRank(b.id)).find(fits)?.id ?? null;
 }
 
+/** The slug of Your own mix, the strategy whose coins and shares you pick. */
+export const OWN_MIX = 'own-mix';
+
 export type LevelFit = { level: RiskLevelId; lossOptions: number[] } | { level: null; problem: string };
 
 /**
@@ -296,6 +311,45 @@ export function levelFit(s: Pick<Strategy, 'own' | 'level' | 'lossLimitOptions'>
   return level
     ? { level: level.id, lossOptions: lossLimitSteps(level) }
     : { level: null, problem: `No risk level allows ${mixText(targets)}. Try less in any one coin.` };
+}
+
+/** What's typed for a strategy's loss limit and fee budget. `loss` null: our suggestion, its level's budget for falls. */
+export type LimitTexts = { loss: string | null; fee: string };
+export const DEFAULT_LIMITS: LimitTexts = { loss: null, fee: String(DEFAULT_FEE_BUDGET) };
+
+export type Limits = {
+  /** The loss limit's quick picks, our suggestion (the largest), and what its box shows. */
+  options: readonly number[];
+  suggested: number | undefined;
+  lossText: string;
+  lossLimit: number | null;
+  feeBudget: number | null;
+  /** Why they can't be used yet, or null. */
+  problem: string | null;
+  /** Said when the loss limit is looser than its level's budget. */
+  over: string | null;
+};
+
+/** A strategy's loss limit and fee budget as typed. */
+export function readLimits(fit: LevelFit, typed: LimitTexts): Limits {
+  const options = fit.level ? fit.lossOptions : [];
+  const suggested = options[options.length - 1];
+  const lossText = typed.loss ?? (suggested !== undefined ? String(suggested) : '');
+  const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
+  const feeBudget = parseNumber(typed.fee, FEE_BUDGET_RANGE);
+  const why = (label: string, input: string, range: NumberRange) => `${label}: ${(numberProblem(input, range, '%') ?? '').toLowerCase()}`;
+  return {
+    options,
+    suggested,
+    lossText,
+    lossLimit,
+    feeBudget,
+    problem: lossLimit === null ? why('Loss limit', lossText, LOSS_LIMIT_RANGE) : feeBudget === null ? why('Fee budget', typed.fee, FEE_BUDGET_RANGE) : null,
+    over:
+      fit.level && suggested !== undefined && lossLimit !== null && lossLimit > suggested
+        ? `That loss limit is above the ${LEVEL_NAMES[fit.level]} level’s budget for falls, ${suggested}%.`
+        : null,
+  };
 }
 
 /** A strategy's settings at their defaults. */
@@ -384,7 +438,7 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
 }
 
 /**
- * What the subscribe form promises about the starting position. Default settings copy the model account's mix at once
+ * What a start promises about the starting position. Default settings copy the model account's mix at once
  * (none yet: cash until the engine's first trades). With your own settings, and for Your own mix, the strategy engine
  * decides it within a minute. While everything is paused nothing trades until you resume.
  */
@@ -653,11 +707,3 @@ export function fillsOf(entries: readonly ActivityEntry[], by: { subscriptionId?
     (e) => e.kind === 'trade' && e.fill !== null && (by.subscriptionId ? e.fill.subscriptionId === by.subscriptionId : e.fill.ruleId === by.ruleId),
   );
 }
-
-/** What the simple form starts with, in words: our settings, Approve each trade and the recommended loss limit. */
-export function simpleText(lossLimit: number | null): string {
-  const loss = lossLimit !== null ? ` It pauses if it falls ${lossLimit}% from its peak.` : '';
-  return `Our recommended settings. It asks before every trade.${loss}`;
-}
-
-

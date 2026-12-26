@@ -31,8 +31,11 @@ export const MIN_MIX_USD = 100;
 export const MAX_HOLDINGS = 30;
 /** Your own stock mix's slug on the API. */
 export const OWN_STOCKS = 'own-stocks';
+/** What your own stock mix is called until you name it (stockmix.OWN_NAME). */
+export const OWN_STOCKS_NAME = 'Your own stock mix';
 /** A stock mix's loss limit: a whole percent from 5 to 95 (stock_mix.LOSS_LIMIT_RANGE). */
 export const STOCK_LOSS_RANGE: NumberRange = { min: 5, max: 95 };
+export const STOCK_LOSS_PROBLEM = `Loss limit: type a whole number from ${STOCK_LOSS_RANGE.min}% to ${STOCK_LOSS_RANGE.max}%.`;
 /** Quick picks for the loss limit: the five levels' budgets for falls. */
 export const STOCK_LOSS_PICKS: readonly number[] = [10, 20, 30, 40, 50];
 /** Your own stock mix's loss limit unless you pick another (stock_mix.OWN_LOSS_LIMIT_PCT). */
@@ -394,8 +397,7 @@ export function autoProblem(permission: boolean | undefined): string | null {
 /**
  * Why Start is off, or null: the API's checks (stockmix.start) in words, as far as the app can know them. `usd`: the
  * amount typed (null when empty or not a number); `free`: the free stock cash (undefined while it loads or when it
- * couldn't be read: `freeError` then says why); `running`: the mix's name when you already run it; `tested`: Your own
- * stock mix has a finished test of these settings.
+ * couldn't be read: `freeError` then says why); `tested`: Your own stock mix has a finished test of these settings.
  */
 export function startProblem(o: {
   usd: number | null;
@@ -405,11 +407,9 @@ export function startProblem(o: {
   lossLimit: number | null;
   own: boolean;
   tested: boolean;
-  running?: string | null;
   freeError?: string;
 }): string | null {
-  if (o.running) return `You’re already running ${o.running}.`;
-  if (o.lossLimit === null) return `Loss limit: type a whole number from ${STOCK_LOSS_RANGE.min}% to ${STOCK_LOSS_RANGE.max}%.`;
+  if (o.lossLimit === null) return STOCK_LOSS_PROBLEM;
   if (o.usd === null) return `Enter how much to put in: at least ${formatUsd(MIN_MIX_USD)}.`;
   if (o.usd < MIN_MIX_USD) return `A stock mix starts at ${formatUsd(MIN_MIX_USD, 0)}.`;
   if (o.free === undefined) return o.freeError ? `Can't check your stock cash: ${o.freeError}` : 'Checking your free stock cash…';
@@ -423,8 +423,9 @@ export function startProblem(o: {
   return null;
 }
 
-/** The toast after a start: when its first trades come. `inWindow`: the trading window is open now. */
-export function startedText(name: string, inWindow: boolean): string {
+/** The toast after a start: when its first trades come. The trading window is open now when its next check is due. */
+export function startedText({ name, nextCheckAt }: Pick<StockSubscription, 'name' | 'nextCheckAt'>, now = new Date()): string {
+  const inWindow = nextCheckAt !== null && Date.parse(nextCheckAt) <= now.getTime() + 60_000;
   return `${name} started. Its first trades come ${inWindow ? 'in the next few minutes' : 'about 30 minutes after the market opens'}.`;
 }
 

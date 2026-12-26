@@ -332,7 +332,7 @@ GROUPS = [
     G('pg_customers', 'postgres', 'Customers', '', (1.25, 22.75, 3.8, 5.3), 2, [
         I('db_users', 'users', 'Privy or device user, and paper accounts: limits, pause', BUILT, store=True),
         I('db_accounts', 'accounts', 'one open per user; pools (free and sleeves) and holdings', BUILT, store=True),
-        I('db_subs', 'subscriptions', "strategy, mode, settings, the strategy's state, allocation; fee_budgets",
+        I('db_subs', 'subscriptions', "strategy, mode, settings, state, allocation; fee_budgets, mix_names",
           BUILT, store=True),
         I('db_rules', 'rules', 'with their lots; recurring_buys, auto_top_ups', BUILT, store=True),
         I('db_perms', 'permissions', 'the Auto-trade permission: coins, caps, expiry', BUILT, store=True),

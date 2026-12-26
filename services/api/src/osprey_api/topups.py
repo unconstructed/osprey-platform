@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ledger, scheduler, stockmix
+from . import ledger, mixnames, scheduler, stockmix
 from .broker import BrokerError
 from .errors import ApiError, bad_request
 from .freepool.recurring import next_run
@@ -61,7 +61,7 @@ def save(session: Session, target: Subscription | StockSubscription, change: Map
         t.usd_cents, t.every = cents, every
         detail = f"Auto top-up: ${cents / 100:,.2f} every {every} from your free cash."
     ledger.add_entry(session, user_key=target.user_key, account_id=_account_id(target), kind="subscription_changed",
-                     now=now, title=f"Changed {_name(target)}", detail=detail, ref_id=target.id)
+                     now=now, title=f"Changed {_name(session, target)}", detail=detail, ref_id=target.id)
     session.commit()
 
 
@@ -69,9 +69,9 @@ def _account_id(target: Subscription | StockSubscription) -> str | None:
     return target.account_id if isinstance(target, Subscription) else None
 
 
-def _name(target: Subscription | StockSubscription) -> str:
+def _name(session: Session, target: Subscription | StockSubscription) -> str:
     if isinstance(target, Subscription):
-        return subscriptions.spec_of(target.strategy).name
+        return mixnames.name_of(session, target)
     return stockmix.run_name(target)
 
 
@@ -114,7 +114,7 @@ def _run_one(session: Session, target_id: str, now: datetime) -> None:
         if (isinstance(e, BrokerError) or e.status == 503) and now - due < RETRY_FOR:
             return  # tried again at the job's next run
         t.next_run_at = next_run(t.every, MONDAY, HOUR_UTC, now)
-        name = _name(target)
+        name = _name(session, target)
         ledger.add_inbox(session, user_key=target.user_key, kind="top_up_skipped", now=now,
                          title=f"{name}: auto top-up skipped",
                          body=f"${cents / 100:,.2f} wasn't added. {e.message} The next one is on schedule.")

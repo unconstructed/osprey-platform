@@ -23,7 +23,7 @@ from typing import Literal
 from osprey_strategies import by_slug
 from sqlalchemy.orm import Session
 
-from .. import accounts, risklevels
+from .. import accounts, mixnames, risklevels
 from ..config import get_settings
 from ..models import (
     Account,
@@ -191,7 +191,7 @@ def _fee_budget(session: Session, intent: TradeIntent, sub: Subscription, now: d
     if wait is None or not b.blocks(now):
         return
     raise Stop("blocked", "fee_budget",
-               f"{by_slug(sub.strategy).spec.name} has used up its fee budget: {_m(b.fees_cents)} in fees in the last "
+               f"{mixnames.name_of(session, sub)} has used up its fee budget: {_m(b.fees_cents)} in fees in the last "
                f"30 days, and its budget is {_m(b.budget_cents)} ({b.pct:g}% of its money). Until its fees are back "
                f"under budget it buys at most once a week, so this buy waits until {feebudget.when(wait)}.",
                key=f"fee_budget:{sub.id}:{wait.isoformat()}")
