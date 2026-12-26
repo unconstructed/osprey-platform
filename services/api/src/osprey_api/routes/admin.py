@@ -10,6 +10,7 @@ from sqlalchemy import select
 from .. import drift, ledger, stockmix
 from ..auth import Db
 from ..clock import get_clock
+from ..coinbase import gate as coinbase_gate
 from ..models import StockSubscription, Subscription, set_setting
 from ..realcrypto import gate as real_gate
 from .internal import known
@@ -68,4 +69,5 @@ def halt(slug: str, body: HaltBody, db: Db) -> dict[str, bool]:
 def real_money_crypto_off(db: Db) -> dict[str, Any]:
     """Turns real money for crypto off for every real wallet: nothing new is sent, nothing is sold. It can't turn it
     on: only the owner can, in the app."""
-    return {"ok": True, "turnedOff": real_gate.admin_off(db, get_clock().now())}
+    return {"ok": True, "turnedOff": (real_gate.admin_off(db, get_clock().now())
+                                      + coinbase_gate.admin_off(db, get_clock().now()))}

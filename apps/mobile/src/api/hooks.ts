@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import { useToast } from '../state/toast';
 import { ApiError, currentBook, getAccount, getApprovals, getInbox, getRealCrypto, getRealMoney, getStockAccount, getStockLevels, getStockMixes, getStockProfile, getStockRebalances, getStockRules, getStockRuleTemplates, getStockSubscriptions, inBook, setBook, toApiError, type Book } from './client';
+import { CRYPTO_AT } from '../lib/realMoney';
 
 // Reading the API from screens: useApi(key, fn) keeps one shared copy of each answer (by key), so two screens
 // asking for 'account' share one request and one result. invalidate('account') refetches it wherever it is shown.
@@ -175,6 +176,8 @@ export function useBook(): Book {
 
 /** True in the paper account. */
 export const usePaper = (): boolean => useBook() === 'paper';
+/** Where the crypto shown trades, in words: the wallet on Base, or their own Coinbase. */
+export const useCryptoAt = () => CRYPTO_AT[useBook() === 'coinbase' ? 'coinbase' : 'real'];
 
 /**
  * Show another book: every answer is forgotten (a request still running is dropped when it ends) and the screens

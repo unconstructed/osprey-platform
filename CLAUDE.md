@@ -15,7 +15,8 @@ The product plan lives in the lab repo, `unconstructed/osprey`, under `docs/app/
    owner's own real-money Alpaca stock account (owner, 2026-12-16; `REAL_MONEY_MAX_*`), or the stock account they
    pick at a broker connected through SnapTrade,
    within the same caps (owner, 2026-12-26: "alright we need to build it all! the privy shit and the snaptrade shit";
-   customers only once `SNAPTRADE_FOR=all`, and only at brokers tried with a real order); invited customers' own
+   customers only once `SNAPTRADE_FOR=all`, and only at brokers tried with a real order), and crypto in the owner's own
+   Coinbase connected the same way (the same words; owner only; `REAL_MONEY_CRYPTO_MAX_*`, counted for it alone); invited customers' own
    real-money Alpaca stock accounts, connected with Alpaca's sign-in, for the Privy users on `REAL_MONEY_INVITED_DIDS`
    (`all`: everyone who logs in), within the same caps or their own lower ones (owner, 2026-12-20: "I can change my own rule. Customers will need to
    trade real money soon anyway."; `docs/stocks-plan.md` decision 25); and real-money crypto on Base mainnet from the

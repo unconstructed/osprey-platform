@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 
 import { coinName } from '../../state/coins';
 import { listCoins } from '../account/logic';
-import { invalidate, useAccount } from '../../api/hooks';
+import { invalidate, useAccount, useCryptoAt } from '../../api/hooks';
 import { MoneyBadge } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Card, Empty, ErrorBox, Loaded, Row, Section } from '../../components/ui';
@@ -26,11 +26,12 @@ import { freeQty, sleeveQty } from './tradeMath';
  * a paper trade in the paper account. */
 export function CoinScreen({ coin }: { coin: TradeCoin }) {
   const { me, paper } = useSession();
+  const at = useCryptoAt();
   const coins = useTradeCoins();
   if (!coins.includes(coin)) {
     return (
       <ScreenFrame title={coinName(coin)}>
-        <Empty title={`${coin} isn't here yet`} body={`Osprey trades ${listCoins(coins)}${paper ? '' : ' on Base'} for now.`} />
+        <Empty title={`${coin} isn't here yet`} body={`Osprey trades ${listCoins(coins)}${paper ? '' : at.listed} for now.`} />
       </ScreenFrame>
     );
   }
@@ -57,6 +58,7 @@ function RealCoin({ coin }: { coin: TradeCoin }) {
 }
 
 function CoinBody({ coin, order, paper = false }: { coin: TradeCoin; order: { form: ReactNode; action: ReactNode }; paper?: boolean }) {
+  const at = useCryptoAt();
   const account = useAccount();
   const { quotes } = usePrices();
   const health = usePriceHealth();
@@ -108,7 +110,7 @@ function CoinBody({ coin, order, paper = false }: { coin: TradeCoin; order: { fo
           <Card padded>{order.form}</Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          {`${paper ? 'A paper trade at the live price' : 'A swap on Base from your own wallet'}. Hand trades use your free cash and coins, not what your strategies hold.`}
+          {`${paper ? 'A paper trade at the live price' : at.hand}. Hand trades use your free cash and coins, not what your strategies hold.`}
         </Text>
       </Section>
     </ScreenFrame>

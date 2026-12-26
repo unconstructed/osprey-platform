@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { CryptoBook } from '../api/client';
 import { useInbox, useRealBookWaiting } from '../api/hooks';
 import { PAPER_BAR, paperBarDetail, realBarDetail, realWaitingText, REAL_BAR, SIDES } from '../lib/realMoney';
 import { landOn, useNav } from '../nav/nav';
@@ -32,24 +33,43 @@ export function Wordmark() {
 }
 
 /** Opens a page on the side it is about, switching the app to that side first. The server may refuse it (a toast says
- * why), and then nothing opens. The paper account has one book for both sides, so there it just opens. */
-export function useOpenOnSide(): (route: Route, on: Side) => Promise<void> {
-  const { side, setSide, paper } = useSession();
+ * why), and then nothing opens. `at`: which crypto book, when the page is about one. The paper account has one book for both sides, so there it just opens. */
+export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook) => Promise<void> {
+  const { side, setSide, cryptoBook, paper } = useSession();
   const { push, tab } = useNav();
-  return async (route, on) => {
-    if (paper || on === side) return push(route);
+  return async (route, on, at = cryptoBook) => {
+    if (paper || (on === side && (on === 'stocks' || at === cryptoBook))) return push(route);
     landOn({ tab, route });
-    if (!(await setSide(on))) landOn(null);
+    if (!(await setSide(on, at))) landOn(null);
   };
 }
 
+const PLACES = [
+  { value: 'real', label: 'Base wallet' },
+  { value: 'coinbase', label: 'Coinbase' },
+] as const;
+
 /** On a page whose setting or messages each side has its own of: whose they are, and the other side's. Nothing where
- * there is one for both (the paper account) or only one side. */
-export function SidePicker() {
-  const { side, realCrypto, paper } = useSession();
+ * there is one for both (the paper account) or only one side. Crypto in your own Coinbase has its own too.
+ * `cryptoOnly`: the page isn't about stocks. */
+export function SidePicker({ cryptoOnly = false }: { cryptoOnly?: boolean }) {
+  const { side, realCrypto, paper, coinbase, cryptoBook } = useSession();
   const { route } = useNav();
   const openOnSide = useOpenOnSide();
   if (!realCrypto || paper) return null;
+  if (coinbase) {
+    return (
+      <Segmented
+        options={cryptoOnly ? PLACES : [...PLACES, { value: 'stocks', label: 'Stocks' }]}
+        value={side === 'stocks' ? 'stocks' : cryptoBook}
+        onChange={(v) => void (v === 'stocks' ? openOnSide(route, 'stocks') : openOnSide(route, 'crypto', v))}
+        accessibilityLabel={cryptoOnly ? 'Base wallet or Coinbase' : 'Base wallet, Coinbase or stocks'}
+        shape="pill"
+        style={styles.picker}
+      />
+    );
+  }
+  if (cryptoOnly) return null;
   return <Segmented options={SIDES} value={side} onChange={(s) => void openOnSide(route, s)} accessibilityLabel="Crypto or stocks" shape="pill" style={styles.picker} />;
 }
 
@@ -80,7 +100,7 @@ export const MONEY_BAR_HEIGHT = 36;
 /** Under the top bar of every screen: a red bar that says this is real money and where it is, or a mustard one in the
  * paper account, with the way back to real money. `bothSides`: the page is about both, whichever side shows. */
 export function MoneyBar({ bothSides = false }: { bothSides?: boolean }) {
-  const { side, realCrypto, paper, setPaper } = useSession();
+  const { side, setSide, cryptoBook, coinbase, realCrypto, paper, setPaper } = useSession();
   if (paper) {
     return (
       <View style={[styles.real, styles.paper]}>
@@ -93,13 +113,19 @@ export function MoneyBar({ bothSides = false }: { bothSides?: boolean }) {
       </View>
     );
   }
-  const detail = bothSides && realCrypto ? 'Crypto and stocks' : realBarDetail(side);
+  const detail = bothSides && realCrypto ? 'Crypto and stocks' : realBarDetail(side, cryptoBook);
+  const other = cryptoBook === 'coinbase' ? 'real' : 'coinbase';
   return (
     <View style={styles.real} accessibilityRole="header" accessibilityLabel={`Real money: ${detail}`}>
       <Text style={styles.realText}>{REAL_BAR}</Text>
       <Text style={styles.realDetail} numberOfLines={1}>
         {detail}
       </Text>
+      {!bothSides && side === 'crypto' && (coinbase || cryptoBook === 'coinbase') ? (
+        <Tap onPress={() => void setSide('crypto', other)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Go to ${realBarDetail('crypto', other)}`} style={styles.back}>
+          <Text style={[styles.realDetail, styles.backText]}>Switch</Text>
+        </Tap>
+      ) : null}
     </View>
   );
 }

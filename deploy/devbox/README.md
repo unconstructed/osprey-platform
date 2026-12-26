@@ -182,7 +182,9 @@ by itself) and never reaches the app.
 **Other brokers, through SnapTrade:** the install asks once for the SnapTrade Client ID and Consumer key
 (dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Connect a broker in Account.
 "Trade stocks here" on an account sends real-money stock orders there, within `REAL_MONEY_MAX_*`; customers can only at
-brokers in `brokerlinks.TRIED`, once a real order with part shares went through. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again.
+brokers in `brokerlinks.TRIED`, once a real order with part shares went through. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again. Crypto in a
+connected Coinbase (Account, Crypto in Coinbase) stays the owner's only, within `REAL_MONEY_CRYPTO_MAX_*`, and only
+through the port forward (or at the public address too, once their own ID is on `REAL_MONEY_CRYPTO_INVITED_DIDS`).
 
 **On a phone (Cloudflare tunnel):** Alpaca sends the customer back to the registered address, and the tunnel's
 address changes at each start. To connect from a phone, add `https://<tunnel address>/api/brokers/alpaca/callback`

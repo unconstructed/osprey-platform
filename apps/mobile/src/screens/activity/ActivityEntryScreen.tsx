@@ -4,7 +4,7 @@ import Svg, { Line } from 'react-native-svg';
 
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
-import { useApi, usePaper } from '../../api/hooks';
+import { useApi, useCryptoAt, usePaper } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Card, Empty, Led, Loaded, Meta, Section, Skeleton } from '../../components/ui';
 import { formatPrice, formatUsd, formatWhen, zoneName } from '../../lib/format';
@@ -134,7 +134,8 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
   const strategies = useApi(inSleeve ? 'strategies' : null, api.getStrategies);
   const buy = fill.side === 'buy';
   const paper = usePaper();
-  const cash = fillCash(fill, paper);
+  const at = useCryptoAt();
+  const cash = fillCash(fill, paper, at.coinbase ? 'coinbase' : 'real');
   const figures: ReadoutLine[] = [
     { label: 'Coin', value: `${coinName(fill.coin)} (${fill.coin})` },
     { label: 'Side', value: buy ? 'Bought' : 'Sold' },
@@ -163,7 +164,7 @@ function FillDetails({ fill, entryId }: { fill: Fill; entryId: string }) {
         <Perforation />
         <View style={styles.pad}>
           <Text style={text.fine}>
-            {paper ? 'A paper trade at the live Coinbase price. No real money moved.' : 'A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.'}
+            {paper ? 'A paper trade at the live Coinbase price. No real money moved.' : at.entry}
           </Text>
         </View>
       </Card>

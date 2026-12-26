@@ -155,33 +155,44 @@ def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_has
         usd_cents, qty_e12 = cents_of_usdc(sold, up=True), e12_of_units(bought, coin.decimals)
         if not usd_cents and not qty_e12:
             return None
-        fee = min(fee_cents or 0, usd_cents)
-        worth = usd_cents - fee
-        _cover(session, swap, pool, usd_cents)
-        pool.cash_cents = max(pool.cash_cents - usd_cents, 0)
-        accounts.set_holding(session, pool.id, swap.coin, held + qty_e12)
-        swap.spent_cents += usd_cents
-        swap.done_e12 += qty_e12
-        swap.got_e12 += qty_e12
+        fee, left = min(fee_cents or 0, usd_cents), held + qty_e12
     else:
         qty_e12, got = e12_of_units(sold, coin.decimals, up=True), cents_of_usdc(bought)
         if not got and not qty_e12:
             return None
         fee = fee_cents or 0
-        usd_cents = worth = got + fee
+        usd_cents = got + fee
         left = max(held - qty_e12, 0)
         if left and units_of_e12(left, coin.decimals) == 0:  # less than the token's smallest unit: none on chain
             left = 0
-        accounts.set_holding(session, pool.id, swap.coin, left)
-        pool.cash_cents += got
-        swap.done_e12 += qty_e12
-        swap.got_e12 += got * 10**10
+    fees = "fees included" if fee_cents is None else f"fee {_money(fee)}"
+    return book_fill(session, swap, qty_e12=qty_e12, usd_cents=usd_cents, fee_cents=fee, left_e12=left, fees=fees,
+                     where=f"Swapped on Base: {BASESCAN}{tx_hash}", now=now)
+
+
+def book_fill(session: Session, swap: RealSwap, *, qty_e12: int, usd_cents: int, fee_cents: int, left_e12: int,
+              fees: str, where: str, now: datetime) -> Fill:
+    """Books what a trade did, on Base or at Coinbase: `qty_e12` coins for `usd_cents` (a buy's with the fee, a sell's
+    before it), leaving the pool `left_e12` of the coin. Does not commit; hold the account lock."""
+    pool = _pool(session, swap)
+    if swap.side == "buy":
+        worth = usd_cents - fee_cents
+        _cover(session, swap, pool, usd_cents)
+        pool.cash_cents = max(pool.cash_cents - usd_cents, 0)
+        swap.spent_cents += usd_cents
+        swap.got_e12 += qty_e12
+    else:
+        worth = usd_cents
+        pool.cash_cents += usd_cents - fee_cents
+        swap.got_e12 += (usd_cents - fee_cents) * 10**10
+    accounts.set_holding(session, pool.id, swap.coin, left_e12)
+    swap.done_e12 += qty_e12
     price = (Decimal(worth) / 100 / qty_dec(qty_e12) if qty_e12
              else get_prices().latest_prices().get(swap.coin, Decimal(0)))
     sub_id = None if swap.pool_key == "free" else swap.pool_key
     fill = Fill(user_key=swap.user_key, account_id=swap.account_id, pool_id=pool.id, pool_key=pool.key, at=now,
                 coin=swap.coin, side=swap.side, qty_e12=qty_e12, price=price.quantize(Decimal("0.000001")),
-                usd_cents=usd_cents, fee_cents=fee, source=swap.source, source_id=swap.source_id, mode=swap.mode,
+                usd_cents=usd_cents, fee_cents=fee_cents, source=swap.source, source_id=swap.source_id, mode=swap.mode,
                 signal_id=swap.signal_id, subscription_id=sub_id,
                 rule_id=swap.source_id if swap.source == "rule" else None, approval_id=swap.approval_id,
                 why=swap.why)
@@ -190,11 +201,9 @@ def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_has
     swap.fill_ids = [*swap.fill_ids, fill.id]
     swap.updated_at = now
     did = f"{'Bought' if swap.side == 'buy' else 'Sold'} {_money(usd_cents)} of {swap.coin}"
-    fees = "fees included" if fee_cents is None else f"fee {_money(fee)}"
     what = f"{_qty(qty(qty_e12))} {swap.coin} at {_price(price)}, {fees}."
     ledger.add_entry(session, user_key=swap.user_key, account_id=swap.account_id, kind="trade", now=now, title=did,
-                     detail=f"{what} Swapped on Base: {BASESCAN}{tx_hash}", why=swap.why, fill_id=fill.id,
-                     amount_cents=usd_cents)
+                     detail=f"{what} {where}", why=swap.why, fill_id=fill.id, amount_cents=usd_cents)
     if swap.mode == "auto":
         ledger.add_inbox(session, user_key=swap.user_key, kind="auto_fill", now=now,
                          title=f"Auto-trade {'bought' if swap.side == 'buy' else 'sold'} {_money(usd_cents)} of "

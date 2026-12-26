@@ -1,9 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Me, TradeCoin } from '@osprey/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { currentBook, getMe, inBook, setAccessTokenGetter, toApiError, type Book } from '../api/client';
+import { currentBook, getMe, inBook, setAccessTokenGetter, toApiError, type Book, type CryptoBook } from '../api/client';
 import { invalidate, POLL, resetApiCache, switchBook, useApi, useBook } from '../api/hooks';
 import { OrreryBackground, type Box, type Planet } from '../components/OrreryBackground';
 import { WalletPrompt } from '../components/WalletPrompt';
@@ -19,7 +20,8 @@ import { useWallet } from '../wallet/WalletProvider';
 // Crypto (the owner and invited customers) is the real book; Stocks is the person's own, whose money is in their own
 // Alpaca account. The paper account is a separate account on the server, with both sides. The app opens on paper until
 // the person has a real-money account (me.realMoney.started), then always on real money: on Crypto if they have turned
-// it on, else on Stocks. Account switches between the two at any time.
+// it on, else on Stocks. Account switches between the two at any time. Crypto in their own connected Coinbase is one
+// more book: the Crypto side shows it or the wallet on Base (cryptoBook, remembered on this device), never both.
 
 export type Side = 'crypto' | 'stocks';
 
@@ -31,8 +33,12 @@ type Session = {
   /** Crypto: your own wallet on Base. Stocks: your own Alpaca account. */
   side: Side;
   /** Shows the other side (the server is asked first; it refuses crypto to anyone who may not use it yet). False if
-   * refused. */
-  setSide: (side: Side) => Promise<boolean>;
+   * refused. `at`: the crypto book to show; else the one shown last. */
+  setSide: (side: Side, at?: CryptoBook) => Promise<boolean>;
+  /** Where the Crypto side trades: the wallet on Base ('real') or their own Coinbase. */
+  cryptoBook: CryptoBook;
+  /** May trade crypto in their own Coinbase, and has connected it. */
+  coinbase: boolean;
   /** May trade crypto with real money: the owner and invited customers. */
   realCrypto: boolean;
   /** In the paper account: paper money on both sides, for everyone. */
@@ -42,7 +48,7 @@ type Session = {
 };
 
 const NO_PLANETS: Planet[] = [];
-export const bookOf = (side: Side): Book => (side === 'crypto' ? 'real' : 'own');
+const LAST_KEY = 'osprey.cryptoBook';
 /** The latest switch asked for: an older one that answers late changes nothing. */
 let switchTicket = 0;
 
@@ -59,6 +65,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // The paper account is one book for both sides, so the side shown there is kept here.
   const [paperSide, setPaperSide] = useState<Side>('crypto');
   const [realCrypto, setRealCrypto] = useState(false);
+  const [coinbase, setCoinbase] = useState(false);
+  const [last, setLast] = useState<CryptoBook>('real');
 
   // Before /me is fetched (this effect runs before useApi's below): tell the client who is asking. When that
   // changes (log in or out), forget every answer and fetch again.
@@ -71,6 +79,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else resetApiCache();
       setOpened(false);
       setRealCrypto(false);
+      setCoinbase(false);
     }
     appliedIdentity.current = identity;
   }, [getToken, identity]);
@@ -79,10 +88,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const meQ = useApi(getToken ? 'me' : null, getMe, { pollMs: POLL.me });
   const shown = useBook();
   const paper = shown === 'paper';
-  const side: Side = paper ? paperSide : shown === 'real' ? 'crypto' : 'stocks';
+  const side: Side = paper ? paperSide : shown === 'own' ? 'stocks' : 'crypto';
+  const cryptoBook: CryptoBook = shown === 'real' || shown === 'coinbase' ? shown : coinbase ? last : 'real';
   const me = meQ.data;
   // Only the live books say who may (set while rendering, as React suggests for state that follows data).
-  const may = me?.realMoney?.allowed === true;
+  const hasCoinbase = me?.realMoney?.coinbase === true;
+  const may = me?.realMoney?.allowed === true || hasCoinbase;
+  if (me && !paper && hasCoinbase !== coinbase) setCoinbase(hasCoinbase);
   if (me && !paper && may !== realCrypto) setRealCrypto(may);
   const toast = useToast();
 
@@ -92,19 +104,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (want === currentBook()) return;
     try {
       const nextMe = await inBook(want, getMe);
-      if (ticket === switchTicket) switchBook(want, { me: nextMe });
+      if (ticket !== switchTicket) return;
+      switchBook(want, { me: nextMe });
+      if (want === 'real' || want === 'coinbase') {
+        setLast(want);
+        AsyncStorage.setItem(LAST_KEY, want).catch(() => undefined);
+      }
     } catch (e) {
       if (ticket === switchTicket) throw e;
     }
   }, []);
   const refused = useCallback((e: unknown) => toast.show(toApiError(e).message, 'error'), [toast]);
   const setSide = useCallback(
-    async (next: Side) => {
+    async (next: Side, at: CryptoBook = cryptoBook) => {
+      const want = next === 'crypto' ? at : 'own';
       if (paper) setPaperSide(next);
-      else await goTo(bookOf(next)).catch(refused);
-      return paper || currentBook() === bookOf(next);
+      else await goTo(want).catch(refused);
+      return paper || currentBook() === want;
     },
-    [goTo, paper, refused],
+    [cryptoBook, goTo, paper, refused],
   );
   const setPaper = useCallback(
     async (on: boolean) => {
@@ -113,21 +131,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return goTo('paper').catch(refused);
       }
       // Back to real money, on the side shown here; on Stocks when crypto isn't open to them, or is refused.
-      if (paperSide === 'crypto' && realCrypto && (await goTo('real').then(() => true, () => false))) return;
+      if (paperSide === 'crypto' && realCrypto && (await goTo(cryptoBook).then(() => true, () => false))) return;
       return goTo('own').catch(refused);
     },
-    [goTo, paperSide, realCrypto, refused],
+    [cryptoBook, goTo, paperSide, realCrypto, refused],
   );
 
   const opening = !!me && !opened;
-  const first = me ? openOn(me) : 'own';
+  const openingMe = opening ? me : null;
   useEffect(() => {
-    // Refused: stay on Stocks. Tapping Crypto says why.
-    if (opening) void goTo(first).catch(() => undefined).finally(() => setOpened(true));
-  }, [opening, first, goTo]);
+    if (!openingMe) return;
+    let gone = false;
+    void AsyncStorage.getItem(LAST_KEY)
+      .catch(() => null)
+      // Refused: stay on Stocks. Tapping Crypto says why.
+      .then((v) => (gone ? undefined : goTo(openOn(openingMe, v === 'coinbase' ? v : 'real')).catch(() => undefined)))
+      .finally(() => (gone ? undefined : setOpened(true)));
+    return () => {
+      gone = true;
+    };
+  }, [openingMe, goTo]);
 
   const refreshMe = useCallback(() => invalidate('me'), []);
-  const value = useMemo(() => (me ? { me, refreshMe, side, setSide, realCrypto, paper, setPaper } : null), [me, refreshMe, side, setSide, realCrypto, paper, setPaper]);
+  const value = useMemo(() => (me ? { me, refreshMe, side, setSide, cryptoBook, coinbase, realCrypto, paper, setPaper } : null), [me, refreshMe, side, setSide, cryptoBook, coinbase, realCrypto, paper, setPaper]);
 
   const padding = { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 };
   if (!getToken && wallet.status !== 'loading') {
@@ -195,7 +221,7 @@ export function useSession(): Session {
   return session;
 }
 
-/** The coins a form may offer: the server's list of coins that trade on Base (BTC and ETH by default); every coin in
+/** The coins a form may offer: the server's list of coins that trade where the money is (on Base, BTC and ETH by default); every coin in
  * the paper account. */
 export function useTradeCoins(): readonly TradeCoin[] {
   const { side, paper } = useSession();

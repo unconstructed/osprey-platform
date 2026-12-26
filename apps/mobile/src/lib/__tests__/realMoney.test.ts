@@ -2,6 +2,7 @@ import type { ActivityEntry, RealCryptoStatus, RealMoney, RealMoneyStatus, RealS
 
 import realMoneyFixture from '../../../../../packages/shared/fixtures/api/real-money.json';
 import realCryptoFixture from '../../../../../packages/shared/fixtures/api/real-crypto.json';
+import coinbaseFixture from '../../../../../packages/shared/fixtures/api/coinbase-money.json';
 import reconciledFixture from '../../../../../packages/shared/fixtures/api/real-crypto-reconciled.json';
 import unavailableFixture from '../../../../../packages/shared/fixtures/api/real-money-unavailable.json';
 import offBookFixture from '../../../../../packages/shared/fixtures/api/real-crypto-off-book.json';
@@ -37,6 +38,10 @@ import {
   sellLegsText,
   swapReceipt,
   swapView,
+  COINBASE_FEES,
+  COINBASE_PERMISSION_WARNING,
+  coinbaseTurnOnText,
+  CRYPTO_AT,
   turnOnText,
   txUrl,
   typedRealMoney,
@@ -290,5 +295,31 @@ describe('the book a login opens on', () => {
     expect(opens(true, true, true)).toBe('real');
     expect(opens(true, true, false)).toBe('own'); // stocks only so far
     expect(opens(false, true, true)).toBe('own'); // no longer invited
+  });
+
+  it('is their Coinbase when crypto was last traded there and it is still connected', () => {
+    const me = (coinbase: boolean) => ({ realMoney: { allowed: true, started: true, cryptoStarted: false, coinbase } });
+    expect(openOn(me(true), 'coinbase')).toBe('coinbase');
+    expect(openOn(me(true))).toBe('own');
+    expect(openOn(me(false), 'coinbase')).toBe('own');
+  });
+});
+
+describe('crypto in their own Coinbase', () => {
+  const c = (coinbaseFixture as RealCryptoStatus).crypto!;
+
+  it("says Coinbase's fee and price, never CoW's or Base's", () => {
+    expect(c).toMatchObject({ venue: 'coinbase', on: true, wallet: null, signer: null });
+    const words = [COINBASE_FEES, COINBASE_PERMISSION_WARNING, priceGuard(c), coinbaseTurnOnText(c), cryptoState(c).detail, ...Object.values(CRYPTO_AT.coinbase).map(String)].join(' ');
+    expect(words).not.toMatch(/CoW|on Base|BaseScan|wallet|swap/i);
+    expect(COINBASE_FEES).toContain('0.9%');
+    expect(fillCash({ side: 'sell', usd: 100, fee: 0.9 }, false, 'coinbase')).toMatchObject({ usd: 99.1, note: expect.stringContaining("Coinbase's fee comes out") });
+    expect(realBarDetail('crypto', 'coinbase')).toBe('Your Coinbase');
+  });
+
+  it('follows an order in its own words', () => {
+    expect(swapView(swap({ status: 'working', step: 'swap', fillIds: [] }), 'coinbase').title).toBe('Sent to Coinbase');
+    const failed = swapView(swap({ status: 'failed', reason: "Coinbase didn't take this order.", fillIds: ['a'] }), 'coinbase');
+    expect(failed.body).toBe("Coinbase didn't take this order. Part of it went through before it stopped; it’s in Activity.");
   });
 });

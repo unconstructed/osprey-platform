@@ -46,13 +46,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, prices, scheduler
+from .. import accounts, ledger, prices, scheduler, venue
 from ..errors import bad_request, not_found
 from ..models import Account, Approval, Fill, Pool, RealSwap, Rule, RuleLot, User, iso
 from ..money import MAX_AMOUNT_USD, MIN_ORDER_CENTS, QTY_SCALE, qty, to_cents, value_cents_of
 from ..prices import get_prices
 from ..realcrypto import book as real_book
-from ..realcrypto import coins as real_coins
 from ..realcrypto import swaps as real_swaps
 from ..taxexport import fifo_take, trade_fills
 from ..trading.approvals import selling_lots
@@ -157,9 +156,8 @@ def validate(user: User, template: str, params: dict[str, Any], coins: Any, kept
     added = [c for c in coins if c not in kept]
     if any(not isinstance(c, str) or not prices.tradable(c) for c in added):
         raise bad_request("unknown_coin", "Pick only coins we trade for this rule.")
-    if accounts.is_real(user.key) and any(not real_coins.is_tradable(c) for c in added):
-        raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now. "
-                                           "Pick only those for this rule.")
+    if accounts.is_real(user.key) and any(c not in venue.tradable(user.key) for c in added):
+        raise bad_request("coin_not_real", f"{venue.only_these(user.key)} Pick other coins for this rule.")
     listed = prices.get_prices().coins
     out: dict[str, Any] = {"coins": [c for c in listed if c in coins]
                            + [c for c in kept if c in coins and c not in listed]}

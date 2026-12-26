@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { coinName } from '../../state/coins';
 import * as api from '../../api/client';
-import { invalidate, useAccount, useApi, useStockAccount, type ApiQuery } from '../../api/hooks';
+import { invalidate, useAccount, useApi, useCryptoAt, useStockAccount, type ApiQuery } from '../../api/hooks';
 import { AddPaperCash } from '../../components/AddPaperCash';
 import { SearchField } from '../../components/Field';
 import { Hint } from '../../components/Hint';
@@ -44,6 +44,7 @@ function StocksTrade() {
 
 function CryptoTrade() {
   const { paper } = useSession();
+  const at = useCryptoAt();
   const account = useAccount();
   const recurring = useApi('recurring', api.getRecurring);
   const tradeCoins = useTradeCoins();
@@ -69,7 +70,7 @@ function CryptoTrade() {
 
   return (
     <ScreenFrame title="Trade" refresh={refresh}>
-      <Section n="01" title={paper ? 'Your paper money' : 'Your money on Base'} meta={<MoneyBadge />}>
+      <Section n="01" title={paper ? 'Your paper money' : at.money} meta={<MoneyBadge />}>
         <Loaded q={account} skeleton={<MoneySkeleton />}>
           {(acc) => <MoneyCard account={acc} quotes={quotes} onOpenCoin={openCoin} />}
         </Loaded>
@@ -123,7 +124,7 @@ function CryptoTrade() {
         <Text style={[text.fine, styles.gap8]}>
           {paper
             ? 'Live prices from Coinbase. A paper trade fills at the live price with a 0.3% fee, standing in for a real swap’s costs.'
-            : 'Live prices from Coinbase. Trades come from your own wallet, with fees inside the price. No Osprey fee.'}
+            : `Live prices from Coinbase. ${at.prices}`}
         </Text>
       </Section>
 
@@ -132,10 +133,14 @@ function CryptoTrade() {
       </Section>
 
       {paper ? null : (
-      <Section n="04" title="Cash" meta={<Meta>USDC on Base</Meta>}>
+      <Section n="04" title="Cash" meta={<Meta>{at.coinbase ? 'Dollars and USDC' : 'USDC on Base'}</Meta>}>
         <Card style={styles.clip}>
+          {at.coinbase ? <Row first label="Your Coinbase" detail="Add or take out money in the Coinbase app" onPress={() => nav.push({ name: 'realWallet' })} /> : (
+          <>
           <Row first label="Add money" detail="From your bank or card, or send USDC" onPress={() => nav.push({ name: 'realWallet' })} />
           <Row label="Cash out" detail="To Coinbase, then your bank" onPress={() => nav.push({ name: 'realWallet' })} />
+          </>
+          )}
         </Card>
       </Section>
       )}

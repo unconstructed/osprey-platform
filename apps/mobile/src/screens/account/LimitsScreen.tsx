@@ -20,8 +20,9 @@ const asText = (usd: number | null) => (usd === null ? '' : Number.isInteger(usd
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 
 export function LimitsScreen() {
+  const { side, cryptoBook } = useSession();
   // Each side has its own limits: the other's start the form again.
-  return <LimitsForm key={useSession().side} />;
+  return <LimitsForm key={`${side}-${cryptoBook}`} />;
 }
 
 function LimitsForm() {

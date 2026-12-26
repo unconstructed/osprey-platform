@@ -37,6 +37,7 @@ from .prices import get_prices
 from .realcrypto import swaps as real_swaps
 
 REAL_PREFIX = "real:"  # the owner's real book for crypto: user key "real:<did>", users.kind "real"
+COINBASE_PREFIX = "coinbase:"  # their crypto at Coinbase (coinbase/gate.py): "coinbase:<did>", kind "coinbase"
 PAPER_PREFIX = "paper:"  # a person's paper account (pretend.py): user key "paper:<did>", users.kind "paper"
 
 _locks: dict[str, threading.RLock] = {}
@@ -55,8 +56,13 @@ def account_lock(account_id: str) -> Iterator[None]:
 # --- users and accounts ---
 
 def is_real(user_key: str) -> bool:
-    """The owner's real book for crypto (real money), not a pretend-money account."""
-    return user_key.startswith(REAL_PREFIX)
+    """A real book for crypto (real money), not a pretend-money account: the wallet on Base's, or Coinbase's."""
+    return user_key.startswith((REAL_PREFIX, COINBASE_PREFIX))
+
+
+def is_coinbase(user_key: str) -> bool:
+    """The real book of a person's own Coinbase account (coinbase/)."""
+    return user_key.startswith(COINBASE_PREFIX)
 
 
 def is_paper(user_key: str) -> bool:

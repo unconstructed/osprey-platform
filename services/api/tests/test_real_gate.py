@@ -177,7 +177,7 @@ def test_the_wallet_is_read_for_the_coins_traded_and_any_coin_it_holds(env: Env)
 def test_the_real_book_is_the_owners_alone(env: Env) -> None:
     configure()
     me = ok(real(env).get("/api/me"))
-    theirs = {"allowed": True, "started": False, "cryptoStarted": False}
+    theirs = {"allowed": True, "started": False, "cryptoStarted": False, "coinbase": False}
     nobodys = {**theirs, "allowed": False}
     assert (me["userKey"], me["kind"], me["realMoney"]) == (REAL_KEY, "real", theirs)
     save_fixture("me-real", me)
@@ -256,7 +256,7 @@ def test_each_customer_has_their_own_book_wallet_and_switch(env: Env) -> None:
     configure(real_money_crypto_invited_dids="all")
     gate.set_checker(wallets_found)
     ann, ben = customer(env, ANN), customer(env, BEN)
-    theirs = {"allowed": True, "started": False, "cryptoStarted": False}
+    theirs = {"allowed": True, "started": False, "cryptoStarted": False, "coinbase": False}
     assert ok(env.privy_client(ANN).get("/api/me"))["realMoney"] == theirs
     assert ok(ann.post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]["address"] == "0x" + "02" * 20
     assert not ok(ben.get("/api/real-money"))["crypto"]["on"]
@@ -401,7 +401,7 @@ def test_on_then_off(env: Env, owner: TestClient) -> None:
     assert ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]["on"]  # again: nothing new
     me = ok(owner.get("/api/me"))
     assert (me["limits"]["dailyLossLimitPct"], me["limits"]["weeklyLossLimitPct"]) == (10, 20)
-    everywhere = {"allowed": True, "started": True, "cryptoStarted": True}
+    everywhere = {"allowed": True, "started": True, "cryptoStarted": True, "coinbase": False}
     assert me["realMoney"] == everywhere == ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]
     titles = [a["title"] for a in ok(owner.get("/api/activity"))]
     assert titles.count("Turned on real money for crypto") == 1 and titles.count("Limits changed") == 1

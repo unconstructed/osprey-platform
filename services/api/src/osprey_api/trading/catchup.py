@@ -35,7 +35,7 @@ WAITING = {"paused": "The strategy catches up when you resume.",
            "permission_day_cap": "The strategy catches up if you turn it on again with a higher cap, or none.",
            # real money for crypto (realcrypto/): turned off, or a swap cancelled when it was; the wallet short
            "real_money_off": "It catches up when you turn real money for crypto back on.",
-           "wallet_short": "It catches up when your wallet on Base matches Osprey's books again and you resume.",
+           "wallet_short": "It catches up when what you hold matches Osprey's books again and you resume.",
            # a swap not sent yet when its mode or settings changed: made again in the new mode (settings: dropped)
            "source_changed": "It catches up in the strategy's new mode."}
 PASSING = {"prices_offline": "The strategy tries again every 5 minutes.",
@@ -65,16 +65,16 @@ RETRIED = {"prices_offline": "Retried: live prices are back.",
            "kill_switch": "Retried: trading is back on.",
            "strategy_halted": "Retried: the strategy is back on.",
            "fee_budget": "Made after waiting for the fee budget.",
-           "swap_failed": "Retried: the swap on Base didn't go through before.",
-           "swap_expired": "Retried: the swap on Base couldn't be sent in time before.",
-           "exchange_offline": "Retried: CoW Protocol is back.",
-           "order_refused": "Retried: CoW Protocol refused the order before.",
+           "swap_failed": "Retried: the trade didn't go through before.",
+           "swap_expired": "Retried: the trade couldn't be sent in time before.",
+           "exchange_offline": "Retried: the exchange is back.",
+           "order_refused": "Retried: the exchange refused the order before.",
            "approve_failed": "Retried: the coin couldn't be set up on Base before.",
-           "price_gap": "Retried: nobody on Base took it near Coinbase's price before.",
+           "price_gap": "Retried: nobody took it near Coinbase's price before.",
            "chain_offline": "Retried: the Base network is back.",
            "signer_offline": "Retried: Privy is back.",
            "gas_low": "Retried: the wallet has USDC for the network fee again.",
-           "no_cash": "Retried: the wallet's USDC was short before."}
+           "no_cash": "Retried: the cash for it was short before."}
 AFTER = {"resume": "Made after you resumed trading.",
          "grant": "Made after you turned on the auto-trading permission.",
          "subscription": "Made after you turned this strategy back on.",
@@ -86,13 +86,13 @@ TAGS = {"resume": "resume", "grant": "grant", "subscription": "sub-on", "mode": 
         "budget": "budget", "real_on": "real-on"}
 GAVE_UP = {"prices_offline": "live prices were offline", "price_moved": "the price kept moving too far",
            "check_failed": "our check kept failing", "kill_switch": "trading stayed on hold for everyone",
-           "strategy_halted": "the strategy stayed on hold", "swap_failed": "the swap on Base kept failing",
-           "swap_expired": "the swap on Base couldn't be sent in time",
-           "exchange_offline": "CoW Protocol was offline", "order_refused": "CoW Protocol kept refusing the order",
+           "strategy_halted": "the strategy stayed on hold", "swap_failed": "the trade kept failing",
+           "swap_expired": "the trade couldn't be sent in time",
+           "exchange_offline": "the exchange was offline", "order_refused": "the exchange kept refusing the order",
            "approve_failed": "the coin couldn't be set up on Base",
-           "price_gap": "nobody on Base took it near Coinbase's price", "chain_offline": "the Base network was offline",
+           "price_gap": "nobody took it near Coinbase's price", "chain_offline": "the Base network was offline",
            "signer_offline": "Privy was offline", "gas_low": "the wallet had no USDC for the network fee",
-           "no_cash": "the wallet's USDC was short"}
+           "no_cash": "the cash for it was short"}
 
 
 def key_of(sub_id: str, coin: str) -> str:

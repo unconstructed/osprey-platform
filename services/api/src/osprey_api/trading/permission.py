@@ -14,13 +14,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, risklevels, scheduler
+from .. import accounts, ledger, risklevels, scheduler, venue
 from ..config import get_settings
 from ..errors import bad_request
 from ..models import Permission, User, iso
 from ..money import MIN_ORDER_CENTS, usd
 from ..prices import get_prices
-from ..realcrypto import coins as real_coins
 from ..realcrypto import gate as real_gate
 from .execute import traded_today_cents
 
@@ -40,7 +39,7 @@ def grant_coins(user_key: str = "") -> list[str]:
              + [c for c in listed if c not in risklevels.COINS])
     if not accounts.is_real(user_key):
         return every
-    real = real_coins.tradable()
+    real = venue.tradable(user_key)
     return [c for c in every if c in real] + [c for c in real if c not in every]
 
 
@@ -94,7 +93,10 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     p.status, p.allowed_coins, p.max_per_trade_cents, p.max_per_day_cents = "active", coins, trade, day
     p.granted_at, p.expires_at, p.revoked_at, p.reminded_at = now, now + timedelta(days=DAYS), None, None
     ends = f"Ends on {p.expires_at.day} {p.expires_at:%b %Y}."
-    if real:
+    if accounts.is_coinbase(user.key):
+        detail = (f"Real money. Buys and sells any coin Coinbase trades against dollars, in your own Coinbase; "
+                  f"{_caps_text(trade, day)}. Osprey can never send money out of it. {ends}")
+    elif real:
         s = get_settings()
         detail = (f"Real money. Swaps only, through CoW Protocol on Base, in {', '.join(coins)}; "
                   f"{_caps_text(trade, day)}. "

@@ -208,10 +208,11 @@ class StockHome(Base):
 
 
 class SnapTradeOrder(Base):
-    """A stock order sent through SnapTrade: the broker's id for ours (snapbroker.py), empty until it is known."""
+    """An order sent through SnapTrade (stocks; crypto at Coinbase): the broker's id for ours (snapbroker.py), empty
+    until it is known."""
 
     __tablename__ = "snaptrade_orders"
-    order_id: Mapped[str] = mapped_column(Id, primary_key=True)  # stock_orders.id
+    order_id: Mapped[str] = mapped_column(Id, primary_key=True)  # stock_orders.id, or a crypto order's own
     account_id: Mapped[str] = mapped_column(String(64), index=True)
     brokerage_order_id: Mapped[str | None] = mapped_column(String(100))
     symbol: Mapped[str] = mapped_column(String(12))
@@ -656,10 +657,29 @@ class RealWallet(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class CoinbaseBook(Base):
+    """Real money for crypto in a person's own Coinbase, connected through SnapTrade (coinbase/): the account, the
+    switch, and how the account last compared with Osprey's books."""
+
+    __tablename__ = "coinbase_books"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)  # coinbase:<did>
+    link_id: Mapped[str] = mapped_column(String(64))  # linked_brokers.id
+    account_id: Mapped[str] = mapped_column(String(64))  # SnapTrade's
+    crypto_on: Mapped[bool] = mapped_column(default=False)
+    on_in_dry_run: Mapped[bool] = mapped_column(default=False)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)  # the last look, whatever came of it
+    reconciled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    reconcile_status: Mapped[str | None] = mapped_column(String(10))  # ok | drift | short
+    diff: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+
 class RealSwap(Base):
     """One real trade on Base mainnet (realcrypto/): queued when accepted, signed by the worker with Osprey's key as an
     order at CoW Protocol, booked from the receipt. Nothing moves in the books until then. A sell may go out in legs; a
-    coin's first swap needs an approve step. intent_key is the trade's idempotency key: one swap per hand trade, signal
+    coin's first swap needs an approve step. On a Coinbase book (user_key "coinbase:<did>") it is an order there
+    (coinbase/worker.py). intent_key is the trade's idempotency key: one swap per hand trade, signal
     or decision."""
 
     __tablename__ = "real_swaps"

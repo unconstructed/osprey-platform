@@ -21,8 +21,9 @@ import { InboxSkeleton } from './skeletons';
  * mark them all. A trade that was waiting and has been decided says what happened. Marking read shows at once; if
  * the server says no, the message goes back to unread and a toast says why. */
 export function InboxScreen() {
+  const { side, cryptoBook } = useSession();
   // Each side has its own messages: the other's start the list again.
-  return <Messages key={useSession().side} />;
+  return <Messages key={`${side}-${cryptoBook}`} />;
 }
 
 function Messages() {

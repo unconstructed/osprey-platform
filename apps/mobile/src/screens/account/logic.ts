@@ -96,11 +96,13 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
   if (pause.reason === 'daily_loss_limit') return { title: `Paused by your daily loss limit${since}`, detail: after };
   if (pause.reason === 'weekly_loss_limit') return { title: `Paused by your weekly loss limit${since}`, detail: after };
   if (pause.reason === 'monthly_loss_limit') return { title: `Paused by your monthly loss limit${since}`, detail: after };
+  if (pause.reason === 'wallet_short') return { title: `Paused: less money there than in Osprey's books${since}`, detail: after };
+  if (pause.reason === 'order_lost') return { title: `Paused: an order in Coinbase can't be found${since}`, detail: `Look in Coinbase first, then resume. ${after}` };
   return { title: `Paused by you${since}`, detail: after };
 }
 
 /** One side's pause, with its name ("Crypto"). */
-export type SidePause = { name: 'Crypto' | 'Stocks'; pause: PauseState | undefined };
+export type SidePause = { name: 'Crypto' | 'Coinbase' | 'Stocks'; pause: PauseState | undefined };
 
 /** Whether trading is on for every side you have, in one title and line: "Trading is on", "Everything is paused", or
  * "Crypto is paused, stocks are on". Each paused side says why. While one side is unknown, only the other is named, and
@@ -116,7 +118,10 @@ export function tradingText(sides: readonly SidePause[], now = new Date()): { ti
   if (known.length === 1) return { ...pauseText(off[0].pause, now), paused: 'all' };
   const why = off.map((s) => `${s.name}: ${lowerFirst(pauseText(s.pause, now).title)}.`).join(' ');
   if (off.length === known.length) return { title: 'Everything is paused', detail: `${why} Nothing was sold.`, paused: 'all' };
-  const title = off[0].name === 'Crypto' ? 'Crypto is paused, stocks are on' : 'Stocks are paused, crypto is on';
+  const title =
+    sides.length > 2
+      ? `${off.map((s) => s.name).join(' and ')} paused, the rest is on`
+      : off[0].name === 'Crypto' ? 'Crypto is paused, stocks are on' : 'Stocks are paused, crypto is on';
   return { title, detail: `${why} Nothing was sold.`, paused: 'some' };
 }
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
