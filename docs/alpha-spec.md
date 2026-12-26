@@ -293,7 +293,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   at most 100% in all, the rest is cash; the builder starts on 25% BTC and 15% ETH), and a drift band of 5-100% of a
   coin's share (typed, any whole number, with quick picks like every strategy's settings). The app has one
   Coins box, which opens a list of every coin with its share beside it (stepped by 5 or typed), a bar with what stays
-  in cash, and a Done that waits while the shares add up to more than 100%. It trades back to the mix at the start, when the mix changes (a coin taken out is
+  in cash, and a Done that waits while the shares add up to more than 100%. The customer can **name** it (up to 40
+  characters, when they build it or later; table `mix_names`, your own stock mixes too), and the name shows wherever
+  the mix does; left empty, it is called Your own mix. Osprey's strategies and mixes keep their names. It trades back to the mix at the start, when the mix changes (a coin taken out is
   sold), and when a coin leaves its band. Mixes saved before any coins (a crypto share split between BTC and ETH) are
   turned into shares once when the API starts (BTC's part rounded to a whole percent; the same coins keep their
   saved state, so the rounding alone trades nothing). A plan's buys are sized after its sells, so a mix all in
@@ -508,7 +510,7 @@ type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePc
   monthlyLossLimitPct: number | null };
 type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null; since: Iso | null };
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
-type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
+type Sleeve = Pool & { subscriptionId: string; strategy: string; name: string; allocationUsd: Usd; valueUsd: Usd | null };
 type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];
   totalValueUsd: Usd | null; dayChangeUsd: Usd | null; dayStartUsd: Usd | null; pnlUsd: Usd | null;
   pendingCashOutUsd: Usd; tradedTodayUsd: Usd;  // dayStartUsd: base of today's change and the daily loss limit
@@ -526,7 +528,7 @@ type StrategySetting = { key: string; label: string; help: string; unit: '%' | '
   // default: recommended; off: 0 also accepted, it turns the setting off
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
-type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
+type Subscription = { id: string; strategy: string; name: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
   status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
   feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null;
@@ -569,8 +571,8 @@ the last item you have):
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
-| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct?, name? }` (name: your own mix only) | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, name? (your own mix only, empty takes it off), autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |
@@ -606,8 +608,8 @@ shows the Privy wallet (web).
 - **Strategies:** a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey stock mixes, your
   running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
-  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn), allocation, mode, loss limit, subscribe. **Simple by default** (owner, 2026-12-05): a strategy's page shows our settings closed ("Change settings" opens them), and Subscribe asks only how much, then Start, on our settings, Approve each trade and the level's loss limit, said in one sentence; "Change settings" shows settings, mode and loss limit. Your own mix, or settings already changed on the page, open with everything shown; manage a
-  subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (pick its coins and shares, see its level); the rule builder (two templates, one or more coins, stop-loss required) and
+  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a
+  subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (one page: how much, its name, coins and shares, its level, limits and how it trades, then a summary to confirm); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
 - **Hints** (owner, 2026-12-05): an ⓘ beside most section titles opens a few plain sentences on a glass tile

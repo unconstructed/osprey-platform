@@ -3,6 +3,7 @@ import type { ActivityEntry, Fill, RiskLevel, RuleTemplate, TradeCoin } from '@o
 import riskLevels from '../../../../../../packages/shared/risk-levels.json';
 import ruleTemplates from '../../../../../../packages/shared/fixtures/api/rule-templates.json';
 import {
+  DEFAULT_LIMITS,
   changedParams,
   changedSettings,
   coinExits,
@@ -20,6 +21,7 @@ import {
   lossLimitSteps,
   lowestFitting,
   mixPreview,
+  nameChange,
   mixText,
   investedUsd,
   moneyMove,
@@ -36,6 +38,7 @@ import {
   paramTexts,
   parseNumber,
   permissionNeed,
+  readLimits,
   readRule,
   readSettings,
   pricePick,
@@ -46,12 +49,12 @@ import {
   settingTexts,
   canSay,
   dipExample,
-  simpleText,
   startingEntries,
   startingText,
   stopFacts,
   stopPrice,
   mixLine,
+  mixName,
   stepShare,
   strategyDoes,
   typedShare,
@@ -97,6 +100,17 @@ describe('your own mix', () => {
     expect(levelFit(own, { btcPct: 0 }, undefined)).toEqual({ level: null, problem: 'Pick at least one coin for your mix.' });
     expect(levelFit(own, { btcPct: 25 }, undefined)).toEqual({ level: null, problem: 'Checking the risk levels…' });
     expect(levelFit({ ...own, own: false }, { btcPct: 100 }, undefined)).toEqual({ level: 'steady', lossOptions: own.lossLimitOptions });
+  });
+  it('suggests its level’s loss limit and a 1% fee budget until you type your own', () => {
+    const fit = { level: 'steady' as const, lossOptions: [5, 10, 35] };
+    expect(readLimits(fit, DEFAULT_LIMITS)).toEqual({ options: [5, 10, 35], suggested: 35, lossText: '35', lossLimit: 35, feeBudget: 1, problem: null, over: null });
+    expect(readLimits(fit, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, over: null });
+    expect(readLimits(fit, { loss: '50', fee: '2' })).toMatchObject({ feeBudget: 2, over: 'That loss limit is above the Steady level’s budget for falls, 35%.' });
+    expect(readLimits(fit, { loss: '', fee: '1' }).problem).toMatch(/^Loss limit: /);
+    expect(readLimits(fit, { loss: null, fee: '50' }).problem).toMatch(/^Fee budget: /);
+    // A typed limit stays when the mix's level is unknown; without one there is nothing to suggest yet.
+    expect(readLimits({ level: null, problem: '' }, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, problem: null });
+    expect(readLimits({ level: null, problem: '' }, DEFAULT_LIMITS)).toMatchObject({ lossText: '', suggested: undefined });
   });
   it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
@@ -434,6 +448,15 @@ describe('the coin list of your own mix', () => {
     expect([0, 5, 12, 40, 98, 100].map((p) => stepShare(p, 1))).toEqual([5, 10, 15, 45, 100, 100]);
     expect([0, 3, 5, 12, 40, 100].map((p) => stepShare(p, -1))).toEqual([0, 0, 0, 10, 35, 95]);
   });
+  it('names your own mix, and sends a name only when it changed', () => {
+    const unnamed = 'Your own mix';
+    expect([mixName('  Rainy   day ', unnamed), mixName('  ', unnamed)]).toEqual(['Rainy day', unnamed]);
+    expect(nameChange('Rainy day', unnamed, unnamed)).toBe('Rainy day');
+    expect(nameChange(' Rainy  day ', 'Rainy day', unnamed)).toBeNull();
+    expect(nameChange('', 'Rainy day', unnamed)).toBe(''); // takes it off
+    expect([nameChange('', unnamed, unnamed), nameChange(unnamed, unnamed, unnamed)]).toEqual([null, null]);
+  });
+
   it('reads a typed share as a whole percent, 100 at most, and never as another number', () => {
     expect(['', '0', '07', '12.', '40%', '250'].map(typedShare)).toEqual([0, 0, 7, 12, 40, 100]);
     expect(['2.5', '2,5', '2.4', '.', '99.6'].map(typedShare)).toEqual([3, 3, 2, 0, 100]); // not 25
@@ -507,12 +530,6 @@ describe('the words that open a setting', () => {
   });
 });
 
-describe('simpleText', () => {
-  it('says in words what the simple subscribe form starts with', () => {
-    expect(simpleText(35)).toBe('Our recommended settings. It asks before every trade. It pauses if it falls 35% from its peak.');
-    expect(simpleText(null)).toBe('Our recommended settings. It asks before every trade.');
-  });
-});
 
 
 describe("fees beside a strategy's gain", () => {

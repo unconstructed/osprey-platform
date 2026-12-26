@@ -15,7 +15,7 @@ from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, risklevels, scheduler
+from .. import accounts, ledger, mixnames, risklevels, scheduler
 from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Fill, ModelAccount, Pool, SignalReceived, Subscription, User, iso, strategy_halted
@@ -117,14 +117,17 @@ def sub_json(session: Session, sub: Subscription) -> dict[str, Any]:
     value = value_cents(cash, q, get_prices().latest_prices())
     now = get_clock().now()
     fees = feebudget.status(session, sub, pool.id if pool else None, value, now)
-    return {"id": sub.id, "strategy": sub.strategy, "mode": sub.mode, "allocationUsd": usd(sub.allocation_cents),
+    name = mixnames.name_of(session, sub)
+    return {"id": sub.id, "strategy": sub.strategy, "name": name, "mode": sub.mode,
+            "allocationUsd": usd(sub.allocation_cents),
             "settings": sub.settings, "customSettings": sub.custom_settings, "lossLimitPct": sub.loss_limit_pct,
             "status": "paused" if sub.status == "paused" else "active", "pausedReason": sub.paused_reason,
             "createdAt": iso(sub.created_at), "fees30dUsd": usd(fees.fees_cents), "feeBudgetPct": fees.pct,
             "feeBudgetUsd": usd(fees.budget_cents), "nextBuyAt": iso(fees.next_buy_at(now)),
             "autoTopUp": topups.to_json(session, sub.id),
             "sleeve": {"cash": usd(cash), "qty": {c: qty(n) for c, n in q.items()}, "subscriptionId": sub.id,
-                       "strategy": sub.strategy, "allocationUsd": usd(sub.allocation_cents), "valueUsd": usd(value)}}
+                       "strategy": sub.strategy, "name": name, "allocationUsd": usd(sub.allocation_cents),
+                       "valueUsd": usd(value)}}
 
 
 def list_subscriptions(session: Session, user: User, now: datetime) -> list[Subscription]:
@@ -142,9 +145,9 @@ def get_own(session: Session, user: User, sub_id: str) -> Subscription:
 
 def create(session: Session, user: User, now: datetime, *, strategy: str, allocation_cents: int, mode: str,
            settings: dict[str, Any] | None = None, loss_limit_pct: float | None = None,
-           fee_budget_pct: float | None = None) -> Subscription:
+           fee_budget_pct: float | None = None, name: str | None = None) -> Subscription:
     """Moves `allocation_cents` of free cash into a new sleeve, then takes the starting position in `mode`. No fee
-    budget: the default. Commits."""
+    budget: the default. `name`: your own mix's. Commits."""
     spec = spec_of(strategy)
     if strategy_halted(session, spec.slug):
         raise bad_request("strategy_halted", f"{spec.name} is on hold right now, so it can't be started.")
@@ -170,9 +173,12 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
         session.flush()
         if budget is not None:
             feebudget.set_pct(session, sub.id, budget)
+        if spec.own:
+            mixnames.save(session, sub.id, name)
         accounts.open_sleeve(session, acc.id, sub.id, allocation_cents, now)
         ledger.add_entry(session, user_key=user.key, account_id=acc.id, kind="subscription_started", now=now,
-                         title=f"Started {spec.name}", ref_id=sub.id, amount_cents=allocation_cents,
+                         title=f"Started {mixnames.name_of(session, sub)}", ref_id=sub.id,
+                         amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
                                 + ("Your own mix, not one of ours." if spec.own else
                                    "Real money: it swaps on Base." if accounts.is_real(user.key) else
@@ -260,13 +266,13 @@ def raise_to_minimums(session: Session, now: datetime) -> None:
             continue
         sub.settings, sub.custom_settings = settings, _custom(spec, validate_settings(spec, settings))
         catchup.forget(session, sub.id)
-        what = "; ".join(raised)
+        what, name = "; ".join(raised), mixnames.name_of(session, sub)
         ledger.add_entry(session, user_key=sub.user_key, account_id=sub.account_id, kind="subscription_changed",
-                         now=now, title=f"Changed {spec.name}",
+                         now=now, title=f"Changed {name}",
                          detail=_sentence(f"{what}: the new lowest, so fees don't take most of the gains"),
                          ref_id=sub.id)
         ledger.add_inbox(session, user_key=sub.user_key, kind="settings_raised", now=now,
-                         title=f"We raised a setting of {spec.name}",
+                         title=f"We raised a setting of {name}",
                          body=f"{what}. That's the new lowest: below it, fees can take most of the gains. You can "
                               "change it in the strategy's settings.")
     session.commit()
@@ -329,15 +335,25 @@ def emit(session: Session, sub: Subscription, targets: dict[str, float], why: st
 def update(session: Session, user: User, sub: Subscription, now: datetime, *, mode: str | None = None,
            settings: dict[str, Any] | None = None, allocation_cents: int | None = None,
            loss_limit_pct: float | None = None, fee_budget_pct: float | None = None,
-           status: str | None = None) -> None:
-    """Changes mode, settings (merged into the current ones), allocation (cash moves, nothing is sold), loss limit,
-    fee budget or status (active | paused). Turned back on, switched to another mode or given a bigger fee budget, it
-    catches up on the trades it is owed. Commits."""
+           status: str | None = None, name: str | None = None) -> None:
+    """Changes its name (your own mix's; empty takes it off), mode, settings (merged into the current ones),
+    allocation (cash moves, nothing is sold), loss limit, fee budget or status (active | paused). Turned back on,
+    switched to another mode or given a bigger fee budget, it catches up on the trades it is owed. Commits."""
     spec = spec_of(sub.strategy)
     changes: list[str] = []
     trigger = None
     added = False
     with accounts.account_lock(sub.account_id):
+        if name is not None:
+            if not spec.own:
+                raise bad_request("bad_change", "Only your own mixes can be named.")
+            old_name = mixnames.name_of(session, sub)
+            mixnames.save(session, sub.id, name)
+            if mixnames.name_of(session, sub) != old_name:
+                changes.append(f"renamed from {old_name}")
+                for a in approvals.list_approvals(session, user.key, "pending", limit=10_000):
+                    if a.subscription_id == sub.id:  # the trades waiting for a yes show the new name too
+                        a.source_name = mixnames.name_of(session, sub)
         if mode is not None and mode != sub.mode:
             trigger = "mode"
             sub.mode = mode
@@ -384,7 +400,8 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             changes.append("paused" if status == "paused" else "running again")
         if changes:
             ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed",
-                             now=now, title=f"Changed {spec.name}", detail=_sentence("; ".join(changes)),
+                             now=now, title=f"Changed {mixnames.name_of(session, sub)}",
+                             detail=_sentence("; ".join(changes)),
                              ref_id=sub.id)
         session.commit()
         if trigger is not None and sub.status == "active":
@@ -403,8 +420,8 @@ def add_money(session: Session, user: User, sub: Subscription, cents: int, now: 
             return
         _reallocate(session, sub, sub.allocation_cents + cents)
         ledger.add_entry(session, user_key=user.key, account_id=sub.account_id, kind="subscription_changed", now=now,
-                         title=f"Topped up {spec_of(sub.strategy).name}", detail=f"Auto top-up: {_moved_text(cents)}.",
-                         ref_id=sub.id)
+                         title=f"Topped up {mixnames.name_of(session, sub)}",
+                         detail=f"Auto top-up: {_moved_text(cents)}.", ref_id=sub.id)
         session.commit()
         _invest_added(session, sub, now)
 
@@ -475,7 +492,7 @@ def _reallocate(session: Session, sub: Subscription, cents: int) -> None:
 
 def stop(session: Session, user: User, sub: Subscription, now: datetime) -> None:
     """Moves the sleeve's cash and coins back to the free pool (nothing is sold). Commits."""
-    name = spec_of(sub.strategy).name
+    name = mixnames.name_of(session, sub)
     with accounts.account_lock(sub.account_id):
         accounts.close_sleeve(session, sub.account_id, sub.id, now)
         sub.status, sub.stopped_at = "stopped", now
@@ -506,7 +523,7 @@ def _check_loss_limit(session: Session, sub: Subscription, v: int, now: datetime
     fell = Decimal(peak - v) / peak * 100 if peak > 0 else Decimal(0)
     if fell < Decimal(str(sub.loss_limit_pct)):
         return
-    name = spec_of(sub.strategy).name
+    name = mixnames.name_of(session, sub)
     sub.status = "paused"
     sub.paused_reason = (f"Paused: it fell {fell:.1f}% below its peak, past your loss limit of "
                          f"{sub.loss_limit_pct:g}%. Nothing was sold: you still hold its coins, and they keep moving "

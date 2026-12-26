@@ -50,6 +50,7 @@ class StartBody(BaseModel):
     testId: str | None = Field(default=None, max_length=36)  # Your own stock mix: its Test it first
     lossLimitPct: float | None = None
     realMoney: bool = False  # the app showed REAL MONEY for it (realmoney.check_choice)
+    name: str | None = Field(None, max_length=200)  # Your own stock mix only
 
 
 @router.post("/stocks/subscriptions")
@@ -58,7 +59,7 @@ def start(body: StartBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     try:
         run = stockmix.start(db, user, now, mix=body.mix, allocation_cents=to_cents(body.allocationUsd),
                              mode=body.mode, settings=body.settings, test_id=body.testId,
-                             loss_limit_pct=body.lossLimitPct, real_money=body.realMoney)
+                             loss_limit_pct=body.lossLimitPct, real_money=body.realMoney, name=body.name)
         return stockmix.run_json(db, run, now)
     except BrokerError as e:
         raise _unavailable(e) from None
@@ -70,6 +71,7 @@ class UpdateBody(BaseModel):
     lossLimitPct: float | None = None
     allocationUsd: float | None = Field(None, gt=0, le=MAX_AMOUNT_USD)
     autoTopUp: TopUpBody | None = None  # sent as null: off
+    name: str | None = Field(None, max_length=200)  # Your own stock mix only; "" takes it off
 
 
 @router.patch("/stocks/subscriptions/{run_id}")
@@ -78,7 +80,8 @@ def update(run_id: str, body: UpdateBody, db: Db, user: CurrentUser) -> dict[str
     run = stockmix.get_run(db, user.key, run_id)
     try:
         stockmix.update(db, user, run, now, paused=body.paused, mode=body.mode, loss_limit_pct=body.lossLimitPct,
-                        allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd))
+                        allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd),
+                        rename=body.name)
         if "autoTopUp" in body.model_fields_set:
             topups.save(db, run, body.autoTopUp.model_dump() if body.autoTopUp else None, now)
         return stockmix.run_json(db, run, now)

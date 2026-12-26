@@ -59,7 +59,7 @@ class PrivyVerifier:
         self.fetch_jwks = fetch_jwks or (lambda: httpx.get(JWKS_URL.format(app_id=app_id), timeout=10).json())
         self.cache_seconds = cache_seconds
         self._keys: dict[str, Any] = {}
-        self._fetched = float("-inf")  # never: monotonic() starts near 0 when the machine does
+        self._fetched = float("-inf")  # never: monotonic() starts near 0 when the machine does, so 0.0 is "just now"
         self._lock = threading.Lock()
 
     def _key(self, kid: str) -> Any:

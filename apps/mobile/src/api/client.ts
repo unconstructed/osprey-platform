@@ -268,8 +268,11 @@ export type SubscribeRequest = {
   settings?: Record<string, number>;
   lossLimitPct?: number;
   feeBudgetPct?: number;
+  /** Your own mix only. */
+  name?: string;
 };
-export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'feeBudgetPct' | 'status'>> & { autoTopUp?: AutoTopUpChange };
+/** name: your own mix only ('' takes it off). */
+export type SubscriptionPatch = Partial<Pick<Subscription, 'mode' | 'settings' | 'allocationUsd' | 'lossLimitPct' | 'feeBudgetPct' | 'status' | 'name'>> & { autoTopUp?: AutoTopUpChange };
 
 export type RuleRequest = { template: Rule['template']; name?: string; coins: TradeCoin[]; params: Rule['params']; mode: Mode };
 /** Params are merged into the rule's; null turns an optional setting off. */

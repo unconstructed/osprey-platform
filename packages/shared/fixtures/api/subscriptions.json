@@ -2,6 +2,7 @@
   {
     "id": "00000000-0000-4000-8000-000000000001",
     "strategy": "steady-mix",
+    "name": "Steady mix",
     "mode": "auto",
     "allocationUsd": 1000.0,
     "settings": {
@@ -27,6 +28,7 @@
       },
       "subscriptionId": "00000000-0000-4000-8000-000000000001",
       "strategy": "steady-mix",
+      "name": "Steady mix",
       "allocationUsd": 1000.0,
       "valueUsd": 998.8
     }

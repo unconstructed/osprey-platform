@@ -14,7 +14,6 @@ import { StockRunScreen } from './StockRunScreen';
 import { StockStartScreen } from './StockStartScreen';
 import { StrategiesScreen } from './StrategiesScreen';
 import { StrategyScreen } from './StrategyScreen';
-import { SubscribeScreen } from './SubscribeScreen';
 import { SubscriptionScreen } from './SubscriptionScreen';
 
 // The Strategies tab's screens: its routes and their params. Push one from any tab with useNav().push(route). Other tabs push 'level' and 'stockQuiz' too.
@@ -22,12 +21,11 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 export type StrategiesRoute =
   | { name: 'strategies' }
   | { name: 'strategy'; slug: string }
-  | { name: 'subscribe'; slug: string; settings?: Record<string, number>; amount?: string }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'stockQuiz' }
   | { name: 'stockMix'; slug: string }
-  | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string; amount?: string }
+  | { name: 'stockStart'; settings: StockMixSettings; testId: string; amount: string; named: string }
   | { name: 'stockBuild'; from?: string; amount?: string }
   | { name: 'stockRun'; id: string }
   | { name: 'stockRuleNew' }
@@ -37,7 +35,7 @@ export type StrategiesRoute =
   | { name: 'rule'; id: string };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, stockRuleNew: true, stockRule: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
+export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, stockRuleNew: true, stockRule: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
 
 export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
   switch (route.name) {
@@ -45,8 +43,6 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
       return <StrategiesScreen />;
     case 'strategy':
       return <StrategyScreen slug={route.slug} />;
-    case 'subscribe':
-      return <SubscribeScreen slug={route.slug} settings={route.settings} amount={route.amount} />;
     case 'subscription':
       return <SubscriptionScreen id={route.id} />;
     case 'level':
@@ -56,7 +52,7 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'stockMix':
       return <StockMixScreen slug={route.slug} />;
     case 'stockStart':
-      return <StockStartScreen mix={route.mix} settings={route.settings} testId={route.testId} amount={route.amount} />;
+      return <StockStartScreen settings={route.settings} testId={route.testId} amount={route.amount} named={route.named} />;
     case 'stockBuild':
       return <StockBuildScreen from={route.from} amount={route.amount} />;
     case 'stockRun':

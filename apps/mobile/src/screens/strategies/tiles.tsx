@@ -7,7 +7,7 @@ import { Sheet } from '../../components/Sheet';
 import { Button, Choice, Row, Tap } from '../../components/ui';
 import { formatOption } from '../../lib/format';
 import { color, radius, text } from '../../theme';
-import { nearPicks, numberProblem, parseNumber, type NumberRange } from './logic';
+import { mixName, nearPicks, numberProblem, parseNumber, type NumberRange } from './logic';
 
 // Settings as small boxes: each shows its value, and a tap opens a sheet to change it. The sheet changes the form as
 // you go, so the "What it does" card behind it is right when it closes.
@@ -17,20 +17,11 @@ const OpenedSetting = createContext<Opened | null>(null);
 
 /**
  * Around a form and its "What it does" card: a setting's words in the sentence open the same sheet as its box. Boxes
- * and SettingSheets take part by their `id`, the setting's key. `onOpen`: also called as one opens (to show its box).
+ * and SettingSheets take part by their `id`, the setting's key.
  */
-export function TapToEdit({ onOpen, children }: { onOpen?: (key: string) => void; children: ReactNode }) {
-  const [open, setKey] = useState<string | null>(null);
-  const value = useMemo<Opened>(
-    () => ({
-      open,
-      setOpen: (key) => {
-        setKey(key);
-        if (key !== null) onOpen?.(key);
-      },
-    }),
-    [open, onOpen],
-  );
+export function TapToEdit({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const value = useMemo<Opened>(() => ({ open, setOpen }), [open]);
   return <OpenedSetting.Provider value={value}>{children}</OpenedSetting.Provider>;
 }
 
@@ -106,6 +97,21 @@ export function SheetTile({ id, label, value, bad = false, wide = false, full = 
       </Tap>
       <EditSheet {...body} title={body.title ?? label} open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/** The longest name for a mix of your own (the API's mixnames.NAME_MAX). */
+const NAME_MAX = 40;
+
+/** What you call a mix of your own, on a row above its settings. `unnamed`: what it's called until you name it. */
+export function NameTile({ value, onChange, unnamed }: { value: string; onChange: (name: string) => void; unnamed: string }) {
+  const id = useId();
+  return (
+    <View style={styles.name}>
+      <SheetTile label="Name" title="Name your mix" value={mixName(value, unnamed)} full>
+        <Field label="Name" hideLabel size="text" nativeID={`mixname${id}`} value={value} onChangeText={onChange} placeholder={unnamed} maxLength={NAME_MAX} autoFocus returnKeyType="done" />
+      </SheetTile>
+    </View>
   );
 }
 
@@ -213,6 +219,7 @@ function Step({ icon, label, onPress, disabled }: { icon: 'dash' | 'plus'; label
 
 const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  name: { marginBottom: 8 },
   tile: {
     flexGrow: 1,
     flexBasis: '30%',

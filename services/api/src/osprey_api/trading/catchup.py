@@ -16,11 +16,10 @@ import logging
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 
-from osprey_strategies import by_slug
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, scheduler
+from .. import accounts, ledger, mixnames, scheduler
 from ..models import Approval, CatchUp, SignalReceived, Subscription
 from ..realcrypto import swaps as real_swaps
 from . import feebudget, subscriptions  # (subscriptions is imported in a cycle: used at call time only)
@@ -251,7 +250,7 @@ def with_this_buy(session: Session, sub_id: str, now: datetime) -> None:
 def _give_up(session: Session, row: CatchUp, now: datetime) -> None:
     sub = session.get(Subscription, row.subscription_id) if row.subscription_id else None
     if sub is not None and sub.status != "stopped":
-        name = by_slug(sub.strategy).spec.name
+        name = mixnames.name_of(session, sub)
         share = f"{(row.target_share or 0) * 100:.0f}%"
         cause = GAVE_UP.get(row.cause, "it kept failing")
         ledger.add_inbox(session, user_key=row.user_key, kind="catch_up_stopped", now=now,

@@ -31,7 +31,7 @@ import {
   newHoldingPct,
   OWN_BAND,
   OWN_GUARD,
-  OWN_STOCKS,
+  OWN_STOCKS_NAME,
   OWN_PROTECTION_NOTE,
   PROTECT_NAMES,
   PROTECT_PICKS,
@@ -44,7 +44,7 @@ import {
   type MixDraft,
   stockMixDoes,
 } from './stockMixes';
-import { SettingSheet, TapToEdit } from './tiles';
+import { NameTile, SettingSheet, TapToEdit } from './tiles';
 import { WhatItDoes } from './WhatItDoes';
 
 /**
@@ -69,6 +69,7 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
   const guide = useStockLevels().data;
   const [draft, setDraft] = useState<MixDraft>(() => draftOf(source));
   const [amount, setAmount] = useState(typed ?? '');
+  const [named, setNamed] = useState('');
   const [testId, setTestId] = useState<string | null>(null);
   const test = useApi(testId ? `stockTest:${testId}` : null, () => api.getStockTest(testId ?? ''));
 
@@ -102,7 +103,7 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
 
   const done = test.data && (state === 'done' || state === 'failed') ? test.data : null;
   const pinned = done ? (
-    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: OWN_STOCKS, settings: done.settings, testId: done.id, amount })} />
+    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', settings: done.settings, testId: done.id, amount, named })} />
   ) : (
     <Button
       label={state === 'stale' ? 'Test it again' : 'Test it first'}
@@ -149,6 +150,7 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
 
         <Section n="02" title="Your mix" hint={<Hint id="ownStockMix" />}>
           {source ? <Text style={[text.fine, styles.bottom8]}>{`A copy of ${source.name}. Change anything; ${source.name} itself stays as it is.`}</Text> : null}
+          <NameTile value={named} onChange={setNamed} unnamed={OWN_STOCKS_NAME} />
           {!draft.holdings.length ? (
             <Card padded>
               <Text style={text.body}>Add funds or stocks below, then give each a share of the money. The rest stays in cash.</Text>
