@@ -10,8 +10,8 @@ them. REAL MONEY: each trade is about 5 USD and is sent only after you type YES.
 again by itself. It sells only what it just bought.
 
 The connection (a SnapTrade user made for this test, and its secret) is kept in ~/.osprey-coinbase-test.json, readable
-by you only, until both halves have had an answer. Then the last question deletes it. To delete it sooner:
-python3 /tmp/coinbase-test.py delete
+by you only, until both halves have had an answer. Then the last question deletes it. Words after the command:
+"stocks" skips Bitcoin, "new" starts with a new Coinbase sign-in, "delete" only removes the saved connection.
 """
 import base64
 import getpass
@@ -92,7 +92,6 @@ def connect(api: Api) -> None:
     if os.path.exists(STATE):
         with open(STATE) as f:
             api.user = json.load(f)
-        print("Using the connection from last time.")
         return
     made = api.call("POST", "/snapTrade/registerUser", {"userId": f"osprey-test-{int(time.time())}"})
     api.user = {"userId": made["userId"], "userSecret": made["userSecret"]}
@@ -112,7 +111,7 @@ def forget(api: Api) -> None:
     api.user = {"userId": api.user["userId"]}
     api.call("DELETE", "/snapTrade/deleteUser")
     os.remove(STATE)
-    print("Deleted.")
+    print("The saved Coinbase connection is deleted.")
 
 
 def coinbase_accounts(api: Api) -> list:
@@ -150,18 +149,51 @@ def money_in(api: Api, account: str) -> tuple:
 
 
 def stock_check(api: Api, account: str) -> str:
-    """Asks about Apple stock in this account without buying anything, so it works when the market is closed too."""
+    """Asks about Apple stock in this account without sending an order, so it works when the market is closed too."""
     try:
         hits = api.call("POST", f"/accounts/{account}/symbols", {"substring": STOCK})
-        hit = next((h for h in hits if h.get("raw_symbol") == STOCK), None)
-        if not hit:
-            return f"{STOCK} is NOT offered"
-        order = {"account_id": account, "action": "BUY", "universal_symbol_id": hit["id"], "order_type": "Market",
+        listed = f"{STOCK} {'IS' if any(h.get('raw_symbol') == STOCK for h in hits) else 'is NOT'} on SnapTrade's list"
+    except (Refused, Unknown) as e:
+        listed = f"SnapTrade's list can't be read ({e})"
+    try:
+        apple = api.call("GET", f"/symbols/{STOCK}")["id"]
+        order = {"account_id": account, "action": "BUY", "universal_symbol_id": apple, "order_type": "Market",
                  "time_in_force": "Day", "notional_value": str(SPEND)}
         api.call("POST", "/trade/impact", order)
+        return f"{listed}; practice order accepted"
     except (Refused, Unknown) as e:
-        return f"practice check for {STOCK} refused ({e})"
-    return f"{STOCK} is offered and a practice order was accepted (nothing bought)"
+        return f"{listed}; practice order refused ({e})"
+
+
+def stock_door(api: Api, accounts: list) -> str:
+    """Does Coinbase take a stock order from here at all? Sends one that can't fill, then cancels it."""
+    if not yes(f"\nTEST ORDER. Ask to buy 1 share of {CHEAP_STOCK} (Ford) at 1 USD, then cancel it? "
+               "It can't fill, because Ford costs far more."):
+        return "SKIPPED by you"
+    answers = []
+    for n, a in enumerate(accounts, 1):
+        want = {"account_id": a["id"], "action": "BUY", "order_type": "Limit", "price": 1, "units": 1,
+                "time_in_force": "Day", "symbol": CHEAP_STOCK}
+        try:
+            order = api.call("POST", "/trade/place", want)
+        except Refused as e:
+            answers.append(f"account {n} REFUSED ({e})")
+            continue
+        number, status = order["brokerage_order_id"], order.get("status")
+        time.sleep(0 if HOST.startswith("http://127.") else 5)
+        try:  # Coinbase may take an order and turn it down a moment later
+            status = api.call("GET", f"/accounts/{a['id']}/orders/{number}").get("status") or status
+        except (Refused, Unknown):
+            pass
+        if status in DEAD:
+            answers.append(f"account {n} took it, then {status}")
+            continue
+        try:
+            api.call("POST", f"/accounts/{a['id']}/trading/cancel", {"brokerage_order_id": number})
+        except (Refused, Unknown) as e:
+            return f"account {n} ACCEPTED it ({status}), but cancelling failed ({e}). Cancel the Ford one in Coinbase."
+        return f"account {n} ACCEPTED it ({status}), then cancelled it"
+    return "; ".join(answers)
 
 
 def settle(api: Api, account: str, order: dict) -> tuple:
@@ -253,13 +285,19 @@ def attempt(what, *args) -> str:
 
 
 def main() -> None:
-    if sys.argv[1:] == ["delete"] and not os.path.exists(STATE):
+    words = set(sys.argv[1:])
+    if words - {"new", "stocks", "delete"}:
+        sys.exit("The words I know are: new, stocks, delete.")
+    if "delete" in words and not os.path.exists(STATE):
         sys.exit("There is no saved connection to delete.")
     print("Your SnapTrade keys stay on this screen: they aren't shown, saved or sent anywhere but SnapTrade.")
     api = Api(input("Client ID: ").strip(), getpass.getpass("Consumer key (hidden as you paste): ").strip())
+    if words & {"new", "delete"} and os.path.exists(STATE):
+        connect(api)
+        forget(api)
+    if "delete" in words:
+        return
     connect(api)
-    if sys.argv[1:] == ["delete"]:
-        return forget(api)
     accounts = coinbase_accounts(api)
     if not accounts:
         link(api)
@@ -278,10 +316,11 @@ def main() -> None:
         report.append(f"     Stocks: {stock_check(api, a['id'])}")
     print("\n".join(["", *report]))
 
-    coin = shares = "SKIPPED: no Coinbase account is connected"
+    coin = door = shares = "SKIPPED: no Coinbase account is connected"
     if accounts:
         rich = max(range(len(accounts)), key=lambda i: max(cash[i].get(c, 0) for c in DOLLARS))
-        coin = attempt(crypto, api, accounts[rich]["id"], cash[rich])
+        coin = "SKIPPED: stocks only" if "stocks" in words else attempt(crypto, api, accounts[rich]["id"], cash[rich])
+        door = attempt(stock_door, api, accounts)
         if not market_open(datetime.now(ZoneInfo("America/New_York"))):
             shares = "SKIPPED: the stock market is closed. Run this again on a weekday, 9:30 AM to 4 PM New York time"
         else:
@@ -290,7 +329,7 @@ def main() -> None:
                 numbers = {str(i + 1): i for i in range(len(accounts))}
                 n = choose("\nWhich account number above is for stocks? If you can't tell, type 1: ", numbers)
             shares = f"account {n + 1}, " + attempt(stock, api, accounts[n]["id"])
-    report += [f"Crypto: {coin}", f"Stocks: {shares}"]
+    report += [f"Crypto: {coin}", f"Stock order that can't fill: {door}", f"Stock trade of {SPEND} USD: {shares}"]
 
     print("\n----- COPY FROM HERE (no keys in it) -----\n" + "\n".join(report) + "\n----- TO HERE -----")
     if any(word in answer for answer in (coin, shares) for word in ("SKIPPED", "NO CLEAR ANSWER")):
