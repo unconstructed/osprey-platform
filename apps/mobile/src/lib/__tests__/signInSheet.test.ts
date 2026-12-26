@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
 
-import { CANT_OPEN, closeSignIn, connectWithSignIn, openSignInWindow } from '../signInSheet';
+import { cantOpen, closeSignIn, connectWithSignIn, openSignInWindow } from '../signInSheet';
 
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(() => Promise.resolve({ type: 'opened' })),
@@ -45,7 +45,7 @@ describe('Connect on the phone', () => {
 
   it('says so, with a retry, when the browser fails to open', async () => {
     open.mockReturnValueOnce(Promise.reject(new Error('no browser')));
-    await expect(connectWithSignIn(answers({ url: URL }), 'ios')).resolves.toEqual({ kind: 'failed', message: CANT_OPEN });
+    await expect(connectWithSignIn(answers({ url: URL }), 'ios')).resolves.toEqual({ kind: 'failed', message: cantOpen('Alpaca') });
   });
 
   it('opens nothing when the connect request fails (its error shows already)', async () => {

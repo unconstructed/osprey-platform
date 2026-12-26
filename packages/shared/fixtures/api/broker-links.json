@@ -1,0 +1,57 @@
+{
+  "available": true,
+  "brokers": [
+    {
+      "id": "COINBASE",
+      "name": "Coinbase"
+    },
+    {
+      "id": "ETRADE",
+      "name": "E*TRADE"
+    },
+    {
+      "id": "WEBULL-US",
+      "name": "Webull"
+    }
+  ],
+  "links": [
+    {
+      "id": "link-1",
+      "broker": "COINBASE",
+      "name": "Coinbase",
+      "connectedAt": "2026-11-30T12:00:00Z",
+      "working": true,
+      "canTrade": true,
+      "accounts": [
+        {
+          "id": "acc-link-1",
+          "name": "Primary",
+          "number": "****8443",
+          "loaded": true,
+          "cash": 42.5,
+          "total": 114.72,
+          "holdings": [
+            {
+              "symbol": "BTC",
+              "name": "Bitcoin",
+              "units": 0.001,
+              "value": 50.0
+            },
+            {
+              "symbol": "F",
+              "name": "Ford Motor",
+              "units": 2.0,
+              "value": 22.22
+            },
+            {
+              "symbol": "ODD",
+              "name": "ODD",
+              "units": 1.0,
+              "value": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

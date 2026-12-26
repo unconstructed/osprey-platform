@@ -6,7 +6,7 @@
 import type {
   Account, ActivityEntry, Coins, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
-  BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
+  BrokerLinks, BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
   RealMoneyStatus, RealMoneyUnavailable, RealCryptoStatus, RealTradeResponse, LiveBroker,
 } from './api';
@@ -35,6 +35,7 @@ import subscriptions from '../fixtures/api/subscriptions.json';
 import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
 import broker from '../fixtures/api/broker.json';
+import brokerLinks from '../fixtures/api/broker-links.json';
 import brokerLive from '../fixtures/api/broker-live.json';
 import stockAccount from '../fixtures/api/stock-account.json';
 import stockLevels from '../fixtures/api/stock-levels.json';
@@ -136,6 +137,8 @@ stockSearch satisfies Wide<StockQuote[]>;
 true satisfies NoExtra<typeof stockSearch, StockQuote[]>;
 broker satisfies Wide<BrokerStatus>;
 true satisfies NoExtra<typeof broker, BrokerStatus>;
+brokerLinks satisfies Wide<BrokerLinks>;
+true satisfies NoExtra<typeof brokerLinks, Extract<BrokerLinks, { available: true }>>;
 brokerLive satisfies Wide<BrokerStatus>;
 // LiveBroker is a union, whose keyof is only the shared `available`: check the connected side by itself.
 true satisfies NoExtra<typeof brokerLive, Omit<BrokerStatus, 'live'> & { live: Extract<LiveBroker, { available: true }> }>;

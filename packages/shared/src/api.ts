@@ -380,6 +380,23 @@ export type StockHistory = { symbol: string; range: PriceRange; points: PricePoi
 /** byKey: the owner's paper account, connected by the owner's paper key on the server (no sign-in; it can't be disconnected in the app). */
 export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null; byKey: boolean; live: LiveBroker };
 export type LiveBroker = { available: false } | { available: true; connected: boolean; connectedAt: Iso | null };
+/** GET /brokers/linked: your own broker, connected through SnapTrade (owner, 2026-12-26). Osprey reads it; it doesn't
+ * trade there yet. `available` is false until it is opened for you. A link that isn't `working` needs a new sign-in. */
+export type BrokerLinks = { available: false } | { available: true; brokers: { id: string; name: string }[]; links: BrokerLink[] };
+export type BrokerLink = {
+  id: string;
+  /** The id in `brokers`. */
+  broker: string;
+  name: string;
+  connectedAt: Iso;
+  working: boolean;
+  canTrade: boolean;
+  accounts: LinkedAccount[];
+};
+/** `loaded` false: its money isn't in yet (cash and total are 0). USDC counts as cash (dollars only).
+ * `total` null: some of it has no price in dollars. */
+export type LinkedAccount = { id: string; name: string; number: string | null; loaded: boolean; cash: Usd; total: Usd | null; holdings: LinkedHolding[] };
+export type LinkedHolding = { symbol: string; name: string; units: number; value: Usd | null };
 /** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };
 /** Real money for stocks, the owner (owner, 2026-12-16) and invited customers (owner, 2026-12-20): GET

@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
     ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
-    ('Alpaca', "real-money stocks in your own account (owner, invited; capped); free prices",
+    ('Alpaca and SnapTrade', "your own stocks account; free prices. Other brokers: read only, owner first",
      BUILT, 'box'),
     ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
@@ -371,7 +371,7 @@ GROUPS = [
           I('db_stock_tests', 'stock_tests', 'Test it first results', BUILT, store=True),
           I('db_stock_recurring', 'stock_recurring_buys', 'buys at the open', BUILT, store=True),
           I('db_real_money', 'real_money_switches', 'switch, caps, recurring; '
-            'live_broker_connections (encrypted)', BUILT, store=True),
+            'live_broker_connections, snaptrade_users (encrypted)', BUILT, store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 on the dev box; unused', (16.5, 22.0, 5.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
@@ -398,14 +398,15 @@ GROUPS = [
           BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
-    G('alpaca', 'cash', 'Alpaca', "a stock broker: each person's own account, real or paper",
-      (36.75, 22.75, 10.0, 2.25), 3, [
+    G('alpaca', 'cash', 'Alpaca and SnapTrade', "brokers: each person's own account, real or paper",
+      (36.75, 22.75, 10.0, 2.25), 4, [
           I('alp_paper', 'Paper trading', "each customer's own paper account, from their Osprey paper account. Osprey's own only "
             'reads the prices', BUILT),
           I('alp_data', 'Market data', "Osprey's key: stock prices and charts (IEX), daily bars (SIP), hours, the stock "
             'list', BUILT),
           I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
             'sign-in); with the switch on, capped', BUILT),
+          I('snaptrade', 'SnapTrade', "a customer's other broker: cash and holdings, no orders yet (owner first)", BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),

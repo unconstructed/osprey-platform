@@ -65,7 +65,8 @@ def available() -> bool:
     return _oauth is not None and bool(get_settings().broker_token_key)
 
 
-def _box() -> Fernet:
+def box() -> Fernet:
+    """Encrypts what a broker gives us to keep (here and in brokerlinks.py)."""
     key = get_settings().broker_token_key
     if not key:
         raise ApiError(503, "connect_off", OFF)
@@ -149,7 +150,7 @@ def finish(session: Session, state: str, code: str, now: datetime) -> bool:
     token = oauth.exchange(code)
     oauth.broker(token).account()  # a token that can't read its account isn't kept
     c = session.get(BrokerConnection, sign_in.user_key) or BrokerConnection(user_key=sign_in.user_key)
-    c.broker, c.token_enc, c.connected_at = "alpaca", _box().encrypt(token.encode()).decode(), now
+    c.broker, c.token_enc, c.connected_at = "alpaca", box().encrypt(token.encode()).decode(), now
     session.add(c)
     goes = ("Used for your stock orders when real money is off." if realmoney.is_on(session, sign_in.user_key)
             else "Your stock orders now go to your own paper account.")
@@ -169,7 +170,7 @@ def _finish_live(session: Session, user_key: str, token: str, now: datetime) -> 
     with accounts.account_lock(stocks.lock_key(stocks.cache_key(realmoney.OWNER, user_key))):
         realmoney.turn_off(session, user_key, now, "You connected another real-money account")
         c = session.get(LiveBrokerConnection, user_key) or LiveBrokerConnection(user_key=user_key)
-        c.token_enc, c.connected_at = _box().encrypt(token.encode()).decode(), now
+        c.token_enc, c.connected_at = box().encrypt(token.encode()).decode(), now
         session.add(c)
         most, total = realmoney.caps_cents(session, user_key)
         ledger.add_entry(session, user_key=user_key, kind="broker_connected", now=now,
@@ -241,7 +242,7 @@ def live_broker(session: Session, user_key: str) -> Broker | None:
     if kept is not None and kept[0] == c.token_enc:
         return kept[1]
     try:
-        token = _box().decrypt(c.token_enc.encode()).decode()
+        token = box().decrypt(c.token_enc.encode()).decode()
     except (InvalidToken, ApiError):
         return None
     b = _oauth.live_broker(token)
@@ -267,7 +268,7 @@ def own_broker(session: Session, user_key: str) -> Broker | None:
     if c is None or _oauth is None:
         return None
     try:
-        token = _box().decrypt(c.token_enc.encode()).decode()
+        token = box().decrypt(c.token_enc.encode()).decode()
     except (InvalidToken, ApiError):
         return None  # the key changed: they connect again
     return _oauth.broker(token)

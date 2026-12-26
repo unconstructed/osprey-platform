@@ -26,6 +26,11 @@ class Settings:
     alpaca_client_secret: str = field(default="", repr=False)
     alpaca_redirect_uri: str = "http://localhost:8000/api/brokers/alpaca/callback"
     broker_token_key: str = field(default="", repr=False)
+    # Customers' own brokers through SnapTrade (brokerlinks.py; owner, 2026-12-26). Off without both keys; then for the
+    # owner alone until snaptrade_for is "all". The consumer key is secret: only in the git-ignored .env.
+    snaptrade_client_id: str = ""
+    snaptrade_consumer_key: str = field(default="", repr=False)
+    snaptrade_for: str = ""
     # Real money for stocks, the owner (realmoney.py; owner, 2026-12-16): the owner's own LIVE Alpaca key, the
     # owner's Privy DID ("did:privy:..."), and the hard caps. Off unless the key id, secret and DID are all set. Secret:
     # only in the git-ignored .env, never printed (the DID neither: it names the one account that trades real money).
@@ -83,6 +88,9 @@ def from_env() -> Settings:
         alpaca_client_secret=env("ALPACA_CLIENT_SECRET", ""),
         alpaca_redirect_uri=env("ALPACA_REDIRECT_URI") or Settings.alpaca_redirect_uri,
         broker_token_key=env("BROKER_TOKEN_KEY", ""),
+        snaptrade_client_id=env("SNAPTRADE_CLIENT_ID", "").strip(),
+        snaptrade_consumer_key=env("SNAPTRADE_CONSUMER_KEY", "").strip(),
+        snaptrade_for=env("SNAPTRADE_FOR", "").strip(),
         alpaca_live_key_id=env("ALPACA_LIVE_KEY_ID", "").strip(),
         alpaca_live_secret_key=env("ALPACA_LIVE_SECRET_KEY", "").strip(),
         real_money_privy_did=env("REAL_MONEY_PRIVY_DID", "").strip(),

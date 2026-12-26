@@ -203,6 +203,30 @@ forward) by default; with the fixed address set up (`PUBLIC_URL`), the install p
 `PUBLIC_URL/api/brokers/alpaca/callback`, which never changes. A phone through the quick tunnel needs that tunnel's
 address registered each time (`deploy/devbox/README.md`).
 
+#### Connecting your own broker through SnapTrade (built; the owner only until `SNAPTRADE_FOR=all`)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Customer
+  participant A as Osprey app
+  participant API as App API
+  participant ST as SnapTrade
+  participant DB as Postgres
+  U->>A: Account, Stock broker, Your own broker: picks one (Coinbase, Kraken, Webull, Public, E*TRADE, tastytrade, Moomoo)
+  A->>API: POST /brokers/linked/connect
+  API->>ST: first time: a SnapTrade user under a random name
+  API->>DB: snaptrade_users: its secret, encrypted with BROKER_TOKEN_KEY
+  API->>ST: a connect page for that broker, trading allowed
+  A->>ST: opens the page over the app; the customer signs in at their broker
+  A->>API: GET /brokers/linked every 5 seconds until it is connected
+  API->>ST: connections, accounts, cash and holdings (kept 60 seconds in memory)
+  API->>DB: linked_brokers and Activity "Connected your ... account"
+```
+
+Osprey only reads these accounts for now: no order is sent through SnapTrade (`brokerlinks.py`, `snaptrade.py`).
+Disconnect removes the connection at SnapTrade; nothing is sold. Not offered in the paper account.
+
 #### The risk quiz, your stock level and God mode (built)
 
 ```mermaid
