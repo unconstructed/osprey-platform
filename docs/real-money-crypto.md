@@ -120,9 +120,11 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 - **The inbox** says when a swap fails or gets no answer, the wallet is short, or crypto was turned off and why. These
   alerts also go to the inbox on the Stocks side, where a red dot on Crypto says when something waits.
 - **Money in:** Add money pays by bank or card in Privy's window and delivers USDC; the partner's fee shows before you
-  pay. It needs card and bank switched on once in Privy's dashboard (Account Funding). Or send USDC or the coins to the
-  wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base" and goes to free cash or coins.
-  Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave them alone.
+  pay. It needs **card onramps** switched on once in Privy's dashboard (Funding page): cards, and US bank payments
+  through Stripe, not in New York. (The page's own "bank transfer" needs a business account with Bridge; not used.) Or
+  send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
+  and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave
+  them alone.
 - **Money out:** Cash out (Your wallet on Base) sends USDC from free cash to an address on Base; it shows as "Sent from
   Base". Privy takes the network fee, usually about a cent, out of the same USDC (10 cents always stay for it), so no
   ETH is needed. Sent to your own Coinbase account, it can be withdrawn to your bank there: that is the way to a bank
@@ -305,7 +307,7 @@ holds or turns crypto off) until the owner's check and first 5 USD swaps show it
   check proves it once the wallet holds USDC; if it FAILs, stay off: the approvals need another way. That a repeated
   idempotency key answers the first result. In the app: that `addSigners` adds exactly Osprey's key, that
   `removeSigners` removes it, and that Cash out goes through with its fee out of USDC.
-- **Add money:** a payment by bank or card, once switched on in Privy's dashboard (Account Funding).
+- **Add money:** a payment by bank or card, once switched on in Privy's dashboard (Funding page, card onramps).
 - **The RPC provider:** whether its free tier allows the log searches Osprey uses (10 blocks at a time).
 - **Backups:** the copy to S3 (the box's AWS CLI in Docker with its role).
 

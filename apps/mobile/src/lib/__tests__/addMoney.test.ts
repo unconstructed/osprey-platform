@@ -14,7 +14,7 @@ describe('adding money by bank or card', () => {
   it("refuses a wallet the books don't follow", () => {
     expect(addMoneyBlocked(ME, ME.toUpperCase().replace('0X', '0x'))).toBeNull();
     expect(addMoneyBlocked(ME, '0x2222222222222222222222222222222222222222')).toBe(WRONG_WALLET);
-    expect(addMoneyBlocked(ME, null)).toMatch(/Turn on real money/);
+    expect(addMoneyBlocked(ME, null)).toMatch(/Turn on crypto first/);
   });
 
   it('says nothing when you close the window, and plain words for the rest', () => {

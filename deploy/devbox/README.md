@@ -308,7 +308,8 @@ In this order:
    6. **Fee sponsorship:** leave Sponsor gas fees off. Under Custom gas payment tokens, **Add token**: Base and USDC,
       then Save. The one-time setup of each coin then takes its network fee (about a cent) from the wallet's USDC, so
       nobody needs ETH.
-   7. **Account funding:** switch on card and bank, for Add money.
+   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money. It covers cards and
+      US bank payments, needs no key, and isn't offered in New York.
 3. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
    mainnet: copy the endpoint URL. It holds a key, so treat it as a secret. (Alchemy's free plan works too.)
 4. **Run the install command again** ([above](#install-or-update)). With the DID set, it asks for the App Secret,
