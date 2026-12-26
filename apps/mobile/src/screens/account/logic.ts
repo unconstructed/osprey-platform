@@ -99,7 +99,34 @@ export function pauseText(pause: PauseState, now = new Date()): { title: string;
   return { title: `Paused by you${since}`, detail: after };
 }
 
-/** "$2,500 a trade · $10,000 a day · 2% slippage", naming only the limits that are set ("No trade limits · 2% slippage"). */
+/** One side's pause, with its name ("Crypto"). */
+export type SidePause = { name: 'Crypto' | 'Stocks'; pause: PauseState | undefined };
+
+/** Whether trading is on for every side you have, in one title and line: "Trading is on", "Everything is paused", or
+ * "Crypto is paused, stocks are on". Each paused side says why. While one side is unknown, only the other is named, and
+ * it never says everything is paused. */
+export function tradingText(sides: readonly SidePause[], now = new Date()): { title: string; detail: string; paused: 'none' | 'some' | 'all' } {
+  const known = sides.flatMap((s) => (s.pause ? [{ name: s.name, pause: s.pause }] : []));
+  if (known.length === 1 && sides.length > 1) {
+    const one = pauseText(known[0].pause, now);
+    return { ...one, title: `${known[0].name}: ${lowerFirst(one.title)}`, paused: known[0].pause.paused ? 'some' : 'none' };
+  }
+  const off = known.filter((s) => s.pause.paused);
+  if (off.length === 0) return { ...pauseText({ paused: false, since: null, reason: null }, now), paused: 'none' };
+  if (known.length === 1) return { ...pauseText(off[0].pause, now), paused: 'all' };
+  const why = off.map((s) => `${s.name}: ${lowerFirst(pauseText(s.pause, now).title)}.`).join(' ');
+  if (off.length === known.length) return { title: 'Everything is paused', detail: `${why} Nothing was sold.`, paused: 'all' };
+  const title = off[0].name === 'Crypto' ? 'Crypto is paused, stocks are on' : 'Stocks are paused, crypto is on';
+  return { title, detail: `${why} Nothing was sold.`, paused: 'some' };
+}
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** A setting's line where each side has its own: once when they say the same, else a line for each ("Crypto: ..."). */
+export function bySide(sides: readonly { name: string; text: string }[]): string {
+  return sides.every((s) => s.text === sides[0].text) ? (sides[0]?.text ?? '') : sides.map((s) => `${s.name}: ${s.text}`).join('\n');
+}
+
+/** "$2,500 a trade · $10,000 a day · 2% slippage, naming only the limits that are set ("No trade limits · 2% slippage"). */
 export function limitsSummary(limits: Limits): string {
   const set = amountsSet(limits.maxPerTradeUsd, limits.maxPerDayUsd);
   return `${set.length ? set.join(' · ') : 'No trade limits'} · ${formatPct(limits.slippagePct, 1)} slippage`;

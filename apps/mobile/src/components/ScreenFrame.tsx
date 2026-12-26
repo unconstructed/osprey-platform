@@ -81,6 +81,7 @@ export function ScreenFrame({
   footer = true,
   pinned,
   refresh,
+  bothSides = false,
 }: {
   title: string;
   children: ReactNode;
@@ -91,6 +92,8 @@ export function ScreenFrame({
   pinned?: ReactNode;
   /** Pull to refresh (phones), for screens with something to fetch again. */
   refresh?: Refresh;
+  /** The page is about crypto and stocks together: no switch between them at the top. */
+  bothSides?: boolean;
 }) {
   const layout = useLayout();
   const insets = useSafeAreaInsets();
@@ -127,8 +130,8 @@ export function ScreenFrame({
           },
         ]}
       >
-        {canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar />}
-        <MoneyBar />
+        {canGoBack ? <ScreenHeader title={title} right={headerRight} /> : <AppBar bothSides={bothSides} />}
+        <MoneyBar bothSides={bothSides} />
         <PillRoom gap={TOP_GAP} />
         {canGoBack ? null : (
           <Text style={[text.title, styles.title]} accessibilityRole="header" numberOfLines={2}>
@@ -136,7 +139,7 @@ export function ScreenFrame({
           </Text>
         )}
         {children}
-        {footer ? <Footer screen={title} /> : null}
+        {footer ? <Footer screen={title} bothSides={bothSides} /> : null}
       </Animated.ScrollView>
       {pinned ? (
         // Rests on the tab bar; with the keyboard up (the tab bar hides) it rides above the keyboard.

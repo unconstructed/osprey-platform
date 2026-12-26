@@ -5,7 +5,7 @@ import { base } from 'viem/chains';
 import type { EthereumProvider, Hex } from './chain';
 import { formatUsd } from './format';
 
-// Send USDC out of the owner's own wallet on Base mainnet (REAL MONEY > Account > Your wallet on Base). The owner
+// Send USDC out of the owner's own wallet on Base mainnet (Account > Crypto). The owner
 // signs it in Privy's own window; Osprey's key can't send. This file is the guard: the form's checks, and the one
 // transfer the app may ask the wallet for, on chain 8453 to the USDC contract only. Everything else is refused before
 // Privy is asked.

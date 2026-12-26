@@ -2,8 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useInbox, useRealBookWaiting } from '../api/hooks';
 import { PAPER_BAR, paperBarDetail, realBarDetail, realWaitingText, REAL_BAR, SIDES } from '../lib/realMoney';
-import { useNav } from '../nav/nav';
-import { useSession } from '../state/session';
+import { landOn, useNav } from '../nav/nav';
+import type { Route } from '../nav/routes';
+import { useSession, type Side } from '../state/session';
 import { color, font, radius, size } from '../theme';
 import { Icon } from './Icon';
 import { Segmented, Tap } from './ui';
@@ -30,6 +31,28 @@ export function Wordmark() {
   );
 }
 
+/** Opens a page on the side it is about, switching the app to that side first. The server may refuse it (a toast says
+ * why), and then nothing opens. The paper account has one book for both sides, so there it just opens. */
+export function useOpenOnSide(): (route: Route, on: Side) => Promise<void> {
+  const { side, setSide, paper } = useSession();
+  const { push, tab } = useNav();
+  return async (route, on) => {
+    if (paper || on === side) return push(route);
+    landOn({ tab, route });
+    if (!(await setSide(on))) landOn(null);
+  };
+}
+
+/** On a page whose setting or messages each side has its own of: whose they are, and the other side's. Nothing where
+ * there is one for both (the paper account) or only one side. */
+export function SidePicker() {
+  const { side, owner, paper } = useSession();
+  const { route } = useNav();
+  const openOnSide = useOpenOnSide();
+  if (!owner || paper) return null;
+  return <Segmented options={SIDES} value={side} onChange={(s) => void openOnSide(route, s)} accessibilityLabel="Crypto or stocks" shape="pill" style={styles.picker} />;
+}
+
 /** Crypto or Stocks, for the owner (real-money crypto is only theirs for now) and for everyone in the paper account: an ink thumb that slides, with a tick you can feel.
  * While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
 export function SideSwitch() {
@@ -41,7 +64,7 @@ export function SideSwitch() {
       <Segmented
         options={SIDES}
         value={side}
-        onChange={setSide}
+        onChange={(s) => void setSide(s)}
         accessibilityLabel={waiting ? `Crypto or stocks. Crypto needs you: ${waiting}` : 'Crypto or stocks'}
         shape="pill"
         style={styles.side}
@@ -55,9 +78,9 @@ export function SideSwitch() {
 export const MONEY_BAR_HEIGHT = 36;
 
 /** Under the top bar of every screen: a red bar that says this is real money and where it is, or a mustard one in the
- * paper account, with the way back to real money. */
-export function MoneyBar() {
-  const { side, paper, setPaper } = useSession();
+ * paper account, with the way back to real money. `bothSides`: the page is about both, whichever side shows. */
+export function MoneyBar({ bothSides = false }: { bothSides?: boolean }) {
+  const { side, owner, paper, setPaper } = useSession();
   if (paper) {
     return (
       <View style={[styles.real, styles.paper]}>
@@ -70,7 +93,7 @@ export function MoneyBar() {
       </View>
     );
   }
-  const detail = realBarDetail(side);
+  const detail = bothSides && owner ? 'Crypto and stocks' : realBarDetail(side);
   return (
     <View style={styles.real} accessibilityRole="header" accessibilityLabel={`Real money: ${detail}`}>
       <Text style={styles.realText}>{REAL_BAR}</Text>
@@ -101,13 +124,14 @@ export function Bell() {
   );
 }
 
-/** The top bar of every first screen: wordmark, Crypto/Stocks (where there are both), and the inbox bell with its unread dot. */
-export function AppBar() {
+/** The top bar of every first screen: wordmark, Crypto/Stocks (where there are both, and not on a page about both), and
+ * the inbox bell with its unread dot. */
+export function AppBar({ bothSides = false }: { bothSides?: boolean }) {
   return (
     <View style={styles.bar}>
       <Wordmark />
       <View style={styles.right}>
-        <SideSwitch />
+        {bothSides ? null : <SideSwitch />}
         <Bell />
       </View>
     </View>
@@ -121,6 +145,7 @@ const styles = StyleSheet.create({
   wordmarkText: { fontFamily: font.monoMedium, fontSize: 16, lineHeight: 20, letterSpacing: -0.32, color: color.ink },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   side: { width: 152 },
+  picker: { marginTop: 16 },
   real: {
     marginTop: 4,
     minHeight: 32,

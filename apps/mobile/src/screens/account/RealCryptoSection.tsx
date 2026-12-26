@@ -24,7 +24,7 @@ import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
 import { Readout } from '../trade/parts';
 
-// REAL MONEY > Account > Real money (crypto), the owner only: what it is, the server's caps (the app can't change
+// Account > Crypto, the owner only: what it is, the server's caps (the app can't change
 // them) and how much of them is used, and the switch. Turning on asks for REAL MONEY typed, then adds Osprey's key to
 // the wallet in Privy's own window, then asks the server, which checks with Privy that the key is there with exactly
 // Osprey's policy; if the server refuses, the key is taken off again. Turning off is one tap, and removes the key.

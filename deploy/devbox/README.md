@@ -160,7 +160,7 @@ Lost the secret? Regenerate the keys in Alpaca and replace both lines.
 ## Stocks: let customers connect their own Alpaca paper account
 
 Paper stocks run in each customer's own Alpaca paper account, never in Osprey's. In the app, on paper money (Account
-switches to it): Account, Stock broker, Connect: sign in on Alpaca's own page and pick a paper account. It also works before Alpaca
+switches to it): Account, Stocks, Connect with Alpaca: sign in on Alpaca's own page and pick a paper account. It also works before Alpaca
 approves the app for real accounts. The real-money connection uses the same app and settings
 ([below](#real-money-for-invited-customers)). Their access token is kept encrypted on the box (with `BROKER_TOKEN_KEY`, which the install makes
 by itself) and never reaches the app.
@@ -180,8 +180,8 @@ by itself) and never reaches the app.
 4. Run the install command again (it adds `BROKER_TOKEN_KEY` if missing), or `sudo docker compose up -d api`.
 
 **Other brokers, through SnapTrade:** the install asks once for the SnapTrade Client ID and Consumer key
-(dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Your own broker in Account, Stock
-broker. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again.
+(dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Connect a broker in
+Account. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again.
 
 **On a phone (Cloudflare tunnel):** Alpaca sends the customer back to the registered address, and the tunnel's
 address changes at each start. To connect from a phone, add `https://<tunnel address>/api/brokers/alpaca/callback`
@@ -268,9 +268,9 @@ can set lower ones). Crypto stays yours only. It stays off until all of this is 
    `all` lets every customer who logs in connect their own account. To let in only some people instead, list their
    Privy IDs (Privy dashboard, **Users**, their row: `did:privy:...`), separated by commas. Either way you keep your
    own path above, never this one.
-4. **They connect and turn it on.** Through the tunnel (or the web app), logged in: Account, **Stock broker**,
-   **Connect real-money account**, sign in at Alpaca and pick their live account (a paper one is refused). Then
-   Account, **Real money (stocks)**, switch on, type REAL MONEY (and Face ID or a fingerprint on a phone that has
+4. **They connect and turn it on.** Through the tunnel (or the web app), logged in: Account, **Stocks**,
+   **Connect real-money account**, sign in at Alpaca and pick their live account (a paper one is refused). Then,
+   on the same page, **Real money for stocks**, switch on, type REAL MONEY (and Face ID or a fingerprint on a phone that has
    one). The tunnel address must be on Privy's allowed domains and Alpaca's redirect list, as for paper.
 
 To turn it off for everyone, remove the line (or, with a list, remove someone's ID) and run the install again: their
@@ -326,16 +326,16 @@ check). Then, in this order:
    any 0x fee; BTC and ETH must pass. Its last line is the `REAL_MONEY_CRYPTO_COINS=` setting of the coins that passed:
    to trade more than BTC and ETH, copy it into `.env` and redo step 6 (the runbook, "Choosing the coins").
 8. **Fund the wallet on Base mainnet.** Its address is the owner's Privy wallet's (the same as the test wallet's);
-   after step 9 the app shows it under Account, Your wallet on Base. Start with about **20 USD of USDC** and **5 USD
+   after step 9 the app shows it under Account, Crypto. Start with about **20 USD of USDC** and **5 USD
    of ETH** (for network fees). From Coinbase, withdraw on the **Base** network, never Ethereum. Later keep the wallet
    near the caps, not more (the runbook says why).
-9. **Turn it on, in the dry run.** Open http://localhost:8000 (the port forward), log in, switch the top to **Real**,
-   then Account, **Real money (crypto)**: turn it on and type REAL MONEY. Privy's window asks to allow Osprey's key on
+9. **Turn it on, in the dry run.** Open http://localhost:8000 (the port forward), log in, then Account, **Crypto**,
+   **Real money for crypto**: turn it on and type REAL MONEY. Privy's window asks to allow Osprey's key on
    the wallet: allow it. If anything isn't ready, the card says what and stays off. Run the check (step 7) again: now
    every line must say OK, the last one being Privy refusing a call Osprey never makes.
 10. **Dry run for about a day, then go live** with a first 5 USD swap: the runbook's steps.
 
-Turn it **off** in the app (Account, Real money (crypto)): queued swaps are cancelled, a swap already sent is still
+Turn it **off** in the app (Account, Crypto): queued swaps are cancelled, a swap already sent is still
 followed and booked, nothing is sold, and Osprey's key comes off the wallet. Other ways to stop it (on the box, or in
 Privy's dashboard): the runbook, "Turning it off".
 

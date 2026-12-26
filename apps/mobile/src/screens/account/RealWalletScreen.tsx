@@ -17,9 +17,10 @@ import { checkRealSend, realSendErrorMessage } from '../../lib/realSend';
 import { color, font, text } from '../../theme';
 import type { Wallet } from '../../wallet/types';
 import { useWallet } from '../../wallet/WalletProvider';
+import { RealCryptoSection } from './RealCryptoSection';
 import { Link } from './WalletScreen';
 
-// REAL MONEY > Account > Your wallet on Base (the owner only): the wallet Osprey's books follow, its balances as the
+// REAL MONEY > Account > Crypto (the owner only): the switch for real money, the wallet Osprey's books follow, its balances as the
 // server last read them (every 5 minutes), whether they match the books, ETH for network fees, Send USDC out (signed by
 // you in Privy's own window, lib/realSend.ts guards it) and Export key (Privy's own window: the way out if Osprey
 // breaks). Osprey's key can't send money; only you can, here.
@@ -36,7 +37,7 @@ export function RealWalletScreen() {
   const wallet = useWallet();
   const c = q.data?.crypto;
   return (
-    <ScreenFrame title="Your wallet on Base" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
+    <ScreenFrame title="Crypto" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
       {!c ? (
         q.error ? (
           <>
@@ -48,12 +49,11 @@ export function RealWalletScreen() {
           <Loading label="Loading your wallet" />
         )
       ) : !c.wallet ? (
-        <Card padded>
-          <Text style={text.heading}>Not linked yet</Text>
-          <Text style={[text.body, styles.gap8]}>Osprey learns your wallet when you turn on real money for crypto in Account.</Text>
-        </Card>
+        // Osprey learns the wallet when real money is turned on.
+        <RealCryptoSection n="01" />
       ) : (
         <>
+          <RealCryptoSection n="01" />
           <AddressSection address={c.wallet.address} loggedIn={wallet.status === 'in' ? wallet.address : null} />
           <BalancesSection crypto={c} />
           {wallet.status === 'in' ? (
@@ -62,7 +62,7 @@ export function RealWalletScreen() {
               <ExportSection wallet={wallet} />
             </>
           ) : (
-            <Section n="03" title="Send USDC out and export key">
+            <Section n="04" title="Send USDC out and export key">
               <Card padded>
                 <Text style={text.body}>
                   {wallet.status === 'loading' || wallet.status === 'creating'
@@ -91,7 +91,7 @@ function AddressSection({ address, loggedIn }: { address: string; loggedIn: stri
     }
   }
   return (
-    <Section n="01" title="Your address" meta={<Meta>Base</Meta>}>
+    <Section n="02" title="Your address" meta={<Meta>Base</Meta>}>
       <Card padded>
         <Text selectable style={styles.address}>
           {address}
@@ -113,7 +113,7 @@ function BalancesSection({ crypto: c }: { crypto: RealCrypto }) {
   const matches = w.matchesBooks === null ? 'Not checked yet' : w.matchesBooks ? "Matches Osprey's books" : w.status === 'short' ? 'Less than the books' : 'Differs from the books';
   const diffs = Object.entries(w.diff).filter((e): e is [Coin, number | null] => e[1] !== undefined);
   return (
-    <Section n="02" title="In your wallet" meta={<Meta>{w.reconciledAt ? `Read ${formatWhen(w.reconciledAt)}` : 'Not read yet'}</Meta>}>
+    <Section n="03" title="In your wallet" meta={<Meta>{w.reconciledAt ? `Read ${formatWhen(w.reconciledAt)}` : 'Not read yet'}</Meta>}>
       <Card>
         {walletRows(c.coins).map((s, i) => (
           <Row key={s.coin} first={i === 0} label={s.label} value={!w.balances ? '—' : s.coin === CASH ? `${(w.balances[CASH] ?? 0).toFixed(2)} USDC` : `${formatQty(w.balances[s.coin] ?? 0)} ${s.coin}`} />
@@ -170,7 +170,7 @@ function SendSection({ wallet, crypto: c }: { wallet: LoggedIn; crypto: RealCryp
   }
 
   return (
-    <Section n="03" title="Send USDC out" meta={<RealMoneyBadge />}>
+    <Section n="04" title="Send USDC out" meta={<RealMoneyBadge />}>
       <Card padded>
         <TextField label="To address on Base" value={to} onChange={setTo} placeholder="0x…" maxLength={42} autoComplete="off" error={check.toError} />
         <View style={styles.gap16}>
@@ -209,7 +209,7 @@ function SendSection({ wallet, crypto: c }: { wallet: LoggedIn; crypto: RealCryp
 function ExportSection({ wallet }: { wallet: LoggedIn }) {
   const toast = useToast();
   return (
-    <Section n="04" title="Export key">
+    <Section n="05" title="Export key">
       <Card padded>
         <Text style={text.body}>
           Your wallet&apos;s key, shown in Privy&apos;s own window, so you can use the wallet in another app. Osprey never sees it. This is your way out if Osprey ever breaks.

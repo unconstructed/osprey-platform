@@ -30,8 +30,8 @@ type Session = {
   refreshMe: () => Promise<void>;
   /** Crypto: your own wallet on Base. Stocks: your own Alpaca account. */
   side: Side;
-  /** Shows the other side (the server is asked first; it refuses crypto to anyone but the owner). */
-  setSide: (side: Side) => void;
+  /** Shows the other side (the server is asked first; it refuses crypto to anyone but the owner). False if refused. */
+  setSide: (side: Side) => Promise<boolean>;
   /** The owner, who may trade crypto with real money. */
   owner: boolean;
   /** In the paper account: paper money on both sides, for everyone. */
@@ -41,7 +41,7 @@ type Session = {
 };
 
 const NO_PLANETS: Planet[] = [];
-const bookOf = (side: Side): Book => (side === 'crypto' ? 'real' : 'own');
+export const bookOf = (side: Side): Book => (side === 'crypto' ? 'real' : 'own');
 /** The latest switch asked for: an older one that answers late changes nothing. */
 let switchTicket = 0;
 
@@ -98,7 +98,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const refused = useCallback((e: unknown) => toast.show(toApiError(e).message, 'error'), [toast]);
-  const setSide = useCallback((next: Side) => (paper ? setPaperSide(next) : void goTo(bookOf(next)).catch(refused)), [goTo, paper, refused]);
+  const setSide = useCallback(
+    async (next: Side) => {
+      if (paper) setPaperSide(next);
+      else await goTo(bookOf(next)).catch(refused);
+      return paper || currentBook() === bookOf(next);
+    },
+    [goTo, paper, refused],
+  );
   const setPaper = useCallback(
     async (on: boolean) => {
       if (on) {

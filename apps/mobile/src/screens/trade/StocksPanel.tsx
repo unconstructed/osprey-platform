@@ -113,13 +113,13 @@ export function StocksOff() {
   return status.account ? (
     <Empty
       title="Turn on real money"
-      body="Your Alpaca account is ready. Turn on real money for stocks in Account to start trading."
-      action={{ label: 'Go to Account', onPress: () => nav.selectTab('account'), variant: 'primary' }}
+      body="Your Alpaca account is ready. Turn on real money for stocks to start trading."
+      action={{ label: 'Go to the switch', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   ) : (
     <Empty
       title="Connect your Alpaca account"
-      body="Stocks trade with real dollars in your own Alpaca account. Connect it, then turn on real money in Account."
+      body="Stocks trade with real dollars in your own Alpaca account. Connect it, then turn on real money."
       action={{ label: 'Connect with Alpaca', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   );

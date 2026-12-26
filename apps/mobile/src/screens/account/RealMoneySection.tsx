@@ -20,18 +20,16 @@ import {
   typedRealMoney,
   usedValue,
 } from '../../lib/realMoney';
-import { useNav } from '../../nav/nav';
 import { color, text } from '../../theme';
 import { Readout } from '../trade/parts';
 
-// Account's "Real money (stocks)" card, for the owner and invited customers: AccountScreen shows it when GET
+// The "Real money (stocks)" card on Account's Stocks page, for the owner and invited customers: shown when GET
 // /stocks/real-money says available, and everyone else sees nothing of it. What it is, your caps (lower your own, at
 // most the server's), how much is in stocks, and the switch. A customer connects their own real-money Alpaca account
-// on Stock broker first. Turning it on asks for REAL MONEY typed in a sheet, then Face ID or a fingerprint where the
+// above it first. Turning it on asks for REAL MONEY typed in a sheet, then Face ID or a fingerprint where the
 // phone has one; turning it off says what stops.
 
 export function RealMoneySection({ n, status: s }: { n: string; status: RealMoneyStatus }) {
-  const nav = useNav();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'on' | 'off' | 'caps' | null>(null);
   const [typed, setTyped] = useState('');
@@ -92,7 +90,6 @@ export function RealMoneySection({ n, status: s }: { n: string; status: RealMone
         {!s.account && !s.on ? (
           <View style={styles.toggle}>
             <Text style={[text.body, styles.gap8]}>{NO_ACCOUNT_TEXT}</Text>
-            <Button label="Go to Stock broker" variant="primary" onPress={() => nav.push({ name: 'broker' })} style={styles.gap16} />
           </View>
         ) : (
           <View style={styles.toggle}>

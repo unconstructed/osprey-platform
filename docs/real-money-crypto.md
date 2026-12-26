@@ -154,7 +154,7 @@ back (it must still pass the check), make [a new policy](#a-new-policy), sell, t
 With `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it), everything runs up to a checked 0x quote, and nothing
 is signed or booked. Run it for about a day:
 
-1. Crypto on (Real money, Account, Real money (crypto), type REAL MONEY, allow Osprey's key in Privy's window). Run
+1. Crypto on (Account, Crypto, Real money for crypto, type REAL MONEY, allow Osprey's key in Privy's window). Run
    the check: every line OK.
 2. Make a few small hand trades, approve a strategy's trade, and let a recurring buy or Auto-trade run.
 3. In Activity, each one says "Dry run: would buy ..." or "would sell ...". If one ends "Not traded" with a quote or
@@ -197,7 +197,7 @@ is signed or booked. Run it for about a day:
 
 Four ways, from the gentlest:
 
-1. **In the app:** Crypto, Account, Real money (crypto), off. Queued swaps are cancelled (strategies' trades catch
+1. **In the app:** Account, Crypto, Real money for crypto, off. Queued swaps are cancelled (strategies' trades catch
    up when it is back on), a swap already sent is still followed and booked, nothing is sold, and the app removes
    Osprey's key from the wallet.
 2. **On the box, without the app:**
