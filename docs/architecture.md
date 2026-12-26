@@ -248,12 +248,12 @@ sequenceDiagram
   participant W as Coinbase worker (every 5 seconds)
   participant ST as SnapTrade
   R->>DB: real_swaps: the order, queued (one at a time per person)
-  W->>ST: cash, coins and a quote
+  W->>ST: cash, coins, a quote and the fee (its preview, else 0.9%)
   W->>W: every check again, the price gap, the size (dollars or USDC, whichever is more)
   W->>DB: snaptrade_orders and the step, before anything is sent
   W->>ST: POST /accounts/{id}/trading/crypto: market, fill at once or cancel
   W->>ST: the order, until it is over
-  W->>DB: what was filled, with the fee from SnapTrade's preview (else 0.9%): fills, pools, Activity
+  W->>DB: what was filled, with that fee: fills, pools, Activity
   W->>ST: every 5 minutes: cash and coins
   W->>DB: coinbase_books: ok, drift or short; fees put right, money moved outside booked
 ```

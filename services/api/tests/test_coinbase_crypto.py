@@ -42,7 +42,8 @@ class Coinbase(FakeSnap):
         self.lose = self.never_got_there = self.hang = False
         self.refuse = ""
         self.worse = Decimal(0)  # its quote against the feed's price, as a part of it
-        self.charged = FEE  # what it really takes; the preview says FEE
+        self.charged = FEE  # what it really takes
+        self.previewed = FEE
         self.stale: tuple[datetime, Decimal, dict[str, Decimal]] | None = None  # SnapTrade's old copy
 
     def signed(self, req: httpx.Request, body: Any) -> None:
@@ -82,7 +83,8 @@ class Coinbase(FakeSnap):
         if path.endswith("/trading/crypto/preview"):
             coin = body["instrument"]["symbol"].split("-")[0]
             return httpx.Response(200, json={"estimated_fee": {
-                "currency": "USD", "amount": str(Decimal(body["amount"]) * self.env.feed.prices[coin] * FEE)}})
+                "currency": "USD", "amount": str(Decimal(body["amount"]) * self.env.feed.prices[coin]
+                                              * self.previewed)}})
         if path.endswith("/trading/crypto"):
             self.sent.append(body)
             if self.refuse:
@@ -276,6 +278,15 @@ def test_buy_and_sell_by_hand(w: World, snap: Coinbase) -> None:
     assert w.free()["qty"] == {} and snap.coins["BTC"] == 0
     csv = w.c.get("/api/tax-export.csv").text
     assert csv.startswith("# Real money in your own Coinbase")
+
+
+def test_a_buy_with_a_high_fee_still_costs_no_more_than_asked(w: World, snap: Coinbase) -> None:
+    w.on()
+    snap.charged = snap.previewed = Decimal("0.03")
+    ok(w.trade(100))
+    w.tick()
+    assert w.last() == ("confirmed", None)
+    assert 400 <= snap.usdc <= 401 and 400 <= w.free()["cash"] <= 401
 
 
 def test_a_big_sell_goes_out_in_legs_under_the_cap(w: World, snap: Coinbase) -> None:

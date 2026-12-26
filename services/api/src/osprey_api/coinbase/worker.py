@@ -3,8 +3,9 @@
 - One order an account at a time, first accepted first sent. Right before it is sent the trade is checked again under
   the account lock (risk.check: the switch, the kill switch, pause, permission, the caps), sized to the cash or coins
   there, and refused when Coinbase's own quote is more than REAL_MONEY_CRYPTO_MAX_GAP_PCT worse than the price feed's.
-- It is a market order, fill at once or cancel, in coins. A buy leaves room for the fee (ROOM), so it never spends more
-  than was asked. A sell goes out in legs of at most the trade cap.
+- It is a market order, fill at once or cancel, in coins. A buy leaves room for the fee the
+  preview gives and a price that moves (ROOM, MOVE), so it doesn't spend more than was asked.
+  A sell goes out in legs of at most the trade cap.
 - Our row (snaptrade_orders) and the step are committed before the order goes out. When the answer is lost, the order is
   looked for in the account's list; it is never sent again. One that can't be found ends the trade, which isn't
   retried: if it did go through, the account's check books what changed.
@@ -42,7 +43,8 @@ from . import gate
 log = logging.getLogger(__name__)
 FEE = Decimal("0.009")  # Coinbase's fee for a market order at its first level (julian's account, 2026-12-26)
 MOST_FEE = Decimal("0.03")  # a preview that says more is misread
-ROOM = Decimal("0.012")  # what a buy keeps back for the fee and a price that moves
+ROOM = Decimal("0.012")  # the least a buy keeps back for the fee and a price that moves
+MOVE = Decimal("0.003")  # of that, for the price
 STEP = Decimal("0.00000001")  # when Coinbase hasn't said how finely a coin trades
 STEP_NAME = "swap"  # real_swaps.step while an order is out
 EVERY = timedelta(minutes=5)
@@ -179,6 +181,7 @@ def _next(session: Session, at: Place, swap: RealSwap, now: datetime) -> None:
         money = _money(at)
         pair = _pair(swap, money)
         quote = at.snap.crypto_quote(at.user, at.account, pair)
+        rate = _fee_rate(at, swap, pair, price)
     except BrokerError as e:
         if 400 <= e.status < 500 and e.status not in (408, 425, 429):
             return _end(session, swap, "order_refused", f"Coinbase doesn't trade {swap.coin} for this account right "
@@ -188,7 +191,7 @@ def _next(session: Session, at: Place, swap: RealSwap, now: datetime) -> None:
         swap = _fresh(session, swap)
         if swap.status not in swaps.ACTIVE or swap.step is not None:
             return
-        plan = _plan(session, swap, price, money, pair, quote, now)
+        plan = _plan(session, swap, price, money, pair, quote, rate, now)
         if isinstance(plan, Stop):
             session.commit()
             return (_hold(session, swap, plan.code, now) if plan.hold
@@ -202,7 +205,8 @@ def _next(session: Session, at: Place, swap: RealSwap, now: datetime) -> None:
                                    side=swap.side, notional=None, qty=plan.units, sent_at=now))
         swap.status, swap.step, swap.sent_at, swap.updated_at = swaps.WORKING, STEP_NAME, now, now
         swap.code = swap.reason = None
-        swap.quote = {"order": order_id, "pair": plan.pair, "units": f"{plan.units:f}", "price": str(plan.price)}
+        swap.quote = {"order": order_id, "pair": plan.pair, "units": f"{plan.units:f}", "price": str(plan.price),
+                      "fee": str(rate)}
         session.commit()
     body = {"instrument": {"symbol": plan.pair, "type": "CRYPTOCURRENCY_PAIR"}, "side": swap.side.upper(),
             "type": "MARKET", "time_in_force": "IOC", "amount": f"{plan.units:f}"}
@@ -228,7 +232,7 @@ def _pot(money: Money, name: str) -> Decimal:
 
 
 def _plan(session: Session, swap: RealSwap, price: Decimal, money: Money, pair: str,
-          quote: dict[str, Any], now: datetime) -> Plan | Stop:
+          quote: dict[str, Any], rate: Decimal, now: datetime) -> Plan | Stop:
     """The trade checked again and sized. Hold the account lock."""
     buying = swap.side == "buy"
     left = swaps.sell_left_e12(swap)
@@ -261,7 +265,7 @@ def _plan(session: Session, swap: RealSwap, price: Decimal, money: Money, pair: 
                 return Stop("no_cash", f"One order can spend your dollars or your USDC at Coinbase, not both, and the "
                                        f"most it can use now is {book._money(pot)}. Nothing was bought.")
             cents = pot
-        want = Decimal(cents) / 100 / (at * (1 + ROOM))
+        want = Decimal(cents) / 100 / (at * (1 + max(ROOM, rate + MOVE)))
     else:
         want = Decimal(left) / QTY_SCALE
         there = money.coins.get(swap.coin, Decimal(0))
@@ -313,7 +317,7 @@ def _follow(session: Session, at: Place, swap: RealSwap, now: datetime) -> None:
     if got is not None:
         done = SnapBroker._order(row.order_id, row.symbol, "buy" if row.side == "buy" else "sell", None, row.qty, got)
         if done.status in FINAL:
-            return _book(session, at, swap, done, now)
+            return _book(session, swap, done, now)
     if since >= STUCK_AFTER and swap.code != "stuck":
         swap.code, swap.reason = "stuck", "Coinbase hasn't said yet what became of this order. Osprey keeps checking."
         gate.alert(session, swap.user_key, kind="real_swap_stuck", now=now, title="An order has no answer yet",
@@ -342,14 +346,18 @@ def _find(session: Session, at: Place, row: SnapTradeOrder) -> dict[str, Any] | 
     return fits[0] if fits else None
 
 
-def _fee_rate(at: Place, swap: RealSwap) -> Decimal:
-    """What Coinbase charges this person for an order like it, from SnapTrade's preview; FEE when it doesn't say."""
-    q = swap.quote or {}
-    units, price = Decimal(q["units"]), Decimal(q["price"])
+def _fee_rate(at: Place, swap: RealSwap, pair: str, price: Decimal) -> Decimal:
+    """What Coinbase charges this person for an order like this one, from SnapTrade's preview, read before it is sent;
+    FEE when it doesn't say."""
+    most = Decimal(base.caps_cents()[0]) / 100 / price
+    units = _whole(swap.coin, min(most, Decimal(swaps.buy_left_cents(swap)) / 100 / price if swap.side == "buy"
+                                  else Decimal(swaps.sell_left_e12(swap)) / QTY_SCALE))
+    if units <= 0:
+        return FEE
     try:
         said = at.snap.crypto_preview(at.user, at.account, {
-            "instrument": {"symbol": q["pair"], "type": "CRYPTOCURRENCY_PAIR"}, "side": swap.side.upper(),
-            "type": "MARKET", "time_in_force": "IOC", "amount": q["units"]}).get("estimated_fee") or {}
+            "instrument": {"symbol": pair, "type": "CRYPTOCURRENCY_PAIR"}, "side": swap.side.upper(),
+            "type": "MARKET", "time_in_force": "IOC", "amount": f"{units:f}"}).get("estimated_fee") or {}
     except BrokerError:
         return FEE
     amount = dec(said.get("amount"))
@@ -359,10 +367,10 @@ def _fee_rate(at: Place, swap: RealSwap) -> Decimal:
     return rate if 0 <= rate <= MOST_FEE else FEE
 
 
-def _book(session: Session, at: Place, swap: RealSwap, done: Order, now: datetime) -> None:
+def _book(session: Session, swap: RealSwap, done: Order, now: datetime) -> None:
     """An order is over: what it filled is booked, and the trade is done or goes on to its next leg."""
     price = done.filled_avg_price
-    rate = _fee_rate(at, swap) if done.filled_qty and price else FEE
+    rate = Decimal((swap.quote or {}).get("fee") or FEE)
     with accounts.account_lock(swap.account_id):
         swap = _fresh(session, swap)
         if swap.status != swaps.WORKING or swap.step is None:
