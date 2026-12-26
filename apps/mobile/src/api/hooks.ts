@@ -45,6 +45,7 @@ export type ApiKey =
   | 'stockRuleTemplates'
   | 'stockRuleTest'
   | 'broker'
+  | 'brokerLinks'
   | 'realMoney'
   | 'transfers'
   | 'realCrypto';

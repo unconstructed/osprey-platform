@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from . import auth, connections, db, pretend, realmoney, scheduler, stocks
+from . import auth, brokerlinks, connections, db, pretend, realmoney, scheduler, stocks
 from .alpaca import AlpacaBroker, AlpacaLiveBroker, AlpacaMarket, AlpacaOAuth, key_headers
 from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
@@ -28,6 +28,7 @@ from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
 from .realcrypto import check as real_check
 from .realcrypto import gate as real_gate
 from .realcrypto import worker as real_worker
+from .snaptrade import SnapTrade
 
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
@@ -75,7 +76,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
                fetch_jwks: Callable[[], dict[str, Any]] | None = None,
                stock_market: Market | None = None, stock_broker: Broker | None = None,
                oauth: connections.OAuth | None = None, live_broker: Broker | None = None,
-               crypto_checker: real_gate.Checker | None = None) -> FastAPI:
+               crypto_checker: real_gate.Checker | None = None,
+               snap: SnapTrade | None = None) -> FastAPI:
     settings = settings or from_env()
     clock = clock or SystemClock()
     set_settings(settings)
@@ -93,6 +95,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     if oauth is None and settings.alpaca_client_id and settings.alpaca_client_secret:  # else connecting is off
         oauth = AlpacaOAuth(settings.alpaca_client_id, settings.alpaca_client_secret, settings.alpaca_redirect_uri)
     connections.set_oauth(oauth)
+    if snap is None and settings.snaptrade_client_id and settings.snaptrade_consumer_key:  # else brokerlinks is off
+        snap = SnapTrade(settings.snaptrade_client_id, settings.snaptrade_consumer_key)
+    brokerlinks.set_snaptrade(snap)
     # The owner's real-money account (realmoney.py): made only from the owner's live key; off without it and the DID.
     if live_broker is None and settings.alpaca_live_key_id and settings.alpaca_live_secret_key:
         live_broker = AlpacaLiveBroker(key_headers(settings.alpaca_live_key_id, settings.alpaca_live_secret_key))
@@ -108,7 +113,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     if crypto_checker is None and real_services is not None:
         crypto_checker = real_check.checker(real_services.privy, real_services.chain)
     real_gate.set_checker(crypto_checker)  # the check of the owner's wallet; without one crypto stays off
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # its request lines hold URLs, and an RPC URL holds a key
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # URLs hold keys: the RPC's, SnapTrade's
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()
 

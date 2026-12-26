@@ -64,6 +64,7 @@ main() {
   echo "Tokens are set; Privy App ID, web address and dev tools are set."
   ask_alpaca_key_if_missing
   ask_real_crypto_if_missing
+  ask_snaptrade_if_missing
   use_public_url
   add_backup_cron
 
@@ -175,6 +176,21 @@ ask_real_crypto_if_missing() {
   done
   exec 3<&-
   echo "Next: make Osprey's Privy policy with: sudo bash $src_dir/deploy/devbox/privy-policy.sh"
+}
+
+# SnapTrade (customers' own brokers), asked for once the owner's Privy DID is set. Enter skips it; it stays off. Only the
+# owner sees it until SNAPTRADE_FOR=all is added to $ENV_FILE.
+ask_snaptrade_if_missing() {
+  grep -q '^REAL_MONEY_PRIVY_DID=did:privy:.' "$ENV_FILE" || return 0
+  grep -q '^SNAPTRADE_CLIENT_ID=.' "$ENV_FILE" && grep -q '^SNAPTRADE_CONSUMER_KEY=.' "$ENV_FILE" && return 0
+  local off="Connecting other brokers stays off until the SnapTrade keys are set. Run this again to add them."
+  if ! { exec 3</dev/tty; } 2>/dev/null; then echo "$off"; return 0; fi
+  printf '\nConnecting other brokers (you only, for now) needs your SnapTrade keys (dashboard.snaptrade.com, API keys).\n'
+  ask_public SNAPTRADE_CLIENT_ID "the SnapTrade Client ID"
+  if grep -q '^SNAPTRADE_CLIENT_ID=.' "$ENV_FILE"; then
+    ask_secret SNAPTRADE_CONSUMER_KEY "the SnapTrade Consumer key" '^[A-Za-z0-9_-]{16,}$'
+  fi
+  exec 3<&-
 }
 
 # The nightly database copy (deploy/devbox/backup.sh): 03:17 UTC, into $base/backups, the newest 14 kept; a copy to S3

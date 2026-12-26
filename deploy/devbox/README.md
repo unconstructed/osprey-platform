@@ -179,6 +179,10 @@ by itself) and never reaches the app.
 
 4. Run the install command again (it adds `BROKER_TOKEN_KEY` if missing), or `sudo docker compose up -d api`.
 
+**Other brokers, through SnapTrade:** the install asks once for the SnapTrade Client ID and Consumer key
+(dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Your own broker in Account, Stock
+broker. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again.
+
 **On a phone (Cloudflare tunnel):** Alpaca sends the customer back to the registered address, and the tunnel's
 address changes at each start. To connect from a phone, add `https://<tunnel address>/api/brokers/alpaca/callback`
 as a second redirect URI in Alpaca, put the same address in `.env` as `ALPACA_REDIRECT_URI=...`, and restart the API.

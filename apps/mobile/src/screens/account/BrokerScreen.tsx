@@ -4,13 +4,14 @@ import { StyleSheet, Text } from 'react-native';
 import * as api from '../../api/client';
 import { AFTER_BROKER_CHANGE, AFTER_REAL_MONEY_CHANGE, invalidate, useApi, useRun, useStockAccount } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Notice } from '../../components/StateView';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Row, Section } from '../../components/ui';
 import { formatUsd } from '../../lib/format';
 import { isReal, LIVE_ACCOUNT_WORDS, PAPER_ACCOUNT_WORDS } from '../../lib/realMoney';
 import { closeSignIn, connectWithSignIn, openSignInWindow, type SignInOutcome } from '../../lib/signInSheet';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
+import { LinkedBrokersSection } from './LinkedBrokersSection';
+import { SignInNotice } from './SignInNotice';
 import { RowsSkeleton } from '../home/skeletons';
 import { marketText, noStockAccount, stocksAreOff } from '../trade/stocks';
 
@@ -139,6 +140,8 @@ export function BrokerScreen() {
         </Section>
       )}
 
+      {paper ? null : <LinkedBrokersSection n={off || !s?.live.available ? '02' : '03'} />}
+
       {off || !paper ? null : (
         <Section n="02" title="Your paper account" meta={s ? <Meta led={<Led on={s.connected} tint={color.mustard} still />}>{s.connected ? 'Connected' : 'Not connected'}</Meta> : undefined}>
           {!s ? (
@@ -185,34 +188,6 @@ export function BrokerScreen() {
       />
     </ScreenFrame>
   );
-}
-
-/** What happened to Alpaca's sign-in window, when it didn't simply open: a link to continue, or an error to retry. */
-function SignInNotice({
-  outcome,
-  onContinue,
-  onRetry,
-  busy,
-}: {
-  outcome: SignInOutcome | null;
-  onContinue: (url: string) => void;
-  onRetry: () => void;
-  busy: boolean;
-}) {
-  if (outcome?.kind === 'link') {
-    return (
-      <Notice
-        tone="info"
-        body="Your browser didn't open Alpaca's window. Continue to Alpaca to sign in there."
-        action={{ label: 'Continue to Alpaca', onPress: () => onContinue(outcome.url) }}
-        style={styles.gap16}
-      />
-    );
-  }
-  if (outcome?.kind === 'failed') {
-    return <Notice tone="error" body={outcome.message} action={{ label: 'Try again', onPress: onRetry, loading: busy }} style={styles.gap16} />;
-  }
-  return null;
 }
 
 const styles = StyleSheet.create({

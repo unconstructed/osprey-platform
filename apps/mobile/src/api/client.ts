@@ -6,6 +6,7 @@ import type {
   ApprovalResult,
   AutoTopUpChange,
   Bank,
+  BrokerLinks,
   BrokerStatus,
   Coins,
   Health,
@@ -332,6 +333,11 @@ export const disconnectAlpaca = () => request<BrokerStatus>('DELETE', '/brokers/
 export const startAlpacaLiveConnect = () => request<{ url: string }>('POST', '/brokers/alpaca/live/connect');
 /** Forgets your real-money Alpaca account, and turns real money off first. */
 export const disconnectAlpacaLive = () => request<BrokerStatus>('DELETE', '/brokers/alpaca/live');
+/** Your own broker, through SnapTrade: the ones to pick from, and those connected with their cash and holdings. */
+export const getBrokerLinks = () => request<BrokerLinks>('GET', '/brokers/linked');
+/** Where to send you: the connect page for that broker. `reconnect`: a connection that stopped working. */
+export const connectBroker = (broker: string, reconnect?: string) => request<{ url: string }>('POST', '/brokers/linked/connect', { broker, reconnect });
+export const disconnectBroker = (id: string) => request<{ ok: boolean }>('DELETE', `/brokers/linked/${seg(id)}`);
 /** Real money for stocks: the owner and invited customers (anyone else gets { available: false } and nothing more). */
 export const getRealMoney = () => request<RealMoney>('GET', '/stocks/real-money');
 /** Turns it on (confirm must be exactly "REAL MONEY") or off. Off stops the real-money mixes, rules and recurring buys. */
