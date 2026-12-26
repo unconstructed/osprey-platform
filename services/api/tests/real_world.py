@@ -1,14 +1,13 @@
-"""The owner's real book for crypto, set up end to end on fakes (no network): the fake Base mainnet (FakeChain), 0x
-(FakeZeroEx) and Privy (FakePrivyApi, which sends to the FakeChain), Osprey's policy made in the fake Privy and
+"""The owner's real book for crypto, set up end to end on fakes (no network): the fake Base mainnet (FakeChain), CoW
+Protocol (FakeCow) and Privy (FakePrivyApi, which sends to the FakeChain), Osprey's policy made in the fake Privy and
 Osprey's key on the owner's wallet with it, the real online check, crypto turned on with REAL MONEY, and the swap
-worker driven by tick() (no thread). Used by test_real_swaps.py and test_real_worker.py.
+worker driven by tick() (no thread). Used by test_real_swaps.py, test_real_worker.py and others.
 """
 
 import dataclasses
 import itertools
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 from typing import Any
 
 from conftest import APP_ID, Env
@@ -16,13 +15,11 @@ from fakes_real import (
     AUTH_KEY_ID,
     OWNER_DID,
     POLICY_OWNER_ID,
-    PRICES,
     RPC_URL,
     WALLET,
-    ZEROX_KEY,
     FakeChain,
+    FakeCow,
     FakePrivyApi,
-    FakeZeroEx,
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -35,8 +32,7 @@ from osprey_api.trading import router
 from osprey_api.trading.intent import SubmitResult, TradeIntent
 
 REAL_KEY = "real:" + OWNER_DID
-REF = {c: Decimal(p) for c, p in PRICES.items() if c != "USDC"}
-USDC, ETH_WEI = 10**6, 10**18
+USDC = 10**6
 _keys = itertools.count(1)  # each trade's own key (a hand trade's idempotencyKey)
 
 
@@ -44,7 +40,7 @@ _keys = itertools.count(1)  # each trade's own key (a hand trade's idempotencyKe
 class World:
     env: Env
     chain: FakeChain
-    zx: FakeZeroEx
+    cow: FakeCow
     privy: FakePrivyApi
     owner: TestClient
     policy_id: str
@@ -58,7 +54,7 @@ class World:
     # --- money in the wallet and in the books ---
 
     def deposit(self, usd: int, pool: str = "free") -> None:
-        """USDC arrives in the wallet and in the books (as reconciliation books it), plus ETH for fees."""
+        """USDC arrives in the wallet and in the books (as reconciliation books it)."""
         self.chain.fund(WALLET, "USDC", usd * USDC)
         with self.env.session() as s:
             p = accounts.get_pool(s, self.account_id, pool)
@@ -133,42 +129,57 @@ class World:
             worker.tick(self.env.clock.now())
             self.env.advance(seconds=seconds)
 
-    def drive(self, rounds: int = 40) -> None:
-        """Ticks and mines until no swap is on its way."""
+    def drive(self, rounds: int = 40, seconds: float = 2) -> None:
+        """Ticks and mines until no swap is on its way (`seconds`: 10 when orders run out, 90 s each)."""
         for _ in range(rounds):
             if not any(s.status in ("queued", "working") for s in self.swaps()):
                 return
             worker.tick(self.env.clock.now())
             self.chain.mine()
-            self.env.advance(seconds=2)
+            self.env.advance(seconds=seconds)
         raise AssertionError("swaps still on their way")
 
+    def ready(self, *coins: str) -> None:
+        """CoW's relayer is approved for these coins already (and USDC): no setup is needed."""
+        for coin in ("USDC", *coins):
+            self.chain.allow(WALLET, coin)
+
     def rpc(self) -> list[Any]:
-        """Each eth_sendTransaction Privy was asked for."""
+        """Each signing Privy was asked for: orders and approvals."""
         return self.privy.rpc_requests()
+
+    def orders(self) -> list[Any]:
+        """The orders Privy was asked to sign (their messages)."""
+        return [b["params"]["typed_data"]["message"] for b in self.rpc() if b["method"] == "eth_signTypedData_v4"]
+
+    def approvals(self) -> list[Any]:
+        """The approvals Privy was asked for (their transactions)."""
+        return [b["params"]["transaction"] for b in self.rpc() if b["method"] == "eth_sendTransaction"]
 
 
 def make(env: Env, **settings: Any) -> World:
-    chain, zx = FakeChain(), FakeZeroEx()
+    chain = FakeChain()
+    chain.clock = lambda: int(env.clock.now().timestamp())
+    chain.time = chain.clock()
     fake = FakePrivyApi(chain)
+    cow = FakeCow(chain, fake.signed)
     fake.app_id = APP_ID  # the server's PRIVY_APP_ID
     set_settings(dataclasses.replace(get_settings(), **{
         "privy_app_secret": fake.secret, "privy_auth_key": fake.auth_key, "privy_auth_key_id": AUTH_KEY_ID,
-        "privy_policy_owner_id": POLICY_OWNER_ID, "real_money_privy_did": OWNER_DID, "zerox_api_key": ZEROX_KEY,
+        "privy_policy_owner_id": POLICY_OWNER_ID, "real_money_privy_did": OWNER_DID,
         "base_mainnet_rpc_url": RPC_URL, "privy_policy_id": "none-yet", **settings}))
-    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, date(2026, 11, 30))
+    policy_id = policy.create(fake.privy(auth_key=""), POLICY_OWNER_ID, date(2026, 11, 30))
     set_settings(dataclasses.replace(get_settings(), privy_policy_id=policy_id))
     fake.add_signer(policy_ids=[policy_id])  # what the app's addSigners does
     privy, rpc = fake.privy(), chain.client()
     gate.set_checker(check.checker(privy, rpc))
-    svc = worker.Services(rpc, zx.client(), privy)
+    svc = worker.Services(rpc, cow.client(), privy)
     worker.set_services(svc)
-    chain.fund(WALLET, "ETH_GAS", ETH_WEI // 100)  # 0.01 ETH for network fees
     owner = TestClient(env.app, base_url="http://localhost:8000",  # the port forward: real money only there
                        headers={"Authorization": f"Bearer {env.privy.token(OWNER_DID)}", "X-Osprey-Book": "real"})
     r = owner.post("/api/real-money/crypto", json={"on": True, "confirm": "REAL MONEY"})
     assert r.status_code == 200, r.text
-    return World(env, chain, zx, fake, owner, policy_id, svc)
+    return World(env, chain, cow, fake, owner, policy_id, svc)
 
 
 def teardown() -> None:

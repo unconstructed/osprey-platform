@@ -600,7 +600,7 @@ class RealWallet(Base):
     changed_by: Mapped[str] = mapped_column(String(10))  # owner (their own) | admin | health | start | live
     signer_ok_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     policy_hash: Mapped[str | None] = mapped_column(String(64))
-    eth_wei: Mapped[str | None] = mapped_column(String(40))  # ETH for network fees, outside the books
+    eth_wei: Mapped[str | None] = mapped_column(String(40))  # unused since swaps go through CoW (2026-12-26)
     balances: Mapped[dict[str, str] | None] = mapped_column(JSON)  # coin -> token units, at one block
     reconciled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     reconcile_status: Mapped[str | None] = mapped_column(String(10))  # ok | drift | short
@@ -610,9 +610,10 @@ class RealWallet(Base):
 
 
 class RealSwap(Base):
-    """One real trade on Base mainnet (realcrypto/): queued when accepted, sent by the worker with Osprey's key, booked
-    from the receipt. Nothing moves in the books until then. A sell may go out in legs; a buy may need an approve step
-    first. intent_key is the trade's idempotency key: one swap per hand trade, signal or decision."""
+    """One real trade on Base mainnet (realcrypto/): queued when accepted, signed by the worker with Osprey's key as an
+    order at CoW Protocol, booked from the receipt. Nothing moves in the books until then. A sell may go out in legs; a
+    coin's first swap needs an approve step. intent_key is the trade's idempotency key: one swap per hand trade, signal
+    or decision."""
 
     __tablename__ = "real_swaps"
     __table_args__ = (Index("ix_real_swaps_user_created", "user_key", "created_at"),)
@@ -642,9 +643,9 @@ class RealSwap(Base):
     step: Mapped[str | None] = mapped_column(String(8))  # approve | swap
     leg: Mapped[int] = mapped_column(default=0)
     attempt: Mapped[int] = mapped_column(default=0)
-    nonce: Mapped[int | None] = mapped_column(BigInteger)
+    nonce: Mapped[int | None] = mapped_column(BigInteger)  # unused since swaps go through CoW, as gas_wei
     tx_hash: Mapped[str | None] = mapped_column(String(66))
-    quote: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # the step in flight: its quote, block, booked gas
+    quote: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # the step in flight: the order or the coin approved
     done_e12: Mapped[int] = mapped_column(Qty, default=0)  # coins sold so far (sells) or bought (buys)
     spent_cents: Mapped[int] = mapped_column(Cents, default=0)  # USDC spent so far (buys)
     got_e12: Mapped[int] = mapped_column(Qty, default=0)  # what came in, in 1e-12 of the buy token (USDC for sells)
@@ -659,8 +660,9 @@ class RealSwap(Base):
 
 
 class RealSignLog(Base):
-    """Every request to sign a real transaction, before it is sent (write-ahead) and what came of it. Append-only like
-    the ledger (guarded in ledger.py). Only a hash of the calldata is kept."""
+    """Every request to sign for a real wallet, before it is sent (write-ahead) and what came of it. Append-only like
+    the ledger (guarded in ledger.py). Only a hash of what is signed is kept: an order's EIP-712 digest (selector
+    "eip712"), or the SHA-256 of an approval's calldata."""
 
     __tablename__ = "real_sign_log"
     seq: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -676,7 +678,7 @@ class RealSignLog(Base):
     selector: Mapped[str] = mapped_column(String(10))
     data_sha256: Mapped[str] = mapped_column(String(64))
     value: Mapped[str] = mapped_column(String(40), default="0")
-    amount: Mapped[str | None] = mapped_column(String(80))  # an approve's amount (base units): the 24-hour sums
+    amount: Mapped[str | None] = mapped_column(String(80))  # an approval's amount (base units)
     idempotency_key: Mapped[str] = mapped_column(String(200))
     outcome: Mapped[str] = mapped_column(String(10))  # requested | sent | denied | error | timeout | resolved
     tx_hash: Mapped[str | None] = mapped_column(String(66))

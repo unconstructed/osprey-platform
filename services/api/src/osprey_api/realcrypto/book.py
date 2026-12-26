@@ -3,11 +3,14 @@ says it did (a Fill per leg), and finishing one that confirmed, failed, expired,
 
 Nothing moves in the books when a swap is accepted, only when its receipt is booked, and the rounding is
 conservative: what was spent is rounded up and what came in rounded down, so the books never show more than the
-chain. A swap that ends without being booked moved nothing (only a network fee, paid in ETH, outside the books).
+chain. A swap that ends without being booked swapped nothing. A coin's one-time setup (its approval) costs a network
+fee in USDC, booked on its own (book_setup).
+
+A Fill counts the fee as paper trading does (money.compute_fill): a buy's dollars include it, a sell's are before it,
+and the price is the one without it. CoW takes it out of what comes in, so nothing is ever paid on top.
 """
 
 import logging
-import math
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -20,6 +23,7 @@ from ..models import (
     Approval,
     CatchUp,
     Fill,
+    Pool,
     RealSwap,
     RecurringBuy,
     SignalReceived,
@@ -37,7 +41,6 @@ log = logging.getLogger(__name__)
 HAND_DEADLINE = timedelta(minutes=5)  # a hand swap (or an approved one) not sent by then expires
 AUTO_DEADLINE = timedelta(minutes=10)  # rules, recurring buys and catch-ups; a strategy's signal has its own
 BASESCAN = "https://basescan.org/tx/"
-WEI = 10**18
 ENDED = {"confirmed", "failed", "expired", "cancelled", "dry_run"}
 
 
@@ -77,13 +80,6 @@ def usdc_units(cents: int) -> int:
 def cents_of_usdc(units: int, up: bool = False) -> int:
     d = 10 ** (cash_coin().decimals - 2)
     return -(-units // d) if up else units // d
-
-
-def fee_cents(gas_wei: int, eth_price: Decimal | None) -> int:
-    """A network fee in cents, rounded up (0 while ETH has no price)."""
-    if not gas_wei or eth_price is None:
-        return 0
-    return math.ceil(Decimal(gas_wei) * eth_price * 100 / WEI)
 
 
 # --- accepting ---
@@ -132,21 +128,35 @@ def intent_of(swap: RealSwap, usd_cents: int) -> TradeIntent:
 
 # --- booking a receipt ---
 
-def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_hash: str, gas_wei: int, now: datetime,
-             extra_fee_cents: int = 0) -> Fill | None:
-    """Books one leg from its receipt: `sold` and `bought` are the token amounts that left and came into the wallet.
-    The pool's cash and coins move (rounded so the books never show more than the chain), a Fill with the effective
-    price and the network fee (`gas_wei`, this leg's, in dollars, plus `extra_fee_cents`), the ledger with the
-    transaction on BaseScan, Auto's inbox note and a value snapshot. None when nothing moved. Does not commit; hold
-    the account lock."""
-    coin = by_coin(swap.coin)
-    assert coin is not None
-    pool = accounts.get_pool(session, swap.account_id, swap.pool_key) or accounts.free_pool(session, swap.account_id)
+def book_setup(session: Session, swap: RealSwap, coin: str, *, paid: int, tx_hash: str, now: datetime) -> None:
+    """Books a coin's one-time approval for a swap: the USDC (`paid`, base units) its network fee took leaves the
+    swap's pool. Does not commit; hold the account lock."""
+    cents = cents_of_usdc(paid, up=True)
+    if not cents:
+        return
+    pool = _pool(session, swap)
+    _cover(session, swap, pool, cents)
+    pool.cash_cents = max(pool.cash_cents - cents, 0)
+    ledger.add_entry(session, user_key=swap.user_key, account_id=swap.account_id, kind="real_money", now=now,
+                     title=f"Set up {coin} on Base", amount_cents=cents,
+                     detail=f"Network fee {_money(cents)}, paid once for each coin. On Base: {BASESCAN}{tx_hash}")
+
+
+def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_hash: str, now: datetime,
+             fee_cents: int | None = None) -> Fill | None:
+    """Books one leg from its receipt: `sold` and `bought` are the token amounts that left and came into the wallet,
+    `fee_cents` what CoW took of it (None: it doesn't say). The pool's cash and coins move (rounded so the books
+    never show more than the chain), a Fill, the ledger with the transaction on BaseScan, Auto's inbox note and a
+    value snapshot. None when nothing moved. Does not commit; hold the account lock."""
+    coin = coin_of(swap)
+    pool = _pool(session, swap)
     held = accounts.holdings(session, pool.id).get(swap.coin, 0)
     if swap.side == "buy":
         usd_cents, qty_e12 = cents_of_usdc(sold, up=True), e12_of_units(bought, coin.decimals)
         if not usd_cents and not qty_e12:
             return None
+        fee = min(fee_cents or 0, usd_cents)
+        worth = usd_cents - fee
         _cover(session, swap, pool, usd_cents)
         pool.cash_cents = max(pool.cash_cents - usd_cents, 0)
         accounts.set_holding(session, pool.id, swap.coin, held + qty_e12)
@@ -154,19 +164,20 @@ def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_has
         swap.done_e12 += qty_e12
         swap.got_e12 += qty_e12
     else:
-        qty_e12, usd_cents = e12_of_units(sold, coin.decimals, up=True), cents_of_usdc(bought)
-        if not usd_cents and not qty_e12:
+        qty_e12, got = e12_of_units(sold, coin.decimals, up=True), cents_of_usdc(bought)
+        if not got and not qty_e12:
             return None
+        fee = fee_cents or 0
+        usd_cents = worth = got + fee
         left = max(held - qty_e12, 0)
         if left and units_of_e12(left, coin.decimals) == 0:  # less than the token's smallest unit: none on chain
             left = 0
         accounts.set_holding(session, pool.id, swap.coin, left)
-        pool.cash_cents += usd_cents
+        pool.cash_cents += got
         swap.done_e12 += qty_e12
-        swap.got_e12 += usd_cents * 10**10
-    prices = get_prices().latest_prices()
-    price = (Decimal(usd_cents) / 100 / qty_dec(qty_e12)) if qty_e12 else prices.get(swap.coin, Decimal(0))
-    fee = fee_cents(gas_wei, prices.get("ETH")) + extra_fee_cents
+        swap.got_e12 += got * 10**10
+    price = (Decimal(worth) / 100 / qty_dec(qty_e12) if qty_e12
+             else get_prices().latest_prices().get(swap.coin, Decimal(0)))
     sub_id = None if swap.pool_key == "free" else swap.pool_key
     fill = Fill(user_key=swap.user_key, account_id=swap.account_id, pool_id=pool.id, pool_key=pool.key, at=now,
                 coin=swap.coin, side=swap.side, qty_e12=qty_e12, price=price.quantize(Decimal("0.000001")),
@@ -179,7 +190,8 @@ def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_has
     swap.fill_ids = [*swap.fill_ids, fill.id]
     swap.updated_at = now
     did = f"{'Bought' if swap.side == 'buy' else 'Sold'} {_money(usd_cents)} of {swap.coin}"
-    what = f"{_qty(qty(qty_e12))} {swap.coin} at {_price(price)}, network fee {_money(fee)}."
+    fees = "fees included" if fee_cents is None else f"fee {_money(fee)}"
+    what = f"{_qty(qty(qty_e12))} {swap.coin} at {_price(price)}, {fees}."
     ledger.add_entry(session, user_key=swap.user_key, account_id=swap.account_id, kind="trade", now=now, title=did,
                      detail=f"{what} Swapped on Base: {BASESCAN}{tx_hash}", why=swap.why, fill_id=fill.id,
                      amount_cents=usd_cents)
@@ -191,10 +203,16 @@ def book_leg(session: Session, swap: RealSwap, *, sold: int, bought: int, tx_has
     return fill
 
 
-def _cover(session: Session, swap: RealSwap, pool: Any, usd_cents: int) -> None:
-    """A buy spent more than its pool's cash in the books (moving money never counts buys on their way, so this
-    shouldn't happen): the rest comes from the free pool, so the books never show more USDC than the chain. What the
-    free pool can't cover stays a shortfall that reconciliation finds (it pauses and tells the owner)."""
+def _pool(session: Session, swap: RealSwap) -> Pool:
+    """The money a swap is made with: its own pool, or the free one when that is closed."""
+    return accounts.get_pool(session, swap.account_id, swap.pool_key) or accounts.free_pool(session, swap.account_id)
+
+
+def _cover(session: Session, swap: RealSwap, pool: Pool, usd_cents: int) -> None:
+    """A swap took more cash than its pool has in the books (a sell's setup fee, from a pool with no cash; a buy only
+    when money was moved meanwhile): the rest comes from the free pool, so the books never show more USDC than the
+    chain. What the free pool can't cover stays a shortfall that reconciliation finds (it pauses and tells the
+    person)."""
     short = usd_cents - pool.cash_cents
     if short <= 0:
         return
@@ -203,29 +221,18 @@ def _cover(session: Session, swap: RealSwap, pool: Any, usd_cents: int) -> None:
     if take:
         free.cash_cents -= take
         pool.cash_cents += take
-    log.warning("real swap %s spent %s cents more than its pool's cash; %s taken from free cash", swap.id, short, take)
+    log.info("real swap %s took %s cents more than its pool's cash; %s of it from free cash", swap.id, short, take)
 
 
 def confirm(session: Session, swap: RealSwap, now: datetime) -> None:
     """Every leg is booked: the swap is done, and so are its trade and approval. Does not commit."""
     swap.status, swap.code, swap.reason, swap.done_at, swap.updated_at = "confirmed", None, None, now, now
-    swap.step, swap.nonce = None, None  # tx_hash: the last transaction sent, kept for the app
+    swap.step = None  # tx_hash: the last swap's transaction, kept for the app
     first = swap.fill_ids[0] if swap.fill_ids else None
     _record(session, swap, "filled", None, None, first)
     _approval(session, swap, "approved", None, first, now)
     _owe(session, swap, None, now)
     _owe_recurring(session, swap, None, now)
-
-
-def booked_late(session: Session, swap: RealSwap, now: datetime) -> None:
-    """A leg of a swap that had ended was booked later (reconciliation found its transaction): a buy, or a sell with
-    nothing left to sell, is done after all; otherwise its trade and approval show what was booked. Does not commit."""
-    if swap.side == "buy" or swaps.sell_left_e12(swap) <= 0:
-        confirm(session, swap, now)
-        return
-    first = swap.fill_ids[0] if swap.fill_ids else None
-    _record(session, swap, "filled", swap.code, swap.reason, first)
-    _approval(session, swap, "approved", None, first, now)
 
 
 # --- ending without (all of) it ---
@@ -234,12 +241,12 @@ def finish(session: Session, swap: RealSwap, status: str, code: str, reason: str
            quiet: bool = False) -> None:
     """Ends a swap that won't go on ('failed', 'expired', 'cancelled' or 'dry_run'): nothing more is swapped. Its trade
     is blocked (or filled, for the legs booked before), a strategy's trade is owed where Demo would owe it
-    (catch-up), and the ledger says why (with the network fee, if one was paid); an automatic trade's inbox too,
-    unless `quiet` or a retry stopped again for the same reason. Does not commit; hold the account lock."""
+    (catch-up), and the ledger says why; an automatic trade's inbox too, unless `quiet` or a retry stopped again for
+    the same reason. Does not commit; hold the account lock."""
     if status not in ENDED or status == "confirmed":
         raise ValueError(f"not an end: {status}")
     swap.status, swap.code, swap.reason, swap.done_at, swap.updated_at = status, code, reason, now, now
-    swap.step, swap.nonce = None, None  # tx_hash: the last transaction sent, kept for the app
+    swap.step = None  # tx_hash: the last swap's transaction, kept for the app
     first = swap.fill_ids[0] if swap.fill_ids else None
     _record(session, swap, "filled" if first else "blocked", code, reason, first)
     _approval(session, swap, "approved" if first else "failed", reason, first, now)
@@ -250,13 +257,11 @@ def finish(session: Session, swap: RealSwap, status: str, code: str, reason: str
         return
     if _owe(session, swap, code, now) or _owe_recurring(session, swap, code, now):
         return
-    gas = int(swap.gas_wei or "0")
-    if code == "price_gap" and not first and not gas and _gap_said_today(session, swap, now):
+    if code == "price_gap" and not first and _gap_said_today(session, swap, now):
         return  # a rule's swap of this coin already ended so today: said once (it tries again while the gap lasts)
-    paid = f" Network fee paid: {_money(fee_cents(gas, get_prices().latest_prices().get('ETH')))}." if gas else ""
     title = (f"Not finished: {label(swap, lower=True)}" if first else f"Not traded: {label(swap, lower=True)}")
     ledger.add_entry(session, user_key=swap.user_key, account_id=swap.account_id, kind="blocked", now=now,
-                     title=title, detail=f"{reason}{paid}", why=swap.why, amount_cents=swap.usd_cents)
+                     title=title, detail=reason, why=swap.why, amount_cents=swap.usd_cents)
     if swap.mode != "now" and not quiet:
         ledger.add_inbox(session, user_key=swap.user_key, kind="blocked", now=now, title="A trade was not made",
                          body=f"{label(swap)}: {reason}")
@@ -367,9 +372,11 @@ def label(swap: RealSwap, lower: bool = False) -> str:
 
 
 def to_json(swap: RealSwap) -> dict[str, Any]:
-    """A swap for the app: where it is, and what it did so far."""
+    """A swap for the app: where it is (`step` while something is under way on Base: 'approve', a coin's one-time
+    setup, or 'swap'), and what it did so far."""
     return {"id": swap.id, "coin": swap.coin, "side": swap.side, "usd": usd(swap.usd_cents),
-            "qty": qty(swap.qty_e12) if swap.side == "sell" else None, "status": swap.status, "leg": swap.leg,
+            "qty": qty(swap.qty_e12) if swap.side == "sell" else None, "status": swap.status, "step": swap.step,
+            "leg": swap.leg,
             "code": swap.code, "reason": swap.reason, "txHash": swap.tx_hash,
             "fillIds": list(swap.fill_ids), "createdAt": iso(swap.created_at), "doneAt": iso(swap.done_at)}
 

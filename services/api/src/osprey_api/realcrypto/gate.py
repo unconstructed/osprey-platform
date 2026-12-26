@@ -19,7 +19,7 @@
 - At each start (main.create_app), a switch left on while the config is incomplete, or for someone who may not use it
   now, or turned on during a dry run that has since ended (REAL_MONEY_CRYPTO_DRY_RUN=0), is turned off for good
   (turn_off_where_not_set_up). After fixing .env, or to go live, they type REAL MONEY again.
-- Alerts they must act on (it was turned off by Osprey, a swap is stuck, the wallet is short or low on ETH) go to the
+- Alerts they must act on (it was turned off by Osprey, a swap is stuck, the wallet is short) go to the
   real book's inbox and a copy to the person's own inbox (alert), so the bell shows them there too. GET /real-money
   off the real book says how many real-book messages are unread and trades wait for an OK.
 """
@@ -56,8 +56,7 @@ BOOK_HEADER = "x-osprey-book"  # "real" selects the person's real book; only the
 REAL_BOOK = "real"
 CONFIRM = realmoney.CONFIRM  # what they type to turn it on, as for stocks
 NOT_SET_UP = "Real money for crypto isn't set up on this server right now."
-MAX_SLIPPAGE_BPS = 100  # REAL_MONEY_CRYPTO_SLIPPAGE_BPS above this reads as a typo: off
-MAX_GAP_PCT = 5.0
+MAX_GAP_PCT = 5.0  # REAL_MONEY_CRYPTO_MAX_GAP_PCT above this reads as a typo: off
 PRESET_LOSS_LIMITS = (10.0, 20.0)  # daily, weekly (percent), the first time crypto is turned on
 RECENT = timedelta(hours=24)  # GET /real-money's recentSwaps
 
@@ -147,8 +146,7 @@ def config_reasons() -> list[Reason]:
         out.append(Reason("config_missing", f"Not set on the server: {', '.join(missing)}."))
     trade, total, day = (s.real_money_crypto_max_trade_usd, s.real_money_crypto_max_total_usd,
                          s.real_money_crypto_max_day_usd)
-    if (min(trade, total, day, s.real_money_crypto_min_gas_eth) <= 0 or trade > total or trade > day
-            or not 0 < s.real_money_crypto_slippage_bps <= MAX_SLIPPAGE_BPS
+    if (min(trade, total, day) <= 0 or trade > total or trade > day
             or not 0 < s.real_money_crypto_max_gap_pct <= MAX_GAP_PCT):
         out.append(Reason("bad_caps", "A REAL_MONEY_CRYPTO_* value isn't a plain number above 0 or is out of range."))
     if s.privy_policy_owner_id and s.privy_policy_owner_id in (s.privy_app_id, s.privy_auth_key_id):
@@ -220,7 +218,7 @@ def status_json(session: Session, user: User) -> dict[str, Any]:
     return {"allowed": True, "crypto": {
         "on": crypto_on(session, user.key), "ready": not reasons, "reasons": [r.to_json() for r in reasons],
         "caps": {"maxTradeUsd": usd(trade), "maxTotalUsd": usd(total), "maxDayUsd": usd(day),
-                 "slippagePct": s.real_money_crypto_slippage_bps / 100, "maxGapPct": s.real_money_crypto_max_gap_pct},
+                 "maxGapPct": s.real_money_crypto_max_gap_pct},
         "coins": coins.json_list(), "chainId": coins.CHAIN_ID, "dryRun": s.real_money_crypto_dry_run,
         "wallet": _wallet_json(row) if row is not None and row.address else None,
         "signer": ({"id": s.privy_auth_key_id, "policyId": s.privy_policy_id,
@@ -261,17 +259,13 @@ def alert(session: Session, user_key: str, *, kind: str, title: str, body: str, 
 
 
 def _wallet_json(row: RealWallet) -> dict[str, Any]:
-    """The wallet as the last reconciliation read it (nothing is asked of the chain here): balances in coins, ETH
-    for network fees, and whether it matches Osprey's books (the difference in dollars per coin, null where it has no
-    price now)."""
+    """The wallet as the last reconciliation read it (nothing is asked of the chain here): balances in coins, and
+    whether it matches Osprey's books (the difference in dollars per coin, null where it has no price now)."""
     balances = None
     if row.balances is not None:
         balances = {c.coin: float(Decimal(row.balances.get(c.coin, "0")) / 10**c.decimals)
                     for c in coins.watched(row.balances)}
-    eth = None if row.eth_wei is None else float(Decimal(row.eth_wei) / 10**18)
-    reserve = get_settings().real_money_crypto_min_gas_eth
-    return {"address": row.address, "balances": balances, "ethForFees": eth,
-            "lowOnFees": eth is not None and eth < reserve,
+    return {"address": row.address, "balances": balances,
             "matchesBooks": None if row.reconcile_status is None else row.reconcile_status == "ok",
             "status": row.reconcile_status,
             "diff": {coin: d.get("usd") for coin, d in (row.diff or {}).items()},

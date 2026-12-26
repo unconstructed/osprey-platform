@@ -56,7 +56,6 @@ from ..realcrypto import coins as real_coins
 from ..realcrypto import swaps as real_swaps
 from ..taxexport import fifo_take, trade_fills
 from ..trading.approvals import selling_lots
-from ..trading.catchup import UNKNOWN
 from ..trading.intent import Side, TradeIntent
 from ..trading.router import fmt_price, submit
 from . import MODES, cancel_pending, dollars
@@ -448,15 +447,13 @@ def run_rule(session: Session, rule: Rule, now: datetime) -> None:
 
 
 def _waiting(session: Session, rule: Rule, now: datetime) -> set[str]:
-    """The coins with one of this rule's trades waiting for the user's OK, or (the real book) on its way to Base, or
-    ended with its outcome unknown in the last day (it may have run; reconciliation books it if it did): nothing
-    more for them until then."""
-    unknown = (RealSwap.status == "failed") & (RealSwap.code == UNKNOWN) & (RealSwap.done_at > now - UNKNOWN_FOR)
+    """The coins with one of this rule's trades waiting for the user's OK, or (the real book) on its way to Base:
+    nothing more for them until then."""
     return set(session.scalars(select(Approval.coin).where(
         Approval.user_key == rule.user_key, Approval.source == "rule", Approval.source_id == rule.id,
         Approval.status.in_(("pending", "sending"))))) | set(session.scalars(select(RealSwap.coin).where(
             RealSwap.source == "rule", RealSwap.source_id == rule.id,
-            RealSwap.status.in_(real_swaps.ACTIVE) | unknown)))
+            RealSwap.status.in_(real_swaps.ACTIVE))))
 
 
 def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Action) -> None:
@@ -488,13 +485,11 @@ def _trade(session: Session, rule: Rule, acc: Account, now: datetime, action: Ac
 
 
 REAL_TRIES = 5  # a rule's swaps of one coin that may end without trading in a UTC day (the real book)
-# Not counted as a try: 0x's price too far from Coinbase's (a fast market: a stop-loss tries again each minute, the
-# first GAP_FAST times in a UTC day, then every GAP_WAIT), the rule changed before it was sent, an outcome not known
-# yet (it waits instead: _waiting)
-NOT_TRIES = ("price_gap", "source_changed", UNKNOWN)
+# Not counted as a try: nobody on Base took it near Coinbase's price (a fast market: a stop-loss tries again each
+# minute, the first GAP_FAST times in a UTC day, then every GAP_WAIT), the rule changed before it was sent
+NOT_TRIES = ("price_gap", "source_changed")
 GAP_FAST = 5
 GAP_WAIT = timedelta(minutes=15)
-UNKNOWN_FOR = timedelta(hours=24)  # reconciliation's LOOK_FOR
 
 
 def _real_tries(session: Session, rule: Rule, coin: str,

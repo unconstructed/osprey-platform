@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from conftest import ADMIN_TOKEN, ENGINE_TOKEN, Env, save_fixture
-from fakes_real import WALLET
 from real_world import REAL_KEY, World, make, teardown
 from sqlalchemy import select
 from test_trading_subscriptions import add_bars, engine_decides
@@ -20,30 +19,26 @@ from test_trading_subscriptions import add_bars, engine_decides
 from osprey_api import scheduler
 from osprey_api.models import Approval, CatchUp, LedgerEntry, RealSwap, RuleLot
 from osprey_api.prices import Candle
-from osprey_api.realcrypto.coins import by_coin
 from osprey_api.trading import catchup
 
 ENGINE = {"Authorization": f"Bearer {ENGINE_TOKEN}"}
 ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
-AH = "0x0000000000001ff3684f28c67538d4d072c22734"  # 0x's AllowanceHolder, lower case (FakeChain's key)
+FAR = Decimal(2)  # nobody on Base trades within 2% of Coinbase's price (Osprey takes at most 1.5%)
 
 
 @pytest.fixture
 def w(env: Env) -> Iterator[World]:
     world = make(env)
     world.deposit(500)
-    for coin in ("USDC", "BTC", "ETH"):  # allowances already given: one swap per trade
-        token = by_coin(coin)
-        assert token is not None
-        world.chain.state.allowances[(token.address.lower(), WALLET.lower(), AH)] = 10**30
+    world.ready("BTC", "ETH")  # each coin set up on Base before: one order per trade
     yield world
     teardown()
 
 
 def price(w: World, coin: str, p: float) -> None:
-    """The price moves on Coinbase, at 0x and on Base alike."""
+    """The price moves on Coinbase and on Base alike."""
     w.env.set_price(coin, p)
-    w.zx.prices[coin] = w.chain.prices[coin] = Decimal(str(p))
+    w.chain.prices[coin] = Decimal(str(p))
 
 
 def ok(r: Any) -> Any:
@@ -140,14 +135,14 @@ def test_an_osprey_mix_in_approve_is_sending_then_approved_or_failed_and_owed(w:
         row = s.get(Approval, btc["id"])
         assert btc["status"] == "approved" and row is not None and row.fill_id == w.fills()[0].id
 
-    w.zx.variant = "gap"  # 0x's price is far from Coinbase's: refused before anything is signed
+    fair, w.cow.worse_pct = w.cow.worse_pct, FAR  # nobody fills the next one
     got = ok(w.owner.post(f"/api/approvals/{asked['ETH']['id']}/approve"))
     assert got["approval"]["status"] == "sending"
-    w.tick()
+    w.drive(seconds=10)
     [eth] = [a for a in ok(w.owner.get("/api/approvals")) if a["coin"] == "ETH"]
-    assert eth["status"] == "failed" and len(w.fills()) == 1 and w.rpc() != [] and len(w.privy.sent) == 1
+    assert eth["status"] == "failed" and len(w.fills()) == 1 and len(w.orders()) == 2
     assert owed(w) == {catchup.key_of(sub["id"], "ETH"): "price_gap"}
-    w.zx.variant = None
+    w.cow.worse_pct = fair
     w.env.advance(minutes=5)
     scheduler.run_job("catch_up_retries", w.env.clock.now())
     [again] = ok(w.owner.get("/api/approvals?status=pending"))  # asked again
@@ -256,13 +251,13 @@ def test_a_stop_loss_retries_a_failed_swap_and_closes_its_lot_only_once_booked(w
     lot_qty = w.held("ETH")
 
     price(w, "ETH", 1820)  # 3.2% below the buy: the stop-loss sells the lot
-    w.zx.variant = "gap"
-    for _ in range(2):  # 0x's price is off twice: each swap ends without trading and is tried again
+    fair, w.cow.worse_pct = w.cow.worse_pct, FAR
+    for _ in range(2):  # nobody fills it, twice: each swap ends without trading and is tried again
         env.advance(minutes=1)
         scheduler.run_job("rules", env.clock.now())
-        w.tick()
+        w.drive(seconds=10)
         assert ok(w.owner.get("/api/rules"))[0]["lots"] == [lot]  # still open
-    w.zx.variant = None
+    w.cow.worse_pct = fair
     env.advance(minutes=1)
     scheduler.run_job("rules", env.clock.now())
     sells = swaps_of(w, side="sell")
@@ -283,14 +278,14 @@ def test_a_recurring_buy_swaps_and_a_failed_run_is_retried(w: World) -> None:
     ok(w.owner.post("/api/permission/grant", json={}))
     rb = ok(w.owner.post("/api/recurring", json={"coin": "BTC", "usd": 25, "every": "hour", "mode": "auto"}))
     env.advance(hours=1)
-    w.zx.variant = "gap"
+    fair, w.cow.worse_pct = w.cow.worse_pct, FAR
     scheduler.run_job("recurring_buys", env.clock.now())
     [first] = w.swaps()
     assert (first.source, first.coin, first.usd_cents, first.status) == ("recurring", "BTC", 2_500, "queued")
     assert owed(w) == {}  # owes nothing while on its way
-    w.tick()
+    w.drive(seconds=10)
     assert w.swap(first.id).status == "failed" and owed(w) == {f"recurring:{rb['id']}": "price_gap"}
-    w.zx.variant = None
+    w.cow.worse_pct = fair
     env.advance(minutes=5)
     scheduler.run_job("recurring_retries", env.clock.now())
     retry = w.swaps()[-1]
@@ -353,5 +348,5 @@ def test_the_permission_on_the_real_book_is_never_above_osprey_s_caps(w: World) 
                                                 LedgerEntry.kind == "permission_granted")
                       .order_by(LedgerEntry.seq.desc())).first()
         assert e is not None and e.detail is not None
-        assert e.detail.startswith("Real money. Swaps only, through 0x on Base, in BTC, ETH")
+        assert e.detail.startswith("Real money. Swaps only, through CoW Protocol on Base, in BTC, ETH")
         assert w.policy_id in e.detail and "Pretend" not in e.detail

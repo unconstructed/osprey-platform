@@ -35,9 +35,8 @@ The last row has never run anywhere. Build it and test it with testnet money bef
 4. **App hosting:** write the modules in the last table row, then plan, review and apply them.
 5. **Before real money for customers:** an independent security review of the trade router and the auto-trading
    permission (`technical.md`, Security baseline), restore a backup to prove it works, and the owner's explicit go for
-   mainnet. Also before any customer: a lawyer (money transmission, whether a server key that signs is "control",
-   adviser rules), a production Privy app, and the signing key in KMS or Secrets Manager
-   (`docs/real-money-crypto.md`, Before any customer).
+   mainnet. Also before any customer: a production Privy app, the signing key in KMS or Secrets Manager, and a load
+   test of the swap worker (`docs/real-money-crypto.md`, Before any customer).
 
 ## The owner's own real money, before prod
 

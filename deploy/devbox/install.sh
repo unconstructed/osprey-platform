@@ -147,8 +147,7 @@ ask_alpaca_key_if_missing() {
 # its line and run this again. New setups start in a dry run (REAL_MONEY_CRYPTO_DRY_RUN=1: no swap is signed).
 ask_real_crypto_if_missing() {
   grep -q '^REAL_MONEY_PRIVY_DID=did:privy:.' "$ENV_FILE" || return 0
-  local names=(PRIVY_APP_SECRET PRIVY_AUTH_KEY PRIVY_AUTH_KEY_ID PRIVY_POLICY_OWNER_ID ZEROX_API_KEY
-    BASE_MAINNET_RPC_URL)
+  local names=(PRIVY_APP_SECRET PRIVY_AUTH_KEY PRIVY_AUTH_KEY_ID PRIVY_POLICY_OWNER_ID BASE_MAINNET_RPC_URL)
   local missing=() name
   for name in "${names[@]}"; do grep -q "^$name=." "$ENV_FILE" || missing+=("$name"); done
   add_if_missing REAL_MONEY_CRYPTO_MAX_TRADE_USD 100
@@ -166,7 +165,6 @@ ask_real_crypto_if_missing() {
         '^[A-Za-z0-9_.-]{16,}$' ;;
       PRIVY_AUTH_KEY) ask_secret "$name" "the osprey-signer private key (it starts with wallet-auth:)" \
         '^(wallet-auth:)?[A-Za-z0-9+/]{40,}={0,2}$' ;;
-      ZEROX_API_KEY) ask_secret "$name" "the 0x API key (dashboard.0x.org)" '^[A-Za-z0-9_-]{8,}$' ;;
       BASE_MAINNET_RPC_URL) ask_secret "$name" "the Base mainnet RPC URL (it holds a key)" \
         '^https://[A-Za-z0-9._~:/?&=%+-]+$' ;;
       PRIVY_AUTH_KEY_ID) ask_public "$name" "the osprey-signer key quorum ID (Privy, Authorization keys)" ;;

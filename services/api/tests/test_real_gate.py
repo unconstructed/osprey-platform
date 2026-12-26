@@ -37,7 +37,7 @@ ON = {"on": True, "confirm": "REAL MONEY"}
 ADDRESS = "0x" + "ab" * 20
 # Stand-ins for the secrets: they must never show in an answer, a log or a repr.
 SECRETS = {"privy_app_secret": "privy-app-secret-STANDIN", "privy_auth_key": "privy-auth-key-STANDIN",
-           "zerox_api_key": "zerox-key-STANDIN", "base_mainnet_rpc_url": "https://rpc.example/v2/RPCKEY-STANDIN"}
+           "base_mainnet_rpc_url": "https://rpc.example/v2/RPCKEY-STANDIN"}
 CONFIG = {**SECRETS, "real_money_privy_did": OWNER_DID, "privy_auth_key_id": "auth-key-id-1",
           "privy_policy_id": "policy-1", "privy_policy_owner_id": "key-quorum-1"}
 REAL_COINS_JSON = Path(__file__).resolve().parents[3] / "packages" / "shared" / "real-coins.json"
@@ -87,23 +87,22 @@ def test_the_owner_check_is_one_helper_and_crypto_needs_no_stock_key(env: Env) -
 
 def test_settings_from_env_hide_the_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     env = {"PRIVY_APP_SECRET": SECRETS["privy_app_secret"], "PRIVY_AUTH_KEY": SECRETS["privy_auth_key"],
-           "ZEROX_API_KEY": SECRETS["zerox_api_key"], "BASE_MAINNET_RPC_URL": SECRETS["base_mainnet_rpc_url"],
+           "BASE_MAINNET_RPC_URL": SECRETS["base_mainnet_rpc_url"],
            "PRIVY_POLICY_ID": " policy-1 ", "REAL_MONEY_CRYPTO_MAX_TRADE_USD": "50",
-           "REAL_MONEY_CRYPTO_SLIPPAGE_BPS": "thirty", "REAL_MONEY_CRYPTO_DRY_RUN": "1",
+           "REAL_MONEY_CRYPTO_MAX_GAP_PCT": "two", "REAL_MONEY_CRYPTO_DRY_RUN": "1",
            "REAL_MONEY_CRYPTO_COINS": "BTC"}
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     s = from_env()
     assert (s.privy_app_secret, s.privy_policy_id, s.real_money_crypto_max_trade_usd) == (
         SECRETS["privy_app_secret"], "policy-1", 50.0)
-    assert s.real_money_crypto_slippage_bps == 0  # a typo reads as 0: off
+    assert s.real_money_crypto_max_gap_pct == 0  # a typo reads as 0: off
     assert s.real_money_crypto_max_total_usd == 500 and s.real_money_crypto_max_day_usd == 1000
-    assert (s.real_money_crypto_max_gap_pct, s.real_money_crypto_min_gas_eth) == (1.0, 0.0005)
     assert s.real_money_crypto_dry_run and s.real_money_crypto_coins == "BTC"
     for secret in SECRETS.values():
         assert secret not in repr(s)
     defaults = Settings()
-    assert (defaults.real_money_crypto_max_trade_usd, defaults.real_money_crypto_slippage_bps) == (100, 50)
+    assert (defaults.real_money_crypto_max_trade_usd, defaults.real_money_crypto_max_gap_pct) == (100, 1.5)
     assert not defaults.real_money_crypto_dry_run
 
 
@@ -111,11 +110,11 @@ def test_the_config_must_be_complete_and_sane(env: Env) -> None:
     assert [r.code for r in gate.config_reasons()] == ["not_set_up", "config_missing"]
     configure()
     assert gate.config_reasons() == []
-    configure(zerox_api_key="", privy_policy_id="")
+    configure(base_mainnet_rpc_url="", privy_policy_id="")
     (r,) = gate.config_reasons()
-    assert r.code == "config_missing" and r.message == "Not set on the server: PRIVY_POLICY_ID, ZEROX_API_KEY."
-    for bad in ({"real_money_crypto_max_day_usd": 0.0}, {"real_money_crypto_slippage_bps": 500.0},
-                {"real_money_crypto_max_gap_pct": 20.0}, {"real_money_crypto_min_gas_eth": 0.0},
+    assert r.code == "config_missing" and r.message == "Not set on the server: PRIVY_POLICY_ID, BASE_MAINNET_RPC_URL."
+    for bad in ({"real_money_crypto_max_day_usd": 0.0}, {"real_money_crypto_max_gap_pct": 0.0},
+                {"real_money_crypto_max_gap_pct": 20.0},
                 {"real_money_crypto_max_trade_usd": 600.0}):
         configure(**bad)
         assert [r.code for r in gate.config_reasons()] == ["bad_caps"], bad
@@ -289,13 +288,13 @@ def test_a_customer_taken_off_the_list_is_off_at_once_and_for_good_at_the_next_s
 
 
 def test_a_customer_never_reads_what_the_server_is_missing(env: Env) -> None:
-    configure(real_money_crypto_invited_dids=ANN, zerox_api_key="")
+    configure(real_money_crypto_invited_dids=ANN, base_mainnet_rpc_url="")
     status = ok(customer(env, ANN).get("/api/real-money"))["crypto"]
     assert not status["ready"] and [r["message"] for r in status["reasons"]] == [gate.NOT_SET_UP]
     r = customer(env, ANN).post("/api/real-money/crypto", json=ON)
     assert error(r) == (503, "real_money_off") and r.json()["error"]["message"] == gate.NOT_SET_UP
     r = real(env).post("/api/real-money/crypto", json=ON)  # the owner sees it
-    assert error(r) == (503, "real_money_off") and "ZEROX_API_KEY" in r.json()["error"]["message"]
+    assert error(r) == (503, "real_money_off") and "BASE_MAINNET_RPC_URL" in r.json()["error"]["message"]
 
 
 def test_the_real_book_starts_at_zero_and_never_gets_pretend_cash(env: Env) -> None:
@@ -360,7 +359,7 @@ def test_the_real_book_never_fills_at_once(env: Env) -> None:
 def test_turning_crypto_on_needs_the_words_the_config_and_the_check(env: Env) -> None:
     book = real(env)
     assert error(book.post("/api/real-money/crypto", json=ON)) == (403, "real_money_not_allowed")  # no DID yet
-    configure(zerox_api_key="")
+    configure(base_mainnet_rpc_url="")
     status = ok(book.get("/api/real-money"))
     assert status["allowed"] and not status["crypto"]["on"] and not status["crypto"]["ready"]
     assert [r["code"] for r in status["crypto"]["reasons"]] == ["config_missing"]
@@ -392,8 +391,7 @@ def test_on_then_off(env: Env, owner: TestClient) -> None:
     status = ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]
     assert status["on"] and status["ready"] and status["wallet"]["address"] == ADDRESS
     assert status["wallet"]["matchesBooks"] is None and status["activeSwaps"] == []  # not reconciled yet
-    assert status["caps"] == {"maxTradeUsd": 100, "maxTotalUsd": 500, "maxDayUsd": 1000, "slippagePct": 0.5,
-                              "maxGapPct": 1.0}
+    assert status["caps"] == {"maxTradeUsd": 100, "maxTotalUsd": 500, "maxDayUsd": 1000, "maxGapPct": 1.5}
     assert [c["token"] for c in status["coins"]] == ["USDC", "WETH", "cbBTC"] and status["chainId"] == 8453
     save_fixture("real-crypto", ok(owner.get("/api/real-money")))
     assert ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]["on"]  # again: nothing new
@@ -479,7 +477,7 @@ def test_waiting_cash_counts_real_sells_in_flight_at_the_worst_case(env: Env, ow
         s.add(swap(acc.id, "working", side="sell", qty_e12=10**10, done_e12=5 * 10**9, key="k2"))  # half left: $250
         s.add(swap(acc.id, "confirmed", side="sell", qty_e12=10**10, key="k3"))
         s.commit()
-        assert accounts.waiting_cash_cents(s, acc.id, "free") == 73_875  # $750 less 1% gap and 0.5% slippage
+        assert accounts.waiting_cash_cents(s, acc.id, "free") == 73_875  # $750 less 1.5%
         assert accounts.waiting_cash_cents(s, acc.id, "another-pool") == 0
         demo = s.scalars(select(Account).where(Account.user_key.like("device:%"))).one()
         assert accounts.waiting_cash_cents(s, demo.id, "free") == 0
@@ -487,8 +485,8 @@ def test_waiting_cash_counts_real_sells_in_flight_at_the_worst_case(env: Env, ow
 
 def test_the_sign_log_is_append_only(env: Env) -> None:
     with env.session() as s:
-        row = RealSignLog(at=env.clock.now(), user_key=REAL_KEY, swap_id="swap-1", step="swap", nonce=7,
-                          chain_id=8453, to="0x0000000000001fF3684f28c67538d4D072C22734", selector="0x00000000",
+        row = RealSignLog(at=env.clock.now(), user_key=REAL_KEY, swap_id="swap-1", step="swap", nonce=0,
+                          chain_id=8453, to="0x9008D19f58AAbD9eD0D60971565AA8510560ab41", selector="eip712",
                           data_sha256="0" * 64, idempotency_key="swap-1:0:swap:0", outcome="requested")
         s.add(row)
         s.commit()
@@ -505,7 +503,7 @@ def test_no_secret_shows_anywhere(env: Env, owner: TestClient, caplog: pytest.Lo
     caplog.set_level(logging.DEBUG)
     answers = [owner.get("/api/real-money").text, owner.post("/api/real-money/crypto", json=ON).text,
                owner.get("/api/me").text, owner.get("/api/activity").text]
-    configure(zerox_api_key="")
+    configure(base_mainnet_rpc_url="")
     answers.append(owner.post("/api/real-money/crypto", json={"on": False}).text)
     answers.append(owner.post("/api/real-money/crypto", json=ON).text)
     restart(env)

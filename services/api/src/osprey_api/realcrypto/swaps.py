@@ -5,25 +5,18 @@ the cash its sell should bring, and its value toward the caps. Kept light (accou
 
 import math
 from collections.abc import Mapping
-from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import RealSignLog, RealSwap
+from ..models import RealSwap
 from ..money import value_cents_of
 from ..prices import get_prices
 
 QUEUED, WORKING = "queued", "working"
 ACTIVE = (QUEUED, WORKING)  # accepted, not finished: counted as committed
-
-
-def worst_case_pct() -> Decimal:
-    """How far below the feed's price a sell may fill: the gap allowed to the feed plus the slippage."""
-    s = get_settings()
-    return Decimal(str(s.real_money_crypto_max_gap_pct)) + Decimal(str(s.real_money_crypto_slippage_bps)) / 100
 
 
 def active(session: Session, account_id: str, *, pool_key: str | None = None, coin: str | None = None,
@@ -77,11 +70,11 @@ def active_value_cents(session: Session, account_id: str, prices: Mapping[str, D
 
 
 def sell_cash_cents(session: Session, account_id: str, pool_key: str) -> int:
-    """The cash a pool's sells in flight should still bring, at the feed's latest price less the worst case
-    (rounded down; a coin with no price counts 0). A buy beside them may count on it; the worker checks the cash there
-    really is before it sends the buy."""
+    """The cash a pool's sells in flight should still bring, at the feed's latest price less the most a swap may be
+    under it (rounded down; a coin with no price counts 0). A buy beside them may count on it; the worker checks the
+    cash there really is before it sends the buy."""
     prices = get_prices().latest_prices()
-    keep = 1 - worst_case_pct() / 100
+    keep = 1 - Decimal(str(get_settings().real_money_crypto_max_gap_pct)) / 100
     total = 0
     for swap in active(session, account_id, pool_key=pool_key, side="sell"):
         price = prices.get(swap.coin)
@@ -89,15 +82,6 @@ def sell_cash_cents(session: Session, account_id: str, pool_key: str) -> int:
         if price is not None and left:
             total += math.floor(value_cents_of(left, price) * keep)
     return max(total, 0)
-
-
-def approved_units(session: Session, user_key: str, token: str, since: datetime) -> int:
-    """What Osprey's key asked to approve of `token` (its address as calldata.address writes it) since `since`, every
-    attempt counted (Privy's policy sums approvals over 24 hours; a signing that may not have gone counts too)."""
-    amounts = session.scalars(select(RealSignLog.amount).where(
-        RealSignLog.user_key == user_key, RealSignLog.step == "approve", RealSignLog.outcome == "requested",
-        RealSignLog.to == token, RealSignLog.at > since))
-    return sum(int(a) for a in amounts if a)
 
 
 def next_queue_no(session: Session, user_key: str) -> int:
