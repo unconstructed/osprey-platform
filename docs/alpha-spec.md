@@ -605,10 +605,16 @@ shows the Privy wallet (web).
   bubble that switches too), approvals waiting (real `SignalCard`s, and a stock mix's
   rebalance as a `RebalanceCard`: approve or skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey stock mixes, your
-  running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
+- **Strategies:** first **Running**, one list of what trades for you in every account (strategies, stock mixes, rules,
+  recurring buys), each with its account's name; it is the same whichever account the app shows, a row opens in its own,
+  and Auto / Approve changes there. Then a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey
+  stock mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
-  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a
+  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. **Run it in** (owner, 2026-12-26) comes first on the form of a
+  crypto strategy, rule or recurring buy with real money: the wallet on Base or their own Coinbase, each with its free
+  cash or why it can't (crypto off there, a coin it doesn't trade); picking one opens the same form there with what was
+  typed, and the button names it ("Start in Coinbase"). The same strategy can run in both, each with its own money.
+  Stocks run in the one stock account. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a
   subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (one page: how much, its name, coins and shares, its level, limits and how it trades, then a summary to confirm); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).

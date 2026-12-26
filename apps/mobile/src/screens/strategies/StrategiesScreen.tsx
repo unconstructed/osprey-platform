@@ -1,70 +1,61 @@
-import type { RiskLevel, RiskLevelId, Strategy, Subscription } from '@osprey/shared';
+import type { RiskLevel, RiskLevelId, Strategy } from '@osprey/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useApi, useRun } from '../../api/hooks';
+import { invalidate, useApi, useWaitingRebalances } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
-import { ModeBar } from '../../components/ModeBar';
-import { PermissionWarning } from '../../components/PermissionWarning';
-import { runnableOf, strategiesMeta, subscriptionStatus } from '../../components/StrategiesCard';
+import { useOpenOnSide } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Meta, Row, ScrollRow, Section, Tap } from '../../components/ui';
+import { Appear, Button, Card, Choice, Empty, ErrorBox, Led, Loaded, Row, ScrollRow, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { usePriceHealth } from '../../hooks/prices';
 import { usePullToRefresh } from '../../hooks/refresh';
-import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
-import { anyNeedsPermission, runState } from '../../lib/runState';
+import { placeFor } from '../../lib/places';
 import { useNav } from '../../nav/nav';
-import { useSession, useTradeCoins } from '../../state/session';
+import { useBookCoins, useSession, useTradeCoins } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { defaultSettings, LEVEL_NAMES, LEVEL_ORDER, mixPreview } from './logic';
 import { LevelTag, MixBar, RecordStrip, shared } from './parts';
+import { Running, useRunning } from './Running';
 import { StrategyCardsSkeleton } from './skeletons';
 import { StockStrategiesPanel } from './StockStrategiesPanel';
 
 type Filter = 'all' | RiskLevelId;
 
-const MODE_SHORT: Record<Subscription['mode'], string> = { auto: 'Auto-trade', approve: 'Approve each' };
-
 /**
- * Your running strategies, the strategy cards (with a level filter), your own mix and your rules. The
+ * What you run in every account, then for crypto the strategy cards (with a level filter), your own mix and your rules. The
  * stocks side shows StockStrategiesPanel instead: your stock level from the quiz and the stock mixes.
  */
 export function StrategiesScreen() {
-  const { me, refreshMe, side, paper } = useSession();
+  const { side, paper, cryptoBook } = useSession();
   const stocks = side === 'stocks';
   const tradable = useTradeCoins();
+  const there = useBookCoins();
   const nav = useNav();
+  const openOnSide = useOpenOnSide();
+  const running = useRunning();
+  const waiting = useWaitingRebalances().data?.length ?? 0;
   const levels = useApi(stocks ? null : 'riskLevels', api.getRiskLevels);
   const strategies = useApi(stocks ? null : 'strategies', api.getStrategies);
-  const subs = useApi(stocks ? null : 'subscriptions', api.getSubscriptions);
   const rules = useApi(stocks ? null : 'rules', api.getRules);
-  const permission = useApi(stocks ? null : 'permission', api.getPermission);
-  const paused = me.pause.paused;
-  const { run } = useRun();
   const [filter, setFilter] = useState<Filter>('all');
 
   // Pull to refresh (phones): everything on the side shown asks again. The Stocks side's own reads (shared by key).
   const stockQueries = [
     useApi(stocks ? 'stockProfile' : null, api.getStockProfile),
     useApi(stocks ? 'stockLevels' : null, api.getStockLevels),
-    useApi(stocks ? 'stockSubscriptions' : null, api.getStockSubscriptions),
-    useApi(stocks ? 'stockRules' : null, api.getStockRules),
   ];
-  const queries = [levels, strategies, subs, rules, permission];
+  const queries = [levels, strategies, rules];
   const refresh = usePullToRefresh(
     () => {
-      if (stocks) {
-        void invalidate('stockProfile', 'stockLevels', 'stocks', 'stockMixes', 'stockSubscriptions', 'stockRules', 'stockRebalances');
-        return;
-      }
-      for (const q of queries) void q.refresh();
-      void refreshMe();
+      running.refresh();
+      if (stocks) void invalidate('stockProfile', 'stockLevels', 'stockMixes', 'stockRebalances');
+      else for (const q of queries) void q.refresh();
     },
-    (stocks ? stockQueries : queries).some((q) => q.refreshing),
+    running.refreshing || (stocks ? stockQueries : queries).some((q) => q.refreshing),
   );
   // Osprey unreachable, or several lists failed: one message with one Try again (the shell's pill, or the banner
   // below) and each section a quiet "Not loaded." instead of its own box.
@@ -72,10 +63,22 @@ export function StrategiesScreen() {
   const failed = queries.filter((q) => q.error && q.data === undefined);
   const quiet = offline || failed.length > 1;
 
+  // On Stocks your level comes first until something runs.
+  const showRunning = !stocks || running.items.length > 0 || running.failed.length > 0;
+  /** Opens a strategy in the account shown, or in your other one when only that one trades its coins. */
+  const openStrategy = (s: Strategy) => {
+    const at = paper ? cryptoBook : placeFor(s.coins, cryptoBook, there);
+    if (paper || !at) nav.push({ name: 'strategy', slug: s.slug });
+    else void openOnSide({ name: 'strategy', slug: s.slug }, 'crypto', at);
+  };
+
   return (
     <ScreenFrame title="Strategies" refresh={refresh}>
       {stocks ? (
-        <StockStrategiesPanel />
+        <>
+          {showRunning ? <Running n="01" list={running} waiting={waiting} quiet={offline} /> : null}
+          <StockStrategiesPanel from={showRunning ? 2 : 1} />
+        </>
       ) : (
       <>
       {quiet && !offline ? (
@@ -87,53 +90,7 @@ export function StrategiesScreen() {
           />
         </View>
       ) : null}
-      <Section
-        n="01"
-        title="Running"
-        meta={
-          subs.data?.length ? (
-            <Meta led={<Led on={!paused} tint={paused ? color.loss : color.accent} />}>
-              {strategiesMeta(subs.data, paused, strategies.data, permission.data)}
-            </Meta>
-          ) : undefined
-        }
-      >
-        <Loaded q={subs} label="Loading your strategies" skeleton={<RowsSkeleton label="Loading your strategies" rows={1} rowHeight={64} />} quiet={quiet}>
-          {(list) =>
-            list.length === 0 ? (
-              <Card padded>
-                <Text style={text.name}>Nothing running yet</Text>
-                <Text style={[text.body, shared.gap4]}>
-                  Pick a strategy below to run it with {paper ? 'paper' : 'real'} money. You choose how much and how it trades.
-                </Text>
-              </Card>
-            ) : (
-              <Card style={styles.clip}>
-                {list.map((s, i) => (
-                  <SubscriptionRow
-                    key={s.id}
-                    sub={s}
-                    name={s.name}
-                    first={i === 0}
-                    status={subscriptionStatus(s, paused, strategies.data, permission.data)}
-                    live={runState(runnableOf(s, strategies.data), paused, permission.data)}
-                    onPress={() => nav.push({ name: 'subscription', id: s.id })}
-                    onMode={(mode) => run(() => api.updateSubscription(s.id, { mode }), { invalidates: ['subscriptions', 'activity'] })}
-                  />
-                ))}
-              </Card>
-            )
-          }
-        </Loaded>
-        {subs.data &&
-        anyNeedsPermission(
-          subs.data.map((s) => runnableOf(s, strategies.data)),
-          paused,
-          permission.data,
-        ) ? (
-          <PermissionWarning />
-        ) : null}
-      </Section>
+      <Running n="01" list={running} quiet={quiet} />
 
       <Section n="02" title="Strategies" hint={<Hint id="strategies" />}>
         <ScrollRow style={styles.chips}>
@@ -142,8 +99,9 @@ export function StrategiesScreen() {
         <Button label="What the levels mean" variant="ghost" onPress={() => nav.push({ name: 'level' })} style={styles.filter} />
         <Loaded q={strategies} label="Loading strategies" skeleton={<StrategyCardsSkeleton />} quiet={quiet}>
           {(list) => {
-            // Only strategies whose coins all trade here can run.
-            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && s.coins.every((c) => tradable.includes(c)));
+            // Only strategies whose coins all trade in one of your accounts can run.
+            const runs = (s: Strategy) => s.coins.every((c) => tradable.includes(c)) || (!paper && placeFor(s.coins, cryptoBook, there) !== null);
+            const shown = list.filter((s) => !s.own && (filter === 'all' || s.level === filter) && runs(s));
             if (!shown.length) {
               return filter === 'all' ? (
                 <Empty title="No strategies yet" body="Strategies show up here once the lab offers them." />
@@ -163,7 +121,7 @@ export function StrategiesScreen() {
               <View style={shared.stack}>
                 {shown.map((s, i) => (
                   <Appear key={s.slug} index={i}>
-                    <StrategyCard strategy={s} level={levels.data?.find((l) => l.id === s.level)} onOpen={() => nav.push({ name: 'strategy', slug: s.slug })} />
+                    <StrategyCard strategy={s} level={levels.data?.find((l) => l.id === s.level)} onOpen={() => openStrategy(s)} />
                   </Appear>
                 ))}
               </View>
@@ -205,56 +163,6 @@ export function StrategiesScreen() {
       </>
       )}
     </ScreenFrame>
-  );
-}
-
-/** One running strategy: a light (orange while it trades), its name and status, its value and change. */
-function SubscriptionRow({
-  sub,
-  name,
-  first,
-  status,
-  live,
-  onPress,
-  onMode,
-}: {
-  sub: Subscription;
-  name: string;
-  first: boolean;
-  status: string;
-  live: ReturnType<typeof runState>;
-  onPress: () => void;
-  onMode: (mode: Subscription['mode']) => Promise<unknown>;
-}) {
-  const value = sub.sleeve.valueUsd;
-  const change = value !== null ? formatSignedUsd(value - sub.allocationUsd) : null;
-  return (
-    <View style={!first && styles.rule}>
-      <Tap
-        onPress={onPress}
-        feedback="highlight"
-        insetRing
-        accessibilityRole="button"
-        accessibilityLabel={`${name}, ${status}, ${MODE_SHORT[sub.mode]}${value !== null ? `, ${formatUsd(value)}, ${change} on ${formatUsd(sub.allocationUsd)}` : ''}`}
-        style={styles.subRow}
-      >
-        <View style={styles.subLed}>
-          <Led on={live === 'running' || live === 'needsPermission'} tint={live === 'running' ? color.accent : color.mustard} />
-        </View>
-        <View style={shared.grow}>
-          <Text style={text.name} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{status}</Text>
-        </View>
-        <View style={styles.subRight}>
-          <Text style={text.number}>{formatUsd(value ?? sub.allocationUsd)}</Text>
-          <Text style={[text.readout, shared.gap4, change !== null && readsAsLoss(change) && shared.loss]}>{change ?? 'put in'}</Text>
-        </View>
-        <Icon name="chevron" color={color.ink2} size={20} />
-      </Tap>
-      <ModeBar mode={sub.mode} name={name} onChange={onMode} />
-    </View>
   );
 }
 
@@ -303,8 +211,4 @@ const styles = StyleSheet.create({
   filter: { marginBottom: 16 },
   clip: { overflow: 'hidden' },
   summary: { marginTop: 4, fontSize: 14, lineHeight: 20 },
-  rule: { borderTopWidth: 1, borderTopColor: color.line },
-  subRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  subLed: { width: 8, alignItems: 'center' },
-  subRight: { alignItems: 'flex-end' },
 });

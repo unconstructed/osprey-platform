@@ -10,7 +10,7 @@ import { OrreryBackground, type Box, type Planet } from '../components/OrreryBac
 import { WalletPrompt } from '../components/WalletPrompt';
 import { Button, ErrorBox, Loading } from '../components/ui';
 import { openOn } from '../lib/realMoney';
-import { usePaperCoins, useRealTradeCoins } from './coins';
+import { useListedCoins, usePaperCoins, useRealTradeCoins } from './coins';
 import { useToast } from './toast';
 import { color, font } from '../theme';
 import { useWallet } from '../wallet/WalletProvider';
@@ -228,6 +228,22 @@ export function useTradeCoins(): readonly TradeCoin[] {
   const real = useRealTradeCoins(side === 'crypto' && !paper);
   const all = usePaperCoins(paper);
   return paper ? all : real;
+}
+
+const NO_BOOKS: readonly CryptoBook[] = [];
+/** Your real accounts that trade crypto: the wallet on Base, and your own Coinbase. None in the paper account. */
+export function useCryptoBooks(): readonly CryptoBook[] {
+  const { me, coinbase, paper } = useSession();
+  const base = me.realMoney.allowed;
+  return useMemo(() => (paper ? NO_BOOKS : [...(base ? (['real'] as const) : []), ...(coinbase ? (['coinbase'] as const) : [])]), [base, coinbase, paper]);
+}
+
+/** The coins each of them trades, whichever the app shows; without the ones not read yet. */
+export function useBookCoins(): Partial<Record<CryptoBook, readonly TradeCoin[]>> {
+  const books = useCryptoBooks();
+  const real = useListedCoins(books.includes('real'), 'real');
+  const coinbase = useListedCoins(books.includes('coinbase'), 'coinbase');
+  return useMemo(() => ({ ...(real && { real }), ...(coinbase && { coinbase }) }), [real, coinbase]);
 }
 
 const styles = StyleSheet.create({

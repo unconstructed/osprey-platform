@@ -815,6 +815,9 @@ Everyone else has only the Stocks side with real money.
   never shows on the other.
 - **Base or Coinbase:** the Crypto side shows one crypto book at a time, the wallet on Base or their own Coinbase
   (header `coinbase`). Switch in the red bar, or open either in Account; the device remembers the last one.
+- **Which account a strategy runs in:** the one picked under Run it in on its form (`components/RunIn.tsx`), kept there
+  for good. Picking one switches the book shown, so the form reads and sends to that book only. Strategies' Running list
+  (`screens/strategies/Running.tsx`) reads every book the person has, and a row's Auto / Approve goes to its own book.
 - **Trade:** the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 checked Base coins of `packages/shared/real-coins.json`
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
