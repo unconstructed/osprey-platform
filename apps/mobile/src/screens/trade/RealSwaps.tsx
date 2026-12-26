@@ -1,12 +1,12 @@
 import type { RealSwap } from '@osprey/shared';
-import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Linking, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRealCrypto } from '../../api/hooks';
+import { useApi, useCryptoAt, useRealCrypto } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { Card, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
-import { fillCash, latestSwap, SWAP_BY, SWAP_FEES, SWAP_TERMS, swapReceipt, swapView, txUrl } from '../../lib/realMoney';
+import { COINBASE_FEES, fillCash, latestSwap, SWAP_BY, SWAP_FEES, SWAP_TERMS, swapReceipt, swapView, txUrl } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Link } from '../account/WalletScreen';
 import { PAGE } from '../activity/paging';
@@ -34,11 +34,17 @@ export function SwapTerms({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
+/** What a trade costs where this crypto trades: CoW's fees and terms on Base, Coinbase's own fee in your Coinbase. */
+export function TradeTerms({ style }: { style?: StyleProp<ViewStyle> }) {
+  return useCryptoAt().coinbase ? <Text style={[text.fine, style as TextStyle]}>{COINBASE_FEES}</Text> : <SwapTerms style={style} />;
+}
+
 /** One swap, followed until it ends. `swap`: as the trade or approve answered; the latest status replaces it. */
 export function SwapStatus({ swap }: { swap: RealSwap }) {
   const crypto = useRealCrypto().data?.crypto;
+  const at = useCryptoAt();
   const w = latestSwap(swap.id, crypto, swap);
-  const view = swapView(w);
+  const view = swapView(w, at.coinbase ? 'coinbase' : 'real');
   // Done: what it got, from its fills in Activity (the same first page Activity shows).
   const activity = useApi(view.ok ? 'activity' : null, () => api.getActivity({ limit: PAGE }));
   const got = view.ok ? swapReceipt(w, activity.data) : null;
@@ -73,13 +79,14 @@ export function SwapStatus({ swap }: { swap: RealSwap }) {
 /** Activity in REAL MONEY mode: the swaps on their way, in the order they go out. Nothing while none are. */
 export function ActiveSwapsSection({ n }: { n: string }) {
   const crypto = useRealCrypto().data?.crypto;
+  const at = useCryptoAt();
   const active = crypto?.activeSwaps ?? [];
   if (active.length === 0) return null;
   return (
     <Section n={n} title="On their way">
       <Card>
         {active.map((w, i) => {
-          const view = swapView(w);
+          const view = swapView(w, at.coinbase ? 'coinbase' : 'real');
           return (
             <View key={w.id} style={[styles.row, i > 0 && styles.rule]}>
               <Text style={text.name}>{`${w.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(w.usd)} of ${w.coin}`}</Text>

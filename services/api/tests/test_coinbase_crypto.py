@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_broker_links import ANN, KEY, FakeSnap
 from test_real_money import OWNER_DID, change
-from test_trading_subscriptions import engine_decides
+from test_trading_subscriptions import add_bars, engine_decides
 
 from osprey_api import accounts, brokerlinks, scheduler
 from osprey_api.models import CoinbaseBook, Fill, RealSwap, SnapTradeOrder, User
@@ -217,7 +217,9 @@ def test_turning_it_on_needs_the_words_and_a_connection_that_trades(w: World, sn
     link["type"] = "read"
     assert error(w.c.post("/api/real-money/crypto", json=ON)) == (409, "coinbase_not_ready")
     link["type"] = "trade"
+    assert ok(w.own.get("/api/me"))["realMoney"]["started"] is False
     w.on()
+    assert ok(w.own.get("/api/me"))["realMoney"]["started"] is True  # the app opens on real money
     s = w.status()
     assert (s["venue"], s["on"], s["ready"], s["matchesBooks"]) == ("coinbase", True, True, True)
     assert w.free()["cash"] == 500.0 and snap.sent == []
@@ -371,6 +373,7 @@ def test_one_never_found_pauses_automatic_trading_and_is_not_sent_again(w: World
     w.tick(minutes=2)
     assert w.last() == ("failed", "order_lost") and len(snap.sent) == 1
     assert "Look at an order in Coinbase" in w.inbox()
+    assert ok(w.own.get("/api/real-money"))["realBook"]["unread"] >= 1  # the app's dot while Stocks shows
     with w.env.session() as s:
         assert s.get_one(User, BOOK_KEY).paused
     w.tick(minutes=6)
@@ -417,7 +420,8 @@ def test_money_moved_outside_is_booked_and_a_shortfall_pauses(w: World, snap: Co
     with w.env.session() as s:  # money a strategy has, which left the account
         acc = accounts.current_account(s, BOOK_KEY, w.env.clock.now())
         accounts.free_pool(s, acc.id).cash_cents = 0
-        s.add(accounts.Pool(account_id=acc.id, key="sub-1", kind="sleeve", cash_cents=35_000, created_at=w.env.clock.now()))
+        s.add(accounts.Pool(account_id=acc.id, key="sub-1", kind="sleeve", cash_cents=35_000,
+                            created_at=w.env.clock.now()))
         s.commit()
     snap.usdc = Decimal(100)
     w.tick(minutes=6)
@@ -474,6 +478,7 @@ def test_a_strategy_in_auto(w: World, env: Env, snap: Coinbase) -> None:
 
 
 def test_your_own_mix_takes_coins_base_does_not(w: World, env: Env, snap: Coinbase) -> None:
+    add_bars(env, {"BTC": 50000, "SOL": 70})
     w.on()
     ok(w.c.post("/api/permission/grant", json={}))
     ok(w.c.post("/api/subscriptions", json={"strategy": "own-mix", "allocationUsd": 100, "mode": "auto",

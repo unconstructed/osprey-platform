@@ -26,6 +26,12 @@ describe('one Account page for both sides', () => {
     expect(t.detail).toMatch(/Crypto: paused by your daily loss limit.* Stocks: paused by you/);
   });
 
+  test('crypto in Coinbase is one more, named when it pauses', () => {
+    const t = tradingText([{ name: 'Crypto', pause: ON }, { name: 'Coinbase', pause: { ...BY_YOU, reason: 'order_lost' } }, { name: 'Stocks', pause: ON }], NOW);
+    expect([t.title, t.paused]).toEqual(['Coinbase paused, the rest is on', 'some']);
+    expect(t.detail).toContain("Coinbase: paused: an order in Coinbase can't be found");
+  });
+
   test('one side only keeps its own words', () => {
     expect(tradingText([{ name: 'Stocks', pause: BY_YOU }], NOW).title).toMatch(/^Paused by you since/);
     expect(tradingText([{ name: 'Stocks', pause: BY_YOU }], NOW).paused).toBe('all');

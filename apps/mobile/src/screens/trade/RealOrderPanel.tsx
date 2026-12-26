@@ -4,17 +4,17 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidate, useRealCrypto } from '../../api/hooks';
+import { invalidate, useCryptoAt, useRealCrypto } from '../../api/hooks';
 import { Sheet, SheetActions } from '../../components/Sheet';
 import { AmountField, Button, ErrorBox, RealMoneyNote, Segmented, Skeleton } from '../../components/ui';
 import { checkAmount, formatPrice, formatQty, formatUsd } from '../../lib/format';
-import { capDollars, cryptoTradeProblem, onTheWayText, priceGuard, reviewKey, sellLegsText, type UnclearReview } from '../../lib/realMoney';
+import { capDollars, coinbaseFee, cryptoTradeProblem, onTheWayText, priceGuard, reviewKey, sellLegsText, type UnclearReview } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
-import { SwapStatus, SwapTerms } from './RealSwaps';
+import { SwapStatus, TradeTerms } from './RealSwaps';
 import { MIN_ORDER_USD, orderProblem } from './tradeMath';
 
-// A hand swap on Base: Buy or Sell, then Review, then Confirm. Each Review
+// A hand swap on Base, or a trade in your own Coinbase: Buy or Sell, then Review, then Confirm. Each Review
 // gets a new idempotency key; Confirm sends it with the trade, so trying again after a lost answer can never make a
 // second swap. A Review of the same trade after a Confirm with no clear answer keeps that key (even after Not now),
 // and the coin's swaps on their way show under the form. Osprey's key signs (no Privy window); the swap shows where it
@@ -44,6 +44,7 @@ export type RealOrderInput = {
 
 export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd }: RealOrderInput): { form: ReactNode; action: ReactNode } {
   const crypto = useRealCrypto().data?.crypto ?? null;
+  const at = useCryptoAt();
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('25');
   const [all, setAll] = useState(false);
@@ -101,7 +102,7 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
       if (err.status === 0 || err.status >= 500) {
         // No clear answer: the swap may be queued. Confirming again sends the same key, so it can't go twice.
         setUnclear({ ...review, coin });
-        setError(`${err.message} Confirm again: the same swap can't be sent twice.`);
+        setError(`${err.message} Confirm again: the same trade can't be sent twice.`);
       } else {
         setUnclear(null);
         setError(err.message);
@@ -199,21 +200,21 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
       >
         {r ? (
           <View>
-            <RealMoneyNote body="This uses real money from your own wallet, and can't be undone." />
+            <RealMoneyNote body={`This uses real money from ${at.from}, and can't be undone.`} />
             {onTheWay ? <Text style={[text.fine, styles.gap4]}>{onTheWay}</Text> : null}
             <View style={styles.gap16}>
               <Readout
                 lines={[
                   { label: r.side === 'buy' ? 'You pay' : r.all ? 'You sell' : 'You sell about', value: r.all ? `${formatQty(heldQty)} ${coin}` : formatUsd(r.usd), strong: true },
                   { label: `${coin} on Coinbase`, value: price ? formatPrice(price) : '—' },
-                  ...(price && r.side === 'buy' ? [{ label: 'You get about', value: `${formatQty(r.usd / price)} ${coin}` }] : []),
-                  { label: 'Fees', value: 'Inside the price' },
+                  ...(price && r.side === 'buy' ? [{ label: 'You get about', value: `${formatQty((r.usd - (at.coinbase ? coinbaseFee(r.usd) : 0)) / price)} ${coin}` }] : []),
+                  { label: 'Fees', value: at.coinbase ? `About ${formatUsd(coinbaseFee(r.usd))}` : 'Inside the price' },
                 ]}
               />
             </View>
             {legs && r.side === 'sell' ? <Text style={[text.fine, styles.gap8]}>{legs}</Text> : null}
             <Text style={[text.fine, styles.gap8]}>{priceGuard(crypto)}</Text>
-            <SwapTerms style={styles.gap4} />
+            <TradeTerms style={styles.gap4} />
             {crypto.dryRun ? <Text style={[text.fine, styles.gap4]}>Practice run: Osprey only checks the price, and nothing is bought or sold.</Text> : null}
             {error ? (
               <View style={styles.gap16}>

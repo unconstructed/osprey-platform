@@ -233,6 +233,35 @@ person's real-money stock account instead of Alpaca (`stock_homes`). Every stock
 orders, never sent again. Picking, leaving or losing the account turns real money for stocks off; nothing falls back to
 Alpaca. Customers can trade only at brokers in `brokerlinks.TRIED` (none yet); the owner at any.
 
+**Trading crypto in a connected Coinbase** (built; the owner only, `coinbase/gate.py` CUSTOMERS; not yet tried with a
+real order): a book of its own, the user `coinbase:<did>`, reached with the header X-Osprey-Book: coinbase. It is a real
+book like the one of the wallet on Base (`accounts.is_real`), with its own switch (typed REAL MONEY), strategies, rules,
+recurring buys, limits, permission and pause, and the two never share money. `venue.py` answers what the trade checks ask
+of either. The `REAL_MONEY_CRYPTO_*` caps and dry run hold here too, counted for this book alone; coins already in the
+Coinbase count toward the most in coins.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant R as Trade router
+  participant DB as Postgres
+  participant W as Coinbase worker (every 5 seconds)
+  participant ST as SnapTrade
+  R->>DB: real_swaps: the order, queued (one at a time per person)
+  W->>ST: cash, coins and a quote
+  W->>W: every check again, the price gap, the size (dollars or USDC, whichever is more)
+  W->>DB: snaptrade_orders and the step, before anything is sent
+  W->>ST: POST /accounts/{id}/trading/crypto: market, fill at once or cancel
+  W->>ST: the order, until it is over
+  W->>DB: what was filled, with the fee from SnapTrade's preview (else 0.9%): fills, pools, Activity
+  W->>ST: every 5 minutes: cash and coins
+  W->>DB: coinbase_books: ok, drift or short; fees put right, money moved outside booked
+```
+
+A lost answer is looked for in the account's orders and never sent again; one not found in 3 minutes ends the trade,
+pauses that book's automatic trading and tells the person to look in Coinbase. A Coinbase that holds less than the books
+pauses it too. Disconnecting turns it off; nothing is sold.
+
 Disconnect removes the connection at SnapTrade; nothing is sold. Not offered in the paper account.
 
 #### The risk quiz, your stock level and God mode (built)
@@ -779,11 +808,13 @@ Everyone else has only the Stocks side with real money.
   money, your wallet on Base; Stocks shows them on their Alpaca account. A reload starts on Crypto once they have
   turned crypto on (`me.realMoney.cryptoStarted`), on Stocks if only that has real money, else on paper.
 - **Home's Get started** leads there: turn on crypto, add money, set a loss limit, choose what runs on it.
-- **The book header in one place:** `apps/mobile/src/api/client.ts` adds X-Osprey-Book: real to the routes in
+- **The book header in one place:** `apps/mobile/src/api/client.ts` adds X-Osprey-Book: real (or coinbase) to the routes in
   `main.REAL_ROUTES` only, never to stocks (the owner's real-money stocks are on the Privy user), and refuses any
   other route on the real book before it is sent (the pretend bank, dev tools). A request keeps the book it started
   in. The cache (`api/hooks.ts`) keeps each book's answers apart and forgets them all on a switch, so one side's number
   never shows on the other.
+- **Base or Coinbase:** the Crypto side shows one crypto book at a time, the wallet on Base or their own Coinbase
+  (header `coinbase`). Switch in the red bar, or open either in Account; the device remembers the last one.
 - **Trade:** the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 checked Base coins of `packages/shared/real-coins.json`
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET

@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { invalidate, useAccount, useRealCrypto } from '../../api/hooks';
+import { invalidate, useAccount, useBook, useRealCrypto } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
@@ -20,6 +20,7 @@ import { color, font, text } from '../../theme';
 import type { Wallet } from '../../wallet/types';
 import { useWallet } from '../../wallet/WalletProvider';
 import { Chip } from '../trade/parts';
+import { CoinbaseCryptoScreen } from './CoinbaseCryptoScreen';
 import { RealCryptoSection } from './RealCryptoSection';
 import { Link } from './WalletScreen';
 
@@ -46,7 +47,12 @@ export function walletRows(
     }));
 }
 
-export function RealWalletScreen() {
+/** Account > Crypto, for the crypto book shown: the wallet on Base, or their own Coinbase. */
+export function CryptoScreen() {
+  return useBook() === 'coinbase' ? <CoinbaseCryptoScreen /> : <RealWalletScreen />;
+}
+
+function RealWalletScreen() {
   const q = useRealCrypto();
   const wallet = useWallet();
   const mine = wallet.status === 'in' ? wallet : null;

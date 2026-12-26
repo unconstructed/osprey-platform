@@ -16,7 +16,14 @@ router = APIRouter()
 
 
 def _status(db: Db, user: CurrentUser) -> dict[str, Any]:
-    return coinbase.status_json(db, user) if accounts.is_coinbase(user.key) else gate.status_json(db, user)
+    if accounts.is_coinbase(user.key):
+        return coinbase.status_json(db, user)
+    out = gate.status_json(db, user)
+    if "realBook" in out:  # the app's dot on Crypto: what waits in either crypto book
+        unread, asked = coinbase.waiting(db, user.key.removeprefix("privy:"))
+        out["realBook"]["unread"] += unread
+        out["realBook"]["approvals"] += asked
+    return out
 
 
 @router.get("/real-money")

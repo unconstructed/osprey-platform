@@ -17,7 +17,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, brokerlinks, ledger, realmoney
@@ -25,7 +25,7 @@ from ..broker import BrokerError
 from ..clock import get_clock
 from ..config import get_settings
 from ..errors import ApiError, bad_request, not_found
-from ..models import CoinbaseBook, RealSwap, User, iso
+from ..models import Approval, CoinbaseBook, InboxMessage, RealSwap, User, iso
 from ..money import usd
 from ..prices import get_prices
 from ..realcrypto import book, swaps
@@ -61,6 +61,23 @@ def is_open(user_key: str) -> bool:
 def offered(session: Session, did: str) -> bool:
     """For /me: they may use it and have connected Coinbase, so the app shows it."""
     return may_use(did) and bool(brokerlinks.links_at(session, "privy:" + did, BROKER))
+
+
+def started(session: Session, did: str) -> bool:
+    """For /me: they have turned it on at least once."""
+    return may_use(did) and row_of(session, key_of(did)) is not None
+
+
+def waiting(session: Session, did: str) -> tuple[int, int]:
+    """(unread messages, trades to approve) on their Coinbase book, for the app while it shows another."""
+    key = key_of(did)
+    if not started(session, did):
+        return 0, 0
+    unread = session.scalar(select(func.count()).select_from(InboxMessage).where(
+        InboxMessage.user_key == key, InboxMessage.read.is_(False))) or 0
+    asked = session.scalar(select(func.count()).select_from(Approval).where(
+        Approval.user_key == key, Approval.status == "pending")) or 0
+    return unread, asked
 
 
 def tradable() -> tuple[str, ...]:

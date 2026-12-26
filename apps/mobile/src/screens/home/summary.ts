@@ -33,6 +33,8 @@ const PAUSE_REASON: Record<NonNullable<PauseState['reason']>, string> = {
   daily_loss_limit: 'Paused by your daily loss limit.',
   weekly_loss_limit: 'Paused by your weekly loss limit.',
   monthly_loss_limit: 'Paused by your monthly loss limit.',
+  wallet_short: "Paused: there is less money there than in Osprey's books.",
+  order_lost: "Paused: an order in Coinbase can't be found. Look in Coinbase first.",
 };
 
 export function pauseText(pause: PauseState): string {
@@ -112,7 +114,8 @@ export type StartStep = { key: 'account' | 'crypto' | 'money' | 'limit' | 'choos
  * limit, daily, weekly or monthly (a safety net, owner 2026-12-05) and choosing what runs on the money. It rewards
  * setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null, lossLimits: LossLimits | null, paper: boolean, cryptoOn = false): StartStep[] {
+export function startSteps(valueUsd: number | null, lossLimits: LossLimits | null, paper: boolean, cryptoOn = false, coinbase = false): StartStep[] {
+  const where = coinbase ? 'in your own Coinbase' : 'from your own wallet';
   const limits = lossLimits ? lossLimitsSummary(lossLimits) : 'Off';
   const funded = (valueUsd ?? 0) > 0;
   const first: StartStep[] = paper
@@ -125,8 +128,8 @@ export function startSteps(valueUsd: number | null, lossLimits: LossLimits | nul
         },
       ]
     : [
-        { key: 'crypto', title: 'Turn on crypto', detail: cryptoOn ? 'Osprey can trade for you, from your own wallet.' : 'Lets Osprey trade for you, from your own wallet.', done: cryptoOn },
-        { key: 'money', title: 'Add money', detail: funded ? `${formatUsd(valueUsd ?? 0)} in your own wallet` : 'From your bank or card, or another wallet.', done: funded },
+        { key: 'crypto', title: 'Turn on crypto', detail: `${cryptoOn ? 'Osprey can' : 'Lets Osprey'} trade for you, ${where}.`, done: cryptoOn },
+        { key: 'money', title: 'Add money', detail: funded ? `${formatUsd(valueUsd ?? 0)} in your own ${coinbase ? 'Coinbase' : 'wallet'}` : coinbase ? 'In the Coinbase app.' : 'From your bank or card, or another wallet.', done: funded },
       ];
   return [
     ...first,

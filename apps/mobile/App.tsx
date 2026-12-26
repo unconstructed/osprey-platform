@@ -95,11 +95,11 @@ function BootSkeleton() {
 }
 
 function Navigation() {
-  const { side, paper } = useSession();
-  // Crypto and Stocks, live and paper, each start from their tabs' first screens (or on the page
+  const { side, cryptoBook, paper } = useSession();
+  // Crypto (on Base, or in Coinbase) and Stocks, live and paper, each start from their tabs' first screens (or on the page
   // asked for with landOn): switching never keeps the other's open.
   return (
-    <NavProvider key={`${paper ? 'paper' : 'live'}:${side}`} roots={ROOTS}>
+    <NavProvider key={`${paper ? 'paper' : 'live'}:${side === 'crypto' ? cryptoBook : side}`} roots={ROOTS}>
       <Shell />
     </NavProvider>
   );

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun, type ApiKey } from '../../api/hooks';
+import { type ApiKey, useApi, useCryptoAt, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { PermissionWarning } from '../../components/PermissionWarning';
 import { MoneyNote } from '../../components/Money';
@@ -25,7 +25,7 @@ export function RecurringScreen() {
   const q = useApi('recurring', api.getRecurring);
   const permission = useApi('permission', api.getPermission);
   const { me, paper } = useSession();
-  const copy = recurringCopy(paper);
+  const copy = recurringCopy(paper, useCryptoAt().coinbase);
   const nav = useNav();
   const { run, busy } = useRun();
   const [deleting, setDeleting] = useState<RecurringBuy | null>(null);

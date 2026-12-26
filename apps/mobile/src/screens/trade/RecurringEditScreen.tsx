@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRun } from '../../api/hooks';
+import { useApi, useCryptoAt, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { MoneyNote } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -74,7 +74,7 @@ function FormSkeleton() {
 
 function RecurringForm({ title, existing }: { title: string; existing?: RecurringBuy }) {
   const { me, paper } = useSession();
-  const copy = recurringCopy(paper);
+  const copy = recurringCopy(paper, useCryptoAt().coinbase);
   const nav = useNav();
   const { run, busy } = useRun();
   const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));

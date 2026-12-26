@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
     ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
-    ('Alpaca and SnapTrade', "your own stocks account; free prices. Other brokers: stocks, owner first",
+    ('Alpaca and SnapTrade', "your own stocks account; free prices. Other brokers: stocks, and crypto at Coinbase",
      BUILT, 'box'),
     ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
@@ -348,7 +348,7 @@ GROUPS = [
           BUILT, store=True),
     ]),
     G('pg_real', 'postgres', 'Real money', "the owner's crypto", (8.35, 22.75, 3.3, 5.3), 1, [
-        I('db_real_wallets', 'real_wallets', 'the wallet, the switch, the last check and reconcile', BUILT,
+        I('db_real_wallets', 'real_wallets', 'the wallet, the switch, the last check; coinbase_books: the same for a Coinbase', BUILT,
           store=True),
         I('db_real_swaps', 'real_swaps', "each real swap, queued to booked, in the wallet's order", BUILT,
           store=True),
@@ -406,7 +406,7 @@ GROUPS = [
             'list', BUILT),
           I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
             'sign-in); with the switch on, capped', BUILT),
-          I('snaptrade', 'SnapTrade', "a customer's other broker: holdings and stock orders (owner first)", BUILT),
+          I('snaptrade', 'SnapTrade', "a customer's other broker: holdings, stock orders, crypto at Coinbase (owner first)", BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),

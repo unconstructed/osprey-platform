@@ -19,6 +19,9 @@ How to set up, run, stop and recover real-money crypto. Today the owner only: no
 - **Where:** the dev box, on the web. The owner's own crypto works only through the port forward
   (`http://localhost:8000`): the API refuses it (403 `real_money_local_only`) from the public address, unless the owner
   is on the invite list too. Invited customers' works from the public address. The phone app has no real money.
+- **Not here:** crypto in a person's own connected Coinbase is a separate book with no wallet, key or policy. It uses the
+  same `REAL_MONEY_CRYPTO_*` caps, counted on their own, and the same dry run. See
+  [architecture.md](architecture.md#connecting-your-own-broker-through-snaptrade-built-the-owner-only-until-snaptrade_forall).
 - **Setup:** [deploy/devbox/README.md](../deploy/devbox/README.md#real-money-for-crypto-owner-only). **How it works:**
   [architecture.md](architecture.md). **Outside services:** [third-party-services.md](third-party-services.md).
 
