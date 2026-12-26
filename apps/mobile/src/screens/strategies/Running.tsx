@@ -65,12 +65,14 @@ function useCryptoPart(book: Book, on: boolean, place: string): Part {
   const openOnSide = useOpenOnSide();
   const { run } = useRun();
   const key = <K extends ApiKey>(k: K) => (on ? k : null);
-  const me = useApi(key('me'), api.getMe, { book });
-  const subs = useApi(key('subscriptions'), api.getSubscriptions, { book });
+  // Polled: a loss limit can pause things in an account the app doesn't show, and only the shown one's inbox is watched.
+  const live = { book, pollMs: POLL.me };
+  const me = useApi(key('me'), api.getMe, live);
+  const subs = useApi(key('subscriptions'), api.getSubscriptions, live);
   const strategies = useApi(key('strategies'), api.getStrategies, { book });
   const permission = useApi(key('permission'), api.getPermission, { book });
-  const rules = useApi(key('rules'), api.getRules, { book });
-  const recurring = useApi(key('recurring'), api.getRecurring, { book });
+  const rules = useApi(key('rules'), api.getRules, live);
+  const recurring = useApi(key('recurring'), api.getRecurring, live);
   const paused = me.data?.pause.paused ?? false;
   const open = (route: Route) => () => void openOnSide(route, 'crypto', book === 'coinbase' ? 'coinbase' : 'real');
 
@@ -128,10 +130,10 @@ function useStockPart(book: Book, place: (broker: string | undefined) => string)
   const account = useApi('stocks', api.getStockAccount, { book, pollMs: POLL.account });
   const on = account.data !== undefined;
   const key = <K extends ApiKey>(k: K) => (on ? k : null);
-  const me = useApi('me', api.getMe, { book });
+  const me = useApi('me', api.getMe, { book, pollMs: POLL.me });
   const mixes = useApi(key('stockSubscriptions'), api.getStockSubscriptions, { book, pollMs: POLL.account });
   const rules = useApi(key('stockRules'), api.getStockRules, { book, pollMs: POLL.account });
-  const recurring = useApi(key('stockRecurring'), api.getStockRecurring, { book });
+  const recurring = useApi(key('stockRecurring'), api.getStockRecurring, { book, pollMs: POLL.account });
   const rebalances = useApi(key('stockRebalances'), () => api.getStockRebalances(), { book, pollMs: POLL.stockRebalances });
   const allPaused = me.data?.pause.paused ?? false;
   const placing = new Set(rebalances.data?.filter((r) => r.status === 'placing').map((r) => r.subscriptionId));
