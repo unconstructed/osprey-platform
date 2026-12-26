@@ -57,10 +57,14 @@ type SheetBody = {
   help?: string;
   /** The sheet's height, for one with a long list. */
   tall?: boolean;
+  /** Stays in place above the sheet's body as that scrolls. */
+  top?: ReactNode;
+  /** Done waits, and says this instead. */
+  blocked?: string;
   children: ReactNode;
 };
 
-function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBody, 'title' | 'id'> & { open: boolean; onClose: () => void; title: string }) {
+function EditSheet({ open, onClose, title, help, tall, top, blocked, children }: Omit<SheetBody, 'title' | 'id'> & { open: boolean; onClose: () => void; title: string }) {
   return (
     <Sheet
       visible={open}
@@ -68,7 +72,8 @@ function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBod
       kind={tall ? 'panel' : 'confirm'}
       title={title}
       snap={tall ? [0.94] : undefined}
-      footer={<Button label="Done" variant="secondary" onPress={onClose} />}
+      top={top}
+      footer={<Button label={blocked ?? 'Done'} variant="secondary" onPress={onClose} disabled={!!blocked} />}
     >
       {help ? <Text style={[text.body, styles.help]}>{help}</Text> : null}
       {children}
@@ -76,8 +81,8 @@ function EditSheet({ open, onClose, title, help, tall, children }: Omit<SheetBod
   );
 }
 
-/** One box: its label over its value. `bad`: what's in it can't be used yet. `wide`: two boxes' room. */
-export function SheetTile({ id, label, value, bad = false, wide = false, ...body }: SheetBody & { label: string; value: string; bad?: boolean; wide?: boolean }) {
+/** One box: its label over its value. `bad`: what's in it can't be used yet. `wide`: two boxes' room. `full`: a row of its own, with a chevron. */
+export function SheetTile({ id, label, value, bad = false, wide = false, full = false, ...body }: SheetBody & { label: string; value: string; bad?: boolean; wide?: boolean; full?: boolean }) {
   const [open, setOpen] = useOpened(id);
   return (
     <>
@@ -85,14 +90,19 @@ export function SheetTile({ id, label, value, bad = false, wide = false, ...body
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value}${bad ? ', needs a change' : ''}. Change`}
-        style={[styles.tile, wide && styles.wide, bad && styles.bad]}
+        style={[styles.tile, wide && styles.wide, full && styles.full, bad && styles.bad]}
       >
         <Text style={[text.small, styles.label]} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={[text.heading, bad && styles.badText]} numberOfLines={1}>
+        <Text style={[text.heading, bad && styles.badText]} numberOfLines={full ? 2 : 1}>
           {value}
         </Text>
+        {full ? (
+          <View style={styles.chevron} pointerEvents="none">
+            <Icon name="chevron" color={color.ink2} size={20} />
+          </View>
+        ) : null}
       </Tap>
       <EditSheet {...body} title={body.title ?? label} open={open} onClose={() => setOpen(false)} />
     </>
@@ -216,6 +226,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wide: { flexBasis: '60%' },
+  full: { flexBasis: '100%', paddingRight: 40 },
+  chevron: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
   label: { letterSpacing: 0.2 },
   bad: { borderColor: color.loss },
   badText: { color: color.loss },

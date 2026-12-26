@@ -291,8 +291,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   any coins we trade and cash, in the shares they pick (owner, 2026-12-05: "all of the custom strategies should allow
   this"): a whole-percent share per coin (`btcPct`, `ethPct`, ... 0-100; 0 leaves the coin out; at least one coin,
   at most 100% in all, the rest is cash; the builder starts on 25% BTC and 15% ETH), and a drift band of 5-100% of a
-  coin's share (typed, any whole number, with quick picks like every strategy's settings). The app picks the coins as
-  chips, then a share for each. It trades back to the mix at the start, when the mix changes (a coin taken out is
+  coin's share (typed, any whole number, with quick picks like every strategy's settings). The app has one
+  Coins box, which opens a list of every coin with its share beside it (stepped by 5 or typed), a bar with what stays
+  in cash, and a Done that waits while the shares add up to more than 100%. It trades back to the mix at the start, when the mix changes (a coin taken out is
   sold), and when a coin leaves its band. Mixes saved before any coins (a crypto share split between BTC and ETH) are
   turned into shares once when the API starts (BTC's part rounded to a whole percent; the same coins keep their
   saved state, so the rounding alone trades nothing). A plan's buys are sized after its sells, so a mix all in
