@@ -54,3 +54,8 @@ def test_engine_admin_and_dev_tokens(env: Env) -> None:
         with pytest.raises(ApiError) as e:
             check(_req(ENGINE_TOKEN))
         assert e.value.status == 403
+
+
+def test_login_works_right_after_the_machine_starts(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("osprey_api.auth.time.monotonic", lambda: 5.0)
+    assert env.privy_client().get("/api/me").status_code == 200

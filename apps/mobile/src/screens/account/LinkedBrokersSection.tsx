@@ -71,7 +71,7 @@ export function LinkedBrokersSection({ n }: { n: string }) {
           {!l.working
             ? null
             : l.accounts.map((a, i) => [
-                <Row key={a.id} first={i === 0} label={l.name} detail={accountDetail(a)} value={a.loaded ? moneyText(a.total) : undefined} />,
+                <Row key={a.id} first={i === 0} label={l.name} detail={accountDetail(a)} value={a.loaded && a.total !== null ? moneyText(a.total) : undefined} />,
                 a.loaded ? <Row key={`${a.id}-cash`} label="Cash" value={moneyText(a.cash)} /> : null,
                 ...a.holdings.slice(0, SHOWN).map((h, k) => <Row key={`${a.id}-${k}`} label={h.symbol} detail={holdingDetail(h)} value={holdingValue(h)} />),
                 a.holdings.length > SHOWN ? <Row key={`${a.id}-more`} label={`${a.holdings.length - SHOWN} more`} /> : null,

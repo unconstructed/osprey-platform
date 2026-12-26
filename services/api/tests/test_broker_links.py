@@ -36,6 +36,8 @@ class FakeSnap:
         self.calls: list[tuple[str, str]] = []
         self.logins: list[dict[str, Any]] = []
         self.down = self.money_down = self.slow_delete = False
+        self.net: dict[str, Any] | None = {"amount": "114.72", "currency": "USD"}
+        self.extra: list[dict[str, Any]] = []
         self.brokerages = [
             _broker("COINBASE", "Coinbase"), _broker("WEBULL-US", "Webull US"), _broker("ETRADE", "E*TRADE"),
             _broker("WEBULL-CA", "Webull Canada"), _broker("ROBINHOOD", "Robinhood", allows_trading=False),
@@ -85,7 +87,7 @@ class FakeSnap:
         if self.money_down:
             return httpx.Response(425, json={"detail": "still loading"})
         if path.endswith("/balances/v2"):
-            return httpx.Response(200, json={"cash": [{"currency": "USD", "amount": "12.50"}], "net_value": None})
+            return httpx.Response(200, json={"cash": [{"currency": "USD", "amount": "12.50"}], "net_value": self.net})
         assert path.endswith("/positions/all")
         return httpx.Response(200, json={"results": [
             {"instrument": {"kind": "crypto", "raw_symbol": "USDC", "symbol": "USDC"}, "units": "30", "price": "1"},
@@ -95,7 +97,7 @@ class FakeSnap:
              "price": "50000"},
             {"instrument": {"kind": "stock", "raw_symbol": "ODD"}, "units": "1", "price": None},
             {"instrument": {"kind": "mutualfund", "raw_symbol": "SWEEP"}, "units": "12.5", "price": "1",
-             "cash_equivalent": True}]})
+             "cash_equivalent": True}, *self.extra]})
 
 
 @pytest.fixture
@@ -145,6 +147,21 @@ def test_connect_see_the_money_and_disconnect(env: Env, snap: FakeSnap) -> None:
     assert titles.count("Connected your Coinbase account") == 1
     with env.session() as db:
         assert db.scalars(select(LinkedBroker)).all() == []
+
+
+def test_only_dollars_are_added_up(env: Env, snap: FakeSnap) -> None:
+    owner = env.privy_client(OWNER)
+    owner.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
+    snap.link()
+    snap.net = None  # no figure from the broker, and ODD has no price: no total, rather than a wrong one
+    snap.extra = [
+        {"instrument": {"kind": "option", "raw_symbol": "OPT", "multiplier": "100"}, "units": "2", "price": "3"},
+        {"instrument": {"kind": "stock", "raw_symbol": "HK"}, "units": "1", "price": "100", "currency": "HKD"},
+        {"instrument": {"kind": "future", "raw_symbol": "ESM27"}, "units": "1", "price": "7000"}]
+    [a] = owner.get("/api/brokers/linked").json()["links"][0]["accounts"]
+    assert a["total"] is None and a["cash"] == 42.5
+    values = {h["symbol"]: h["value"] for h in a["holdings"]}
+    assert (values["OPT"], values["HK"], values["ESM27"]) == (600.0, None, None)
 
 
 def test_off_for_customers_until_it_is_opened(env: Env, snap: FakeSnap) -> None:

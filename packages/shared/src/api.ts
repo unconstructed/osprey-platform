@@ -391,8 +391,9 @@ export type BrokerLink = {
   canTrade: boolean;
   accounts: LinkedAccount[];
 };
-/** `loaded` false: its money isn't in yet (cash and total are 0). USDC counts as cash. */
-export type LinkedAccount = { id: string; name: string; number: string | null; loaded: boolean; cash: Usd; total: Usd; holdings: LinkedHolding[] };
+/** `loaded` false: its money isn't in yet (cash and total are 0). USDC counts as cash (dollars only).
+ * `total` null: some of it has no price in dollars. */
+export type LinkedAccount = { id: string; name: string; number: string | null; loaded: boolean; cash: Usd; total: Usd | null; holdings: LinkedHolding[] };
 export type LinkedHolding = { symbol: string; name: string; units: number; value: Usd | null };
 /** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };

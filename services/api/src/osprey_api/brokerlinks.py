@@ -35,6 +35,8 @@ log = logging.getLogger(__name__)
 NAMES = {"coinbase": "Coinbase", "kraken": "Kraken", "webull": "Webull", "webullus": "Webull", "webullusa": "Webull",
          "public": "Public", "publiccom": "Public", "etrade": "E*TRADE", "tastytrade": "tastytrade",
          "moomoo": "Moomoo"}
+# What is worth its units times its price.
+PRICED = {"stock", "adr", "cef", "etf", "mutualfund", "preferred_stock", "crypto", "tokenized_asset"}
 LIST_FOR = timedelta(hours=1)  # SnapTrade's list of brokers is asked again after this
 MONEY_FOR = timedelta(seconds=60)  # and an account's cash and holdings after this
 LOADING_FOR = timedelta(seconds=10)  # sooner while one hasn't loaded: a new connection takes a moment
@@ -109,9 +111,26 @@ def _money(value: Any) -> Decimal:
     return d if d.is_finite() else Decimal(0)
 
 
+def _value(p: dict[str, Any]) -> float | None:
+    """A holding's worth in dollars, or None when it can't be told: no price, another currency, or a future, a stock
+    award and the like (units times price isn't what those are worth)."""
+    what = p.get("instrument") or {}
+    if p.get("price") is None or (p.get("currency") or "USD") not in ("USD", "USDC"):
+        return None
+    if what.get("kind") == "option":  # priced a share; a contract is usually 100
+        each = _money(what.get("multiplier"))
+        if not each:
+            return None
+    elif what.get("kind") in PRICED:
+        each = Decimal(1)
+    else:
+        return None
+    return float(round(_money(p.get("units")) * _money(p["price"]) * each, 2))
+
+
 def _account(snap: SnapTrade, user: SnapUser, a: dict[str, Any]) -> dict[str, Any]:
-    """One account: USDC counts as cash; its worth is the broker's own figure, else cash plus holdings. `loaded` is
-    false while SnapTrade can't give the money yet."""
+    """One account: USDC counts as cash; its worth is the broker's own figure, else cash plus holdings, or None
+    when some of it can't be told in dollars. `loaded` is false while SnapTrade can't give the money yet."""
     out: dict[str, Any] = {"id": a["id"], "name": a.get("display_name") or a.get("raw_type") or "Account",
                            "number": a.get("masked_account_number"), "loaded": False, "cash": 0.0, "total": 0.0,
                            "holdings": []}
@@ -128,15 +147,18 @@ def _account(snap: SnapTrade, user: SnapUser, a: dict[str, Any]) -> dict[str, An
         if symbol.split("-")[0] == "USDC":
             usdc = max(usdc, units)  # some brokers list it both ways
         elif units and not p.get("cash_equivalent"):  # a cash fund is in the cash already
-            price = p.get("price")
             held.append({"symbol": symbol, "name": what.get("description") or symbol, "units": float(units),
-                         "value": None if price is None else float(round(units * _money(price), 2))})
+                         "value": _value(p)})
     held.sort(key=lambda h: -(h["value"] or 0))
     dollars = cash.get("USD", Decimal(0)) + usdc
     net = balance.get("net_value") or {}
-    total = (_money(net["amount"]) if net.get("currency") == "USD" and net.get("amount") is not None
-             else dollars + sum((_money(h["value"]) for h in held), Decimal(0)))
-    return out | {"loaded": True, "cash": float(round(dollars, 2)), "total": float(round(total, 2)), "holdings": held}
+    total: Decimal | None = None
+    if net.get("currency") == "USD" and net.get("amount") is not None:
+        total = _money(net["amount"])
+    elif all(h["value"] is not None for h in held) and not any(v for c, v in cash.items() if c not in ("USD", "USDC")):
+        total = dollars + sum((_money(h["value"]) for h in held), Decimal(0))
+    return out | {"loaded": True, "cash": float(round(dollars, 2)),
+                  "total": None if total is None else float(round(total, 2)), "holdings": held}
 
 
 def _accounts(snap: SnapTrade, user: SnapUser, user_key: str, ids: frozenset[str],
