@@ -165,10 +165,13 @@ def _finish_live(session: Session, user_key: str, token: str, now: datetime) -> 
     """Keeps an invited customer's live connection. The token must read a live account (a paper token can't), so a
     paper account is never stored as the real-money one. Real money stays off (or is turned off, if another live
     account was connected: its mixes, rules and recurring buys stop, nothing is sold) until they turn it on."""
+    from .brokerlinks import stock_home
+
     oauth = _require()
     oauth.live_broker(token).account()
     with accounts.account_lock(stocks.lock_key(stocks.cache_key(realmoney.OWNER, user_key))):
-        realmoney.turn_off(session, user_key, now, "You connected another real-money account")
+        if not stock_home(session, user_key):  # else real money is at the broker they picked, not here
+            realmoney.turn_off(session, user_key, now, "You connected another real-money account")
         c = session.get(LiveBrokerConnection, user_key) or LiveBrokerConnection(user_key=user_key)
         c.token_enc, c.connected_at = box().encrypt(token.encode()).decode(), now
         session.add(c)
@@ -211,16 +214,21 @@ def disconnect_live(session: Session, user_key: str, now: datetime) -> None:
     """Deletes the live connection and turns real money off first: its mixes, rules and recurring buys stop, what
     waits for an OK is skipped, and its orders not final yet are no longer followed (stocks.untrack_real). Nothing is
     sold; orders already sent still go through at Alpaca."""
+    from .brokerlinks import stock_home
+
     c = session.get(LiveBrokerConnection, user_key)
     if c is None:
         return
     with accounts.account_lock(stocks.lock_key(stocks.cache_key(realmoney.OWNER, user_key))):
-        realmoney.turn_off(session, user_key, now, "You disconnected your real-money account")
+        elsewhere = stock_home(session, user_key)  # real money is at the broker they picked, not here
+        if not elsewhere:
+            realmoney.turn_off(session, user_key, now, "You disconnected your real-money account")
+            stocks.untrack_real(session, user_key, now)
         session.delete(c)
-        stocks.untrack_real(session, user_key, now)
         ledger.add_entry(session, user_key=user_key, kind="broker_disconnected", now=now,
                          title="Disconnected your real-money Alpaca account",
-                         detail="Osprey no longer has access to it, and real money is off. Orders already sent still "
+                         detail="Osprey no longer has access to it" + ("" if elsewhere else ", and real money is off")
+                                + ". Orders already sent still "
                                 "go through at Alpaca, and your shares stay there. To take the access away at Alpaca "
                                 "too, remove Osprey in Alpaca's dashboard.")
         session.commit()

@@ -113,7 +113,7 @@ export function useStockOrder({
         title={real ? `${what} with real money?` : `${what}?`}
         body={
           real
-            ? `${realOrderLine(usd ?? 0)} ${whenItFills(market)} A market order in dollars at Alpaca, in your real-money account.`
+            ? `${realOrderLine(usd ?? 0)} ${whenItFills(market)} A market order in dollars at ${account?.broker ?? "your broker"}, in your real-money account.`
             : `${whenItFills(market)} A market order in dollars at Alpaca, in ${account?.ownerName ?? 'your account'}.`
         }
         confirmLabel="Confirm"
@@ -208,7 +208,7 @@ export function useStockOrder({
           <Text style={[text.fine, styles.gap16]}>
             {order.status === 'filled' && order.filledQty !== null && order.filledPrice !== null
               ? `${order.filledQty} shares at ${formatUsd(order.filledPrice)}. It's in Activity.`
-              : "Sent to Alpaca. Activity shows it when it fills, and the inbox tells you if it waited for the open."}
+              : "Sent to your broker. Activity shows it when it fills, and the inbox tells you if it waited for the open."}
           </Text>
         </View>
       ) : null}

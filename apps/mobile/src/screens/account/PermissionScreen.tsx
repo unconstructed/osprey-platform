@@ -38,7 +38,7 @@ const CHANGES: ApiKey[] = ['permission', 'activity', 'inbox', 'subscriptions', '
 const BOUNDS = { min: LIMIT_MIN_USD, max: LIMIT_MAX_USD };
 const PAPER_PERMISSION = 'Trades run while you are away. Each one goes to Activity and your inbox.';
 const STOCKS_PERMISSION =
-  'Covers your stock mixes, rules and recurring buys. Orders only: Osprey never moves money out of your Alpaca account.';
+  'Covers your stock mixes, rules and recurring buys. Orders only: Osprey never moves money out of your stock account.';
 
 const TITLE = 'Auto-trading permission';
 
@@ -197,9 +197,9 @@ function Body({
             </>
           ) : (
             <>
-              <Bullet>Stock and fund orders for your mixes, rules and recurring buys, in your own Alpaca account.</Bullet>
+              <Bullet>Stock and fund orders for your mixes, rules and recurring buys, in your own stock account.</Bullet>
               <Bullet>Within your real-money caps in Account, and any caps you set below.</Bullet>
-              <Bullet>Orders only: Osprey never moves money out of your Alpaca account.</Bullet>
+              <Bullet>Orders only: Osprey never moves money out of your stock account.</Bullet>
             </>
           )}
           <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
@@ -256,7 +256,7 @@ function Body({
             ? `Paper money: Osprey may trade for you in your paper account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days.`
             : onCrypto
             ? `Real money: Osprey's key may swap ${listCoins(coins)} for you on Base, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within the server's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
-            : `Real money: Osprey may send stock orders for you in your Alpaca account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within your real-money caps, for 90 days. ${STOCKS_PERMISSION}`
+            : `Real money: Osprey may send stock orders for you in your stock account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within your real-money caps, for 90 days. ${STOCKS_PERMISSION}`
         }
         confirmLabel={active ? 'Grant again' : 'Allow auto-trading'}
         cancelLabel="Not now"
