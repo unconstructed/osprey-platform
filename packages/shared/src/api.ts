@@ -15,14 +15,14 @@ export type ApiError = { error: { code: string; message: string } };
 
 export type Me = {
   userKey: string;
-  /** 'real': the owner's real book for crypto (the X-Osprey-Book: real header). */
+  /** 'real': this person's real book for crypto (the X-Osprey-Book: real header). */
   kind: 'privy' | 'device' | 'real';
   email: string | null;
   accountId: string;
   limits: Limits;
   pause: PauseState;
   devTools: boolean;
-  /** allowed: this person may use real money for crypto (the owner only). started: they have connected a real-money
+  /** allowed: this person may use real money for crypto (the owner, and invited customers). started: they have connected a real-money
    * account or turned real money on, so the app opens on real money; until then it opens on their paper account. */
   realMoney: { allowed: boolean; started: boolean };
 };

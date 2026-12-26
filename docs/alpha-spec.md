@@ -634,9 +634,10 @@ shows the Privy wallet (web).
 
 ## 15. Real money (owner only)
 
-The owner (owner, 2026-12-16), and nobody else, may use real money; invited customers may use real money for stocks only.
-Allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port forward (never
-the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
+The owner (owner, 2026-12-16) may use real money. Invited customers may use real money for stocks
+(`REAL_MONEY_INVITED_DIDS`) and, once the owner sets `REAL_MONEY_CRYPTO_INVITED_DIDS` (unset today), for crypto. The
+owner's own is allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port
+forward (never the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
 `deploy/devbox/README.md`; the runbook: `docs/real-money-crypto.md`.
 
 - **Stocks:** the owner's own live Alpaca account behind a switch typed REAL MONEY (`realmoney.py`), capped by

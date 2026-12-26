@@ -1,12 +1,13 @@
 """Who is calling. Privy access token (ES256, Privy's JWKS) -> privy:<did>; else X-Device-Id (a UUID) ->
-device:<uuid>; else 401. With X-Osprey-Book: real, only the owner's verified Privy token, as the real book
-real:<did> (realcrypto/gate.py); anyone else 403. With X-Osprey-Book: paper, any verified Privy token, as that person's
-paper account paper:<did> (pretend.py). Plus token checks for internal (engine), admin and dev routes.
+device:<uuid>; else 401. With X-Osprey-Book: real, a verified Privy token of someone who may use real money for crypto
+(the owner, or an invited customer), as their real book real:<did> (realcrypto/gate.py); anyone else 403. With
+X-Osprey-Book: paper, any verified Privy token, as that person's paper account paper:<did> (pretend.py). Plus token
+checks for internal (engine), admin and dev routes.
 
-Real money is only for the box's port forward (http://localhost:8000; infra/PROD.md), never the public tunnel: a
-request that came through Cloudflare (its cf-* or cdn-loop headers) or for any host but the box itself is refused
-the real book, and, while the owner's real money for stocks is on, any change on the stock routes (403
-real_money_local_only)."""
+Invited customers' real money works from the public address. The owner's own is only for the box's port forward
+(http://localhost:8000; infra/PROD.md): a request that came through Cloudflare (its cf-* or cdn-loop headers) or for any
+host but the box itself is refused the owner's real book (unless the owner is on the invite list too), and, while the
+owner's real money for stocks is on, any change on the stock routes (403 real_money_local_only)."""
 
 import hmac
 import threading
@@ -118,13 +119,13 @@ def current_user(request: Request, session: Annotated[Session, Depends(get_db)])
     if book:
         if book != real_gate.REAL_BOOK:
             raise ApiError(400, "bad_book", "That book isn't known. Please reload the app.")
-        if from_outside(request):  # the tunnel, or another host: never real money
-            raise LOCAL_ONLY
         if not header.lower().startswith("bearer "):  # a device never reaches real money
             raise NOT_REAL
         sub = _verified_sub(header)
         if not real_gate.may_use(sub):
             raise NOT_REAL
+        if from_outside(request) and not real_gate.invited(sub):  # the tunnel, or another host: customers only
+            raise LOCAL_ONLY
         return get_or_create_user(session, real_gate.real_user_key(sub), "real", now)
     if header.lower().startswith("bearer "):
         return get_or_create_user(session, f"privy:{_verified_sub(header)}", "privy", now)

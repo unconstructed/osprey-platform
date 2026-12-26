@@ -1,24 +1,27 @@
-"""Real money for crypto, the owner only: the real book, the crypto switch, and whether it may be on.
+"""Real money for crypto: who may use it, each person's real book, the crypto switch, and whether it may be on.
 
-- The real book. A request with the header X-Osprey-Book: real and a verified Privy token of the owner
-  (realmoney.is_owner: REAL_MONEY_PRIVY_DID) is the user "real:<did>" (users.kind "real"; auth.current_user). It has
-  its own account, starting at $0 and never at pretend cash, and its own free pool, sleeves, limits, pause,
-  permission, approvals, Activity and inbox. Anyone else with the header gets 403; a route that isn't on the real
-  book refuses the header (main.REAL_ROUTES). It needs only the DID, not stocks' real money (the live Alpaca key).
-- The switch (real_wallets.crypto_on), kept on the server. The owner turns it on by typing REAL MONEY, and only when
-  the config is complete (config_reasons) and Osprey's online check of the wallet passes (set_checker: the RPC is on
-  chain 8453, the owner's wallet is found, the coins check out, Osprey's signer is on the wallet with exactly
+- Who (may_use): the owner (REAL_MONEY_PRIVY_DID) and the customers REAL_MONEY_CRYPTO_INVITED_DIDS lets in: the Privy
+  DIDs it names, or `all` for everyone who logs in. Empty: the owner alone. Each trades only from their own Privy
+  wallet, within the same caps.
+- The real book. A request with the header X-Osprey-Book: real and a verified Privy token of someone who may use it
+  is the user "real:<did>" (users.kind "real"; auth.current_user). It has its own account, starting at $0 and never at
+  pretend cash, and its own free pool, sleeves, limits, pause, permission, approvals, Activity and inbox. Anyone else
+  with the header gets 403; a route that isn't on the real book refuses the header (main.REAL_ROUTES). It needs only
+  the DID, not stocks' real money (a live Alpaca account).
+- The switch (real_wallets.crypto_on), kept on the server, one a person. They turn it on by typing REAL MONEY, and
+  only when the config is complete (config_reasons) and Osprey's online check of their wallet passes (set_checker: the
+  RPC is on chain 8453, their wallet is found, the coins check out, Osprey's signer is on the wallet with exactly
   PRIVY_POLICY_ID, and the policy is owned by PRIVY_POLICY_OWNER_ID). Without a check, it stays off (fail closed).
-  The owner turns it off with one tap; the admin can turn it off, never on. Off: swaps not sent yet are cancelled,
+  They turn it off with one tap; the admin can turn everyone's off, never on. Off: swaps not sent yet are cancelled,
   nothing new is sent and nothing is sold; a swap already sent is still followed and booked.
 - The first time it is turned on, the real book gets a 10% daily and 20% weekly loss limit unless one is set (they
-  pause automatic trades and sell nothing; the owner can change them).
-- At each start (main.create_app), a switch left on while the config is incomplete, or for another DID, or turned
-  on during a dry run that has since ended (REAL_MONEY_CRYPTO_DRY_RUN=0), is turned off for good
-  (turn_off_where_not_set_up). After fixing .env, or to go live, the owner types REAL MONEY again.
-- Alerts the owner must act on (it was turned off by Osprey, a swap is stuck, the wallet is short or low on ETH) go
-  to the real book's inbox and a copy to the owner's own inbox (alert), so the bell shows them in Demo too. GET
-  /real-money off the real book tells the owner how many real-book messages are unread and trades wait for an OK.
+  pause automatic trades and sell nothing; the person can change them).
+- At each start (main.create_app), a switch left on while the config is incomplete, or for someone who may not use it
+  now, or turned on during a dry run that has since ended (REAL_MONEY_CRYPTO_DRY_RUN=0), is turned off for good
+  (turn_off_where_not_set_up). After fixing .env, or to go live, they type REAL MONEY again.
+- Alerts they must act on (it was turned off by Osprey, a swap is stuck, the wallet is short or low on ETH) go to the
+  real book's inbox and a copy to the person's own inbox (alert), so the bell shows them there too. GET /real-money
+  off the real book says how many real-book messages are unread and trades wait for an OK.
 """
 
 import math
@@ -49,9 +52,9 @@ from ..money import to_cents, usd, value_cents_of
 from ..prices import get_prices
 from . import book, coins, swaps
 
-BOOK_HEADER = "x-osprey-book"  # "real" selects the owner's real book; only the app's REAL MONEY mode sends it
+BOOK_HEADER = "x-osprey-book"  # "real" selects the person's real book; only the app's REAL MONEY mode sends it
 REAL_BOOK = "real"
-CONFIRM = realmoney.CONFIRM  # what the owner types to turn it on, as for stocks
+CONFIRM = realmoney.CONFIRM  # what they type to turn it on, as for stocks
 NOT_SET_UP = "Real money for crypto isn't set up on this server right now."
 MAX_SLIPPAGE_BPS = 100  # REAL_MONEY_CRYPTO_SLIPPAGE_BPS above this reads as a typo: off
 MAX_GAP_PCT = 5.0
@@ -72,7 +75,7 @@ class Reason:
 
 @dataclass(frozen=True)
 class WalletCheck:
-    """What the online check found: why it can't be on (empty when it can), and the owner's wallet from Privy."""
+    """What the online check found: why it can't be on (empty when it can), and the person's wallet from Privy."""
 
     reasons: tuple[Reason, ...] = ()
     wallet_id: str | None = None
@@ -80,7 +83,7 @@ class WalletCheck:
     policy_hash: str | None = None
 
 
-Checker = Callable[[str], WalletCheck]  # the owner's DID -> what Privy and the chain say now
+Checker = Callable[[str], WalletCheck]  # a person's DID -> what Privy and the chain say now
 _checker: Checker | None = None
 
 
@@ -100,19 +103,24 @@ def did_of(user_key: str) -> str:
     return user_key.removeprefix(accounts.REAL_PREFIX)
 
 
+def invited(did: str) -> bool:
+    """A customer REAL_MONEY_CRYPTO_INVITED_DIDS lets in (the owner too, when it names the owner or says `all`)."""
+    return realmoney.on_list(get_settings().real_money_crypto_invited_dids, did)
+
+
 def may_use(did: str) -> bool:
-    """Whether this Privy DID may open the real book: the owner's (REAL_MONEY_PRIVY_DID)."""
-    return realmoney.is_owner("privy:" + did)
+    """Whether this Privy DID may open its real book: the owner's (REAL_MONEY_PRIVY_DID) or an invited customer's."""
+    return realmoney.is_owner("privy:" + did) or invited(did)
 
 
-def is_owners_book(user_key: str) -> bool:
-    """The owner's real book, with REAL_MONEY_PRIVY_DID still naming the owner."""
+def is_open(user_key: str) -> bool:
+    """A real book whose person may use real money for crypto now."""
     return accounts.is_real(user_key) and may_use(did_of(user_key))
 
 
 def allowed(user_key: str) -> bool:
-    """For /me: this user (the owner's Privy user, or the owner's real book) may use real money for crypto."""
-    return realmoney.is_owner(user_key) or is_owners_book(user_key)
+    """For /me: this person (their own Privy user, or their real book) may use real money for crypto."""
+    return is_open(user_key) or (user_key.startswith("privy:") and may_use(user_key.removeprefix("privy:")))
 
 
 def started(session: Session, user_key: str) -> bool:
@@ -131,8 +139,9 @@ def config_reasons() -> list[Reason]:
     """What is missing from the server's config (.env), by name only. Empty: complete."""
     s = get_settings()
     out = []
-    if realmoney.owner_did() is None:
-        out.append(Reason("not_set_up", "REAL_MONEY_PRIVY_DID isn't set on the server."))
+    if realmoney.owner_did() is None and not s.real_money_crypto_invited_dids:
+        out.append(Reason("not_set_up", "Neither REAL_MONEY_PRIVY_DID nor REAL_MONEY_CRYPTO_INVITED_DIDS is set on "
+                                        "the server."))
     missing = crypto_missing(s)
     if missing:
         out.append(Reason("config_missing", f"Not set on the server: {', '.join(missing)}."))
@@ -154,14 +163,22 @@ def configured() -> bool:
     return not config_reasons()
 
 
+def _reasons_for(user_key: str) -> list[Reason]:
+    """config_reasons as this person may read them: the owner sees what is missing, a customer only that it's off."""
+    reasons = config_reasons()
+    if reasons and did_of(user_key) != realmoney.owner_did():
+        return [Reason("not_set_up", NOT_SET_UP)]
+    return reasons
+
+
 def _row(session: Session, user_key: str) -> RealWallet | None:
     return session.get(RealWallet, user_key, populate_existing=True)
 
 
 def crypto_on(session: Session, user_key: str) -> bool:
-    """Whether the owner's real book may trade now: its switch is on, it is the owner's and the config is complete.
-    With any of it gone the switch reads as off."""
-    if not is_owners_book(user_key) or not configured():
+    """Whether a real book may trade now: its switch is on, its person may use it and the config is complete. With
+    any of it gone the switch reads as off."""
+    if not is_open(user_key) or not configured():
         return False
     row = _row(session, user_key)
     return row is not None and row.crypto_on
@@ -186,19 +203,19 @@ def caps_cents() -> tuple[int, int, int]:
 # --- the routes ---
 
 def status_json(session: Session, user: User) -> dict[str, Any]:
-    """GET /real-money. Off the real book: {allowed, crypto: null}, and for the owner the real book's unread
-    messages and trades waiting for an OK (realBook). On it: the switch, the caps and how much of them is used, the
-    wallet as last reconciled, Osprey's key, and the swaps on their way and of the last day, from what the server has
-    stored (nothing is asked of Privy or the chain here)."""
-    if not is_owners_book(user.key):
+    """GET /real-money. Off the real book: {allowed, crypto: null}, and for someone who may use it their real book's
+    unread messages and trades waiting for an OK (realBook). On it: the switch, the caps and how much of them is used,
+    the wallet as last reconciled, Osprey's key, and the swaps on their way and of the last day, from what the server
+    has stored (nothing is asked of Privy or the chain here)."""
+    if not is_open(user.key):
         out: dict[str, Any] = {"allowed": allowed(user.key), "crypto": None}
-        if realmoney.is_owner(user.key):
+        if out["allowed"]:
             out["realBook"] = _waiting_json(session, real_user_key(user.key.removeprefix("privy:")))
         return out
     s = get_settings()
     now = get_clock().now()
     row = _row(session, user.key)
-    reasons = config_reasons()
+    reasons = _reasons_for(user.key)
     trade, total, day = caps_cents()
     return {"allowed": True, "crypto": {
         "on": crypto_on(session, user.key), "ready": not reasons, "reasons": [r.to_json() for r in reasons],
@@ -222,8 +239,8 @@ def status_json(session: Session, user: User) -> dict[str, Any]:
 
 
 def _waiting_json(session: Session, real_key: str) -> dict[str, Any]:
-    """What waits for the owner on the real book while the app shows another: unread messages, trades to approve,
-    and whether crypto is on."""
+    """What waits for someone on their real book while the app shows another: unread messages, trades to approve, and
+    whether crypto is on."""
     unread = session.scalar(select(func.count()).select_from(InboxMessage).where(
         InboxMessage.user_key == real_key, InboxMessage.read.is_(False))) or 0
     approvals = session.scalar(select(func.count()).select_from(Approval).where(
@@ -233,7 +250,7 @@ def _waiting_json(session: Session, real_key: str) -> dict[str, Any]:
 
 def alert(session: Session, user_key: str, *, kind: str, title: str, body: str, now: datetime,
           dedupe_key: str | None = None) -> None:
-    """A note the owner must see: in the real book's inbox, and a copy in the owner's own inbox, so the bell shows it
+    """A note the person must see: in the real book's inbox, and a copy in their own inbox, so the bell shows it
     whichever book the app is on. Does not commit."""
     if ledger.add_inbox(session, user_key=user_key, kind=kind, title=title, body=body, now=now,
                         dedupe_key=dedupe_key) is None:
@@ -280,9 +297,10 @@ def _used_json(session: Session, user_key: str) -> dict[str, Any]:
 
 
 def switch(session: Session, user: User, on: bool, confirm: str | None, now: datetime) -> None:
-    """POST /real-money/crypto: the owner turns it on (`confirm` exactly REAL MONEY, the config complete and the
-    online check passed) or off. Anyone but the owner's real book: 404, as for a path that doesn't exist. Commits."""
-    if not is_owners_book(user.key):
+    """POST /real-money/crypto: someone turns it on for their own wallet (`confirm` exactly REAL MONEY, the config
+    complete and the online check passed) or off. Off a real book that may use it: 404, as for a path that doesn't
+    exist. Commits."""
+    if not is_open(user.key):
         raise not_found()
     acc = accounts.current_account(session, user.key, now)
     with accounts.account_lock(acc.id):
@@ -296,9 +314,10 @@ def switch(session: Session, user: User, on: bool, confirm: str | None, now: dat
             raise bad_request("real_money_confirm", f"Type {CONFIRM} to turn on real money for crypto.")
         if row is not None and row.crypto_on and configured():
             return
-        reasons = config_reasons()
+        reasons = _reasons_for(user.key)
         if reasons:
-            raise ApiError(503, "real_money_off", f"{NOT_SET_UP} {reasons[0].message}")
+            why = reasons[0].message
+            raise ApiError(503, "real_money_off", why if why == NOT_SET_UP else f"{NOT_SET_UP} {why}")
         found = _check(did_of(user.key))
         if found.reasons:
             raise ApiError(409, "real_money_not_ready", " ".join(r.message for r in found.reasons))
@@ -365,7 +384,7 @@ def _off(session: Session, row: RealWallet, account_id: str, now: datetime, by: 
 
 def turn_off(session: Session, user_key: str, account_id: str, now: datetime, reason: str) -> None:
     """The worker turns it off when something is wrong (Privy's policy refused a swap, or coins left the wallet in a
-    swap): `reason`, a plain sentence, goes in the owner's inbox. Does not commit; hold the account lock."""
+    swap): `reason`, a plain sentence, goes in the person's inbox. Does not commit; hold the account lock."""
     row = _row(session, user_key)
     if row is not None and row.crypto_on:
         _off(session, row, account_id, now, "health", reason)
@@ -377,11 +396,11 @@ def admin_off(session: Session, now: datetime) -> int:
 
 
 def turn_off_where_not_set_up(session: Session, now: datetime) -> int:
-    """At each start: a switch left on while the config is incomplete, or for a DID that isn't the owner's now, is
+    """At each start: a switch left on while the config is incomplete, or for someone who may not use it now, is
     turned off for good; so is one turned on during a dry run that has ended (going live needs REAL MONEY typed
     again, with everything the dry run set up still in place). Commits."""
     def why(row: RealWallet) -> str | None:
-        if not configured() or not is_owners_book(row.user_key):
+        if not configured() or not is_open(row.user_key):
             return "start"
         return "live" if row.on_in_dry_run and not get_settings().real_money_crypto_dry_run else None
 

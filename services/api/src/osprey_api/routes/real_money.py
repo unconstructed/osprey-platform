@@ -1,5 +1,5 @@
-"""Real money for crypto, the owner only (realcrypto/gate.py): its status and its switch. On the real book (the
-X-Osprey-Book: real header)."""
+"""Real money for crypto (realcrypto/gate.py): its status and its switch, for the owner and the invited customers. On
+their real book (the X-Osprey-Book: real header)."""
 
 from typing import Any
 
@@ -15,8 +15,7 @@ router = APIRouter()
 
 @router.get("/real-money")
 def status(db: Db, user: CurrentUser) -> dict[str, Any]:
-    """The owner's real book: the crypto switch, the caps and the coins. Anyone else: {allowed: false, crypto: null}
-    (the owner without the header: allowed true, crypto null)."""
+    """On a real book: the crypto switch, the caps and the coins. Off it: {allowed, crypto: null}."""
     out = gate.status_json(db, user)
     db.commit()  # the user row, on a first call
     return out
@@ -29,7 +28,7 @@ class CryptoBody(BaseModel):
 
 @router.post("/real-money/crypto")
 def switch(body: CryptoBody, db: Db, user: CurrentUser) -> dict[str, Any]:
-    """Turns real money for crypto on (confirm "REAL MONEY", and the server's checks pass) or off. Anyone but the
-    owner's real book: 404."""
+    """Turns real money for crypto on (confirm "REAL MONEY", and the server's checks pass) or off. Off a real book:
+    404."""
     gate.switch(db, user, body.on, body.confirm, get_clock().now())
     return gate.status_json(db, user)

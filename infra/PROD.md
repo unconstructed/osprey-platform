@@ -48,7 +48,8 @@ of it): the owner's own real money runs on the **dev box** until this prod accou
   (`http://localhost:8000`), never the public Cloudflare tunnel. The API port is bound to the box itself, and the box
   takes no inbound connections. The API enforces it too: real money (crypto, and changes to real stocks) is refused
   with 403 `real_money_local_only` for a request that came through Cloudflare (its `Cf-*` headers) or for a host
-  other than localhost. Real money is web only; the app is not published.
+  other than localhost. Real money is web only; the app is not published. Customers' own crypto is built to work from
+  the public address, and stays off here: `REAL_MONEY_CRYPTO_INVITED_DIDS` is unset until this prod account exists.
 - **What:** the owner's own live Alpaca stock account (capped, `REAL_MONEY_MAX_*`) and real-money crypto on Base
   mainnet from the owner's own Privy wallet, signed by Osprey's key within Osprey's caps and a Privy policy
   (`REAL_MONEY_CRYPTO_*`; the runbook: `docs/real-money-crypto.md`).

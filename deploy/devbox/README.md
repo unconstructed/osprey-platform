@@ -247,7 +247,9 @@ small regulatory fees. *Not checked from here:* a real order with your live key 
 Your customers can trade **stocks with real money in their own live Alpaca account** (owner, 2026-12-20): every
 customer who logs in, or only the ones you list.
 Alpaca is their broker and holds their money; Osprey only places their orders, within the same caps as yours (they
-can set lower ones). Crypto stays yours only. It stays off until all of this is done:
+can set lower ones). Crypto has a list of its own, `REAL_MONEY_CRYPTO_INVITED_DIDS`, and stays yours only until you set
+it (first: [Before any customer](../../docs/real-money-crypto.md#before-any-customer)). Stocks stay off until all of
+this is done:
 
 1. **Real money for stocks is set up** (the section above: the caps, and Osprey's paper key), and **customers can
    already connect their own paper account** (the Stocks section: the OAuth app's client ID and secret, and
@@ -280,7 +282,9 @@ Only the owner can trade **crypto with real money** (owner, 2026-12-16): BTC (as
 as cash, on Base mainnet, from the owner's own Privy wallet. Every swap goes through 0x and is signed by Osprey's own
 key, which Privy lets sign only what Osprey's Privy policy allows, within Osprey's caps. Hand trades, approvals,
 Osprey mixes, Your own mix, rules, recurring buys and Auto-trade all work this way. Nobody else sees it or has
-crypto. Web only, through the port forward. Day to day, and when something goes wrong:
+crypto, unless you let customers in with `REAL_MONEY_CRYPTO_INVITED_DIDS` (built, off; [what comes
+first](../../docs/real-money-crypto.md#before-any-customer)). Web only; yours only through the port forward. Day to
+day, and when something goes wrong:
 the runbook, [docs/real-money-crypto.md](../../docs/real-money-crypto.md). **Never paste a key or secret into chat, a
 message or a file in the repo**: the install asks for each one on the screen and keeps it only in `/opt/osprey/.env`.
 

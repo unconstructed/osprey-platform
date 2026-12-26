@@ -1,6 +1,7 @@
-"""Real money for crypto, the owner only (osprey_api/realcrypto/): the real book behind X-Osprey-Book: real, its $0
-account, the routes it may use, the crypto switch (typed REAL MONEY, the admin only off, off at a start without the
-config), the real coins, the new tables, and Demo untouched. No network: the online check is a fake.
+"""Real money for crypto (osprey_api/realcrypto/): the real book behind X-Osprey-Book: real, the owner's and each
+invited customer's, its $0 account, the routes it may use, the crypto switch (typed REAL MONEY, the admin only off, off
+at a start without the config), the real coins, the new tables, and Demo untouched. No network: the online check is a
+fake.
 """
 
 import dataclasses
@@ -78,7 +79,7 @@ def test_the_owner_check_is_one_helper_and_crypto_needs_no_stock_key(env: Env) -
     assert realmoney.is_owner("privy:" + OWNER_DID) and not realmoney.is_owner("device:" + OWNER_DID)
     assert not realmoney.is_owner(REAL_KEY) and not realmoney.is_owner("privy:did:privy:someone-else")
     assert not realmoney.allowed("privy:" + OWNER_DID)  # stocks' real money needs the live Alpaca key ...
-    assert gate.may_use(OWNER_DID) and gate.is_owners_book(REAL_KEY) and gate.configured()  # ... crypto doesn't
+    assert gate.may_use(OWNER_DID) and gate.is_open(REAL_KEY) and gate.configured()  # ... crypto doesn't
     for did in ("", "owner-1", "did:privy:"):
         configure(real_money_privy_did=did)
         assert realmoney.owner_did() is None and not realmoney.is_owner("privy:" + did) and not gate.may_use(did)
@@ -200,6 +201,101 @@ def test_the_real_book_is_the_owners_alone(env: Env) -> None:
     with env.session() as s:
         assert {u.key: u.kind for u in s.scalars(select(User))}.get(REAL_KEY) == "real"
         assert s.scalar(select(func.count()).select_from(User).where(User.kind == "real")) == 1
+
+
+# --- invited customers ---
+
+ANN, BEN = "did:privy:ann", "did:privy:ben"
+PUBLIC = "https://app.trade-osprey.com"
+TUNNEL = {"CF-Connecting-IP": "203.0.113.7"}
+
+
+def customer(env: Env, did: str) -> TestClient:
+    """Someone's real book from the public address, through Cloudflare."""
+    return TestClient(env.app, base_url=PUBLIC,
+                      headers={"Authorization": f"Bearer {env.privy.token(did)}", **REAL, **TUNNEL})
+
+
+def wallets_found(did: str) -> gate.WalletCheck:
+    """Each person's own wallet."""
+    n = {OWNER_DID: 1, ANN: 2, BEN: 3}[did]
+    return gate.WalletCheck(wallet_id=f"wallet-{n}", address="0x" + f"{n:02x}" * 20, policy_hash="hash-1")
+
+
+def test_nobody_but_the_owner_unless_the_invite_list_lets_them_in(env: Env) -> None:
+    configure()
+    assert not gate.invited(ANN) and not gate.may_use(ANN) and not gate.allowed("privy:" + ANN)
+    assert error(customer(env, ANN).get("/api/account")) == (403, "real_money_not_allowed")
+    configure(real_money_crypto_invited_dids=f" {ANN}, did:privy: nonsense")
+    assert gate.may_use(ANN) and gate.is_open("real:" + ANN) and gate.allowed("privy:" + ANN)
+    assert not gate.may_use(BEN) and not gate.may_use("did:privy:") and not gate.may_use("nonsense")
+    assert not gate.invited(OWNER_DID) and gate.may_use(OWNER_DID)
+    for key in ("device:" + ANN, "paper:" + ANN, ANN):
+        assert not gate.allowed(key) and not gate.is_open(key)
+    configure(real_money_crypto_invited_dids="ALL")
+    assert gate.may_use(ANN) and gate.may_use(BEN) and gate.invited(OWNER_DID) and not gate.may_use("someone")
+    assert not realmoney.invited("privy:" + ANN)  # stocks have their own list
+    configure(real_money_privy_did="", real_money_crypto_invited_dids=ANN)  # customers without an owner
+    assert gate.configured() and gate.may_use(ANN) and not gate.may_use(OWNER_DID)
+
+
+def test_customers_come_in_from_the_public_address_and_the_owner_only_when_listed(env: Env) -> None:
+    configure(real_money_crypto_invited_dids=ANN)
+    assert ok(customer(env, ANN).get("/api/me"))["userKey"] == "real:" + ANN
+    assert error(customer(env, BEN).get("/api/me")) == (403, "real_money_not_allowed")
+    assert error(customer(env, OWNER_DID).get("/api/me")) == (403, "real_money_local_only")
+    device = TestClient(env.app, base_url=PUBLIC, headers={
+        "X-Device-Id": "00000000-0000-4000-8000-000000000001", **REAL, **TUNNEL})
+    assert error(device.get("/api/me")) == (403, "real_money_not_allowed")
+    configure(real_money_crypto_invited_dids="all")
+    assert ok(customer(env, OWNER_DID).get("/api/me"))["userKey"] == REAL_KEY
+
+
+def test_each_customer_has_their_own_book_wallet_and_switch(env: Env) -> None:
+    configure(real_money_crypto_invited_dids="all")
+    gate.set_checker(wallets_found)
+    ann, ben = customer(env, ANN), customer(env, BEN)
+    assert ok(env.privy_client(ANN).get("/api/me"))["realMoney"] == {"allowed": True, "started": False}
+    assert ok(ann.post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]["address"] == "0x" + "02" * 20
+    assert not ok(ben.get("/api/real-money"))["crypto"]["on"]
+    assert ok(ben.post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]["address"] == "0x" + "03" * 20
+    assert ok(ann.get("/api/me"))["accountId"] != ok(ben.get("/api/me"))["accountId"]
+    assert not ok(ann.post("/api/real-money/crypto", json={"on": False}))["crypto"]["on"]
+    assert ok(ben.get("/api/real-money"))["crypto"]["on"]  # one person's switch never moves another's
+    waiting = ok(env.privy_client(BEN).get("/api/real-money"))
+    assert waiting == {"allowed": True, "crypto": None, "realBook": {"unread": 0, "approvals": 0, "cryptoOn": True}}
+    with env.session() as s:
+        rows = {r.user_key: (r.privy_did, r.wallet_id) for r in s.scalars(select(RealWallet))}
+    assert rows == {"real:" + ANN: (ANN, "wallet-2"), "real:" + BEN: (BEN, "wallet-3")}
+    admin = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
+    assert ok(env.client.post("/api/admin/real-money/crypto/off", headers=admin))["turnedOff"] == 1
+    assert ok(env.privy_client(BEN).get("/api/inbox"))[0]["title"] == "Real money: Real money for crypto is off"
+    assert not [m for m in ok(env.privy_client(ANN).get("/api/inbox")) if "crypto is off" in m["title"]]
+
+
+def test_a_customer_taken_off_the_list_is_off_at_once_and_for_good_at_the_next_start(env: Env) -> None:
+    configure(real_money_crypto_invited_dids=f"{ANN},{BEN}")
+    gate.set_checker(wallets_found)
+    for did in (ANN, BEN):
+        ok(customer(env, did).post("/api/real-money/crypto", json=ON))
+    configure(real_money_crypto_invited_dids=BEN)
+    with env.session() as s:
+        assert not gate.crypto_on(s, "real:" + ANN) and gate.crypto_on(s, "real:" + BEN)
+    assert error(customer(env, ANN).get("/api/account")) == (403, "real_money_not_allowed")
+    restart(env, real_money_crypto_invited_dids=BEN)
+    configure(real_money_crypto_invited_dids="all")
+    with env.session() as s:
+        assert not gate.crypto_on(s, "real:" + ANN) and gate.crypto_on(s, "real:" + BEN)
+
+
+def test_a_customer_never_reads_what_the_server_is_missing(env: Env) -> None:
+    configure(real_money_crypto_invited_dids=ANN, zerox_api_key="")
+    status = ok(customer(env, ANN).get("/api/real-money"))["crypto"]
+    assert not status["ready"] and [r["message"] for r in status["reasons"]] == [gate.NOT_SET_UP]
+    r = customer(env, ANN).post("/api/real-money/crypto", json=ON)
+    assert error(r) == (503, "real_money_off") and r.json()["error"]["message"] == gate.NOT_SET_UP
+    r = real(env).post("/api/real-money/crypto", json=ON)  # the owner sees it
+    assert error(r) == (503, "real_money_off") and "ZEROX_API_KEY" in r.json()["error"]["message"]
 
 
 def test_the_real_book_starts_at_zero_and_never_gets_pretend_cash(env: Env) -> None:

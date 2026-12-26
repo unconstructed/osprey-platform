@@ -577,8 +577,8 @@ class RealMoneyRecurring(Base):
 
 
 class RealWallet(Base):
-    """Real money for crypto (realcrypto/): the owner's real book's wallet on Base mainnet and its switch, kept on the
-    server. Only the owner's real book ("real:<did>") ever has a row. The address and wallet id come from Privy's
+    """Real money for crypto (realcrypto/): a real book's wallet on Base mainnet and its switch, kept on the server.
+    One row for each real book ("real:<did>") that turned it on. The address and wallet id come from Privy's
     server API, never from the app. Amounts on chain are whole token units as decimal strings (wei can pass 2^63)."""
 
     __tablename__ = "real_wallets"
@@ -588,7 +588,7 @@ class RealWallet(Base):
     address: Mapped[str | None] = mapped_column(String(42))
     crypto_on: Mapped[bool] = mapped_column(default=False)
     changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
-    changed_by: Mapped[str] = mapped_column(String(10))  # owner | admin | health | start | live
+    changed_by: Mapped[str] = mapped_column(String(10))  # owner (their own) | admin | health | start | live
     signer_ok_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     policy_hash: Mapped[str | None] = mapped_column(String(64))
     eth_wei: Mapped[str | None] = mapped_column(String(40))  # ETH for network fees, outside the books

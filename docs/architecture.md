@@ -33,19 +33,21 @@ the blockchain.
   caps (owner, 2026-12-16; [the flow below](#real-money-for-stocks-the-owner-only-built)), and so may invited customers,
   each in their own live Alpaca account connected with Alpaca's sign-in, within the same caps (owner, 2026-12-20; [the
   flow below](#real-money-for-stocks-invited-customers-built-not-set-up-yet)). Real money for
-  crypto, the owner only (owner, 2026-12-16), is built and not set up on the box yet: the owner's real book (its own
-  user "real:<did>" and account, starting at $0, reached only with the X-Osprey-Book: real header and the owner's
-  Privy token; the routes it may not use refuse that header), the crypto switch (typed REAL MONEY; the admin can only
+  crypto (owner, 2026-12-16) is built and not live yet: the owner's, and customers' own (built, off until
+  `REAL_MONEY_CRYPTO_INVITED_DIDS` names them or says `all`). Each person has a real book (its own user "real:<did>" and
+  account, starting at $0, reached only with the X-Osprey-Book: real header and that person's Privy token; the routes
+  it may not use refuse that header), the crypto switch (typed REAL MONEY; the admin can only
   turn it off; off at a start without its config) and the online check that must pass before it turns on ([the flow
   below](#turn-real-money-for-crypto-on-built-not-set-up-yet)), the swap engine that every trade on the real book goes
   through, by hand or automatic ([the flow below](#a-real-money-crypto-swap-built-not-set-up-yet) and [the Auto-trade
   one](#an-auto-trade-swap-with-real-money-built-for-the-owner-not-set-up-yet)), reconciliation with the hourly health
   check ([the flow below](#reconciliation-and-the-hourly-health-check-built-not-set-up-yet)), and the app's REAL MONEY
   mode on the web ([the flow below](#the-apps-real-money-mode-built-web-only)). Each swap is a 0x quote checked in full,
-  signed by Osprey's key through Privy within Osprey's caps and a Privy policy, on Base mainnet, from the owner's own
-  wallet. It is reached only through the port forward, never the public tunnel (`infra/PROD.md`): the API refuses
-  real money (403 real_money_local_only) for a request that came through Cloudflare or for a host other than
-  localhost. It starts in a dry run. The owner's runbook: [real-money-crypto.md](real-money-crypto.md). Nobody else has crypto. Each piece is marked built, partly built or planned.
+  signed by Osprey's key through Privy within Osprey's caps and a Privy policy, on Base mainnet, from the person's own
+  wallet. The owner's is reached only through the port forward, never the public tunnel (`infra/PROD.md`): the API
+  refuses it (403 real_money_local_only) for a request that came through Cloudflare or for a host other than
+  localhost; invited customers' works from the public address. It starts in a dry run. The owner's runbook:
+  [real-money-crypto.md](real-money-crypto.md). Nobody but the owner has crypto yet. Each piece is marked built, partly built or planned.
 
 ## The layers
 
@@ -631,7 +633,7 @@ sequenceDiagram
 
 #### Turn real money for crypto on (built, not set up yet)
 
-The owner only (owner, 2026-12-16), on the web, in REAL MONEY mode (Account, Real money, Crypto). The app adds
+The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Real money, Crypto). The app adds
 Osprey's key to the wallet with Privy's `addSigners` (the signer and policy IDs come from GET /api/real-money), then
 asks the server; if the server refuses, the key is removed again. Turning off asks the server first, then removes
 the key with `removeSigners`. Code: `apps/mobile/src/screens/account/RealCryptoSection.tsx`. The swaps: [the next flow](#a-real-money-crypto-swap-built-not-set-up-yet).
@@ -735,10 +737,11 @@ sequenceDiagram
 
 #### The app's REAL MONEY mode (built, web only)
 
-The owner only, on the web through the box's port forward (the app isn't published, and the phone has no real
-money; the API refuses real money through the tunnel). Everyone else has only the Stocks side with real money.
+The owner, on the web through the box's port forward (the app isn't published, and the phone has no real money; the
+API refuses the owner's real money through the tunnel), and invited customers from the public address (off today).
+Everyone else has only the Stocks side with real money.
 
-- **The top switch** reads Crypto | Stocks for the owner (`me.realMoney.allowed`), and for everyone in a paper account. Crypto shows the five tabs on the
+- **The top switch** reads Crypto | Stocks for someone who may use real crypto (`me.realMoney.allowed`), and for everyone in a paper account. Crypto shows the five tabs on the
   owner's real book, under a red bar that says Real money, your wallet on Base; Stocks shows them on the owner's Alpaca
   account. A reload starts on Crypto, once the owner has turned real money on.
 - **The book header in one place:** `apps/mobile/src/api/client.ts` adds X-Osprey-Book: real to the routes in

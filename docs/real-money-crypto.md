@@ -1,7 +1,7 @@
 # Real money for crypto: the owner's runbook
 
-How the owner sets up, runs, stops and recovers real-money crypto. The owner only: nobody else has
-crypto in the app.
+How the owner sets up, runs, stops and recovers real-money crypto. Today the owner only: nobody else has crypto in
+the app until `REAL_MONEY_CRYPTO_INVITED_DIDS` lets customers in ([Before any customer](#before-any-customer)).
 
 - **What it is:** swaps of coins on Base against USDC (the cash) on Base mainnet (chain 8453): BTC (held as cbBTC)
   and ETH (held as WETH) by default, and any of the 35 checked Base coins in `packages/shared/real-coins.json` (XRP as
@@ -15,9 +15,9 @@ crypto in the app.
 - **Status:** built, not set up on the box yet. Nothing has been sent to Base mainnet, Privy's server API or 0x. It
   starts in a dry run.
 - **Where:** the dev box, on the web, through the Session Manager port forward only (`http://localhost:8000`), never
-  the public Cloudflare tunnel (`infra/PROD.md`). The API enforces it: real money (crypto and stocks) is refused with
-  403 `real_money_local_only` for any request that came through Cloudflare (its `Cf-*` headers) or for a host other
-  than localhost. The phone has no real money.
+  the public Cloudflare tunnel (`infra/PROD.md`). The API enforces it: the owner's real money (crypto and stocks) is
+  refused with 403 `real_money_local_only` for any request that came through Cloudflare (its `Cf-*` headers) or for a
+  host other than localhost. Invited customers' crypto works from the public address. The phone has no real money.
 - **Setup, step by step:** [deploy/devbox/README.md, Real money for crypto](../deploy/devbox/README.md#real-money-for-crypto-owner-only).
   **How it works:** [architecture.md](architecture.md), the real-money flows. **Outside services:**
   [third-party-services.md](third-party-services.md).
@@ -368,7 +368,10 @@ change what it asks you to approve.
 
 ## Before any customer
 
-Out of scope now; all of it before anyone but the owner uses real money:
+Customers' own real crypto is built and off (owner, 2026-12-26: "alright we need to build it all!"). Each customer
+trades from their own Privy wallet, on a real book and a switch of their own, within the same caps. The one setting
+that lets them in is `REAL_MONEY_CRYPTO_INVITED_DIDS` in `/opt/osprey/.env`: their Privy DIDs, or `all`. Someone taken
+off the list is off at once. All of this comes before the owner sets it for anyone but themself:
 
 - a lawyer: money transmission, whether a server key that can sign is "control" of customers' money, and adviser
   rules for strategies and Auto-trade;

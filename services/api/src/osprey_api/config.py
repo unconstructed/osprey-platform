@@ -43,8 +43,9 @@ class Settings:
     # the owner is). Secret: only in the git-ignored .env, never printed.
     owner_paper_key_id: str = field(default="", repr=False)
     owner_paper_secret_key: str = field(default="", repr=False)
-    # Real money for crypto, the owner only (realcrypto/; owner, 2026-12-16): Base mainnet, from the owner's own Privy
-    # wallet, signed by Osprey's Privy key within these caps and a Privy policy. Off unless all of it is set
+    # Real money for crypto (realcrypto/; owner, 2026-12-16): Base mainnet, from each person's own Privy wallet,
+    # signed by Osprey's Privy key within these caps and a Privy policy. The owner, and the Privy users on
+    # real_money_crypto_invited_dids (their DIDs, or `all`; empty: the owner alone). Off unless all of it is set
     # (realcrypto.gate.config_reasons). The secrets only in the git-ignored .env, never printed; the RPC URL holds the
     # provider's key. PRIVY_AUTH_KEY is read only by realcrypto's Privy client.
     privy_app_secret: str = field(default="", repr=False)
@@ -62,6 +63,7 @@ class Settings:
     real_money_crypto_min_gas_eth: float = 0.0005
     real_money_crypto_dry_run: bool = False
     real_money_crypto_coins: str = ""  # the real coins traded, e.g. "BTC,ETH,AERO"; empty: BTC and ETH
+    real_money_crypto_invited_dids: str = field(default="", repr=False)
 
 
 def from_env() -> Settings:
@@ -112,6 +114,7 @@ def from_env() -> Settings:
                                            Settings.real_money_crypto_min_gas_eth),
         real_money_crypto_dry_run=env("REAL_MONEY_CRYPTO_DRY_RUN") == "1",
         real_money_crypto_coins=env("REAL_MONEY_CRYPTO_COINS", "").strip(),
+        real_money_crypto_invited_dids=env("REAL_MONEY_CRYPTO_INVITED_DIDS", "").strip(),
     )
 
 
