@@ -159,6 +159,7 @@ def reset() -> None:
     for kept in (_polls, _signed, _seen, _filled_at):
         kept.clear()
     health.reset()
+    reconcile.reset()
 
 
 def _forget(swap_id: str) -> None:
@@ -171,8 +172,8 @@ def _forget(swap_id: str) -> None:
 
 def tick(now: datetime) -> None:
     """One pass over the wallets with swaps on their way: each one's oldest swap is moved on by a step. Then each real
-    wallet is reconciled with the books when it is quiet (every 5 minutes) and, while its switch is on, checked
-    (hourly: health.py)."""
+    wallet is reconciled with the books when it is quiet (every 30 seconds while its app is open, else every 5
+    minutes) and, while its switch is on, checked (hourly: health.py)."""
     svc = _services
     if svc is None:
         return

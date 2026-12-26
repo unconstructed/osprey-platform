@@ -37,7 +37,7 @@ export function addMoneyBlocked(loggedIn: string, bookAddress: string | null): s
  * the partner has it. Neither means the USDC has reached Base. */
 export type PaidStatus = 'submitted' | 'confirmed';
 /** USDC the server saw come in (GET /real-money's wallet.received), newest first. It books what the wallet gained since
- * its last look (every 5 minutes), so two payments that land together are one of these. */
+ * its last look, so two payments that land together are one of these. */
 export type Arrival = { at: string; usd: number };
 /** The payment (or payments) being waited for. */
 export type Payment = {
@@ -127,7 +127,7 @@ export function paymentWords(p: Payment, arrived: readonly Arrival[]): { title: 
   }
   switch (p.status) {
     case 'confirmed':
-      return { title: 'Payment confirmed', body: 'Your USDC is on its way. It shows here within about 5 minutes of reaching your wallet.' };
+      return { title: 'Payment confirmed', body: 'Your USDC is on its way. It shows here about a minute after it reaches your wallet.' };
     case 'submitted':
       return { title: 'Payment sent, not confirmed yet', body: "A bank payment can take a few days. If nothing arrives, check your bank or card before you pay again." };
     default:

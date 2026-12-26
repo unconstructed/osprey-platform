@@ -10,7 +10,7 @@ from .. import accounts
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
 from ..coinbase import gate as coinbase
-from ..realcrypto import gate
+from ..realcrypto import gate, reconcile
 
 router = APIRouter()
 
@@ -29,6 +29,8 @@ def _status(db: Db, user: CurrentUser) -> dict[str, Any]:
 @router.get("/real-money")
 def status(db: Db, user: CurrentUser) -> dict[str, Any]:
     """On a real book: the crypto switch, the caps and the coins. Off it: {allowed, crypto: null}."""
+    if user.key.startswith(accounts.REAL_PREFIX):
+        reconcile.asked(user.key, get_clock().now())
     out = _status(db, user)
     db.commit()  # the user row, on a first call
     return out

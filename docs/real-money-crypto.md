@@ -119,14 +119,14 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 ## Day to day
 
 - **Crypto** (Account, Osprey, Crypto) is the one page for real crypto: the switch, Deposit, Withdraw, the balances and
-  whether they match the books (checked every 5 minutes while no swap is on its way), the history and Export key.
+  whether they match the books (checked every 30 seconds while the app is open, else every 5 minutes, while no swap is on its way), the history and Export key.
 - **The inbox** says when a swap fails or gets no answer, the wallet is short, or crypto was turned off and why. These
   alerts also go to the inbox on the Stocks side, where a red dot on Crypto says when something waits.
 - **Money in:** Account, Osprey, Crypto, Deposit. Add money there pays by bank or card in Privy's window and delivers
   USDC; the partner's fee shows before you pay. It needs **card onramps** switched on once in Privy's dashboard (Funding
   page): cards, and US bank payments through Stripe, not in New York. (The page's own "bank transfer" needs a business
   account with Bridge; not used.) The page then says what is known of the payment ([below](#a-payment-by-bank-or-card)).
-  Or send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
+  Or send USDC or the coins to the wallet on the **Base** network. About a minute later (with the app open) it shows as "Received on Base"
   and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave
   them alone.
 - **Money out:** Withdraw (Account, Osprey, Crypto) sends USDC from free cash to an address on Base; it shows as "Sent from
@@ -153,12 +153,12 @@ these it is:
 
 A cancel or a sure failure forgets the payment. While one is out, paying again asks first. Two limits: Privy can't be
 asked about an old payment, so a doubtful one is checked with the bank or card, or on BaseScan (linked there); and any
-USDC that comes in counts as an arrival (two payments that land within the same 5 minutes are one), so "Keep waiting" is
+USDC that comes in counts as an arrival (two payments that land between two looks are one), so "Keep waiting" is
 there for money that was something else or not all of it. The kept payment is on one device only.
 
 **Counted once.** The server books what the wallet holds beyond the books, at one block, under the account's lock. So
 reading the same money again, a crash before saving or a restart books it once, net of the partner's fee. A read from a
-node that is behind the last one booked is dropped (`tests/test_real_reconcile.py`).
+node that is behind the last read, or the last swap, is dropped (`tests/test_real_reconcile.py`).
 
 ### Try it in test mode (not run yet)
 

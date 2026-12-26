@@ -152,7 +152,7 @@ function AboutNumbers({ crypto: c }: { crypto: RealCrypto }) {
   return (
     <Details label="About these numbers" style={styles.gap8}>
       <Text style={text.fine}>
-        {`Osprey reads your wallet every 5 minutes${w.reconciledAt ? `, last at ${formatWhen(w.reconciledAt)}` : ''}. ${matches}${diffs.length ? `: ${diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(', ')}` : ''}.`}
+        {`${w.reconciledAt ? `Osprey last read your wallet at ${formatWhen(w.reconciledAt)}. ` : ''}${matches}${diffs.length ? `: ${diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(', ')}` : ''}.`}
       </Text>
       <Text style={[text.fine, styles.gap8]}>
         Coins you send in yourself have no purchase price here, so take-profit and trailing-stop rules leave them alone. You can still sell them by hand.
@@ -350,7 +350,7 @@ function CashOut({ wallet, crypto: c }: { wallet: LoggedIn; crypto: RealCrypto }
               <SuccessMark size={32} />
               <Text style={[text.name, styles.grow]}>{`${sent.landed ? 'Sent' : 'On its way:'} ${sent.amount} USDC to ${shortAddress(sent.to)}`}</Text>
             </View>
-            <Text style={[text.fine, styles.gap4]}>Activity shows it within about 5 minutes.</Text>
+            <Text style={[text.fine, styles.gap4]}>Activity shows it in about a minute.</Text>
             <Link label="See it on BaseScan" url={addressUrl(sent.to)} />
           </View>
         ) : null}

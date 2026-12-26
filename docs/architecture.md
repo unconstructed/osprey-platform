@@ -791,7 +791,7 @@ sequenceDiagram
   participant DB as Postgres
   participant P as Privy
   participant B as Base mainnet (RPC provider)
-  Note over W: Every 5 minutes, only while no swap is on its way or ended in the last 10 minutes, on or off
+  Note over W: Every 30 seconds while the app is open, else every 5 minutes, and only while no swap is on its way or ended in the last 30 seconds, on or off
   W->>B: USDC, each traded coin's token (WETH, cbBTC...) and any other listed coin it holds, at one block
   W->>DB: each coin against the books (all pools). More on chain: received into free cash or coins (a transfers row, "Received on Base"; under 50 cents of USDC is "Small change" from rounding). Less: taken from free cash or coins ("Sent from Base")
   W->>DB: real_wallets: the balances, ok, drift or short, and the difference
@@ -848,7 +848,7 @@ sequenceDiagram
   A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
   P->>B: the transfer, its network fee taken out of the same USDC
   A->>P: did it land? (every 3 seconds, for up to a minute)
-  API->>B: reconciliation (every 5 minutes) books it as Sent from Base
+  API->>B: reconciliation (within a minute while the app is open) books it as Sent from Base
   O->>A: Export key: Privy's own window shows the wallet's key to that person only. Osprey never sees it
 ```
 
@@ -944,7 +944,7 @@ sequenceDiagram
   U->>P: ID check the first time, then pay by bank or card (fee shown first)
   P-->>A: submitted (closed before the partner confirmed it) or confirmed
   P->>B: send USDC to the wallet
-  API->>B: read the wallet (every 5 minutes)
+  API->>B: read the wallet (every 30 seconds while the app is open)
   API->>API: book it once as "Received on Base", into free cash
   API-->>A: GET /real-money, wallet.received: what arrived
 ```

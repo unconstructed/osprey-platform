@@ -17,7 +17,7 @@ from sqlalchemy import select
 from osprey_api import accounts, scheduler
 from osprey_api.config import get_settings, set_settings
 from osprey_api.main import create_app
-from osprey_api.models import InboxMessage, LedgerEntry, RealWallet, Transfer, User, iso
+from osprey_api.models import InboxMessage, LedgerEntry, RealSwap, RealWallet, Transfer, User, iso
 from osprey_api.realcrypto import reconcile, worker
 from osprey_api.realcrypto.chain import Snapshot
 from osprey_api.realcrypto.coins import by_coin
@@ -295,10 +295,60 @@ def test_nothing_is_reconciled_while_a_swap_is_on_its_way_or_just_ended(w: World
     assert reconcile_now(w) is None  # on its way
     w.drive()
     assert w.swap(r.swap.id).status == "confirmed"
-    assert reconcile_now(w) is None  # just ended: a lagging node may not show it yet
-    w.env.advance(minutes=11)
+    assert reconcile_now(w) is None  # just ended
+    w.env.advance(seconds=31)
     assert reconcile_now(w) == "ok"
     assert entries(w, "chain_in") == [] and entries(w, "chain_out") == []
+
+
+def test_a_node_that_has_not_seen_the_last_swap_books_nothing(w: World) -> None:
+    w.tick()
+    before = w.svc.chain.snapshot(WALLET, [by_coin(c).address for c in ("USDC", "BTC")])  # type: ignore[union-attr]
+    r = w.submit("BTC", "buy", 50)
+    assert r.swap is not None
+    w.drive()
+    assert w.swap(r.swap.id).status == "confirmed"
+    w.env.advance(seconds=31)
+    with w.env.session() as s:
+        row, ended = s.get(RealWallet, REAL_KEY), s.get(RealSwap, r.swap.id)
+        assert row is not None and ended is not None and ended.done_at is not None
+        row.reconciled_at = None  # only the swap says that this node is behind
+        s.commit()
+        at = int(ended.done_at.timestamp())
+    for late in (-60, 0, 9):  # its block is from before the swap ended, or too close to call
+
+        class Behind:
+            def snapshot(self, wallet: str, tokens: list[str], late: int = late) -> Snapshot:
+                return dataclasses.replace(before, time=at + late)
+
+        with w.env.session() as s:
+            assert reconcile.run(s, Behind(), REAL_KEY, w.env.clock.now()) is None  # type: ignore[arg-type]
+    assert reconcile_now(w) == "ok"
+    assert entries(w, "chain_in") == [] and entries(w, "chain_out") == []
+
+
+def test_money_shows_within_a_minute_while_the_app_is_open(w: World) -> None:
+    w.tick()
+    status(w)  # the app asks every 30 seconds
+    w.chain.fund(WALLET, "USDC", 40 * USDC)
+    w.env.advance(seconds=30)
+    w.tick()
+    assert w.cash() == 54_000 and [e["usd"] for e in status(w)["wallet"]["received"]] == [40.0]
+
+    w.chain.fund(WALLET, "USDC", 5 * USDC)
+    w.env.advance(seconds=27)  # a tick moves the clock 2 seconds
+    w.tick()
+    assert w.cash() == 54_000  # 29 seconds: not more often than that
+    w.tick()
+    assert w.cash() == 54_500
+
+    w.chain.fund(WALLET, "USDC", 5 * USDC)  # the app is closed: back to every 5 minutes
+    w.env.advance(seconds=80)
+    w.tick()
+    assert w.cash() == 54_500
+    w.env.advance(minutes=4)
+    w.tick()
+    assert w.cash() == 55_000 and len(entries(w, "chain_in")) == 3
 
 
 def test_what_a_foreign_swap_took_is_booked_as_sent(w: World) -> None:
