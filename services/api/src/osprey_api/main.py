@@ -106,13 +106,13 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
         realmoney.turn_off_where_not_allowed(s, clock.now())
         real_gate.turn_off_where_not_set_up(s, clock.now())
         pretend.apply(s, clock.now())
-    # Base mainnet, 0x and Privy for real money for crypto: one client each, asked nothing until turning it on or a
-    # swap is sent. Without the config, no check (crypto stays off) and no swap is sent.
+    # Base mainnet, CoW Protocol and Privy for real money for crypto: one client each, asked nothing until it is turned
+    # on or a swap is sent. Without the config, no check (crypto stays off) and no swap is sent.
     real_services = real_worker.from_settings(settings) if real_gate.configured() else None
     real_worker.set_services(real_services)
     if crypto_checker is None and real_services is not None:
         crypto_checker = real_check.checker(real_services.privy, real_services.chain)
-    real_gate.set_checker(crypto_checker)  # the check of the owner's wallet; without one crypto stays off
+    real_gate.set_checker(crypto_checker)  # the check of a person's wallet; without one crypto stays off
     logging.getLogger("httpx").setLevel(logging.WARNING)  # URLs hold keys: the RPC's, SnapTrade's
     auth.set_verifier(auth.PrivyVerifier(settings.privy_app_id, fetch_jwks))
     scheduler.reset()

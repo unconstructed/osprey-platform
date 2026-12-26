@@ -8,8 +8,7 @@
       "maxTradeUsd": 100.0,
       "maxTotalUsd": 500.0,
       "maxDayUsd": 1000.0,
-      "slippagePct": 0.5,
-      "maxGapPct": 1.0
+      "maxGapPct": 1.5
     },
     "coins": [
       {
@@ -32,17 +31,16 @@
     "dryRun": false,
     "wallet": {
       "address": "0xabababababababababababababababababababab",
+      "id": "wallet-1",
       "balances": {
-        "USDC": 450.0,
+        "USDC": 449.996,
         "ETH": 0.0,
-        "BTC": 0.000999
+        "BTC": 0.00099701
       },
-      "ethForFees": 0.00999474,
-      "lowOnFees": false,
       "matchesBooks": true,
       "status": "ok",
       "diff": {},
-      "reconciledAt": "2026-11-30T12:11:10Z"
+      "reconciledAt": "2026-11-30T12:11:14Z"
     },
     "signer": {
       "id": "auth-key-id-1",
@@ -51,7 +49,7 @@
       "checkedAt": "2026-11-30T12:00:00Z"
     },
     "changedAt": "2026-11-30T12:00:00Z",
-    "usedTotalUsd": 49.95,
+    "usedTotalUsd": 49.86,
     "usedTodayUsd": 50.0,
     "activeSwaps": [],
     "recentSwaps": [
@@ -62,15 +60,16 @@
         "usd": 50.0,
         "qty": null,
         "status": "confirmed",
+        "step": null,
         "leg": 0,
         "code": null,
         "reason": null,
-        "txHash": "0x786d476781ed16e190301e853d71cacf0a0b06108d60f9c203b6fe148fb5766d",
+        "txHash": "0x64f2199b1f30e040eb4c4abb18688738b4cedee9e51c33fc94034af2714e03c8",
         "fillIds": [
           "00000000-0000-4000-8000-000000000002"
         ],
         "createdAt": "2026-11-30T12:00:02Z",
-        "doneAt": "2026-11-30T12:00:08Z"
+        "doneAt": "2026-11-30T12:00:12Z"
       }
     ]
   }

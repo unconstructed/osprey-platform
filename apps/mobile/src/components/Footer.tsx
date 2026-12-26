@@ -21,16 +21,16 @@ const RECTS = (() => {
 export const FOOTER_NOTE: Record<Side | 'both' | 'paper', string> = {
   crypto:
     "Real money: your own wallet on Base. Osprey's key makes swaps within your caps; your coins stay in your wallet. Prices can fall as well as rise. Not FDIC insured.",
-  both: 'Real money: your coins stay in your own wallet on Base, and your cash and shares in your own Alpaca account. Osprey trades within your caps. Prices can fall as well as rise. Not FDIC insured.',
+  both: 'Real money: your coins stay in your own wallet on Base, and your cash and shares in your own stock account. Osprey trades within your caps. Prices can fall as well as rise. Not FDIC insured.',
   paper: 'Paper money: practice trades at live prices. Nothing here is real money, and it never touches your real accounts.',
   stocks: 'Real money: your own stock account, where your cash and shares stay. Osprey trades it only while real money for stocks is on, within your caps. Prices can fall as well as rise.',
 };
 
 export function Footer({ screen, bothSides = false }: { screen: string; bothSides?: boolean }) {
-  const { side, owner, paper } = useSession();
+  const { side, realCrypto, paper } = useSession();
   return (
     <View style={styles.foot}>
-      <Text style={text.fine}>{FOOTER_NOTE[paper ? 'paper' : bothSides && owner ? 'both' : side]}</Text>
+      <Text style={text.fine}>{FOOTER_NOTE[paper ? 'paper' : bothSides && realCrypto ? 'both' : side]}</Text>
       <View style={styles.tag} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
         <Svg width={112} height={24} viewBox="0 0 112 24">
           {RECTS.map((r) => (

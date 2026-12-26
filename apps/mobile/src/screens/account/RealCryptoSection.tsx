@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { AFTER_REAL_CRYPTO_CHANGE, invalidate, useRealCrypto, useRun } from '../../api/hooks';
+import { AFTER_REAL_CRYPTO_CHANGE, invalidate, useRun } from '../../api/hooks';
 import { Sheet, SheetActions } from '../../components/Sheet';
-import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, RealMoneyBadge, Section, TextField, Toggle } from '../../components/ui';
+import { Button, Card, ConfirmSheet, Details, Led, Meta, Section, TextButton, TextField } from '../../components/ui';
 import { formatWhen } from '../../lib/format';
 import {
   coinsText,
@@ -16,28 +16,30 @@ import {
   cryptoTurnOnText,
   priceGuard,
   REAL_MONEY_CONFIRM,
+  type RealCrypto,
   typedRealMoney,
   unclearAnswer,
 } from '../../lib/realMoney';
+import { useNav } from '../../nav/nav';
 import { useToast } from '../../state/toast';
 import { color, text } from '../../theme';
 import { useWallet } from '../../wallet/WalletProvider';
 import { Readout } from '../trade/parts';
+import { SwapTerms } from '../trade/RealSwaps';
 
-// Account > Crypto, the owner only: what it is, the server's caps (the app can't change
-// them) and how much of them is used, and the switch. Turning on asks for REAL MONEY typed, then adds Osprey's key to
-// the wallet in Privy's own window, then asks the server, which checks with Privy that the key is there with exactly
-// Osprey's policy; if the server refuses, the key is taken off again. Turning off is one tap, and removes the key.
+// Account > Crypto > the switch: what it is, Osprey's caps (the app can't change them) and how much of them is used.
+// Turning on asks for REAL MONEY typed, then adds Osprey's key to the wallet in Privy's own window, then asks the
+// server, which checks with Privy that the key is there with exactly Osprey's policy; if the server refuses, the key is
+// taken off again. Turning off removes the key.
 
-export function RealCryptoSection({ n }: { n: string }) {
-  const q = useRealCrypto();
+export function RealCryptoSection({ n, crypto: c }: { n: string; crypto: RealCrypto }) {
   const wallet = useWallet();
+  const { push } = useNav();
   const toast = useToast();
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'on' | 'off' | null>(null);
   const [typed, setTyped] = useState('');
   const [step, setStep] = useState<string | null>(null);
-  const c = q.data?.crypto;
   const address = wallet.status === 'in' ? wallet.address : null;
 
   const close = () => {
@@ -45,14 +47,6 @@ export function RealCryptoSection({ n }: { n: string }) {
     setTyped('');
     setStep(null);
   };
-
-  if (!c) {
-    return (
-      <Section n={n} title="Real money (crypto)">
-        {q.error ? <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} /> : <Text style={text.fine}>Loading</Text>}
-      </Section>
-    );
-  }
 
   const state = cryptoState(c);
   const onProblem = cryptoOnProblem(c, address);
@@ -66,7 +60,7 @@ export function RealCryptoSection({ n }: { n: string }) {
       await wallet.addOspreyKey(c.signer.id, c.signer.policyId);
     } catch {
       setStep(null);
-      toast.show("Osprey's key wasn't added, so real money stays off.", 'error');
+      toast.show("Osprey's key wasn't added, so crypto stays off.", 'error');
       return;
     }
     setStep("Checking your wallet and Osprey's key.");
@@ -82,7 +76,7 @@ export function RealCryptoSection({ n }: { n: string }) {
       void invalidate(...AFTER_REAL_CRYPTO_CHANGE);
     }
     if (on) {
-      toast.show('Real money is on for crypto.', 'success');
+      toast.show('Crypto is on.', 'success');
       close();
       return;
     }
@@ -92,9 +86,9 @@ export function RealCryptoSection({ n }: { n: string }) {
   };
 
   const turnOff = async () => {
-    const r = await run(() => api.setRealCrypto({ on: false }), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Real money is off for crypto. Nothing was sold.' });
+    const r = await run(() => api.setRealCrypto({ on: false }), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Crypto is off. Nothing was sold.' });
     if (r && wallet.status === 'in') {
-      await wallet.removeOspreyKey().catch(() => toast.show("Real money is off, but Osprey's key is still on your wallet. Remove it below.", 'error'));
+      await wallet.removeOspreyKey().catch(() => toast.show("Crypto is off, but Osprey's key is still on your wallet. Remove it below.", 'error'));
     }
     close();
   };
@@ -111,40 +105,35 @@ export function RealCryptoSection({ n }: { n: string }) {
   return (
     <Section
       n={n}
-      title="Real money (crypto)"
+      title={c.on ? 'Crypto trading' : 'Turn on crypto'}
       meta={<Meta led={<Led on={state.on} tint={state.on ? color.danger : color.ink2} still />}>{state.title}</Meta>}
     >
       <Card padded>
-        {c.on ? <RealMoneyBadge style={styles.gapBelow} /> : null}
-        <Text style={text.body}>{CRYPTO_ABOUT}</Text>
-        <Text style={[text.heading, styles.gap16]}>{state.title}</Text>
-        <Text style={[text.body, styles.gap4]}>{state.detail}</Text>
+        <Text style={text.body}>{c.on ? state.detail : CRYPTO_ABOUT}</Text>
         <View style={styles.gap16}>
           <Readout lines={cryptoCapLines(c)} />
         </View>
-        <Text style={[text.fine, styles.gap8]}>
-          {`Coins: ${coinsText(c)}, with USDC as cash. ${priceGuard(c)} Sells are never capped. The caps are set on the server; your own limits and Pause everything still apply.`}
-        </Text>
-        {c.signer ? (
-          <Text style={[text.fine, styles.gap8]}>
-            {c.signer.ok && c.signer.checkedAt ? `Osprey's key checked ${formatWhen(c.signer.checkedAt)}.` : "Osprey's key is checked when you turn this on, then every hour."}
-          </Text>
-        ) : null}
-        <View style={styles.toggle}>
-          <Toggle
-            label="Real money for crypto"
-            value={c.on}
-            onChange={(on) => setSheet(on ? 'on' : 'off')}
-            disabled={working || (!c.on && onProblem !== null)}
-          />
-        </View>
-        {!c.on && onProblem ? <Text style={[text.fine, styles.gap8]}>{onProblem}</Text> : null}
+        <TextButton label="Set lower limits of your own" onPress={() => push({ name: 'limits' })} />
+        <Details label="How it works">
+          <Text style={text.fine}>{`Coins: ${coinsText(c)}, with USDC as cash. Sells are never capped.`}</Text>
+          <Text style={[text.fine, styles.gap8]}>{priceGuard(c)}</Text>
+          <SwapTerms style={styles.gap8} />
+          {c.signer?.ok && c.signer.checkedAt ? <Text style={[text.fine, styles.gap8]}>{`Osprey's key was last checked ${formatWhen(c.signer.checkedAt)}.`}</Text> : null}
+        </Details>
+        <Button
+          label={c.on ? 'Turn off crypto' : 'Turn on crypto'}
+          variant={c.on ? 'secondary' : 'primary'}
+          onPress={() => setSheet(c.on ? 'off' : 'on')}
+          disabled={working}
+          disabledReason={c.on ? null : onProblem}
+          style={styles.gap16}
+        />
       </Card>
 
       {keyLeft ? (
         <Card padded style={styles.gap16}>
           <Text style={text.heading}>Osprey&apos;s key is still on your wallet</Text>
-          <Text style={[text.body, styles.gap8]}>Real money is off, so nothing uses it. Remove it in Privy&apos;s window.</Text>
+          <Text style={[text.body, styles.gap8]}>Crypto is off, so nothing uses it. Remove it in Privy&apos;s window.</Text>
           <Button label="Remove Osprey's key" variant="secondary" onPress={removeKey} loading={busy} style={styles.gap16} />
         </Card>
       ) : null}
@@ -152,12 +141,12 @@ export function RealCryptoSection({ n }: { n: string }) {
       <Sheet
         visible={sheet === 'on'}
         kind="confirm"
-        title="Turn on real money for crypto?"
+        title="Turn on crypto?"
         onClose={close}
         footer={
           <SheetActions>
             <Button
-              label="Turn on real money"
+              label="Turn on crypto"
               variant="danger"
               haptic="warn"
               onPress={() => void turnOn()}
@@ -169,6 +158,7 @@ export function RealCryptoSection({ n }: { n: string }) {
         }
       >
         <Text style={text.body}>{cryptoTurnOnText(c)}</Text>
+        <SwapTerms style={styles.gap8} />
         <View style={styles.gap16}>
           <TextField label={`Type ${REAL_MONEY_CONFIRM}`} value={typed} onChange={setTyped} maxLength={20} autoComplete="off" />
         </View>
@@ -176,9 +166,9 @@ export function RealCryptoSection({ n }: { n: string }) {
       </Sheet>
       <ConfirmSheet
         visible={sheet === 'off'}
-        title="Turn off real money for crypto?"
+        title="Turn off crypto?"
         body={CRYPTO_TURN_OFF_TEXT}
-        confirmLabel="Turn off real money"
+        confirmLabel="Turn off crypto"
         cancelLabel="Keep it on"
         busy={busy}
         onConfirm={() => void turnOff()}
@@ -189,9 +179,6 @@ export function RealCryptoSection({ n }: { n: string }) {
 }
 
 const styles = StyleSheet.create({
-  gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
-  gapBelow: { marginBottom: 12 },
-  toggle: { marginTop: 12, paddingTop: 4, borderTopWidth: 1, borderTopColor: color.line },
 });

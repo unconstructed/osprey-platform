@@ -14,7 +14,7 @@ import { setHintsOn, useHintsOn } from '../../state/hints';
 import { bookOf, useSession, type Side } from '../../state/session';
 import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
-import { needsPaperAccount, needsRealMoney, stocksAreOff } from '../trade/stocks';
+import { needsPaperAccount, needsRealMoney, stocksAreOff, stocksBlocked } from '../trade/stocks';
 import { accountDetail, brokersToAdd, moneyText } from './linkedBrokers';
 import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText } from './logic';
 
@@ -29,11 +29,11 @@ const limitsLine = (m: Me) => limitsSummary(m.limits);
 const permissionLine = (p: Permission) => permissionStatus(p).detail;
 
 export function AccountScreen() {
-  const { me, side, owner, paper, setPaper } = useSession();
+  const { me, side, realCrypto, paper, setPaper } = useSession();
   const nav = useNav();
   const open = useOpenOnSide();
-  const hasCrypto = owner || paper;
-  const twoBooks = owner && !paper;
+  const hasCrypto = realCrypto || paper;
+  const twoBooks = realCrypto && !paper;
   const cryptoBook = paper ? 'paper' : bookOf('crypto');
   const stocksBook = paper ? 'paper' : bookOf('stocks');
 
@@ -47,7 +47,9 @@ export function AccountScreen() {
   const stockApprovals = useWaitingRebalances();
   const wallet = useApi(hasCrypto ? 'account' : null, api.getAccount, { pollMs: POLL.account, book: cryptoBook });
   const crypto = useApi(twoBooks ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book: cryptoBook }).data?.crypto;
-  const stocks = useStockAccount();
+  const stockAccount = useStockAccount();
+  // No account to trade in (any more): the last answer is of the one before.
+  const stocks = { error: stockAccount.error, data: stocksBlocked(stockAccount.error) ? undefined : stockAccount.data };
   const stockProfile = useStockProfile();
   const stockGuide = useStockLevels();
   // Real money for stocks and your own brokers: { available: false } for anyone who can't use them; then nothing shows.
@@ -147,7 +149,7 @@ export function AccountScreen() {
 
       <Section n="02" title="Your accounts">
         <Card>
-          <Row first label="Stocks" detail={stocksDetail} value={stocks.data ? formatUsd(stocks.data.equity) : undefined} onPress={() => nav.push({ name: 'broker' })} />
+          <Row first label="Stocks" detail={stocksDetail} value={stocks.data ? formatUsd(stocks.data.equity) : undefined} onPress={() => void open({ name: 'broker' }, 'stocks')} />
           {hasCrypto ? (
             <Row
               label="Crypto"
@@ -195,7 +197,7 @@ export function AccountScreen() {
           {hasCrypto ? (
             <Row label="Crypto loss limits" detail={twoBooks ? line(cryptoMe, (m) => lossLimitsSummary(m.limits)) : lossLimitsSummary(me.limits)} onPress={() => void open({ name: 'lossLimits' }, 'crypto')} />
           ) : null}
-          <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => nav.push({ name: 'stockLevel' })} />
+          <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => void open({ name: 'stockLevel' }, 'stocks')} />
           <Row
             label="Auto-trading permission"
             detail={both({ crypto: line(cryptoPermission, permissionLine), stocks: line(stocksPermission, permissionLine) })}

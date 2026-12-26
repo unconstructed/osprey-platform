@@ -3,7 +3,7 @@
 The system in layers: what people use, where it runs, our services, the data, the outside services we call, and
 the blockchain.
 
-- **Last checked:** 2026-12-20, after real money for stocks for invited customers (their own live Alpaca accounts,
+- **Last checked:** 2026-12-26 for real-money crypto (swaps moved from 0x to CoW Protocol, invited customers built, off); before that 2026-12-20, after real money for stocks for invited customers (their own live Alpaca accounts,
   connected with Alpaca's sign-in; built, not set up on the box yet). Before that, 2026-12-16, after real money for
   crypto (the owner only; built, not set up on the box yet, so nothing has been sent to Base mainnet). Checked against this repo's code (`docs/alpha-spec.md`, `apps/mobile`,
   `services/`, `compose.yaml`, `deploy/devbox/`) and the lab's plan (`unconstructed/osprey`, `docs/app/technical.md`
@@ -33,19 +33,21 @@ the blockchain.
   caps (owner, 2026-12-16; [the flow below](#real-money-for-stocks-the-owner-only-built)), and so may invited customers,
   each in their own live Alpaca account connected with Alpaca's sign-in, within the same caps (owner, 2026-12-20; [the
   flow below](#real-money-for-stocks-invited-customers-built-not-set-up-yet)). Real money for
-  crypto, the owner only (owner, 2026-12-16), is built and not set up on the box yet: the owner's real book (its own
-  user "real:<did>" and account, starting at $0, reached only with the X-Osprey-Book: real header and the owner's
-  Privy token; the routes it may not use refuse that header), the crypto switch (typed REAL MONEY; the admin can only
+  crypto (owner, 2026-12-16) is built and not live yet: the owner's, and customers' own (built, off until
+  `REAL_MONEY_CRYPTO_INVITED_DIDS` names them or says `all`). Each person has a real book (its own user "real:<did>" and
+  account, starting at $0, reached only with the X-Osprey-Book: real header and that person's Privy token; the routes
+  it may not use refuse that header), the crypto switch (typed REAL MONEY; the admin can only
   turn it off; off at a start without its config) and the online check that must pass before it turns on ([the flow
   below](#turn-real-money-for-crypto-on-built-not-set-up-yet)), the swap engine that every trade on the real book goes
   through, by hand or automatic ([the flow below](#a-real-money-crypto-swap-built-not-set-up-yet) and [the Auto-trade
   one](#an-auto-trade-swap-with-real-money-built-for-the-owner-not-set-up-yet)), reconciliation with the hourly health
   check ([the flow below](#reconciliation-and-the-hourly-health-check-built-not-set-up-yet)), and the app's REAL MONEY
-  mode on the web ([the flow below](#the-apps-real-money-mode-built-web-only)). Each swap is a 0x quote checked in full,
-  signed by Osprey's key through Privy within Osprey's caps and a Privy policy, on Base mainnet, from the owner's own
-  wallet. It is reached only through the port forward, never the public tunnel (`infra/PROD.md`): the API refuses
-  real money (403 real_money_local_only) for a request that came through Cloudflare or for a host other than
-  localhost. It starts in a dry run. The owner's runbook: [real-money-crypto.md](real-money-crypto.md). Nobody else has crypto. Each piece is marked built, partly built or planned.
+  mode on the web ([the flow below](#the-apps-real-money-mode-built-web-only)). Each swap is an order at CoW Protocol on
+  Base mainnet, signed by Osprey's key through Privy, whose policy refuses any order that doesn't pay the same wallet
+  it comes from. The owner's is reached only through the port forward (`infra/PROD.md`): the API refuses it (403
+  real_money_local_only) for a request that came through Cloudflare or for a host other than localhost, unless the
+  owner is on the invite list too; invited customers' works from the public address. It starts in a dry run. The owner's runbook:
+  [real-money-crypto.md](real-money-crypto.md). Nobody but the owner has crypto yet. Each piece is marked built, partly built or planned.
 
 ## The layers
 
@@ -63,7 +65,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 | **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules, the scheduler, a pretend permission, a pretend bank, the inbox, the broker plug with its Alpaca adapter for stocks, your stock level and access: the quiz, the three tiers, God mode, and the stock mixes: runs, their books, rebalances and Test it first, and stock rules: each with its own money (or none, for a rule that only sells your shares), made after Test it first, paused or deleted, and its trades raised from engine-stocks' decisions, approved or auto-traded, and the real-money switch for stocks with its caps (the owner's, and each invited customer's, with their own lower caps and their own live Alpaca connection), and for the owner's real-money crypto the swap worker: one thread, one in the whole system by a Postgres advisory lock, that signs and follows the owner's swaps one at a time, and every 5 minutes reconciles the wallet with the books and every hour checks Osprey's key and policy) and seven Nautilus engines: five crypto stand-ins (one per risk level) and one for Your own mix, each also deciding for every customer on their own settings, and engine-stocks for the five Osprey stock mixes, Your own stock mix and each stock rule (live decisions once a session, on daily closes; Test it first in a backtest, for mixes and stock rules). The swap worker is the chain watcher for the owner's own swaps. Planned: the chain watcher for customers, push, real ramps |
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own), now with the stock mixes' tables: stock_subscriptions (stock rules too), stock_mix_orders, stock_rebalances, stock_tests (rules' tests too), stock_recurring_buys, auto_top_ups (free cash moved into a strategy on a schedule, crypto too), mix_names (the names customers give their own mixes, crypto too), and real money: real_money_switches, real_money_recurring, real_money_caps (a customer's own lower caps), live_broker_connections (an invited customer's live Alpaca token, encrypted), and for crypto (built, not set up yet) real_wallets,
 real_swaps, real_sign_log. A copy every night on the box (`deploy/devbox/backup.sh`; to S3 only when the owner sets a bucket). Redis (Valkey), the SQS queue and the AWS secret slots are set up but unused |
-| **5. Outside services** | Privy, Coinbase prices, Alpaca (stocks), the RPC provider, 0x, Coinbase Onramp and MoonPay, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens; for the owner's real-money crypto, the API reads the owner's wallet, Osprey's key on it and Osprey's policy from Privy's server API, api.privy.io, when crypto is turned on), Coinbase (the list of USD coins Demo trades, their prices and candles for the API and the engines, and each coin's price history for the app's charts), Alpaca (Osprey's paper account for Demo stocks and their stock mixes; the owner's own live account for real-money stocks, at api.alpaca.markets, with the owner's live key; invited customers' own live accounts, with the token from Alpaca's sign-in (env=live); with Osprey's key, stock prices and bars from the free IEX feed, daily bars from the SIP feed (free when over 15 minutes old; IEX if refused) the API reads for engine-stocks, the market's hours and the list of stocks), the free public RPC, the Cloudflare tunnel; for the owner's real-money crypto (built, not set up yet): 0x quotes (`api.0x.org`), Base mainnet through a free-tier RPC provider, and Privy sending swaps signed by Osprey's key |
+| **5. Outside services** | Privy, Coinbase prices, Alpaca (stocks), the RPC provider, CoW Protocol, Stripe and MoonPay through Privy (bank and card), Coinbase Onramp, Expo push; for testing, Cloudflare's quick tunnel | Privy (web login; the API checks its tokens; for the owner's real-money crypto, the API reads the owner's wallet, Osprey's key on it and Osprey's policy from Privy's server API, api.privy.io, when crypto is turned on), Coinbase (the list of USD coins Demo trades, their prices and candles for the API and the engines, and each coin's price history for the app's charts), Alpaca (Osprey's paper account for Demo stocks and their stock mixes; the owner's own live account for real-money stocks, at api.alpaca.markets, with the owner's live key; invited customers' own live accounts, with the token from Alpaca's sign-in (env=live); with Osprey's key, stock prices and bars from the free IEX feed, daily bars from the SIP feed (free when over 15 minutes old; IEX if refused) the API reads for engine-stocks, the market's hours and the list of stocks), the free public RPC, the Cloudflare tunnel; for real-money crypto (built, not live yet): orders at CoW Protocol (`x402.cow.fi`), Base mainnet through a free-tier RPC provider, and Privy signing with Osprey's key |
 | **6. Blockchain** | Base | The Base Sepolia test wallet is out of the app. Base mainnet (chain 8453) only for the owner's real-money crypto: built, not set up yet |
 
 ## The detailed drawing
@@ -661,7 +663,7 @@ sequenceDiagram
 
 #### Turn real money for crypto on (built, not set up yet)
 
-The owner only (owner, 2026-12-16), on the web, in REAL MONEY mode (Account, Crypto). The app adds
+The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Crypto). The app adds
 Osprey's key to the wallet with Privy's `addSigners` (the signer and policy IDs come from GET /api/real-money), then
 asks the server; if the server refuses, the key is removed again. Turning off asks the server first, then removes
 the key with `removeSigners`. Code: `apps/mobile/src/screens/account/RealCryptoSection.tsx`. The swaps: [the next flow](#a-real-money-crypto-swap-built-not-set-up-yet).
@@ -674,24 +676,24 @@ sequenceDiagram
   participant P as Privy
   participant API as App API
   participant B as Base mainnet (RPC provider)
-  Note over P: Once, on the box: privy-policy.sh makes Osprey's policy (a limit on each approve and swap; the 24-hour limits are Osprey's own) with the app secret only, owned by the osprey-policy-owner key (never on the box)
+  Note over P: Once, on the box: privy-policy.sh picks the coins priced fairly on Base and makes Osprey's policy with the app secret only, owned by the osprey-policy-owner key (never on the box)
   O->>A: Real money, crypto: on, types REAL MONEY
   A->>P: addSigners: Osprey's key (osprey-signer) on the owner's wallet, with exactly Osprey's policy (Privy asks the owner to allow it)
   A->>API: POST /api/real-money/crypto, X-Osprey-Book: real
-  API->>B: chain 8453? the coins' contracts, 0x's Settler registry
+  API->>B: chain 8453? the coins' contracts and CoW Protocol's
   API->>P: the owner's wallet (ID, address, owner), Osprey's key on it with exactly PRIVY_POLICY_ID, the policy's owner and rules
-  API->>API: the policy must be exactly Osprey's for the caps and coins now, and its hash is kept
+  API->>API: the policy must be exactly Osprey's for the cap and coins now, and its hash is kept
   API-->>A: on (the wallet stored, a ledger entry), or 409 with the reasons (the app then removes the key)
   Note over A,P: Off: POST { on: false } first (queued swaps cancelled), then removeSigners takes Osprey's key off the wallet
-  Note over P: The policy allows only exact approvals to 0x's AllowanceHolder and AllowanceHolder.exec, value 0, on chain 8453, within limits above Osprey's caps. Anything else is denied.
+  Note over P: The policy allows signing an order at CoW that sells USDC (at most the cap on a swap plus 10%) for a coin traded, or a coin on Osprey's list for USDC, only when it pays the wallet it comes from, and approving those coins to CoW's relayer. Anything else is denied.
 ```
 
 #### A real-money crypto swap (built, not set up yet)
 
-The owner only. A hand trade, an approval, an Osprey mix or Your own mix in Auto, a rule, a recurring buy or a
-catch-up on the owner's real book goes through the same trade router and risk checks as Demo, then Osprey's caps.
-It is not filled at once: it is queued as a swap, and only its receipt on Base is booked. Code:
-`trading/router.py`, `trading/risk.py` (the real layer), `realcrypto/swaps.py`, `book.py` and `worker.py`.
+The owner, and invited customers (off today). A hand trade, an approval, an Osprey mix or Your own mix in Auto, a rule,
+a recurring buy or a catch-up on a real book goes through the same trade router and risk checks as Demo, then Osprey's
+caps. It is not filled at once: it is queued as a swap, and only what Base says happened is booked. Code:
+`trading/router.py`, `trading/risk.py` (the real layer), `realcrypto/swaps.py`, `cow.py`, `book.py` and `worker.py`.
 
 ```mermaid
 sequenceDiagram
@@ -699,22 +701,25 @@ sequenceDiagram
   participant R as Trade router and risk checks
   participant DB as Postgres
   participant W as Swap worker (one in the system)
-  participant X as 0x
   participant P as Privy
+  participant X as CoW Protocol
   participant B as Base mainnet (RPC provider)
   R->>DB: checks and caps pass (a hand buy over a cap is refused, an automatic one cut, sells never capped): a real_swaps row, queued, one per trade key, with a deadline
   W->>DB: the wallet's oldest swap (one at a time per wallet)
-  W->>B: balances, allowance, ETH for fees and nonces, at one block
+  W->>B: balances and allowances at one block
   W->>W: the risk checks again (kill switch, pause, stopped strategy, caps at today's price), and a sell's next leg (at most the trade cap)
-  W->>X: a quote, decoded and checked in full (Settler, recipient, tokens, amount; at most 1% worse than Coinbase, a sell up to 5% better)
-  W->>DB: an approve only while Osprey's own 24-hour sum of approvals of that token (real_sign_log, every try) stays under 95% of the policy's
-  W->>DB: write ahead: the step, the nonce Osprey sets and a real_sign_log row (calldata kept as a hash)
-  W->>P: sign and send with Osprey's key: an exact approve when the allowance is short, then the swap (same idempotency key on a retry)
-  P->>B: the transaction, if the policy allows it
-  W->>B: the receipt
-  W->>B: the mined transaction read back: its nonce, sender and data must be what Osprey signed (else crypto turns off)
-  W->>DB: a fill from the receipt (what really moved, gas included), the ledger with the BaseScan link, the trade filled
-  Note over W: A lost answer, or any answer after a try that may have gone: the chain decides (the nonce used: found by hash or the wallet's logs, never sent again; not found: unknown). A step is signed once: the nonce unmoved with nothing pending for 10 minutes, it ends unknown and the queue goes on. Unknown: not retried for a day (reconciliation looks for it, at any nonce: one found at another than Osprey set is booked and turns crypto off). A transaction pending for 30 minutes: stuck, the wallet's queue waits, one inbox note. Past the deadline before signing: expired. Off: queued swaps are cancelled, the one sent is booked. A strategy's swap that ends without trading is owed to catch-up.
+  opt a coin's first buy (and USDC's, the first time)
+    W->>P: approve the coin to CoW's relayer, signed with Osprey's key and sent. The network fee comes out of the wallet's USDC
+    P->>B: the approval, if the policy allows it
+  end
+  W->>DB: write ahead: the step, the order and a real_sign_log row
+  W->>P: sign the order: sell exactly this for at least Coinbase's price less 1.5%, paid into this wallet, good for 90 seconds
+  P-->>W: the signature, if the policy allows it
+  W->>X: the signed order (the same one again until CoW has it)
+  X->>B: the best offer among CoW's solvers fills it. They pay the network fee and take it from the price
+  W->>B: the settlement contract: was this order filled? Then its receipt and Trade record
+  W->>DB: a fill from what really moved, CoW's fee, the ledger with the BaseScan link, the trade filled
+  Note over W: What became of an order comes from the chain, never from CoW. Another order is signed only once the last one can no longer fill, so no swap runs twice, whatever got lost. Nobody filled it: an automatic swap orders again at the price then, 3 in all, a hand swap ends and says so. No answer from Base for 30 minutes: one inbox note, and the wallet's queue waits. Past the deadline before signing: expired. Off: queued swaps are cancelled, the order placed is followed and booked. A strategy's swap that ends without trading is owed to catch-up.
   Note over P: Privy's policy refusing a swap, or a swap taking any other token out of the wallet, turns real money for crypto off.
 ```
 
@@ -726,9 +731,9 @@ Where the trades come from (each is a swap on its way, 'sending', until its rece
   failed (a strategy's trade is owed to catch-up).
 - **Osprey mixes and Your own mix in Auto:** the engine's signals and decisions, sized counting the swaps already on
   their way; a buy may count on the cash of its sells on their way (the worker sends them first, in order).
-- **Rules:** none for a coin while one of its swaps is on its way or ended unknown in the last day; a stop-loss's
-  lot closes only once its swap is booked; a swap that ended without trading is tried again the next minute, at most
-  5 times a coin a day (a price gap doesn't count).
+- **Rules:** none for a coin while one of its swaps is on its way; a stop-loss's lot closes only once its swap is
+  booked; a swap that ended without trading is tried again the next minute, at most 5 times a coin a day (one nobody
+  filled near Coinbase's price doesn't count).
 - **Changed in time:** switching a strategy, rule or recurring buy to Approve each trade, changing its settings, or
   a buy-at-price rule's coin or price, cancels its swaps not sent yet (source_changed).
 - **Recurring buys:** a run that ends without buying for a passing cause is retried, as in Demo.
@@ -741,7 +746,7 @@ Where the trades come from (each is a swap on its way, 'sending', until its rece
 
 #### Reconciliation and the hourly health check (built, not set up yet)
 
-The swap worker also runs these for the owner's wallet. Code: `realcrypto/reconcile.py` and `realcrypto/health.py`.
+The swap worker also runs these for each wallet. Code: `realcrypto/reconcile.py` and `realcrypto/health.py`.
 
 ```mermaid
 sequenceDiagram
@@ -752,25 +757,28 @@ sequenceDiagram
   participant P as Privy
   participant B as Base mainnet (RPC provider)
   Note over W: Every 5 minutes, only while no swap is on its way or ended in the last 10 minutes, on or off
-  W->>B: USDC, each traded coin's token (WETH, cbBTC...), any other listed coin it holds and ETH at one block, and a swap the worker couldn't find is looked for again (a day)
-  W->>DB: each coin against the books (all pools). More on chain: received into free cash or coins (a transfers row, "Received on Base"). Less: taken from free cash or coins ("Sent from Base")
+  W->>B: USDC, each traded coin's token (WETH, cbBTC...) and any other listed coin it holds, at one block
+  W->>DB: each coin against the books (all pools). More on chain: received into free cash or coins (a transfers row, "Received on Base"; under 50 cents of USDC is "Small change" from rounding). Less: taken from free cash or coins ("Sent from Base")
   W->>DB: real_wallets: the balances, ok, drift or short, and the difference
-  W-->>O: short (less than the books even after free cash): automatic trading paused, every real trade refused, one inbox note. Little ETH for fees: one note a day
+  W-->>O: short (less than the books even after free cash): automatic trading paused, every real trade refused, one inbox note
   Note over W: Every hour while crypto is on
-  W->>B: chain 8453, the coins' contracts, 0x's Settler registry
+  W->>B: chain 8453, the coins' contracts and CoW Protocol's
   W->>P: the wallet, Osprey's key on it with exactly PRIVY_POLICY_ID, the policy's owner and rules (the same hash as at turn-on)
-  W->>DB: anything wrong: crypto turned off, queued swaps cancelled, an inbox note. Privy or Base not answering: tried again in 5 minutes. A coin under half the policy's price: one note a day
+  W->>DB: anything wrong: crypto turned off, queued swaps cancelled, an inbox note. Privy or Base not answering: tried again in 5 minutes
   Note over W: Every alert also goes to the owner's own inbox (the Stocks side); its GET /real-money tells the app what waits on the real book
 ```
 
 #### The app's REAL MONEY mode (built, web only)
 
-The owner only, on the web through the box's port forward (the app isn't published, and the phone has no real
-money; the API refuses real money through the tunnel). Everyone else has only the Stocks side with real money.
+The owner, on the web through the box's port forward (the app isn't published, and the phone has no real money; the
+API refuses the owner's real money through the tunnel), and invited customers from the public address (off today).
+Everyone else has only the Stocks side with real money.
 
-- **The top switch** reads Crypto | Stocks for the owner (`me.realMoney.allowed`), and for everyone in a paper account. Crypto shows the five tabs on the
-  owner's real book, under a red bar that says Real money, your wallet on Base; Stocks shows them on the owner's Alpaca
-  account. A reload starts on Crypto, once the owner has turned real money on.
+- **The top switch** reads Crypto | Stocks for someone who may use real crypto (`me.realMoney.allowed`), and for
+  everyone in a paper account. Crypto shows the five tabs on the person's real book, under a red bar that says Real
+  money, your wallet on Base; Stocks shows them on their Alpaca account. A reload starts on Crypto once they have
+  turned crypto on (`me.realMoney.cryptoStarted`), on Stocks if only that has real money, else on paper.
+- **Home's Get started** leads there: turn on crypto, add money, set a loss limit, choose what runs on it.
 - **The book header in one place:** `apps/mobile/src/api/client.ts` adds X-Osprey-Book: real to the routes in
   `main.REAL_ROUTES` only, never to stocks (the owner's real-money stocks are on the Privy user), and refuses any
   other route on the real book before it is sent (the pretend bank, dev tools). A request keeps the book it started
@@ -780,24 +788,28 @@ money; the API refuses real money through the tunnel). Everyone else has only th
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
-- **Your wallet on Base** (Account): the address, the balances and ETH for fees as reconciliation last read them,
-  whether they match the books, Send USDC out and Export key.
+- **Crypto** (Account), one page: the switch (first while crypto is off), Add money (bank or card in
+  Privy's window, or the address to send USDC to), the balances as reconciliation last read them and whether they match
+  the books, Cash out and Export key.
+- **Fees and CoW's terms** show before every trade and before crypto is turned on (`SwapTerms`; CoW's terms for apps
+  ask for it).
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor O as Owner
+  actor O as Person
   participant A as Osprey app (REAL MONEY, web)
   participant P as Privy
   participant B as Base mainnet
   participant API as App API
-  O->>A: Account, Crypto, Send USDC: address and amount
-  A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance, and a warning past free cash
-  A->>P: switch the wallet to chain 8453, then a USDC transfer (the only call the app may ask for on Base mainnet)
-  P->>O: Privy's own window: the owner approves with the owner's own key (Osprey's key can't send)
-  P->>B: the transfer
+  O->>A: Account, Crypto, Cash out: address (their Coinbase account, say) and amount
+  A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance less 10 cents for the fee, and a warning past free cash
+  O->>A: reads the full address and the amount, and says Send
+  A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
+  P->>B: the transfer, its network fee taken out of the same USDC
+  A->>P: did it land? (every 3 seconds, for up to a minute)
   API->>B: reconciliation (every 5 minutes) books it as Sent from Base
-  O->>A: Export key: Privy's own window shows the wallet's key to the owner only. Osprey never sees it
+  O->>A: Export key: Privy's own window shows the wallet's key to that person only. Osprey never sees it
 ```
 
 #### Your own settings and Your own mix (built, pretend money)
@@ -873,6 +885,26 @@ sequenceDiagram
   Note over A,DB: Add cash with a card (pretend) is instant. Real cash in and out comes later, below.
 ```
 
+#### Add money by bank or card (built for the owner's wallet, web only)
+
+Account, Crypto, Add money. Osprey's server takes no part until the USDC is on Base.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Owner
+  participant A as Osprey web app
+  participant P as Privy's window and its payment partner (Stripe or MoonPay)
+  participant B as Base
+  participant API as App API
+  U->>A: Add money
+  A->>P: USDC on Base, to the wallet the books follow
+  U->>P: ID check the first time, then pay by bank or card (fee shown first)
+  P->>B: send USDC to the wallet
+  API->>B: read the wallet (every 5 minutes)
+  API->>API: book it as "Received on Base", into free cash
+```
+
 #### Cash in and cash out (planned)
 
 ```mermaid
@@ -905,9 +937,10 @@ sequenceDiagram
 
 #### An Auto-trade swap with real money (built for the owner, not set up yet)
 
-The main money path, built for the owner's real book only: an Osprey mix or Your own mix on Auto-trade. No Redis and
-no queue service: the engines post to the API as in Demo, the real_swaps table is the queue, and the API's one swap
-worker sends each swap. Code: `trading/router.py`, `trading/risk.py`, `realcrypto/worker.py` and `book.py`.
+The main money path: an Osprey mix or Your own mix on Auto-trade, on the owner's real book, and on invited customers'
+(off today). No Redis and no queue service: the engines post to the API as in Demo, the real_swaps table is the queue,
+and the API's one swap worker makes each swap. Code: `trading/router.py`, `trading/risk.py`, `realcrypto/worker.py` and
+`book.py`.
 
 ```mermaid
 sequenceDiagram
@@ -916,29 +949,29 @@ sequenceDiagram
   participant API as App API (trade router, risk checks)
   participant DB as Postgres
   participant W as Swap worker (one in the system)
-  participant X as 0x
   participant P as Privy
+  participant X as CoW Protocol
   participant B as Base mainnet (RPC provider)
   actor O as Owner
   N->>API: signal (or a decision for the owner's own settings): hold 25 percent BTC
   API->>DB: the signal, once, and who subscribes in which mode: the owner's real-book sleeve on Auto
-  API->>API: size it from the sleeve, counting swaps already on their way, then risk checks, the permission (BTC and ETH, caps never above Osprey's) and Osprey's caps (a buy cut to fit, a sell never capped)
+  API->>API: size it from the sleeve, counting swaps already on their way, then risk checks, the permission (the coins traded, caps never above Osprey's) and Osprey's caps (a buy cut to fit, a sell never capped)
   API->>DB: trade intent (one per signal and pool) and a real_swaps row, queued, with a deadline (the signal's expiry, at most 10 minutes)
   W->>DB: the wallet's oldest swap
-  W->>B: balances, allowance, ETH for fees and nonces, at one block
+  W->>B: balances and allowances at one block
   W->>API: every check again at today's price (switch, kill switch, pause, the strategy still on, the permission, the caps)
-  W->>X: a fresh quote, decoded and checked in full
-  W->>DB: write ahead: the step, the nonce and a real_sign_log row
-  W->>P: sign with Osprey's key (an exact approve first when the allowance is short)
-  P->>B: the transaction, only if Osprey's Privy policy allows it. The owner's ETH pays the fee
-  W->>B: the receipt
+  W->>DB: write ahead: the step, the order and a real_sign_log row
+  W->>P: sign the order with Osprey's key, only if the policy allows it (it pays the same wallet)
+  W->>X: the signed order, good for 90 seconds
+  X->>B: CoW's best solver fills it and pays the network fee
+  W->>B: filled? the receipt and the Trade record
   W->>DB: a fill from what really moved, the ledger with the BaseScan link, the trade filled
   W-->>O: the inbox (an Auto fill), and Activity
-  Note over W,DB: A swap that ends without trading (expired before signing, stopped when checked again, failed on Base) is owed to catch-up where Demo would owe it, and made when the cause clears. A dry run only writes what it would have done. Approve each trade: the same swap starts when the owner taps Approve.
+  Note over W,DB: A swap that ends without trading (expired before signing, stopped when checked again, filled by nobody) is owed to catch-up where Demo would owe it, and made when the cause clears. A dry run only writes what it would have done. Approve each trade: the same swap starts when the owner taps Approve.
 ```
 
-*For customers (planned):* the same path with a signer and policy per customer, Redis and the SQS trade queue
-between the engines and the router, push for approvals, gas sponsorship, and a chain watcher for every wallet.
+*Later, if the number of customers needs it:* Redis and the SQS trade queue between the engines and the router, push for
+approvals, and more than one worker.
 
 #### A strategy from the lab to production (planned)
 
@@ -968,16 +1001,16 @@ stock mixes and an own mix).
 |---|---|---|---|
 | **Device storage** (built: the phone, or the browser on the web) | `osprey.device.v1`: a device ID, made once (the API's name for a visitor who hasn't logged in). `osprey.hints`: whether the ⓘ hints show (Account's Hints switch). Nothing else: money, trades and settings are in Postgres. On the web, Privy's SDK keeps its own login session | App | App (sends the ID to the API as `X-Device-Id`; shows or hides the hints) |
 | **Postgres** (built: Postgres 17 in Docker on the dev box; SQLite when the API runs on its own) | Users (Privy or device: limits, pause), accounts, pools and holdings, subscriptions (with each one's settings and the strategy's memory of its position), fee budgets (one per subscription that picked its own), monthly loss limits (one per user who set one), auto top-ups (one per crypto subscription or stock mix that has one on), rules and their lots, recurring buys, permissions (pretend), bank links and transfers (pretend), signals, trade intents (one per signal and pool), approvals, fills, catch-ups, the ledger (append-only), inbox, value snapshots, model accounts and their points, the live vs backtest check (strategy_bands: each strategy version's expected band; model_account_fills: the model account's version, trades, fees and slippage; drift_checks: each model account's colour of the day), platform settings (kill switch, halted strategies), stock orders (each order sent to Alpaca, with Alpaca's status and fill copied back), broker connections (a customer's own Alpaca token, encrypted), sign-ins in progress, stock profiles (the quiz's answers and suggestion, your stock level, when God mode was asked for), and the stock mixes: stock_subscriptions (each run: a stock mix or a stock rule, with mix "rule:<template>"; its money, mode, settings, the strategy's state, loss limit and high), stock_mix_orders (which stock orders a run sent: its book comes from their fills), stock_rebalances (a run's trades, waiting for an OK, being placed or over) stock_tests (Test it first of a mix's or a stock rule's settings, then the result or why it couldn't run) and stock_recurring_buys (a stock or fund bought on a schedule at the market open, and a run waiting for your OK); real money: real_money_switches (one row per user who has used the switch: on or off, and when it changed; only the owner's and invited customers' rows count; the API turns a row off at start when its user isn't allowed any more or has no account to trade in), real_money_caps (a user's own lower caps, at most the server's), live_broker_connections (an invited customer's own live Alpaca token, encrypted with BROKER_TOKEN_KEY; deleted on disconnect) and real_money_recurring (the recurring buys made while real money was on, which buy with real money); real money for crypto (built, not set up yet): the owner's real book is a user of its own, "real:<did>" (kind "real", an account starting at $0, never reset), real_wallets (the owner's wallet on Base and the crypto switch: on or off, who changed it and when, whether it was turned on in a dry run; turned off at start without its config, or when the dry run has ended since; when a mined swap last proved Privy keeps the pinned nonce), real_swaps (each real swap, queued to confirmed or ended, in the wallet's order, with the step, nonce and transaction in flight; written by the trade router when a trade is accepted and by the swap worker, and cancelled by the switch; the wallet's balances, ETH for fees and whether they match the books are written by reconciliation, and the last passed health check by the health check; reconciliation also writes transfers rows, completed at once, for money that came into or left the wallet outside Osprey) and real_sign_log (the signing audit log: every signing asked for, append-only, calldata kept as a hash only, with an approve's amount for the 24-hour sums). Copied every night by `deploy/devbox/backup.sh` (below). Planned: price history, Row-Level Security per customer | The App API only: its routes, the trade router, the scheduler, and the engine intake (the engines post signals, model-account status, expected bands, each customer's decisions, and engine-stocks' decisions and test results to the API; they never touch the database) | The App API only (for the app, the risk checks, the scheduler, the tax export, and the work lists and tests it hands the engines) |
-| **API memory** (built) | The coin list and live prices (one Coinbase call every 15 seconds; until the first answer, the featured coins of `packages/shared/coins.json`) and 5-minute candles of coins in use, the featured ones refilled at start and others by the next 5-minute candles job after a rule first asks (a coin Coinbase stops listing leaves the set); each coin's day, week, month and year of prices for the coin page's chart, fetched when asked and kept 1 minute to 6 hours; the per-account locks; Privy's public keys, kept for an hour; for the owner's real-money crypto, the swap worker's next receipt check per swap and Osprey's Privy policy limits (kept an hour), and 0x's Settler (kept 10 minutes), all forgotten at a restart, when the worker carries on from what real_swaps and real_sign_log hold; from Alpaca: the stock list (12 hours), the market's hours (1 minute), stock quotes (15 seconds), stock charts (1 minute to 6 hours), each stock account's cash and holdings (10 seconds; the owner's real-money account too), and daily bars for engine-stocks (SPY, Test it first's holdings and the stock rules' symbols; each symbol fetched once a New York day, up to about 11 years, kept until the next day) | The API | The API (prices for fills, checks, rules and charts; daily bars for engine-stocks) |
+| **API memory** (built) | The coin list and live prices (one Coinbase call every 15 seconds; until the first answer, the featured coins of `packages/shared/coins.json`) and 5-minute candles of coins in use, the featured ones refilled at start and others by the next 5-minute candles job after a rule first asks (a coin Coinbase stops listing leaves the set); each coin's day, week, month and year of prices for the coin page's chart, fetched when asked and kept 1 minute to 6 hours; the per-account locks; Privy's public keys, kept for an hour; for real-money crypto, the swap worker's next look at the chain per swap, and an order's signature until CoW has the order, all forgotten at a restart, when the worker carries on from what real_swaps and real_sign_log hold (an order whose signature is lost just runs out); from Alpaca: the stock list (12 hours), the market's hours (1 minute), stock quotes (15 seconds), stock charts (1 minute to 6 hours), each stock account's cash and holdings (10 seconds; the owner's real-money account too), and daily bars for engine-stocks (SPY, Test it first's holdings and the stock rules' symbols; each symbol fetched once a New York day, up to about 11 years, kept until the next day) | The API | The API (prices for fills, checks, rules and charts; daily bars for engine-stocks) |
 | **Engine memory** (built) | Each engine's model account, its strategy's state and peak value, its bars, the newest work list, and signals and decisions waiting to be sent. engine-stocks: SPY's daily closes for the last few sessions, each stock rule symbol's last 240 daily closes for the last few sessions, which runs it decided lately (by rev), and the one Test it first it is running (with its daily bars) and its answer until the API takes it. Nothing of a customer's is kept only here: a restart starts the model account again at 10,000 pretend USD and fetches the work list again (a test it was running is offered again) | The engine | The engine |
 | **Privy** (partly built) | The login, the wallet and its keys; for the owner's real-money crypto, Osprey's policy and Osprey's key on the owner's wallet (built, not set up yet) | App (login; for the owner's real-money crypto, adding and removing Osprey's key, the owner's own USDC sends on Base mainnet and Export key; later approvals and cash-outs for everyone); `deploy/devbox/privy-policy.sh` (makes Osprey's policy once, with the app secret only); the API's swap worker (built: the owner's real-money swaps, sent signed by Osprey's key) | App, API (Privy's public keys, to check logins; the owner's wallet, Osprey's key on it and Osprey's policy, checked when real money for crypto is turned on, every hour by the swap worker's health check, and by the check command) |
 | **Base blockchain** (testnet; mainnet for the owner's crypto) | Each customer's coins. The truth for real balances; Demo trades never touch it | Privy (on Base mainnet, the owner's real-money swaps, asked for by the API's swap worker, and the owner's own USDC sends out, approved in Privy's window from the app's REAL MONEY mode; built, not set up yet), later the ramp partners (USDC in) | the API (Base mainnet, for the owner's crypto: balances, allowances, nonces, receipts and logs, through the RPC provider, by the swap worker, reconciliation every 5 minutes and the hourly health check); later the Trade router, Rules and Chain watcher |
-| **Dev box settings** (built: `/opt/osprey/.env`, root only) | The engine and admin tokens, the database password, the public Privy App ID, dev tools on, pretend money on people's own books off (`PRETEND_MONEY`; paper accounts don't need it), Osprey's Alpaca paper key and its OAuth app's client ID and secret (added by hand: `deploy/devbox/README.md`), the key that encrypts customers' broker tokens (made by the install); for real money, the owner's live Alpaca key, the owner's Privy DID and the two caps (added by hand); for real money for crypto, the Privy App Secret, Osprey's signing key (osprey-signer), its key quorum ID, the policy owner's key quorum ID, the 0x key and the RPC URL (asked on screen by the install, never shown), the caps and the dry run (set by the install), and PRIVY_POLICY_ID (set by `deploy/devbox/privy-policy.sh`); BACKUP_S3_BUCKET only if the owner adds it | The box's first start, `deploy/devbox/install.sh` and `deploy/devbox/privy-policy.sh` | Docker Compose: Postgres, the API, the engines; `deploy/devbox/backup.sh` (the database name and the bucket) |
+| **Dev box settings** (built: `/opt/osprey/.env`, root only) | The engine and admin tokens, the database password, the public Privy App ID, dev tools on, pretend money on people's own books off (`PRETEND_MONEY`; paper accounts don't need it), Osprey's Alpaca paper key and its OAuth app's client ID and secret (added by hand: `deploy/devbox/README.md`), the key that encrypts customers' broker tokens (made by the install); for real money, the owner's live Alpaca key, the owner's Privy DID and the two caps (added by hand); for real money for crypto, the Privy App Secret, Osprey's signing key (osprey-signer), its key quorum ID, the policy owner's key quorum ID and the RPC URL (asked on screen by the install, never shown), the caps and the dry run (set by the install), and the coins and PRIVY_POLICY_ID (set by `deploy/devbox/privy-policy.sh`); BACKUP_S3_BUCKET only if the owner adds it | The box's first start, `deploy/devbox/install.sh` and `deploy/devbox/privy-policy.sh` | Docker Compose: Postgres, the API, the engines; `deploy/devbox/backup.sh` (the database name and the bucket) |
 | **Alpaca paper accounts** (built: Osprey's, and each connected customer's own; outside us) | Demo stocks' cash, holdings and orders: the record for stocks. Alpaca's pretend money. Orders come from hand trades, from stock mixes and from stock rules; on Osprey's shared Demo account each run keeps its own book (from its orders' fills), a hand order uses only the free cash and free shares, and a Take profit or Trailing stop rule sells only your own free shares | The API (orders, with Osprey's key or the customer's token) | The API (cash, holdings, order status), for the app and the stock mixes' books |
 | **Alpaca live account** (built: the owner's own only; outside us) | The owner's real-money stocks: cash, holdings and orders, the record. Real money. Orders only from the owner's hand trades, mixes, rules and recurring buys made while the switch was on, within the caps | The API (orders, with the owner's live key; only for owner "real" and the owner) | The API (cash, holdings, open buy orders, order status), for the app and the caps |
 | **Redis** (Valkey runs on the dev box; unused) | Planned: signal stream, live prices, rate limits, Nautilus cache | Planned: Nautilus engine, price feed | Planned: Trade router, Rules, Risk engine |
 | **Trade queue** (SQS set up, unused) | Planned: one job per customer per signal, and failed jobs. Today the API works each signal itself, one account at a time | Planned: Trade router | Planned: Trade router workers, a person for failed jobs |
-| **Secret store** (KMS and Secrets Manager set up, empty) | Planned for prod, before any customer: the Privy app secret, the signing key, 0x, RPC and ramp keys. Until then the owner's real-money keys are in the dev box settings (above) | The owner, by hand | API, Trade router (the only service that may use the signing key) |
+| **Secret store** (KMS and Secrets Manager set up, empty) | Planned for prod, before any customer: the Privy app secret, the signing key, RPC and ramp keys. Until then the owner's real-money keys are in the dev box settings (above) | The owner, by hand | API, Trade router (the only service that may use the signing key) |
 | **Database copies** (built: `/opt/osprey/backups` on the dev box, root only; S3 only when the owner sets `BACKUP_S3_BUCKET`, off by default) | A pg_dump of the whole database every night at 03:17 UTC, the newest 14 kept; never the `.env` | `deploy/devbox/backup.sh`, run by cron (`/etc/cron.d/osprey-backup`, written by the install) | The owner: `backup.sh test` (a restore into a scratch database) and `backup.sh restore` ([real-money-crypto.md](real-money-crypto.md), Backups and restore) |
 | **Locked archive** (planned) | Copies of the ledger and audit log that cannot be changed or deleted | Scheduled export | Investigations, taxes |
 

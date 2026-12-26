@@ -1,20 +1,21 @@
 """Real money for crypto: Osprey's Privy client (realcrypto/privy.py), its policy (policy.py) and the online check
-(check.py), against FakePrivyApi, FakeChain and FakeZeroEx. No network.
+(check.py), against FakePrivyApi, FakeChain and FakeCow. No network.
 
 - The RFC 8785 canonical JSON matches a vector made with the `canonicalize` npm package in node_modules (the one
   Privy's own SDK uses), and the authorization signature verifies with Osprey's public key.
 - One transaction per idempotency key, whatever is lost on the way; refusals are never tried again.
-- The policy allows only the exact approve and AllowanceHolder.exec within its limits, and the online check passes
-  only for the owner's own wallet with Osprey's key under exactly that policy.
+- The policy lets Osprey's key sign only orders that pay the wallet itself, and approve only CoW's relayer, whatever
+  else is asked; the online check passes only for the person's own wallet with Osprey's key under exactly that policy.
 - No secret in errors, logs or reprs; only privy.py (and config.py, which reads .env) touches PRIVY_AUTH_KEY.
 """
 
 import base64
+import copy
 import dataclasses
 import json
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -24,7 +25,6 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from fakes_real import (
-    ALLOWANCE_HOLDER,
     ATTACKER,
     AUTH_KEY_ID,
     OWNER_DID,
@@ -32,31 +32,32 @@ from fakes_real import (
     PRICES,
     PRIVY_APP_ID,
     PRIVY_SECRET,
+    RELAYER,
     RPC_URL,
+    SETTLEMENT,
     USDBC,
     USER_QUORUM_ID,
     WALLET,
     WALLET_ID,
-    ZEROX_KEY,
     FakeChain,
+    FakeCow,
     FakePrivyApi,
-    FakeZeroEx,
     call,
+    digest712,
     new_auth_key,
 )
 
 from osprey_api.config import Settings, get_settings, set_settings
 from osprey_api.realcrypto import calldata as cd
-from osprey_api.realcrypto import check, gate, policy
+from osprey_api.realcrypto import check, cow, gate, policy
 from osprey_api.realcrypto import privy as pv
-from osprey_api.realcrypto.coins import REAL_COINS, by_coin
+from osprey_api.realcrypto.coins import REAL_COINS, by_coin, is_tradable
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "osprey_api"
-USDC = by_coin("USDC").address  # type: ignore[union-attr]
-WETH = by_coin("ETH").address  # type: ignore[union-attr]
-CBBTC = by_coin("BTC").address  # type: ignore[union-attr]
-REF = {c: Decimal(p) for c, p in PRICES.items() if c != "USDC"}
-TODAY = date(2026, 12, 16)
+USDC, ETH, BTC = REAL_COINS[:3]
+CBBTC = BTC.address
+TODAY = date(2026, 12, 26)
+LATER = 1_800_000_000  # when the orders here end
 
 # Made with the repo's own `canonicalize` 2.1.0 (node_modules/canonicalize; Privy's SDK uses it):
 #   node -e 'const c=require("canonicalize"); const input=<VECTOR_IN>; process.stdout.write(c(input))'
@@ -80,36 +81,43 @@ def configure(fake: FakePrivyApi, **changes: Any) -> None:
     set_settings(dataclasses.replace(get_settings(), **{
         "privy_app_id": PRIVY_APP_ID, "privy_app_secret": PRIVY_SECRET, "privy_auth_key": fake.auth_key,
         "privy_auth_key_id": AUTH_KEY_ID, "privy_policy_owner_id": POLICY_OWNER_ID, "privy_policy_id": "policy-x",
-        "real_money_privy_did": OWNER_DID, "zerox_api_key": ZEROX_KEY, "base_mainnet_rpc_url": RPC_URL, **changes}))
+        "real_money_privy_did": OWNER_DID, "base_mainnet_rpc_url": RPC_URL, **changes}))
 
 
 def with_policy(fake: FakePrivyApi, signer: bool = True) -> str:
     """Osprey's policy made in the fake Privy (as privy-policy.sh does), set as PRIVY_POLICY_ID, and Osprey's key on
     the owner's wallet with it (as the app does when the owner turns crypto on)."""
     configure(fake)
-    policy_id = policy.create(fake.privy(auth_key=""), REF, POLICY_OWNER_ID, TODAY)
+    policy_id = policy.create(fake.privy(auth_key=""), POLICY_OWNER_ID, TODAY)
     configure(fake, privy_policy_id=policy_id)
     if signer:
         fake.add_signer(policy_ids=[policy_id])
     return policy_id
 
 
-def approve(token: str, amount: int, spender: str = ALLOWANCE_HOLDER) -> cd.Tx:
+def buy(usdc: int = 100_000_000, **changes: Any) -> cow.Order:
+    return dataclasses.replace(cow.Order(USDC, BTC, usdc, 1, WALLET, LATER), **changes)
+
+
+def sell(amount: int = 200_000, **changes: Any) -> cow.Order:
+    return dataclasses.replace(cow.Order(BTC, USDC, amount, 1, WALLET, LATER), **changes)
+
+
+def approve(token: str, amount: int = cd.UNLIMITED, spender: str = RELAYER) -> cd.Tx:
     return cd.Tx(token, call("approve(address,uint256)", spender, amount))
 
 
-def exec_tx(token: str, amount: int, operator: str = "0x" + "5e" * 20) -> cd.Tx:
-    return cd.Tx(ALLOWANCE_HOLDER, call("exec(address,address,uint256,address,bytes)", operator, token, amount,
-                                        operator, b"\x12"))
+def sign(client: pv.Privy, order: cow.Order, key: str = "swap-1:0:order:0") -> str:
+    return client.sign_order(WALLET_ID, order.typed_data(), key=key)
 
 
-def send(client: pv.Privy, tx: cd.Tx, key: str = "swap-1:0:swap:0", nonce: int | None = None) -> pv.Sent:
-    return client.send_transaction(WALLET_ID, tx, key=key, nonce=nonce)
+def send(client: pv.Privy, tx: cd.Tx, key: str = "swap-1:0:approve:0") -> None:
+    client.send_transaction(WALLET_ID, tx, key=key)
 
 
-def refused(client: pv.Privy, tx: cd.Tx, key: str = "swap-1:0:swap:0", nonce: int | None = None) -> str:
+def refused(ask: Callable[[], object]) -> str:
     with pytest.raises(pv.PrivyError) as e:
-        send(client, tx, key, nonce)
+        ask()
     return e.value.code
 
 
@@ -123,28 +131,44 @@ def test_the_canonical_json_matches_the_canonicalize_npm_package() -> None:
             pv.canonical_json({"v": bad})
 
 
-def test_the_signature_covers_the_request_and_verifies_with_the_public_key() -> None:
-    fake = FakePrivyApi()
+def test_what_osprey_s_key_signs_and_that_it_covers_the_request() -> None:
+    chain = FakeChain()
+    chain.fund(WALLET, "USDC", 10**6)
+    fake = FakePrivyApi(chain)
     fake.add_signer(policy_ids=[])  # no policy: the fake lets anything through, so the signature is what's tested
-    sent = send(fake.privy(), approve(USDC, 5_000_000), key="swap-9:0:approve:0", nonce=7)
+    order = buy()
+    signature = sign(fake.privy(), order, key="swap-9:0:order:0")
     method, path, body = fake.requests[-1]
     assert (method, path) == ("POST", f"/v1/wallets/{WALLET_ID}/rpc")
-    assert body == {"method": "eth_sendTransaction", "caip2": "eip155:8453", "chain_type": "ethereum",
-                    "reference_id": "swap-9:0:approve:0", "params": {"transaction": {
-                        "to": cd.checksum(USDC), "data": approve(USDC, 5_000_000).data_hex, "value": 0,
-                        "chain_id": 8453, "nonce": 7}}}
-    assert sent.tx_hash.startswith("0x") and sent.reference_id == "swap-9:0:approve:0"
+    assert body == {"chain_type": "ethereum", "method": "eth_signTypedData_v4",
+                    "params": {"typed_data": order.typed_data()}}
+    assert fake.signed[signature] == (WALLET, order.digest()) == (WALLET, digest712(order.typed_data()))
+    assert fake.sent == []  # a signature: nothing is sent anywhere
+    send(fake.privy(), approve(CBBTC), key="swap-9:0:approve:0")
+    method, path, body = fake.requests[-1]
+    # The network fee comes out of the wallet's USDC ("user pays"): it needs no ETH.
+    assert (method, path) == ("POST", f"/v1/wallets/{WALLET_ID}/rpc")
+    assert body == {"chain_type": "ethereum", "method": "eth_sendTransaction", "caip2": "eip155:8453", "sponsor": True,
+                    "sponsor_options": {"asset": "usdc"}, "params": {"transaction": {
+                        "to": CBBTC, "data": approve(CBBTC).data_hex, "value": 0, "chain_id": 8453}}}
     payload = pv.signature_payload("POST", f"https://api.privy.io/v1/wallets/{WALLET_ID}/rpc", body, PRIVY_APP_ID,
                                    "swap-9:0:approve:0")
-    key = pv.load_key(fake.auth_key)
-    signature = pv.sign(key, payload)
-    assert pv.verify(fake.public_key, payload, signature)
-    assert not pv.verify(fake.public_key, {**payload, "body": {**body, "reference_id": "other"}}, signature)
-    assert not pv.verify(new_auth_key()[1], payload, signature)
+    made = pv.sign(pv.load_key(fake.auth_key), payload)
+    assert pv.verify(fake.public_key, payload, made)
+    assert not pv.verify(fake.public_key, {**payload, "body": {**body, "caip2": "eip155:1"}}, made)
+    assert not pv.verify(new_auth_key()[1], payload, made)
     # Another key, or no key, gets nothing signed: Privy refuses, nothing is sent.
-    assert refused(fake.privy(auth_key=new_auth_key()[0]), approve(USDC, 1), key="k-2") == "rejected"
-    assert refused(fake.privy(auth_key=""), approve(USDC, 1), key="k-3") == "bad_key"
-    assert len(fake.sent) == 1
+    assert refused(lambda: sign(fake.privy(auth_key=new_auth_key()[0]), order, key="k-2")) == "rejected"
+    assert refused(lambda: send(fake.privy(auth_key=""), approve(CBBTC), key="k-3")) == "bad_key"
+    assert len(fake.sent) == len(fake.signed) == 1
+
+
+def test_a_signature_that_isnt_one_is_refused() -> None:
+    fake = FakePrivyApi()
+    with_policy(fake)
+    for i, data in enumerate(({"signature": "0x12"}, {"signature": None}, {})):
+        fake.replies[f"k-{i}"] = (200, {"data": data})  # Privy's answer to this key
+        assert refused(lambda i=i: sign(fake.privy(), buy(), key=f"k-{i}")) == "bad_answer"  # type: ignore[misc]
 
 
 def test_osprey_reads_the_key_as_privy_shows_it_and_nothing_else() -> None:
@@ -171,16 +195,17 @@ def test_osprey_reads_the_key_as_privy_shows_it_and_nothing_else() -> None:
 
 def test_a_lost_answer_is_asked_again_with_the_same_key_and_sends_once() -> None:
     chain = FakeChain()
-    chain.fund(WALLET, "ETH_GAS", 10**17)
+    chain.fund(WALLET, "USDC", 10**6)
     fake = FakePrivyApi(chain)
     with_policy(fake)
-    for fail in (["lost"], ["500"], ["lost", "timeout"], ["connect", "429"]):
+    for n, fail in enumerate((["lost"], ["500"], ["lost", "timeout"], ["connect", "429"])):
         fake.fail_next = list(fail)
-        key = f"swap-{len(fake.sent) + 1}:0:approve:0"
-        sent = send(fake.privy(), approve(USDC, 10_000_000), key=key, nonce=len(fake.sent))
-        assert [b["reference_id"] for b in fake.rpc_requests()[-len(fail) - 1:]] == [key] * (len(fail) + 1)
-        assert chain.txs[sent.tx_hash]["nonce"] == hex(len(fake.sent) - 1)
-    assert len(fake.sent) == 4 and len(chain.mempool) == 4  # one each, however many tries
+        send(fake.privy(), approve(CBBTC), key=f"swap-{n}:0:approve:0")
+        tries = fake.rpc_requests()[-len(fail) - 1:]
+        assert len(tries) == len(fail) + 1 and all(t == tries[0] for t in tries)  # the identical request
+        assert len(fake.sent) == len(chain.mempool) == n + 1  # one each, however many tries
+    fake.fail_next = ["lost", "500"]
+    assert sign(fake.privy(), buy(), key="swap-9:0:order:0") in fake.signed and len(fake.signed) == 1
 
 
 def test_no_clear_answer_says_it_may_have_been_sent() -> None:
@@ -192,39 +217,23 @@ def test_no_clear_answer_says_it_may_have_been_sent() -> None:
         before = len(fake.rpc_requests())
         fake.fail_next = list(fail)
         with pytest.raises(pv.PrivyError) as e:
-            send(fake.privy(), approve(USDC, 1_000_000), key=f"k-{before}")
+            send(fake.privy(), approve(USDC.address), key=f"k-{before}")
         assert (e.value.code, e.value.maybe_sent, len(fake.rpc_requests()) - before) == (code, maybe, tries)
-    assert len(fake.sent) == 1  # the 'lost' one went through; Osprey resolves it on the chain by its nonce
+    assert len(fake.sent) == 1  # the 'lost' one went through; Osprey reads on the chain whether it did
 
 
 def test_a_refusal_is_never_tried_again_and_nothing_is_sent() -> None:
     fake = FakePrivyApi()
     with_policy(fake)
-    assert refused(fake.privy(), approve(USDC, 1_000_000, spender=ATTACKER)) == "policy_denied"
-    assert len(fake.rpc_requests()) == 1 and fake.sent == []
-    fake.wallets[WALLET_ID]["additional_signers"] = []  # the owner removed Osprey's key
-    assert refused(fake.privy(), approve(USDC, 1_000_000), key="k-2") == "rejected"
-    with pytest.raises(pv.PrivyError) as e:
-        send(fake.privy(), cd.Tx(USDC, b"", value=1), key="k-3")
-    assert e.value.code == "rejected"
-    with pytest.raises(pv.PrivyError):
-        send(fake.privy(), approve(USDC, 1), key="not a key!")
-    assert len(fake.rpc_requests()) == 2 and fake.sent == []
-
-
-def test_the_fake_keeps_a_pinned_nonce_and_can_be_told_not_to() -> None:
-    chain = FakeChain()
-    chain.fund(WALLET, "ETH_GAS", 10**17)
-    fake = FakePrivyApi(chain)
-    with_policy(fake)
-    first = send(fake.privy(), approve(USDC, 2_000_000), key="swap-1:0:approve:0", nonce=0)
-    assert chain.txs[first.tx_hash]["nonce"] == "0x0"
-    chain.mine()
-    # Another signing at a used nonce: the chain refuses it (Privy answers with an error). The worker never does this.
-    assert refused(fake.privy(), approve(USDC, 2_000_000), key="swap-1:0:approve:1", nonce=0) == "rejected"
-    fake.honour_nonce = False  # if Privy ignored the nonce, it would take the next one (the read-back catches it)
-    again = send(fake.privy(), approve(USDC, 2_000_000), key="swap-1:0:approve:2", nonce=0)
-    assert chain.txs[again.tx_hash]["nonce"] == "0x1"
+    privy = fake.privy()
+    assert refused(lambda: send(privy, approve(CBBTC, spender=ATTACKER))) == "policy_denied"
+    assert refused(lambda: sign(privy, buy(wallet=ATTACKER))) == "policy_denied"
+    assert len(fake.rpc_requests()) == 2
+    fake.wallets[WALLET_ID]["additional_signers"] = []  # the person removed Osprey's key
+    assert refused(lambda: send(privy, approve(CBBTC), key="k-2")) == "rejected"
+    assert refused(lambda: send(privy, cd.Tx(CBBTC, b"", value=1), key="k-3")) == "rejected"  # never ETH
+    assert refused(lambda: sign(privy, buy(), key="not a key!")) == "rejected"
+    assert len(fake.rpc_requests()) == 3 and fake.sent == [] and fake.signed == {}
 
 
 # --- reads ---
@@ -254,206 +263,174 @@ def test_the_owners_wallet_and_signers_come_from_privys_server() -> None:
 
 # --- the policy ---
 
-def test_the_policy_limits_come_from_the_caps_and_sit_above_them() -> None:
-    lims = {lim.coin: lim for lim in policy.limits(REF)}
-    assert (lims["USDC"].per_approve, lims["USDC"].per_day) == (110_000_000, 1_100_000_000)
-    assert (lims["BTC"].per_approve, lims["BTC"].per_day) == (800_000, 4_000_000)  # 0.008 and 0.04 BTC
-    assert (lims["ETH"].per_approve, lims["ETH"].per_day) == (2 * 10**17, 10**18)  # 0.2 and 1 ETH
-    set_settings(dataclasses.replace(get_settings(), real_money_crypto_max_trade_usd=50.0,
-                                     real_money_crypto_coins="BTC"))
-    assert [(lim.coin, lim.per_approve) for lim in policy.limits(REF)] == [("USDC", 55_000_000), ("BTC", 400_000)]
-    # A $100 sell still fits after a 75% fall; a buy at the cap always fits.
-    trade = get_settings().real_money_crypto_max_trade_usd
-    for lim in policy.limits(REF):
-        price = REF.get(lim.coin, Decimal(1)) / (4 if lim.coin != "USDC" else 1)
-        assert Decimal(lim.per_approve) / 10**lim.decimals * price >= Decimal(str(trade))
-    assert policy.name(TODAY) == f"Osprey real crypto {TODAY.isoformat()}"
-    assert policy.approve_name(policy.limits(REF)[1]) == "Approve cbBTC (BTC=50000.00)"
-    assert policy.swap_name(policy.limits(REF)[1]) == "Swap cbBTC via 0x"
-
-
-def test_the_policy_allows_only_the_exact_approve_and_exec() -> None:
+def test_the_policy_lets_osprey_s_key_do_three_things() -> None:
     fake = FakePrivyApi()
     with_policy(fake)
-    privy = fake.privy()
-    n = iter(range(1000))
-    ok = [approve(USDC, 100_000_000), approve(USDC, 110_000_000), approve(CBBTC, 800_000), approve(WETH, 2 * 10**17),
-          exec_tx(USDC, 100_000_000), exec_tx(CBBTC, 800_000), exec_tx(WETH, 10**17)]
-    for tx in ok:
-        send(privy, tx, key=f"k-{next(n)}")
-    bad = [approve(USDC, 110_000_001), approve(CBBTC, 800_001), approve(USDC, 1, spender=ATTACKER),
-           approve(USDBC, 1), cd.Tx(USDC, call("transfer(address,uint256)", ATTACKER, 1)),
-           cd.Tx(ALLOWANCE_HOLDER, call("transferFrom(address,address,address,uint256)", USDC, WALLET, ATTACKER, 1)),
-           exec_tx(USDBC, 1), exec_tx(USDC, 110_000_001), cd.Tx(ATTACKER, b""), cd.Tx(ATTACKER, ok[0].data),
-           cd.Tx(ALLOWANCE_HOLDER, ok[0].data), cd.Tx(USDC, ok[4].data)]
-    for tx in bad:
-        assert refused(privy, tx, key=f"k-{next(n)}") == "policy_denied", tx
-    assert len(fake.sent) == len(ok)
-    policy_json = next(iter(fake.policies.values()))
-    base = {"to": cd.checksum(USDC), "data": ok[0].data_hex, "value": 0, "chain_id": 8453}
-    assert fake.allows(policy_json, base)
-    for change in ({"value": 1}, {"chain_id": 1}, {"chain_id": 84532}, {"to": cd.checksum(USDBC)}):
-        assert not fake.allows(policy_json, {**base, **change}), change
-    assert {r["method"] for r in policy_json["rules"]} == {"eth_sendTransaction"}
-    assert {r["action"] for r in policy_json["rules"]} == {"ALLOW"}
-    assert all(c["value"] == "0" for r in policy_json["rules"] for c in r["conditions"] if c["field"] == "value")
+    made = next(iter(fake.policies.values()))
+    assert [(r["name"], r["method"], r["action"]) for r in made["rules"]] == [
+        ("Buy with USDC", "eth_signTypedData_v4", "ALLOW"), ("Sell for USDC", "eth_signTypedData_v4", "ALLOW"),
+        ("Approve CoW's relayer", "eth_sendTransaction", "ALLOW")]
+    assert policy.buy_limit() == 110_000_000  # the $100 cap and 10%
+    privy, n = fake.privy(), iter(range(100))
+    sol = by_coin("SOL")  # on the list, not traded: never bought, but whoever holds it can sell it
+    assert sol is not None and not is_tradable("SOL")
+    for order in (buy(), buy(110_000_000), buy(buy=ETH), sell(), sell(10**12), sell(sell=ETH, sell_amount=10**24),
+                  sell(sell=sol)):
+        sign(privy, order, key=f"k-{next(n)}")  # a sell has no limit: a stop-loss sells everything
+    for token in (USDC, ETH, BTC, sol):
+        send(privy, cd.approve_tx(token.address), key=f"k-{next(n)}")
+    assert len(fake.signed) == 7 and len(fake.sent) == 4
 
 
-def test_the_policy_holds_no_day_limit_osprey_does() -> None:
-    """Privy refuses a 24-hour sum (a 'reference' condition) on eth_sendTransaction, the method Osprey sends with, so
-    the policy limits each approve and swap and Osprey's worker holds the day limits (test_real_worker.py)."""
+def test_the_policy_refuses_every_other_order() -> None:
     fake = FakePrivyApi()
     with_policy(fake)
-    rules = next(iter(fake.policies.values()))["rules"]
-    assert all(c["field_source"] != "reference" for r in rules for c in r["conditions"])
-    privy = fake.privy()
-    for i in range(12):  # past $1,100 of USDC in a day: Privy allows each one under the per-approve limit
-        send(privy, approve(USDC, 100_000_000), key=f"k-{i}")
-    configure(fake)
-    sum_rule = {"name": "Day", "method": "eth_sendTransaction", "action": "ALLOW", "conditions": [
-        {"field_source": "reference", "field": "aggregation.agg-1", "operator": "lte", "value": "1"}]}
-    with pytest.raises(pv.PrivyError):
-        fake.privy(auth_key="").create_policy(policy.policy_body("Osprey real crypto 2026-12-20", [sum_rule],
-                                                                 POLICY_OWNER_ID))
+    privy, n = fake.privy(), iter(range(100))
+    sol = by_coin("SOL")
+    assert sol is not None and not is_tradable("SOL")
+    unknown = dataclasses.replace(sol, address=ATTACKER)
+    for order in (buy(110_000_001), buy(wallet=ATTACKER), sell(wallet=ATTACKER), buy(buy=sol), sell(sell=unknown),
+                  sell(buy=ETH), buy(buy=USDC), sell(sell=USDC, sell_amount=110_000_001)):
+        assert refused(lambda o=order: sign(privy, o, key=f"k-{next(n)}")) == "policy_denied", order  # type: ignore[misc]
+
+    def with_change(where: str, field: str, value: Any) -> dict[str, Any]:
+        data = copy.deepcopy(buy().typed_data())
+        (data if where == "" else data[where])[field] = value
+        return data
+
+    renamed = {k: [{**f, "name": "to"} if f["name"] == "receiver" else f for f in v] for k, v in cow.TYPES.items()}
+    changes = [("message", "receiver", "0x" + "00" * 20), ("message", "receiver", cd.checksum(ATTACKER)),
+               ("message", "feeAmount", "1"), ("message", "appData", "0x" + "00" * 32),
+               ("message", "buyTokenBalance", "internal"), ("message", "buyToken", cd.checksum(ATTACKER)),
+               ("domain", "chainId", 1), ("domain", "chainId", 84532), ("domain", "verifyingContract", ATTACKER),
+               ("", "types", renamed), ("", "primary_type", "Permit")]
+    for where, field, value in changes:
+        data = with_change(where, field, value)
+        assert refused(lambda d=data: privy.sign_order(WALLET_ID, d, key=f"k-{next(n)}")) == "policy_denied", (  # type: ignore[misc]
+            field, value)
+    assert fake.signed == {}
 
 
-def test_every_real_coin_fits_the_policy_and_privys_rule_names() -> None:
-    """Every real coin: two rules a token, each name under Privy's 50 characters."""
-    fake = FakePrivyApi()
-    every = [c.coin for c in REAL_COINS if c.coin != "USDC"]
-    prices = {c: Decimal(1) for c in every}
-    configure(fake, real_money_crypto_coins=",".join(every))
-    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY)
-    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins=",".join(every))
-    fake.add_signer(policy_ids=[policy_id])
-    made = fake.policies[policy_id]["rules"]
-    assert len(made) == 2 * 36 and max(len(r["name"]) for r in made) <= policy.MAX_RULE_NAME == 49
-    info = fake.privy().policy(policy_id)
-    assert policy.problems(info) == [] and policy.prices_in(info) == {c: Decimal("1.00") for c in every}
-    assert len(policy.name(TODAY)) <= 100  # Privy's limit on a policy's name
-    aero = next(lim for lim in policy.limits(prices) if lim.coin == "AERO")
-    privy = fake.privy()
-    send(privy, approve(aero.address, aero.per_approve), key="aero")
-    assert refused(privy, approve(aero.address, aero.per_approve + 1), key="aero-more") == "policy_denied"
-    long_name = {"name": "x" * 50, "method": "eth_sendTransaction", "action": "ALLOW", "conditions": []}
-    with pytest.raises(pv.PrivyError):  # as Privy refused 50 to 56 characters on 2026-12-20
-        fake.privy(auth_key="").create_policy(policy.policy_body(policy.name(TODAY), [long_name], POLICY_OWNER_ID))
-
-
-def test_a_coin_under_a_cent_keeps_six_figures_of_its_price_and_its_limits() -> None:
-    """Cents alone made $0.0012 a price of 0.00 (limits() raised) and $0.0199 a price of 0.01 (limits ~2x loose)."""
-    fake = FakePrivyApi()
-    prices = {"BTC": Decimal(50_000), "ETH": Decimal(2_000), "TOSHI": Decimal("0.000412345678"),
-              "DEGEN": Decimal("0.0199"), "B3": Decimal("0.00123")}
-    configure(fake, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
-    assert policy.reference(prices) == {"ETH": Decimal("2000.00"), "BTC": Decimal("50000.00"),
-                                        "DEGEN": Decimal("0.0199"), "TOSHI": Decimal("0.000412345"),
-                                        "B3": Decimal("0.00123")}
-    lims = {lim.coin: lim for lim in policy.limits(prices)}
-    for coin in ("TOSHI", "DEGEN", "B3"):  # within 0.001% of the limits at the exact price, never looser
-        exact = Decimal(4 * 100) / prices[coin] * 10**18
-        assert exact * Decimal("0.99999") <= lims[coin].per_approve <= exact * Decimal("1.00001")
-    assert policy.approve_name(lims["TOSHI"]) == "Approve TOSHI (TOSHI=0.000412345)"
-    assert all(len(policy.approve_name(lim)) <= policy.MAX_RULE_NAME for lim in lims.values())
-    policy_id = policy.create(fake.privy(auth_key=""), prices, POLICY_OWNER_ID, TODAY)
-    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins="BTC,ETH,TOSHI,DEGEN,B3")
-    info = fake.privy().policy(policy_id)
-    assert policy.problems(info) == [] and policy.prices_in(info) == policy.reference(prices)
-    out: list[str] = []
-    assert policy.main(["plan"], fake.privy(auth_key=""), prices.__getitem__, out.append) == 0
-    assert any("(at $0.000412345 a TOSHI)" in line for line in out)
-    assert policy.rounded(Decimal("123456.789")) == Decimal("123456.78")  # never fewer than the cents
-    for bad in (Decimal(0), Decimal(-1), Decimal("NaN")):
-        with pytest.raises(ValueError):
-            policy.rounded(bad)
-    assert policy.representable("TOSHI", Decimal("0.0000001")) is None
-    assert "round to nothing" in str(policy.representable("AERO", Decimal("1E+25")))
-    assert policy.representable("AERO", Decimal(0)) is not None
-    assert policy.representable("AERO", Decimal("1E-90")) is not None  # its rule's name would be too long
-
-
-def test_the_policy_must_be_exactly_osprey_s_for_the_caps_now() -> None:
+def test_the_policy_refuses_every_other_transaction_and_method() -> None:
     fake = FakePrivyApi()
     policy_id = with_policy(fake)
-    privy = fake.privy()
-    info = privy.policy(policy_id)
+    privy, n = fake.privy(), iter(range(100))
+    for tx in (approve(CBBTC, spender=ATTACKER), approve(CBBTC, 0, spender=ATTACKER), approve(USDBC),
+               approve(SETTLEMENT), cd.Tx(CBBTC, call("transfer(address,uint256)", ATTACKER, 1)),
+               cd.Tx(CBBTC, b""), cd.Tx(ATTACKER, approve(CBBTC).data)):
+        assert refused(lambda t=tx: send(privy, t, key=f"k-{next(n)}")) == "policy_denied", tx  # type: ignore[misc]
+    assert fake.sent == []
+    base = {"to": CBBTC, "data": approve(CBBTC).data_hex, "value": 0, "chain_id": 8453}
+
+    def allowed(method: str = "eth_sendTransaction", **change: Any) -> bool:
+        return fake.allows(fake.policies[policy_id], {"method": method, "params": {"transaction": base | change}},
+                           cd.checksum(WALLET))
+
+    assert allowed()
+    assert not any((allowed(value=1), allowed(chain_id=1), allowed(chain_id=84532), allowed("eth_signTransaction"),
+                    allowed("personal_sign"), allowed("eth_sign7702Authorization"), allowed("exportPrivateKey")))
+
+
+def test_every_real_coin_fits_the_policy() -> None:
+    fake = FakePrivyApi()
+    every = [c.coin for c in REAL_COINS if c.coin != "USDC"]
+    configure(fake, real_money_crypto_coins=",".join(every))
+    policy_id = policy.create(fake.privy(auth_key=""), POLICY_OWNER_ID, TODAY)
+    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins=",".join(every))
+    fake.add_signer(policy_ids=[policy_id])
+    info, privy = fake.privy().policy(policy_id), fake.privy()
+    assert len(info.rules) == 3 and policy.problems(info) == []
+    assert all(len(r["name"]) < 50 for r in info.rules) and len(info.name) <= 100  # Privy's limits
+    for c in REAL_COINS[1:]:
+        sign(privy, buy(buy=c), key=f"b-{c.coin}")
+        sign(privy, sell(sell=c), key=f"s-{c.coin}")
+        send(privy, cd.approve_tx(c.address), key=f"a-{c.coin}")
+
+
+def test_the_policy_must_be_exactly_osprey_s_for_the_coins_and_the_cap_now() -> None:
+    fake = FakePrivyApi()
+    policy_id = with_policy(fake)
+    info = fake.privy().policy(policy_id)
     assert policy.problems(info) == []
-    assert [lim.per_approve for lim in policy.limits_of(info)] == [lim.per_approve for lim in policy.limits(REF)]
-    # Privy reordering rules and conditions or changing address case doesn't matter; a changed limit does.
+
+    def codes(**change: Any) -> list[str]:
+        return [r.code for r in policy.problems(dataclasses.replace(info, **change))]
+
+    def rewritten(old: str, new: str) -> list[dict[str, Any]]:
+        text = json.dumps(info.rules)
+        assert old in text, old
+        made: list[dict[str, Any]] = json.loads(text.replace(old, new))
+        return made
+
+    # Privy reordering rules and conditions or changing address case doesn't matter; anything that decides does.
     shuffled = dataclasses.replace(info, rules=[{**r, "id": "other", "conditions": [
         {**c, "value": [v.upper() for v in c["value"]] if isinstance(c["value"], list) else c["value"]}
         for c in reversed(r["conditions"])]} for r in reversed(info.rules)])
     assert policy.problems(shuffled) == [] and policy.rules_hash(shuffled) == policy.rules_hash(info)
-    looser = json.loads(json.dumps(info.rules).replace('"110000000"', '"990000000"'))
-    assert [r.code for r in policy.problems(dataclasses.replace(info, rules=looser))] == ["policy_rules"]
-    assert policy.rules_hash(dataclasses.replace(info, rules=looser)) != policy.rules_hash(info)
-    extra = [*info.rules, {"name": "x", "method": "eth_sendTransaction", "action": "ALLOW", "conditions": []}]
-    assert [r.code for r in policy.problems(dataclasses.replace(info, rules=extra))] == ["policy_rules"]
-    assert [r.code for r in policy.problems(dataclasses.replace(info, name="Mine"))] == ["policy_rules"]
+    looser = [rewritten('"110000000"', '"990000000"'), rewritten("{{wallet.address}}", cd.checksum(ATTACKER)),
+              rewritten(cd.RELAYER, cd.checksum(ATTACKER)), rewritten('"name": "receiver"', '"name": "receiver2"'),
+              rewritten('"lte", "value": "0"', '"gte", "value": "0"'), rewritten('"8453"', '"1"'),
+              [*info.rules, {"name": "x", "method": "*", "action": "ALLOW", "conditions": []}], info.rules[1:],
+              [{**r, "conditions": r["conditions"][1:]} for r in info.rules]]
+    for changed in looser:
+        assert codes(rules=changed) == ["policy_rules"]
+        assert policy.rules_hash(dataclasses.replace(info, rules=changed)) != policy.rules_hash(info)
+    assert codes(name="Mine") == ["policy_rules"]
     for owner in (None, PRIVY_APP_ID, AUTH_KEY_ID, "someone-else"):
-        assert [r.code for r in policy.problems(dataclasses.replace(info, owner_id=owner))] == ["policy_owner"]
-    configure(fake, privy_policy_id=policy_id, real_money_crypto_max_trade_usd=200.0)
-    assert [r.code for r in policy.problems(info)] == ["policy_rules"]
-    configure(fake, privy_policy_id=policy_id, real_money_crypto_coins="BTC")
-    assert [r.message for r in policy.problems(info)] == [
-        "Osprey's Privy policy is for other coins. Make a new one with privy-policy.sh, then turn crypto off and on."]
+        assert codes(owner_id=owner) == ["policy_owner"]
+    for change in ({"real_money_crypto_max_trade_usd": 200.0}, {"real_money_crypto_coins": "BTC"}):
+        configure(fake, privy_policy_id=policy_id, **change)
+        assert [r.message for r in policy.problems(info)] == [
+            "Osprey's Privy policy doesn't match the coins and the cap now. Make a new one with privy-policy.sh, then "
+            "turn crypto off and on."]
+        configure(fake, real_money_crypto_max_trade_usd=100.0, real_money_crypto_coins="BTC,ETH")
 
 
 def test_the_policy_cli_makes_it_with_the_app_secret_only() -> None:
     fake = FakePrivyApi()
-    configure(fake, privy_auth_key="", privy_policy_id="")
+    configure(fake, privy_auth_key="", privy_policy_id="", real_money_crypto_coins="BTC,ETH")
     out: list[str] = []
-    quote = REF.__getitem__
-    assert policy.main(["plan"], fake.privy(auth_key=""), quote, out.append) == 0
-    assert out == ["USDC: at most 110 an approve and 1100 approved in 24 hours",
-                   "WETH: at most 0.2 an approve and 1 approved in 24 hours (at $2,000.00 a ETH)",
-                   "cbBTC: at most 0.008 an approve and 0.04 approved in 24 hours (at $50,000.00 a BTC)"]
+    assert policy.main(["plan"], fake.privy(auth_key=""), out.append) == 0
+    assert out == ["Buy ETH, BTC, with at most 110 USDC an order",
+                   "Sell any of the 35 coins on Osprey's list, only for USDC",
+                   "Every order pays only the wallet it came from",
+                   f"Approve only CoW Protocol's relayer ({cd.RELAYER})"]
     out.clear()
-    assert policy.main(["show"], fake.privy(auth_key=""), quote, out.append) == 0
+    assert policy.main(["show"], fake.privy(auth_key=""), out.append) == 0
     shown = json.loads(out[0])
-    assert shown["policy"]["owner_id"] == POLICY_OWNER_ID and len(shown["policy"]["rules"]) == 6
+    assert shown["policy"]["owner_id"] == POLICY_OWNER_ID and shown["policy"]["rules"] == policy.rules()
     assert fake.requests == []
     out.clear()
-    assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 0
-    policy_id = out[-1].removeprefix("PRIVY_POLICY_ID=")
-    made = fake.policies[policy_id]
+    assert policy.main(["create"], fake.privy(auth_key=""), out.append) == 0
+    made = fake.policies[out[-1].removeprefix("PRIVY_POLICY_ID=")]
     assert made["owner_id"] == POLICY_OWNER_ID and made["name"].startswith("Osprey real crypto ")
-    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/policies")]  # the policy alone
-    assert fake.rpc_requests() == []  # nothing signed
+    assert [(m, p) for m, p, _ in fake.requests] == [("POST", "/v1/policies")]  # the policy alone, nothing signed
     for bad in ({"privy_policy_owner_id": ""}, {"privy_policy_owner_id": AUTH_KEY_ID},
                 {"privy_policy_owner_id": PRIVY_APP_ID}, {"real_money_crypto_max_trade_usd": 0.0}):
         configure(fake, privy_auth_key="", **bad)
         out.clear()
-        assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 2, bad
+        assert policy.main(["create"], fake.privy(auth_key=""), out.append) == 2, bad
         assert out[0].startswith("Stopped:")
-    configure(fake, privy_auth_key="", real_money_crypto_max_trade_usd=100.0)
+        configure(fake, real_money_crypto_max_trade_usd=100.0)
+    configure(fake, privy_auth_key="")
     fake.fail_next = ["connect"]
     out.clear()
-    assert policy.main(["create"], fake.privy(auth_key=""), quote, out.append) == 1
-    assert policy.main(["delete"], fake.privy(auth_key=""), quote, out.append) == 2
-    # A coin Coinbase doesn't price now is named (BAL and YGG on 2026-12-20); no price at all says so; nothing made.
-    out.clear()
-    made_before = len(fake.policies)
-    assert policy.main(["create"], fake.privy(auth_key=""), {"BTC": Decimal(50_000)}.__getitem__, out.append) == 1
-    assert out == ["Stopped: Coinbase has no price for ETH right now. Take them out of REAL_MONEY_CRYPTO_COINS in "
-                   "/opt/osprey/.env, or try again in a minute."]
-    out.clear()
-    no_prices: dict[str, Decimal] = {}
-    assert policy.main(["plan"], fake.privy(auth_key=""), no_prices.__getitem__, out.append) == 1
-    assert out == ["Stopped: Coinbase's prices can't be read right now. Try again in a minute."]
-    assert len(fake.policies) == made_before
+    assert policy.main(["create"], fake.privy(auth_key=""), out.append) == 1
+    assert out[-1] == "Stopped: Privy can't be reached right now. Nothing is used until PRIVY_POLICY_ID is set."
+    assert policy.main(["delete"], fake.privy(auth_key=""), out.append) == 2
+    assert len(fake.policies) == 1
 
 
 # --- the online check and the smoke test ---
 
-def test_the_online_check_passes_only_with_the_owners_wallet_osprey_s_key_and_its_policy() -> None:
+def test_the_online_check_passes_only_with_the_persons_own_wallet_osprey_s_key_and_its_policy() -> None:
     chain, fake = FakeChain(), FakePrivyApi()
     policy_id = with_policy(fake, signer=False)
 
     def codes(privy: pv.Privy | None = None) -> list[str]:
         return [r.code for r in check.wallet_check(privy or fake.privy(), chain.client(), OWNER_DID).reasons]
 
-    assert codes() == ["no_signer"]  # before the owner turns it on
+    assert codes() == ["no_signer"]  # before the person turns it on
     fake.add_signer(policy_ids=[])
     assert codes() == ["wrong_policy"]
     fake.add_signer(policy_ids=[policy_id, "another"])
@@ -485,6 +462,9 @@ def test_the_online_check_passes_only_with_the_owners_wallet_osprey_s_key_and_it
     chain.chain_id = 8453
     chain.symbols[CBBTC.lower()] = "cbBTX"
     assert codes() == ["coin_check"]
+    chain.symbols[CBBTC.lower()] = "cbBTC"
+    chain.relayer = ATTACKER
+    assert codes() == ["exchange_check"]
 
 
 def test_the_owner_turns_it_on_through_the_real_check(env: Any) -> None:
@@ -517,28 +497,46 @@ def test_create_app_sets_the_real_check_only_when_the_config_is_complete(env: An
     assert gate._checker is None
 
 
-def test_the_smoke_test_ends_with_a_request_the_policy_refuses() -> None:
-    chain, fake, zx = FakeChain(), FakePrivyApi(), FakeZeroEx()
+def test_the_smoke_test_ends_with_two_requests_the_policy_refuses() -> None:
+    chain, fake = FakeChain(), FakePrivyApi()
+    exchange = FakeCow(chain)
     with_policy(fake, signer=False)
     out: list[str] = []
 
     def run() -> bool:
         out.clear()
-        return check.run(fake.privy(), chain.client(), zx.client(), lambda c: Decimal(PRICES[c]), OWNER_DID,
+        return check.run(fake.privy(), chain.client(), exchange.client(), lambda c: Decimal(PRICES[c]), OWNER_DID,
                          out.append)
 
-    assert run()  # before turning on: the refusal is skipped, nothing failed
-    assert out[-1].startswith("SKIP Policy refusal") and fake.rpc_requests() == []
+    assert run()  # before turning on: the refusals are skipped, nothing failed
+    assert out[-1].startswith("SKIP Policy refusals") and fake.rpc_requests() == []
     assert any(line.startswith("SKIP Privy: Osprey's key isn't on your wallet yet") for line in out)
     fake.add_signer(policy_ids=[next(iter(fake.policies))])
     assert run(), out
-    assert out[-1] == "OK   Policy refusal: Privy's policy refused a call Osprey never makes, as it should."
+    assert out[-2:] == ["OK   An order that pays someone else: Privy's policy refused it, as it should.",
+                        "OK   An approval of someone else: Privy's policy refused it, as it should."]
     assert [line[:4] for line in out] == ["OK  "] * len(out)
-    assert len(fake.rpc_requests()) == 1 and fake.sent == []
-    fake.add_signer(policy_ids=[])  # a signer without the policy: the probe goes through, and says so
-    good, text = check.probe(fake.privy(), WALLET_ID)
-    assert not good and text.startswith("DANGER") and len(fake.sent) == 1
+    assert f"OK   CoW Protocol: its settlement contract {cd.SETTLEMENT} checks out" in out
+    assert "OK   CoW price: ETH +0.00% from Coinbase" in out
+    # What the policy must refuse is harmless if it isn't: an order long over, an approval of 0 to nobody.
+    order, approval = fake.rpc_requests()
+    message = order["params"]["typed_data"]["message"]
+    assert message["validTo"] == 1 and message["sellAmount"] == "1" and message["receiver"] != cd.checksum(WALLET)
+    assert int(approval["params"]["transaction"]["data"][-64:], 16) == 0 and fake.sent == []
+    # An empty wallet: Privy looks at the fee before the policy, so that one isn't proven yet. No fee token set: failed.
+    fake.chain = chain
+    assert run() and out[-1].startswith("SKIP An approval of someone else: it needs a little USDC in the wallet.")
+    fake.fee_token = False
+    assert not run() and "fee_not_set" in out[-1] and "for gas" not in out[-1]  # Osprey's words, never Privy's
+    fake.fee_token = True
+    chain.fund(WALLET, "USDC", 1)
+    assert run() and out[-1] == "OK   An approval of someone else: Privy's policy refused it, as it should."
+    fake.chain = None
+    fake.add_signer(policy_ids=[])  # a signer without the policy: the probes go through, and say so
+    assert [(good, text[:6]) for _, good, text in check.probes(fake.privy(), WALLET_ID)] == [(False, "DANGER")] * 2
     assert not run() and any(line.startswith("FAIL Privy: Osprey's key is on your wallet without") for line in out)
+    exchange.offline = True
+    assert not run() and "FAIL CoW price: The exchange on Base can't be reached right now." in out
     chain.offline = True
     assert not run() and out[0] == "FAIL Base mainnet: The Base network can't be reached right now."
 
@@ -554,12 +552,13 @@ def test_no_secret_in_errors_logs_or_reprs(caplog: pytest.LogCaptureFixture) -> 
     for fail in ("timeout", "connect", "lost", "500", "429"):
         fake.fail_next = [fail] * 3
         try:
-            send(privy, approve(USDC, 1_000_000), key=f"k-{fail}")
+            send(privy, approve(CBBTC), key=f"k-{fail}")
         except pv.PrivyError as e:
             messages += [str(e), repr(e), e.message]
-    for tx in (approve(USDC, 1, spender=ATTACKER), approve(USDC, 2)):
+    for ask in (lambda: send(privy, approve(CBBTC, spender=ATTACKER), key="k-a"),
+                lambda: sign(privy, buy(wallet=ATTACKER), key="k-b")):
         try:
-            send(privy, tx, key="k-twice" if tx.data[-1] == 2 else "k-denied", nonce=0)
+            ask()
         except pv.PrivyError as e:
             messages.append(str(e))
     fake.fail_next = ["connect"]

@@ -26,8 +26,6 @@ from . import feebudget, subscriptions  # (subscriptions is imported in a cycle:
 
 log = logging.getLogger(__name__)
 RETRY_HOURS = 24
-UNKNOWN = "swap_unknown"  # realcrypto/worker.py
-UNKNOWN_FOR = timedelta(hours=24)  # reconciliation's LOOK_FOR
 # What clears each cause, said on the trade that is not made (strategy trades only).
 WAITING = {"paused": "The strategy catches up when you resume.",
            "subscription_paused": "It catches up when you turn the strategy back on.",
@@ -39,10 +37,7 @@ WAITING = {"paused": "The strategy catches up when you resume.",
            "real_money_off": "It catches up when you turn real money for crypto back on.",
            "wallet_short": "It catches up when your wallet on Base matches Osprey's books again and you resume.",
            # a swap not sent yet when its mode or settings changed: made again in the new mode (settings: dropped)
-           "source_changed": "It catches up in the strategy's new mode.",
-           # a swap whose outcome isn't known: nothing makes it again until reconciliation finds it (booked) or a day
-           # passes without it (then a passing swap_failed, retried as usual)
-           UNKNOWN: "It's tried again if the swap doesn't show up on Base within a day."}
+           "source_changed": "It catches up in the strategy's new mode."}
 PASSING = {"prices_offline": "The strategy tries again every 5 minutes.",
            "price_moved": "The strategy tries again at the new price within 5 minutes.",
            "check_failed": "The strategy tries again every 5 minutes.",
@@ -52,11 +47,13 @@ PASSING = {"prices_offline": "The strategy tries again every 5 minutes.",
            # real money for crypto: a swap on Base that didn't go through (nothing was swapped)
            "swap_failed": "The strategy tries again every 5 minutes.",
            "swap_expired": "The strategy tries again every 5 minutes.",
-           "quote_failed": "The strategy tries again every 5 minutes.",
+           "exchange_offline": "The strategy tries again every 5 minutes.",
+           "order_refused": "The strategy tries again every 5 minutes.",
+           "approve_failed": "The strategy tries again every 5 minutes.",
            "price_gap": "The strategy tries again every 5 minutes.",
            "chain_offline": "The strategy tries again every 5 minutes.",
            "signer_offline": "The strategy tries again every 5 minutes.",
-           "gas_low": "The strategy tries again every 5 minutes, once the wallet has ETH for network fees.",
+           "gas_low": "The strategy tries again every 5 minutes, once the wallet has USDC for the network fee.",
            "no_cash": "The strategy tries again every 5 minutes."}
 # Slowed, not stopped: retried once the fee budget allows (at most a week), never given up.
 SLOWED = {"fee_budget": "It catches up then, or sooner if you raise the budget, in one trade at that day's price."}
@@ -70,11 +67,13 @@ RETRIED = {"prices_offline": "Retried: live prices are back.",
            "fee_budget": "Made after waiting for the fee budget.",
            "swap_failed": "Retried: the swap on Base didn't go through before.",
            "swap_expired": "Retried: the swap on Base couldn't be sent in time before.",
-           "quote_failed": "Retried: 0x had no usable quote before.",
-           "price_gap": "Retried: 0x's price was too far from Coinbase's before.",
+           "exchange_offline": "Retried: CoW Protocol is back.",
+           "order_refused": "Retried: CoW Protocol refused the order before.",
+           "approve_failed": "Retried: the coin couldn't be set up on Base before.",
+           "price_gap": "Retried: nobody on Base took it near Coinbase's price before.",
            "chain_offline": "Retried: the Base network is back.",
            "signer_offline": "Retried: Privy is back.",
-           "gas_low": "Retried: the wallet has ETH for network fees again.",
+           "gas_low": "Retried: the wallet has USDC for the network fee again.",
            "no_cash": "Retried: the wallet's USDC was short before."}
 AFTER = {"resume": "Made after you resumed trading.",
          "grant": "Made after you turned on the auto-trading permission.",
@@ -88,9 +87,11 @@ TAGS = {"resume": "resume", "grant": "grant", "subscription": "sub-on", "mode": 
 GAVE_UP = {"prices_offline": "live prices were offline", "price_moved": "the price kept moving too far",
            "check_failed": "our check kept failing", "kill_switch": "trading stayed on hold for everyone",
            "strategy_halted": "the strategy stayed on hold", "swap_failed": "the swap on Base kept failing",
-           "swap_expired": "the swap on Base couldn't be sent in time", "quote_failed": "0x had no usable quote",
-           "price_gap": "0x's price stayed too far from Coinbase's", "chain_offline": "the Base network was offline",
-           "signer_offline": "Privy was offline", "gas_low": "the wallet had no ETH for network fees",
+           "swap_expired": "the swap on Base couldn't be sent in time",
+           "exchange_offline": "CoW Protocol was offline", "order_refused": "CoW Protocol kept refusing the order",
+           "approve_failed": "the coin couldn't be set up on Base",
+           "price_gap": "nobody on Base took it near Coinbase's price", "chain_offline": "the Base network was offline",
+           "signer_offline": "Privy was offline", "gas_low": "the wallet had no USDC for the network fee",
            "no_cash": "the wallet's USDC was short"}
 
 
@@ -185,7 +186,6 @@ def _sleeve(session: Session, sub_id: str, now: datetime, tag: str, prefix: Call
         if sub.status == "stopped":
             forget(session, sub_id)
             rows = []
-        rows = [r for r in rows if r.cause != UNKNOWN]  # it may have run: never made again until it's known
         if causes is not None:  # the retry job (passing causes, none past 24 hours), or slowed buys only
             rows = [r for r in rows if r.cause in causes and (r.cause not in SLOWED or not _slowed(session, sub, now))]
             for r in [r for r in rows if r.cause in PASSING and now - r.since >= timedelta(hours=RETRY_HOURS)]:
@@ -221,12 +221,7 @@ def _slowed(session: Session, sub: Subscription, now: datetime) -> bool:
 def retry_due(session: Session, now: datetime) -> None:
     """Job: retries every sleeve's trades owed for a passing cause (live prices, slippage, a failed check, the emergency
     stop, the strategy on hold); after 24 hours, gives up with one inbox note (the strategy's next decision trades as
-    usual). Makes the buys the fee budget slowed once it allows them. A swap whose outcome stayed unknown for a day
-    (reconciliation didn't find it) becomes a passing swap_failed, retried from then."""
-    for row in session.scalars(select(CatchUp).where(CatchUp.cause == UNKNOWN,
-                                                    CatchUp.updated_at <= now - UNKNOWN_FOR)).all():
-        row.cause, row.since, row.updated_at = "swap_failed", now, now
-    session.commit()
+    usual). Makes the buys the fee budget slowed once it allows them."""
     sids = session.scalars(select(CatchUp.subscription_id).where(CatchUp.subscription_id.is_not(None),
                                                                 CatchUp.cause.in_([*PASSING, *SLOWED])))
     for sid in sorted({s for s in sids if s}):

@@ -38,7 +38,7 @@ A tester uses the app like a customer, with pretend money (10,000 USD to start) 
 - on the web, logs in with Privy and sees a real Base Sepolia wallet (address, test balances, receive, send test
   USDC).
 
-**Not in the alpha:** real money, mainnet and real swaps for testers (0x has no Base Sepolia), real banks or ramps,
+**Not in the alpha:** real money, mainnet and real swaps for testers (no real exchange on Base Sepolia), real banks or ramps,
 push notifications and login on the phone (both need the phone build), the admin dashboard UI, approved lab
 strategies. The one exception is the owner's own real money, owner only and capped (section 15).
 
@@ -638,9 +638,10 @@ shows the Privy wallet (web).
 
 ## 15. Real money (owner only)
 
-The owner (owner, 2026-12-16), and nobody else, may use real money; invited customers may use real money for stocks only.
-Allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port forward (never
-the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
+The owner (owner, 2026-12-16) may use real money. Invited customers may use real money for stocks
+(`REAL_MONEY_INVITED_DIDS`) and, once the owner sets `REAL_MONEY_CRYPTO_INVITED_DIDS` (unset today), for crypto. The
+owner's own is allowed only for the Privy user whose DID is `REAL_MONEY_PRIVY_DID`, on the web through the box's port
+forward (the public address too if the owner is on the invite list; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app can't raise one. Setup:
 `deploy/devbox/README.md`; the runbook: `docs/real-money-crypto.md`.
 
 - **Stocks:** the owner's own live Alpaca account behind a switch typed REAL MONEY (`realmoney.py`), capped by
@@ -654,14 +655,24 @@ the public tunnel; `infra/PROD.md`). Every cap is in `/opt/osprey/.env`; the app
     Strategies, rules and recurring buys whose coins aren't all of these can't run on the real book (400
     `coin_not_real`).
   - Every trade (by hand, approvals, Osprey mixes, Your own mix, rules, recurring buys, catch-up, Auto-trade) goes
-    through the same router and risk checks, then Osprey's caps, and is queued as a swap: 0x quote checked in full,
-    signed by Osprey's key through Privy within Osprey's Privy policy, and booked only from its receipt.
+    through the same router and risk checks, then Osprey's caps, and is queued as a swap: an order at CoW Protocol that
+    can only pay the same wallet, signed by Osprey's key through Privy within Osprey's Privy policy, and booked only
+    from its receipt. An order lasts 90 seconds; a hand trade nobody fills near Coinbase's price ends and says so, an
+    automatic one orders again at the price then, 3 in all.
   - Caps: `REAL_MONEY_CRYPTO_MAX_TRADE_USD` 100 (a hand buy over it is refused, an automatic one cut, a sell split into
     legs of at most 100 so a stop-loss sells everything), `_MAX_TOTAL_USD` 500 (coins at today's price, plus buys on
-    their way, plus this buy), `_MAX_DAY_USD` 1,000, `_SLIPPAGE_BPS` 50, `_MAX_GAP_PCT` 1.0 (from Coinbase's price),
-    `_MIN_GAS_ETH` 0.0005. Sells are never blocked by the buy caps.
+    their way, plus this buy), `_MAX_DAY_USD` 1,000, `_MAX_GAP_PCT` 1.5 (the most worse than Coinbase's price an order
+    may fill at, fees included). Sells are never blocked by the buy caps. Nobody needs ETH: fees come out of USDC.
   - When crypto is first turned on, a 10% daily and 20% weekly loss limit is set on the real book if none is (they
     pause automation and sell nothing; the owner can change them).
   - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
     transfer, and a shortfall pauses everything.
-  - `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it): everything up to the checked quote; nothing is signed.
+  - The app: Account, **Crypto** is one page with the switch, Add money (bank or card in Privy's window, or
+    USDC to the address), what the wallet holds, Cash out (USDC to an address on Base, signed by the person's own Privy
+    login, fee out of the USDC) and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
+    what runs on it. Every trade shows its fees, "Powered by CoW Protocol" and its terms first.
+  - `GET /me` `realMoney`: `allowed` (may use real crypto), `cryptoStarted` (has turned it on at least once: the app
+    opens on Crypto), `started` (has any real-money account). `GET /real-money` on the real book: `crypto.on`, the caps
+    and what is used of them, `wallet` (its `id` at Privy, address, balances), and each swap with its `step` (`approve`
+    or `swap`).
+  - `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it): everything up to the order; nothing is signed.

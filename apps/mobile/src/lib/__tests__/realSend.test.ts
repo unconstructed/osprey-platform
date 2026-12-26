@@ -1,7 +1,5 @@
-import { REAL_CHAIN_ID } from '@osprey/shared';
-
-import type { EthereumProvider, Hex } from '../chain';
-import { checkRealSend, guardRealTransfer, NOT_MAINNET, REAL_USDC, realSendErrorMessage, sendRealUsdc, WRONG_WALLET, type RealSendInput } from '../realSend';
+import type { Hex } from '../chain';
+import { checkRealSend, mostToSend, REAL_USDC, realSendErrorMessage, realTransfer, SEND_FAILED, sendRealUsdc, WRONG_WALLET, type PrivySends, type RealSendInput } from '../realSend';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const THEM = '0x2222222222222222222222222222222222222222';
@@ -19,8 +17,7 @@ const input = (over: Partial<RealSendInput> = {}): RealSendInput => ({
 });
 
 describe('sending USDC out of the real wallet', () => {
-  it('sends only USDC on Base mainnet', () => {
-    expect(REAL_CHAIN_ID).toBe(8453);
+  it('knows USDC on Base', () => {
     expect(REAL_USDC).toMatchObject({ coin: 'USDC', address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 });
   });
 
@@ -31,10 +28,10 @@ describe('sending USDC out of the real wallet', () => {
 
   it('blocks the send until the wallet is the one the books follow and nothing is on its way', () => {
     expect(checkRealSend(input({ from: null })).blocked).toMatch(/still loading/);
-    expect(checkRealSend(input({ bookAddress: null })).blocked).toMatch(/Turn on real money/);
+    expect(checkRealSend(input({ bookAddress: null })).blocked).toMatch(/Turn on crypto/);
     expect(checkRealSend(input({ bookAddress: THEM, to: '0x3333333333333333333333333333333333333333' })).blocked).toBe(WRONG_WALLET);
     expect(checkRealSend(input({ bookAddress: ME.toUpperCase().replace('0X', '0x') })).blocked).toBeNull();
-    expect(checkRealSend(input({ swapsOnTheirWay: 1 })).blocked).toMatch(/swaps on their way/);
+    expect(checkRealSend(input({ swapsOnTheirWay: 1 })).blocked).toMatch(/trades on their way/);
   });
 
   it('refuses addresses where coins are lost', () => {
@@ -47,68 +44,83 @@ describe('sending USDC out of the real wallet', () => {
     expect(toError('')).toBeNull();
   });
 
-  it('refuses amounts that are zero, too precise or more than the wallet holds, and warns past free cash', () => {
+  it('keeps ten cents for the network fee', () => {
+    expect(mostToSend(50)).toBe('49.9');
+    expect(mostToSend(0.100001)).toBe('0.000001');
+    expect(mostToSend(0.1)).toBe('0');
+    expect(mostToSend(0)).toBe('0');
+    expect(mostToSend(null)).toBe('0');
+    expect(checkRealSend(input({ amount: '49.9', freeCash: 50 }))).toMatchObject({ units: 49_900_000n, amountError: null });
+    expect(checkRealSend(input({ amount: '49.900001' })).amountError).toMatch(/most you can send is \$49\.90/);
+    expect(checkRealSend(input({ amount: '0.01', balance: 0.05 })).amountError).toMatch(/too little to send/);
+  });
+
+  it('refuses amounts that are zero, too precise or more than the wallet can send, and warns past free cash', () => {
     const check = (amount: string, balance: number | null = 50) => checkRealSend(input({ amount, balance }));
     expect(check('0').amountError).toMatch(/above 0/);
     expect(check('.').amountError).toMatch(/above 0/);
     expect(check('-1').amountError).toMatch(/above 0/);
     expect(check('1.1234567').amountError).toMatch(/6 decimals/);
-    expect(check('50.000001').amountError).toMatch(/more than the \$50\.00 of USDC/);
+    expect(check('60').amountError).toMatch(/most you can send is \$49\.90/);
     expect(check('5', null).amountError).toMatch(/hasn't read your wallet/);
     expect(check('45')).toMatchObject({ units: 45_000_000n, amountError: null, warning: expect.stringMatching(/more than your free cash/) });
     expect(check('40').warning).toBeNull();
   });
 
-  it('guards the one transfer the app may ask for', () => {
-    const ok = { chainId: 8453, token: REAL_USDC.address, to: THEM, units: 1n };
-    expect(() => guardRealTransfer(ok)).not.toThrow();
-    expect(() => guardRealTransfer({ ...ok, chainId: 84532 })).toThrow(NOT_MAINNET);
-    expect(() => guardRealTransfer({ ...ok, chainId: 1 })).toThrow(NOT_MAINNET);
-    expect(() => guardRealTransfer({ ...ok, token: WETH })).toThrow(/Only USDC/);
-    expect(() => guardRealTransfer({ ...ok, to: '0x0000000000000000000000000000000000000000' })).toThrow(/not a wallet/);
-    expect(() => guardRealTransfer({ ...ok, units: 0n })).toThrow(/above 0/);
+  it('asks for one transfer only: USDC, on Base, to a wallet', () => {
+    expect(realTransfer(THEM, 2_500_000n, 'n-1')).toEqual({ source: { asset: 'usdc', chain: 'base', amount: '2.5' }, destination: { address: THEM }, nonce: 'n-1' });
+    expect(realTransfer(THEM, 1n, 'n-1').source.amount).toBe('0.000001');
+    expect(() => realTransfer('0x0000000000000000000000000000000000000000', 1n, 'n-1')).toThrow(/not a wallet/);
+    expect(() => realTransfer('0x123', 1n, 'n-1')).toThrow(/not a wallet/);
+    expect(() => realTransfer(THEM, 0n, 'n-1')).toThrow(/above 0/);
   });
 });
 
-/** A wallet that answers eth_chainId and records what it was asked to send. */
-function fakeWallet(chainId: number) {
-  const asked: { method: string; params?: unknown }[] = [];
-  const provider = {
-    request: async ({ method, params }: { method: string; params?: unknown }) => {
-      asked.push({ method, params });
-      if (method === 'eth_chainId') return `0x${chainId.toString(16)}`;
-      if (method === 'eth_sendTransaction') return `0x${'ab'.repeat(32)}`;
-      throw new Error(`unexpected ${method}`);
-    },
-  } as unknown as EthereumProvider;
-  return { provider, asked };
+type Status = Awaited<ReturnType<PrivySends['getAction']>>['status'];
+/** Privy, answering with each status in turn (the last one for good; an Error: that look fails), and what it was asked. */
+function fakePrivy(...statuses: (Status | Error)[]) {
+  const asked: unknown[] = [];
+  let i = 0;
+  const next = async () => {
+    const s = statuses[Math.min(i++, statuses.length - 1)];
+    if (s instanceof Error) throw s;
+    return { id: 'act-1', status: s };
+  };
+  const privy: PrivySends = {
+    transfer: (walletId, request) => (asked.push(['transfer', walletId, request]), next()),
+    getAction: (walletId, actionId) => (asked.push(['look', walletId, actionId]), next()),
+  };
+  return { privy, asked };
 }
 
-describe('the real send itself', () => {
-  it('refuses a wallet on any chain but Base mainnet before anything is signed', async () => {
-    for (const chainId of [84532, 1]) {
-      const w = fakeWallet(chainId);
-      await expect(sendRealUsdc(w.provider, ME as Hex, THEM as Hex, 1_000_000n)).rejects.toThrow(NOT_MAINNET);
-      expect(w.asked.map((a) => a.method)).not.toContain('eth_sendTransaction');
+describe('the send itself', () => {
+  const o = { walletId: 'w-1', to: THEM as Hex, units: 1_000_000n, nonce: 'n-1' };
+  const noWait = async () => undefined;
+
+  it('asks once, then waits for Base', async () => {
+    const f = fakePrivy('pending', 'pending', new Error('offline'), 'succeeded');
+    await expect(sendRealUsdc(f.privy, o, noWait)).resolves.toEqual({ landed: true });
+    expect(f.asked[0]).toEqual(['transfer', 'w-1', realTransfer(THEM, 1_000_000n, 'n-1')]);
+    expect(f.asked.slice(1)).toEqual(Array(3).fill(['look', 'w-1', 'act-1']));
+  });
+
+  it('says it is still on its way after a minute, and that it failed when it did', async () => {
+    const slow = fakePrivy('pending');
+    await expect(sendRealUsdc(slow.privy, o, noWait)).resolves.toEqual({ landed: false });
+    expect(slow.asked).toHaveLength(21);
+    for (const end of ['failed', 'rejected'] as const) {
+      await expect(sendRealUsdc(fakePrivy('pending', end).privy, o, noWait)).rejects.toThrow(SEND_FAILED);
     }
   });
 
-  it('on Base mainnet, asks the wallet for a USDC transfer and nothing else', async () => {
-    const w = fakeWallet(8453);
-    await expect(sendRealUsdc(w.provider, ME as Hex, THEM as Hex, 1_000_000n)).resolves.toBe(`0x${'ab'.repeat(32)}`);
-    const sent = w.asked.filter((a) => a.method === 'eth_sendTransaction');
-    expect(sent).toHaveLength(1);
-    const [tx] = sent[0].params as { to: string; data: string; value?: string }[];
-    expect(tx.to.toLowerCase()).toBe(REAL_USDC.address.toLowerCase());
-    expect(tx.data.startsWith('0xa9059cbb')).toBe(true); // transfer(address,uint256)
-    expect(tx.data).toContain(THEM.slice(2));
-    expect(tx.value === undefined || BigInt(tx.value) === 0n).toBe(true);
-  });
-
-  it('explains failures in plain words', () => {
-    expect(realSendErrorMessage(new Error(NOT_MAINNET))).toBe(NOT_MAINNET);
+  it('explains failures in plain words, and says nothing was sent only when that is certain', () => {
+    expect(realSendErrorMessage(new Error(SEND_FAILED))).toBe(SEND_FAILED);
     expect(realSendErrorMessage({ code: 4001, message: 'x' })).toMatch(/cancelled/);
-    expect(realSendErrorMessage({ shortMessage: 'insufficient funds for gas' })).toMatch(/ETH on Base/);
+    expect(realSendErrorMessage({ status: 400, message: 'Insufficient balance for transfer and fee' })).toMatch(/enough USDC/);
+    expect(realSendErrorMessage({ status: 400, message: 'policy rejected' })).toMatch(/nothing was sent/);
+    for (const lost of [{ status: 502, message: 'Bad gateway' }, new Error('Failed to fetch'), undefined]) {
+      expect(realSendErrorMessage(lost)).toMatch(/may still go/);
+    }
     expect(realSendErrorMessage({ message: 'https://rpc.example/key-abc failed' })).not.toMatch(/http|key/);
   });
 });

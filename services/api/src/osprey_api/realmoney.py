@@ -99,29 +99,19 @@ def configured() -> bool:
             and owner_did() is not None and _caps_and_stocks())
 
 
-def _invite_words() -> list[str]:
-    return get_settings().real_money_invited_dids.replace(",", " ").split()
-
-
-def invited_dids() -> frozenset[str]:
-    """REAL_MONEY_INVITED_DIDS: the Privy DIDs in it ("did:privy:..."), split at commas or spaces; anything else is
-    left out."""
-    return frozenset(w for w in _invite_words() if w.startswith(DID_PREFIX) and len(w) > len(DID_PREFIX))
-
-
-def everyone_invited() -> bool:
-    """REAL_MONEY_INVITED_DIDS says `all` (any case): every Privy user is invited, without a list."""
-    return any(w.lower() == "all" for w in _invite_words())
+def on_list(invites: str, did: str) -> bool:
+    """Whether an invite list from .env (REAL_MONEY_INVITED_DIDS; REAL_MONEY_CRYPTO_INVITED_DIDS) lets this Privy DID
+    in: it names the DID ("did:privy:...", split at commas or spaces), or says `all` (any case): every Privy user."""
+    words = invites.replace(",", " ").split()
+    return (did.startswith(DID_PREFIX) and len(did) > len(DID_PREFIX)
+            and (did in words or any(w.lower() == "all" for w in words)))
 
 
 def invited(user_key: str) -> bool:
-    """An invited customer: a Privy user whose DID is on the invite list, or any Privy user when the list says `all`.
-    Never the owner (the owner's own key), a device (Demo) user or the real crypto book."""
-    did = user_key.removeprefix("privy:")
-    if is_owner(user_key) or not user_key.startswith("privy:") or not (did.startswith(DID_PREFIX)
-                                                                         and len(did) > len(DID_PREFIX)):
-        return False
-    return everyone_invited() or did in invited_dids()
+    """An invited customer: a Privy user REAL_MONEY_INVITED_DIDS lets in. Never the owner (the owner's own key), a
+    device (Demo) user or the real crypto book."""
+    return (user_key.startswith("privy:") and not is_owner(user_key)
+            and on_list(get_settings().real_money_invited_dids, user_key.removeprefix("privy:")))
 
 
 def customers_configured() -> bool:

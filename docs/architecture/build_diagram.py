@@ -74,8 +74,8 @@ OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
      BUILT, 'box'),
     ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
-    ('0x Swap API', "the best swap route: the owner's real swaps; customers later", PARTLY, 'box'),
-    ('Coinbase Onramp and MoonPay', 'cash in and out, ID checks', PLANNED, 'box'),
+    ('CoW Protocol', "fills the swaps: the owner's real swaps; customers off today", PARTLY, 'box'),
+    ('Stripe, MoonPay, Coinbase', "bank and card to USDC in Privy's window (owner); cash out later", PARTLY, 'box'),
     ('Expo push', 'notifications to Apple and Google', PLANNED, 'box'),
 ])
 CHAIN = ('6', 'BLOCKCHAIN', '', [
@@ -156,7 +156,7 @@ GROUPS = [
         I('st_api', 'API client', 'every request carries the device ID; on the web, also the Privy token', BUILT),
         I('st_poll', 'Refreshing', 'prices every 15 s; approvals and inbox every 20 s; the account every 30 s',
           BUILT),
-        I('st_modes', 'Crypto, Stocks', "Crypto: the owner's wallet on Base (web, the owner only). Stocks: your own "
+        I('st_modes', 'Crypto, Stocks', "Crypto: your own wallet on Base (web; customers off today). Stocks: your own "
           'real-money Alpaca account. Paper: a separate account, both sides', BUILT),
         I('st_wallet', 'Login and wallet', 'Privy login; the app opens only after it; web only for now',
           PARTLY),
@@ -210,14 +210,14 @@ GROUPS = [
     G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
         I('pv_login', 'Login', 'on the web: email, plus Google, Apple and Microsoft once switched on in Privy; the phone needs the '
           'development build', PARTLY),
-        I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; only the '
-          "owner's is used, on Base mainnet; keys never leave Privy", PARTLY),
+        I('pv_wallet', 'Embedded wallet', "one per customer, made at first login, on Base mainnet; customers' "
+          'off today; keys never leave Privy', PARTLY),
         I('pv_token', 'Public keys', 'the App API checks each login token against them (kept for an hour)', BUILT),
         I('pv_passkey', 'Face ID passkey', 'the customer adds our signer, approves trades and cashes out', PLANNED),
         I('pv_policy', 'Signer and policy', "Osprey's key on the owner's wallet (the app adds and removes it); its "
-          'policy allows only 0x approvals and swaps, within limits. Customers later', PARTLY),
-        I('pv_gas', 'Gas sponsorship', "we pay the network fees, so customers never need ETH (the owner's real "
-          'swaps pay their own)', PLANNED),
+          'policy allows only orders that pay the same wallet, within a limit. Customers off today', PARTLY),
+        I('pv_gas', 'Network fees', "one approval a coin, its fee paid from the wallet's USDC, so nobody needs ETH; "
+          'swaps pay theirs inside the price', PARTLY),
     ]),
 
     # ---- Row 2: our services and the outside services they call
@@ -294,8 +294,8 @@ GROUPS = [
             PARTLY),
       ]),
     G('watcher', 'money', 'Swap worker', "in the API; the owner's real swaps", (31.5, 12.95, 3.75, 3.6), 1, [
-        I('cw_confirm', 'Send and follow', 'one swap at a time: a checked 0x quote, signed through Privy, booked from '
-          'its receipt', BUILT),
+        I('cw_confirm', 'Send and follow', 'one swap at a time: an order signed through Privy, placed at CoW, booked '
+          'from its receipt', BUILT),
         I('cw_reconcile', 'Reconcile', 'every 5 min the wallet against the books (short: pause); hourly, the key and '
           'policy', BUILT),
     ]),
@@ -305,7 +305,7 @@ GROUPS = [
           I('tr_fanout', '2 Fan-out', 'subscribers on default settings, each in their mode', BUILT),
           I('tr_size', '3 Size', "the sleeve to the strategy's target; skip under 1 USD", BUILT),
           I('tr_check', '4 Check', 'the risk engine says yes, or the trade stops', BUILT),
-          I('tr_quote', '5 Price', "Coinbase's latest price; the owner's real swaps: a 0x quote", BUILT),
+          I('tr_quote', '5 Price', "Coinbase's latest price; a real swap: at least that less 1.5%", BUILT),
           I('tr_execute', '6 Fill', "on the owner's real book, a swap for the worker; in a paper account, at once",
             BUILT),
       ]),
@@ -317,11 +317,11 @@ GROUPS = [
     ]),
     G('rpc', 'market', 'RPC provider', 'a free-tier Base mainnet provider',
       (36.75, 16.15, 10.0, 2.3), 1, [
-          I('rpc_send', 'Read (mainnet)', "the owner's wallet: balances, nonces, receipts, logs; key in the URL",
+          I('rpc_send', 'Read (mainnet)', "the owner's wallet: balances, orders filled, receipts, logs; key in the URL",
             BUILT),
       ]),
-    G('zerox', 'market', '0x Swap API', 'api.0x.org, free plan', (36.75, 18.7, 10.0, 1.85), 1, [
-        I('zx_quote', 'Quote', "the best route on Base for the owner's real swaps (AllowanceHolder); customers later",
+    G('cow', 'market', 'CoW Protocol', 'x402.cow.fi, free for orders', (36.75, 18.7, 10.0, 1.85), 1, [
+        I('cow_order', 'Orders', "its solvers compete to fill each signed order on Base; the owner's, customers off today",
           BUILT),
     ]),
 
@@ -392,9 +392,9 @@ GROUPS = [
         I('sec_key', 'Auto-trading key', 'only the trade router may use it; every use logged', PLANNED,
           store=True),
         I('sec_privy', 'Privy app secret', 'for our server calls to Privy', PLANNED, store=True),
-        I('sec_other', 'Other keys', '0x, RPC and ramp partners', PLANNED, store=True),
+        I('sec_other', 'Other keys', 'RPC and ramp partners', PLANNED, store=True),
         I('sec_box', 'Dev box settings', '/opt/osprey/.env, root only: tokens, the database password, Alpaca keys; '
-          "for the owner's real money, the live key, Privy's app secret and Osprey's key, 0x, the RPC URL",
+          "for the owner's real money, the live key, Privy's app secret and Osprey's key, the RPC URL",
           BUILT, store=True),
     ]),
     G('cash', None, 'OUTSIDE SERVICES: STOCKS, CASH AND MESSAGES', '', (36.5, 22.0, 10.5, 6.6)),
@@ -410,7 +410,7 @@ GROUPS = [
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),
-        I('ext_moonpay', 'MoonPay', 'the same, as a second partner', PLANNED),
+        I('ext_moonpay', 'Stripe and MoonPay', "bank or card to USDC, in Privy's window; owner only", PARTLY),
     ]),
     G('messages', 'cash', 'Messages', '', (36.75, 27.0, 10.0, 1.35), 1, [
         I('ext_push', 'Expo push', 'delivers notifications through Apple and Google', PLANNED),
@@ -440,14 +440,14 @@ GROUPS = [
       'money', (22.75, 31.65, 15.0, 3.3), 4, [
           I('ch_usdc', 'USDC', "cash, shown as dollars: the owner's real cash", BUILT,
             store=True),
-          I('ch_eth', 'ETH', "the owner's network fees", BUILT, store=True),
+          I('ch_eth', 'ETH', "not needed: network fees come out of USDC", BUILT, store=True),
           I('ch_cbbtc', 'cbBTC and WETH', "the owner's real BTC and ETH (the default coins), 1:1 on Base", BUILT,
             store=True),
           I('ch_weth', 'Other Base coins', "35 checked in real-coins.json (cbXRP, AERO, SOL...): traded once the "
             "liquidity check passes them", BUILT, store=True),
       ]),
     G('ch_exchanges', 'base', 'Exchanges', '', (38.0, 31.65, 8.75, 3.3), 1, [
-        I('ch_0x', '0x swap contracts', "AllowanceHolder and Settler: the owner's swaps, through Uniswap and others",
+        I('ch_cow', "CoW's settlement contract", "every order's fill, through Uniswap and others; the truth for the books",
           BUILT),
     ]),
 ]
@@ -496,13 +496,13 @@ FLOWS = [
     F('q_trades:bottom', 'q_failed:top', 'trade', 'after 5 failed tries'),
     F('tr_check:top', 'risk:bottom', 'trade', 'yes or no', BUILT, both=True, at=(30.03, 16.67)),
     F('money:right:0.615', 'rpc:left', 'trade', 'reads', BUILT, at=(36.1, 17.49)),
-    F('tr_quote:bottom', 'zx_quote:left', 'trade', 'quote', BUILT, via=(20.1,), at=(34.4, 20.1)),
+    F('money:right:0.883', 'cow_order:left', 'trade', 'orders', BUILT, at=(36.1, 19.8)),
     F('watcher:right:0.3', 'pv_policy:left:0.7', 'trade', "the owner's swaps,\nsigned by\nOsprey's key", BUILT,
       via=(36.05,), at=(36.05, 11.0)),
     F('sec_key:top', 'tr_execute:bottom', 'trade', 'signing key', at=(34.17, 21.4)),
-    F('privy:right:0.95', 'base:right:0.6', 'trade', "sends the\nowner's\nswaps", BUILT, via=(47.8,),
+    F('privy:right:0.95', 'base:right:0.6', 'trade', "sends each\ncoin's one\napproval", BUILT, via=(47.8,),
       at=(47.8, 30.0)),
-    F('privy:right:0.4', 'base:right:0.2', 'app', 'the\nowner\'s\nsends', BUILT, via=(48.3,), at=(48.3, 12.0)),
+    F('privy:right:0.4', 'base:right:0.2', 'app', 'your\nown\ncash-outs', BUILT, via=(48.3,), at=(48.3, 12.0)),
     F('rpc:right:0.8', 'base:right:0.3', 'app', 'reads', BUILT, via=(47.6,), at=(47.6, 24.0)),
     F('router:bottom:0.05', 'pg_trading:right', 'data', "signals, intents, approvals, fills, ledger, real swaps", BUILT,
       via=(21.15, 16.15)),

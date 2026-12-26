@@ -284,16 +284,17 @@ export const useStockRules = () => useApi('stockRules', getStockRules, { pollMs:
 export const useStockRebalances = () => useApi('stockRebalances', () => getStockRebalances(), { pollMs: POLL.stockRebalances });
 /** Stock mix and rule trades waiting for your OK, refreshed every 20 seconds. */
 export const useWaitingRebalances = () => useApi('stockRebalances:waiting', () => getStockRebalances('waiting'), { pollMs: POLL.stockRebalances });
-/** Real money for stocks: the owner's switch, caps and use ({ available: false } for everyone else). Refreshed
+/** Real money for stocks: your switch, caps and use ({ available: false } for anyone who can't use it). Refreshed
  * every 30 seconds, like the stock account it decides. */
 export const useRealMoney = () => useApi('realMoney', getRealMoney, { pollMs: POLL.account });
-/** Real money for crypto (the Crypto side): the switch, the caps, the wallet and the swaps, refreshed every 30
+/** Real money for crypto (`on`: the Crypto side): the switch, the caps, the wallet and the swaps, refreshed every 30
  * seconds, and every 4 while a swap is on its way. */
-export function useRealCrypto() {
-  const active = (useApi('realCrypto', getRealCrypto).data?.crypto?.activeSwaps.length ?? 0) > 0;
-  return useApi('realCrypto', getRealCrypto, { pollMs: active ? POLL.swaps : POLL.account });
+export function useRealCrypto(on = true) {
+  const key = on ? 'realCrypto' : null;
+  const active = (useApi(key, getRealCrypto).data?.crypto?.activeSwaps.length ?? 0) > 0;
+  return useApi(key, getRealCrypto, { pollMs: active ? POLL.swaps : POLL.account });
 }
-/** For the owner while Stocks shows (`on`): what waits on the real book (unread messages, trades to approve) and
+/** For whoever may use real crypto, while Stocks shows (`on`): what waits on the real book (unread messages, trades to approve) and
  * whether crypto is on, from GET /real-money, refreshed every 20 seconds. undefined otherwise. */
 export function useRealBookWaiting(on: boolean) {
   return useApi(on ? 'realCrypto' : null, getRealCrypto, { pollMs: POLL.inbox }).data?.realBook;

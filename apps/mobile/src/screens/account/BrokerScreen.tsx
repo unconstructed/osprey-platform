@@ -37,7 +37,8 @@ export function BrokerScreen() {
   const [liveOutcome, setLiveOutcome] = useState<SignInOutcome | null>(null);
   const off = stocksAreOff(account.error);
   const waiting = noStockAccount(account.error);
-  const a = account.data;
+  // No account to trade in (any more): the last answer is of the one before.
+  const a = off || waiting ? undefined : account.data;
   const s = status.data;
   // Connected or disconnected elsewhere: the account shown, and its stock mixes and rules, must follow (the status
   // itself just came in).
@@ -120,7 +121,7 @@ export function BrokerScreen() {
           </Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          {`${a?.broker ?? 'Alpaca'} keeps the record of your cash, holdings and orders.${paper ? '' : ' Osprey trades within your caps.'}`}
+          {`${a?.broker ?? (paper ? 'Alpaca' : 'Your broker')} keeps the record of your cash, holdings and orders.${paper ? '' : ' Osprey trades within your caps.'}`}
         </Text>
       </Section>
 

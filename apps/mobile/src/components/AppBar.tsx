@@ -46,19 +46,19 @@ export function useOpenOnSide(): (route: Route, on: Side) => Promise<void> {
 /** On a page whose setting or messages each side has its own of: whose they are, and the other side's. Nothing where
  * there is one for both (the paper account) or only one side. */
 export function SidePicker() {
-  const { side, owner, paper } = useSession();
+  const { side, realCrypto, paper } = useSession();
   const { route } = useNav();
   const openOnSide = useOpenOnSide();
-  if (!owner || paper) return null;
+  if (!realCrypto || paper) return null;
   return <Segmented options={SIDES} value={side} onChange={(s) => void openOnSide(route, s)} accessibilityLabel="Crypto or stocks" shape="pill" style={styles.picker} />;
 }
 
-/** Crypto or Stocks, for the owner (real-money crypto is only theirs for now) and for everyone in the paper account: an ink thumb that slides, with a tick you can feel.
- * While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
+/** Crypto or Stocks, for whoever may trade real crypto and for everyone in the paper account: an ink thumb that slides,
+ * with a tick you can feel. While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
 export function SideSwitch() {
-  const { side, setSide, owner, paper } = useSession();
-  const waiting = realWaitingText(useRealBookWaiting(owner && !paper && side !== 'crypto'));
-  if (!owner && !paper) return null;
+  const { side, setSide, realCrypto, paper } = useSession();
+  const waiting = realWaitingText(useRealBookWaiting(realCrypto && !paper && side !== 'crypto'));
+  if (!realCrypto && !paper) return null;
   return (
     <View>
       <Segmented
@@ -80,7 +80,7 @@ export const MONEY_BAR_HEIGHT = 36;
 /** Under the top bar of every screen: a red bar that says this is real money and where it is, or a mustard one in the
  * paper account, with the way back to real money. `bothSides`: the page is about both, whichever side shows. */
 export function MoneyBar({ bothSides = false }: { bothSides?: boolean }) {
-  const { side, owner, paper, setPaper } = useSession();
+  const { side, realCrypto, paper, setPaper } = useSession();
   if (paper) {
     return (
       <View style={[styles.real, styles.paper]}>
@@ -93,7 +93,7 @@ export function MoneyBar({ bothSides = false }: { bothSides?: boolean }) {
       </View>
     );
   }
-  const detail = bothSides && owner ? 'Crypto and stocks' : realBarDetail(side);
+  const detail = bothSides && realCrypto ? 'Crypto and stocks' : realBarDetail(side);
   return (
     <View style={styles.real} accessibilityRole="header" accessibilityLabel={`Real money: ${detail}`}>
       <Text style={styles.realText}>{REAL_BAR}</Text>

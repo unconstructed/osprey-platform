@@ -10,7 +10,7 @@ import { useWallet } from '../../wallet/WalletProvider';
 export function WalletScreen() {
   const wallet = useWallet();
   return (
-    <ScreenFrame title="Login">
+    <ScreenFrame title="Login" bothSides>
       <Section
         n="01"
         title="Login"

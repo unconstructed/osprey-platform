@@ -15,6 +15,7 @@ import { useRealTradeCoins } from '../../state/coins';
 import { REAL_PERMISSION_WARNING, realPermissionCaps, type RealCrypto } from '../../lib/realMoney';
 import { useSession } from '../../state/session';
 import { FormSkeleton } from '../strategies/skeletons';
+import { SwapTerms } from '../trade/RealSwaps';
 import { color, text } from '../../theme';
 import {
   capsText,
@@ -65,7 +66,7 @@ export function PermissionScreen() {
 
 function PermissionBody({ q, p, granted, onGranted }: { q: ApiQuery<Permission>; p: Permission; granted: boolean; onGranted: () => void }) {
   const { me, side, paper } = useSession();
-  // Crypto: Osprey's key on your wallet, within the server's caps. Stocks: orders in your Alpaca account. The paper
+  // Crypto: Osprey's key on your wallet, within its caps. Stocks: orders in your Alpaca account. The paper
   // account has one permission for both its sides.
   if (paper) return <Body q={q} p={p} granted={granted} onGranted={onGranted} me={me} paper />;
   return side === 'crypto' ? <CryptoPermissionBody q={q} p={p} granted={granted} onGranted={onGranted} /> : <Body q={q} p={p} granted={granted} onGranted={onGranted} me={me} />;
@@ -171,7 +172,7 @@ function Body({
           </View>
           {active ? (
             <>
-              {onCrypto ? <Row label="Coins" detail={`Swaps only, in ${listCoins(p.allowedCoins)}`} /> : null}
+              {onCrypto ? <Row label="Coins" detail={`Trades only, in ${listCoins(p.allowedCoins)}`} /> : null}
               <Row label="Most per trade" value={formatLimit(p.maxPerTradeUsd, 'No cap')} />
               <Row label="Most per day" value={formatLimit(p.maxPerDayUsd, 'No cap')} />
               <Row label="Used today" detail="Auto-trade fills today" value={formatUsd(p.usedTodayUsd)} />
@@ -195,9 +196,8 @@ function Body({
             </>
           ) : onCrypto ? (
             <>
-              <Bullet>{`Swaps only, on Base, in these coins: ${listCoins(coins)}.`}</Bullet>
-              <Bullet>{crypto ? realPermissionCaps(crypto) : 'Within the server’s caps, or less if you set caps below.'}</Bullet>
-              <Bullet>Osprey&apos;s key signs each swap, within its Privy policy.</Bullet>
+              <Bullet>{`Trades only, in ${listCoins(coins)}. What it buys or sells always comes back to your own wallet.`}</Bullet>
+              <Bullet>{crypto ? realPermissionCaps(crypto) : 'Within Osprey’s caps, or less if you set caps below.'}</Bullet>
             </>
           ) : (
             <>
@@ -208,7 +208,12 @@ function Body({
           )}
           <Bullet>It ends after 90 days. Your inbox reminds you 7 days before.</Bullet>
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
-          {onCrypto ? <Text style={[text.body, styles.gap8]}>{REAL_PERMISSION_WARNING}</Text> : null}
+          {onCrypto ? (
+            <>
+              <Text style={[text.body, styles.gap8]}>{REAL_PERMISSION_WARNING}</Text>
+              <SwapTerms style={styles.gap8} />
+            </>
+          ) : null}
           {onCrypto && active && coins.some((c) => !p.allowedCoins.includes(c)) ? (
             <Text style={[text.fine, styles.gap8]}>
               Granted before it covered every coin? Grant again to cover them all; trades it blocked are made then. Granting again starts a new 90
@@ -247,7 +252,7 @@ function Body({
             </Text>
           ) : null}
           <Text style={[text.fine, styles.gap16]}>
-            {onCrypto ? 'Trades run while you are away. Each one goes to Activity and your inbox, with its network fee.' : paper ? PAPER_PERMISSION : STOCKS_PERMISSION}
+            {onCrypto ? 'Trades run while you are away. Each one goes to Activity and your inbox, with its fees.' : paper ? PAPER_PERMISSION : STOCKS_PERMISSION}
           </Text>
         </Card>
       </Section>
@@ -259,7 +264,7 @@ function Body({
           paper
             ? `Paper money: Osprey may trade for you in your paper account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days.`
             : onCrypto
-            ? `Real money: Osprey's key may swap ${listCoins(coins)} for you on Base, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within the server's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
+            ? `Real money: Osprey may trade ${listCoins(coins)} for you from your own wallet, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within Osprey's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
             : `Real money: Osprey may send stock orders for you in your stock account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within your real-money caps, for 90 days. ${STOCKS_PERMISSION}`
         }
         confirmLabel={active ? 'Grant again' : 'Allow auto-trading'}

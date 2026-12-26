@@ -1,22 +1,24 @@
-"""Real money for crypto: the online check of the owner's wallet (gate's Checker, run when the owner turns crypto on),
-and the owner's smoke test on the box:
+"""Real money for crypto: the online check of a person's wallet (gate's Checker, run when they turn crypto on, and
+hourly by health.py), and the owner's smoke test on the box:
 
   cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.check
 
 The online check (wallet_check) passes only when:
-- the RPC is Base mainnet, the coins' contracts are what the pinned list says, and 0x's Settler registry answers;
+- the RPC is Base mainnet, the coins' contracts are what the pinned list says, and CoW Protocol's are the pinned ones
+  (its relayer, and the domain Osprey signs orders for);
 - Osprey's Privy key can be read;
-- Privy finds the owner's own embedded wallet (its ID and address come from Privy's server, never from the app), owned
-  by the owner (not by Osprey's key, the policy owner or the app);
+- Privy finds the person's own embedded wallet (its ID and address come from Privy's server, never from the app),
+  owned by them (not by Osprey's key, the policy owner or the app);
 - Osprey's key (PRIVY_AUTH_KEY_ID) is a signer on it with exactly PRIVY_POLICY_ID as its override policy;
-- that policy is owned by PRIVY_POLICY_OWNER_ID and is exactly Osprey's policy for the caps and coins now
+- that policy is owned by PRIVY_POLICY_OWNER_ID and is exactly Osprey's policy for the cap and coins now
   (policy.problems). Its hash is kept, for the hourly health check.
 
-The smoke test prints one line each (OK, FAIL or SKIP) for the settings, Base mainnet, the coins, 0x's registry, a 0x
-price, the wallet, Osprey's key on it, the policy, and a request the policy must refuse: a call with no data to a
-random address, which Privy must answer with policy_denied and never with a transaction hash. That one runs only once
-Osprey's key is on the wallet (after turning crypto on in the app, in a dry run). Exit 0 when nothing failed, 1 when
-something did, 2 when the settings aren't complete. Nothing here buys, sells or approves anything.
+The smoke test prints one line each (OK, FAIL or SKIP) for the settings, Base mainnet, the coins, CoW Protocol, a price
+there, the owner's wallet, Osprey's key on it, the policy, and two requests the policy must refuse: an order that pays
+someone else, and an approval of someone else. Both would be harmless if they went through (an order long over, an
+approval of 0 to an address nobody has). They run only once Osprey's key is on the wallet (after turning crypto on in
+the app, in a dry run), the second only once it holds some USDC (Privy looks at its fee first). Exit 0 when nothing
+failed, 1 when something did, 2 when the settings aren't complete. Nothing here buys, sells or approves anything.
 """
 
 import secrets
@@ -29,31 +31,27 @@ from .. import realmoney
 from ..config import from_env, get_settings, set_settings
 from ..prices import CoinbaseFeed
 from . import calldata as cd
-from . import gate, policy
+from . import cow, gate, policy
 from .chain import Chain, ChainError
-from .coins import CASH, RealCoin, by_coin, tradable
+from .coins import RealCoin, by_coin, tradable
 from .privy import PolicyInfo, Privy, PrivyError, WalletInfo, from_settings
-from .zeroex import ZeroEx, ZeroExError
-
-PRICE_CHECK_USD = 10  # the 0x price asked for (nothing is signed)
 
 
 def _coins() -> list[RealCoin]:
-    out = [by_coin(c) for c in (CASH, *tradable())]
-    return [c for c in out if c is not None]
+    """The cash and the coins traded."""
+    return [cow.cash(), *(c for c in map(by_coin, tradable()) if c is not None)]
 
 
 def chain_reasons(chain: Chain) -> list[gate.Reason]:
-    """Base mainnet answers as chain 8453, the coins check out and 0x's Settler registry answers."""
+    """Base mainnet answers as chain 8453, and the coins' and CoW Protocol's contracts are the ones Osprey knows."""
     try:
-        chain.block_number()
         bad = chain.coin_problems(_coins())
-        chain.settlers()
+        exchange = chain.exchange_problem()
     except ChainError as e:
-        return [gate.Reason("settler_paused" if e.code == "settler_paused" else
-                            "wrong_chain" if e.code == "wrong_chain" else "chain_offline", e.message)]
-    return [gate.Reason("coin_check", f"{text} Osprey won't trade it: take it out of "
-                                     "REAL_MONEY_CRYPTO_COINS (or fix the list).") for text in bad.values()]
+        return [gate.Reason("wrong_chain" if e.code == "wrong_chain" else "chain_offline", e.message)]
+    out = [gate.Reason("coin_check", f"{text} Osprey won't trade it: take it out of REAL_MONEY_CRYPTO_COINS (or fix "
+                                     "the list).") for text in bad.values()]
+    return out if exchange is None else [*out, gate.Reason("exchange_check", exchange)]
 
 
 @dataclass(frozen=True)
@@ -65,7 +63,7 @@ class PrivyFound:
 
 
 def privy_check(privy: Privy, did: str) -> PrivyFound:
-    """What Privy's server says about the owner's wallet, Osprey's key on it and the policy."""
+    """What Privy's server says about a person's wallet, Osprey's key on it and the policy."""
     s = get_settings()
     reasons = []
     problem = privy.key_problem()
@@ -119,20 +117,33 @@ def checker(privy: Privy, chain: Chain) -> gate.Checker:
 
 # --- the smoke test ---
 
-def probe(privy: Privy, wallet_id: str) -> tuple[bool, str]:
-    """A request the policy must refuse: value 0, no data, to a random address. Never a hash."""
-    to = "0x" + secrets.token_hex(20)
-    try:
-        sent = privy.send_transaction(wallet_id, cd.Tx(to, b""), key=f"check-{secrets.token_hex(8)}")
-    except PrivyError as e:
-        if e.code == "policy_denied":
-            return True, "Privy's policy refused a call Osprey never makes, as it should."
-        return False, f"Privy answered {e.code}, not policy_denied: {e.message}"
-    return False, (f"DANGER: Privy sent a call its policy should refuse ({sent.tx_hash}). Turn crypto off in the app "
-                   "and remove Osprey's key in Privy's dashboard.")
+def probes(privy: Privy, wallet_id: str) -> list[tuple[str, bool | None, str]]:
+    """Two requests the policy must refuse, each harmless if it didn't: (what, refused as it should, a sentence). None:
+    not known yet, because the wallet has no USDC and Privy looks at that before the policy."""
+    nobody, cash = "0x" + secrets.token_hex(20), cow.cash()
+    order = cow.Order(cash, _coins()[1], 1, cd.UNLIMITED, nobody, 1)  # over since 1970
+    approval = cd.Tx(cash.address, cd.encode_call(cd.APPROVE, nobody, 0))
+    asks: list[tuple[str, Callable[[str], object]]] = [
+        ("An order that pays someone else", lambda key: privy.sign_order(wallet_id, order.typed_data(), key=key)),
+        ("An approval of someone else", lambda key: privy.send_transaction(wallet_id, approval, key=key))]
+    out: list[tuple[str, bool | None, str]] = []
+    for what, ask in asks:
+        try:
+            ask(f"check-{secrets.token_hex(8)}")
+        except PrivyError as e:
+            if e.code == "no_fee_money":
+                out.append((what, None, "it needs a little USDC in the wallet. Send some, then run this again."))
+                continue
+            refused = e.code == "policy_denied"
+            out.append((what, refused, "Privy's policy refused it, as it should." if refused else
+                        f"Privy answered {e.code}, not policy_denied: {e.message}"))
+        else:
+            out.append((what, False, "DANGER: Privy did what its policy should refuse. Turn crypto off in the app and "
+                                     "remove Osprey's key in Privy's dashboard."))
+    return out
 
 
-def run(privy: Privy, chain: Chain, zx: ZeroEx, coinbase: Callable[[str], Decimal], did: str,
+def run(privy: Privy, chain: Chain, exchange: cow.Cow, coinbase: Callable[[str], Decimal], did: str,
         say: Callable[[str], None] = print) -> bool:
     """Prints a line per check; True when none failed."""
     failed = False
@@ -143,47 +154,36 @@ def run(privy: Privy, chain: Chain, zx: ZeroEx, coinbase: Callable[[str], Decima
         say(f"{'SKIP' if good is None else 'OK  ' if good else 'FAIL'} {label}: {text}")
 
     try:
-        block = chain.block_number()
-        line(True, "Base mainnet", f"chain 8453, block {block}")
+        line(True, "Base mainnet", f"chain 8453, block {chain.block_number()}")
         bad = chain.coin_problems(_coins())
         for c in _coins():
             line(c.coin not in bad, f"{c.coin} ({c.token})", bad.get(c.coin, f"{c.address} checks out"))
-        line(True, "0x Settler registry", f"{len(chain.settlers())} Settler(s) for quotes")
+        problem = chain.exchange_problem()
+        line(problem is None, "CoW Protocol", problem or f"its settlement contract {cd.SETTLEMENT} checks out")
     except ChainError as e:
         line(False, "Base mainnet", e.message)
-    cash, coin = by_coin(CASH), by_coin(tradable()[0])
-    assert cash is not None and coin is not None
+    coin = _coins()[1]
     try:
-        p = zx.price(cash, coin, PRICE_CHECK_USD * 10**cash.decimals)
-        gap = cd.gap_pct(PRICE_CHECK_USD * 10**cash.decimals, cash.decimals, Decimal(1), p.buy_amount,
-                         coin.decimals, Decimal(coinbase(coin.coin)))
-        good = abs(gap) <= Decimal(str(get_settings().real_money_crypto_max_gap_pct))
-        line(good, "0x price", f"${PRICE_CHECK_USD} of {coin.coin}: {gap:.2f}% from Coinbase")
-    except (ZeroExError, cd.Refused) as e:
-        line(False, "0x price", e.message)
+        gap = cow.gap_pct(exchange.prices([coin]), coin.coin, Decimal(coinbase(coin.coin)))
+        line(gap is not None and abs(gap) <= Decimal(str(get_settings().real_money_crypto_max_gap_pct)), "CoW price",
+             f"{coin.coin} {gap:+.2f}% from Coinbase" if gap is not None else f"none for {coin.coin}")
+    except cow.CowError as e:
+        line(False, "CoW price", e.message)
     except Exception:  # Coinbase's feed: anything it raises means no price
-        line(False, "0x price", "Coinbase's price can't be read right now.")
+        line(False, "CoW price", "Coinbase's price can't be read right now.")
     found = privy_check(privy, did)
     for r in found.reasons:
         line(None if r.code == "no_signer" else False, "Privy", r.message)
     if found.wallet is not None:
         line(True, "Your wallet", f"{found.wallet.address} (Privy wallet found)")
     if found.policy is not None and not any(r.code.startswith("policy") for r in found.reasons):
-        line(True, "Osprey's Privy policy", "owned by PRIVY_POLICY_OWNER_ID; " +
-             "; ".join(policy.plan_lines(policy.prices_in(found.policy) or {})))
-        reference = policy.prices_in(found.policy) or {}
-        try:
-            low = policy.fallen({c: Decimal(coinbase(c)) for c in reference}, reference)
-            line(not low, "Policy prices", f"{', '.join(low)} under half the policy's price: make a new policy" if low
-                 else "every coin at least half the policy's price")
-        except Exception:  # Coinbase's feed: anything it raises means no price
-            line(None, "Policy prices", "Coinbase's price can't be read right now.")
+        line(True, "Osprey's Privy policy", "owned by PRIVY_POLICY_OWNER_ID; " + "; ".join(policy.plan_lines()))
     if found.wallet is None or not found.signer_on:
-        line(None, "Policy refusal", "Osprey's key isn't on your wallet yet. Turn crypto on in the app (in a dry "
-                                     "run), then run this again.")
+        line(None, "Policy refusals", "Osprey's key isn't on your wallet yet. Turn crypto on in the app (in a dry "
+                                      "run), then run this again.")
     else:
-        good, text = probe(privy, found.wallet.wallet_id)
-        line(good, "Policy refusal", text)
+        for what, good, text in probes(privy, found.wallet.wallet_id):
+            line(good, what, text)
     return not failed
 
 
@@ -195,9 +195,16 @@ def main(argv: list[str] | None = None) -> int:
     did = realmoney.owner_did()
     if reasons or did is None:
         return 2
-    s = get_settings()
-    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), ZeroEx(s.zerox_api_key), CoinbaseFeed().quoter(), did)
-    print("All checks passed." if ok else "Something failed: real money for crypto must stay off until it passes.")
+    s, said = get_settings(), list[str]()
+
+    def say(text: str) -> None:
+        said.append(text)
+        print(text)
+
+    ok = run(from_settings(s), Chain(s.base_mainnet_rpc_url), cow.Cow(), CoinbaseFeed().quoter(), did, say)
+    skipped = any(text.startswith("SKIP") for text in said)
+    print("Something failed: real money for crypto must stay off until it passes." if not ok else
+          "Nothing failed, but SKIP lines weren't checked." if skipped else "All checks passed.")
     return 0 if ok else 1
 
 

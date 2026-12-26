@@ -252,7 +252,9 @@ small regulatory fees. *Not checked from here:* a real order with your live key 
 Your customers can trade **stocks with real money in their own live Alpaca account** (owner, 2026-12-20): every
 customer who logs in, or only the ones you list.
 Alpaca is their broker and holds their money; Osprey only places their orders, within the same caps as yours (they
-can set lower ones). Crypto stays yours only. It stays off until all of this is done:
+can set lower ones). Crypto has a list of its own, `REAL_MONEY_CRYPTO_INVITED_DIDS`, and stays yours only until you set
+it (first: [Before any customer](../../docs/real-money-crypto.md#before-any-customer)). Stocks stay off until all of
+this is done:
 
 1. **Real money for stocks is set up** (the section above: the caps, and Osprey's paper key), and **customers can
    already connect their own paper account** (the Stocks section: the OAuth app's client ID and secret, and
@@ -281,16 +283,16 @@ account in the app does the same. *Not checked from here:* a real customer's liv
 
 ## Real money for crypto (owner only)
 
-Only the owner can trade **crypto with real money** (owner, 2026-12-16): BTC (as cbBTC) and ETH (as WETH), with USDC
-as cash, on Base mainnet, from the owner's own Privy wallet. Every swap goes through 0x and is signed by Osprey's own
-key, which Privy lets sign only what Osprey's Privy policy allows, within Osprey's caps. Hand trades, approvals,
-Osprey mixes, Your own mix, rules, recurring buys and Auto-trade all work this way. Nobody else sees it or has
-crypto. Web only, through the port forward. Day to day, and when something goes wrong:
-the runbook, [docs/real-money-crypto.md](../../docs/real-money-crypto.md). **Never paste a key or secret into chat, a
-message or a file in the repo**: the install asks for each one on the screen and keeps it only in `/opt/osprey/.env`.
+Real-money crypto (owner, 2026-12-16): coins on Base mainnet from the owner's own Privy wallet, with USDC as cash. Every
+swap is an order at CoW Protocol, signed by Osprey's own key, which Privy lets sign only orders that pay the same
+wallet, within Osprey's caps. Hand trades, approvals, Osprey mixes, Your own mix, rules, recurring buys and Auto-trade
+all work this way. Nobody else has crypto, unless you let customers in with `REAL_MONEY_CRYPTO_INVITED_DIDS` (built,
+off; [what comes first](../../docs/real-money-crypto.md#before-any-customer)). Web only; yours only through the port
+forward, unless you put yourself on that list too. Day to day, and when something goes wrong: the runbook,
+[docs/real-money-crypto.md](../../docs/real-money-crypto.md). **Never paste a key or secret into chat, a message or a
+file in the repo**: the install asks for each one on the screen and keeps it only in `/opt/osprey/.env`.
 
-First read the runbook's "Decided for the owner overnight" and "What it costs" (free plans only; two prices to
-check). Then, in this order:
+In this order:
 
 1. **The owner's Privy DID.** Already there if real-money stocks are set up. If not: Privy dashboard, the app,
    **Users**, the owner's own row, copy its ID (`did:privy:...`); then in the Session Manager window
@@ -300,49 +302,40 @@ check). Then, in this order:
    1. Check that wallets run in TEE mode (wallet settings). If not, migrate: it is one-way.
    2. Turn on signers (server-side access to wallets; under User management, Authentication, Advanced).
    3. **Authorization keys** (Wallet infrastructure): create a key named `osprey-signer`. Note its **ID** (public).
-      Privy shows its **private key once** (it starts with `wallet-auth:`): keep that page open until step 5.
+      Privy shows its **private key once** (it starts with `wallet-auth:`): keep that page open until step 4.
    4. Create a second key, `osprey-policy-owner`. Note its **ID**. Keep its private key offline in a password
       manager, or throw it away: it never goes on the box, so nothing on the box can change Osprey's policy.
-   5. App settings: copy the **App Secret** for step 5.
-   6. Allowed domains: `http://localhost:8000` must be listed (it is, if login works). Remove every tunnel address
-      (`https://...trycloudflare.com`) or `*.trycloudflare.com` entry added earlier, and stop the tunnel
-      (`tunnel.sh stop`), before you put money in the wallet. The API refuses real money through the tunnel anyway
-      (403 real_money_local_only); this keeps your login off it too.
-   7. Check privy.io/pricing: signers and policies must be on the free plan. If they cost money, stop: the owner
-      decides.
-3. **0x.** Check 0x.org/pricing for a fee on swaps (the free plan may add one on some pairs). Then sign up at
-   dashboard.0x.org (free plan, no card), create an app and copy its **API key**.
-4. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
+   5. App settings: copy the **App Secret** for step 4.
+   6. **Fee sponsorship:** leave Sponsor gas fees off. Under Custom gas payment tokens, **Add token**: Base and USDC,
+      then Save. The one-time setup of each coin then takes its network fee (about a cent) from the wallet's USDC, so
+      nobody needs ETH.
+   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money. It covers cards and
+      US bank payments, needs no key, and isn't offered in New York.
+3. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
    mainnet: copy the endpoint URL. It holds a key, so treat it as a secret. (Alchemy's free plan works too.)
-5. **Run the install command again** ([above](#install-or-update)). With the DID set, it asks for the App Secret,
-   the `osprey-signer` private key and its ID, the `osprey-policy-owner` ID, the 0x key and the RPC URL. The secrets
-   stay hidden while pasted (right-click pastes); the two IDs show. Enter skips one (crypto stays off). It also sets
-   the caps (100 USD a swap, 500 in coins, 1,000 traded a day) and starts in a **dry run**
-   (`REAL_MONEY_CRYPTO_DRY_RUN=1`: nothing is signed). Change a cap later only as the runbook says (a new policy).
-6. **Make Osprey's Privy policy:** `sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh`. It shows the limits,
-   asks for MAKE, makes the policy (owned by `osprey-policy-owner`), saves `PRIVY_POLICY_ID` and restarts the API.
-7. **Check:** `cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.check`. Every line
-   must say OK, except two SKIPs until crypto is on (Osprey's key isn't on the wallet yet). Then
-   `sudo docker compose exec api python -m osprey_api.realcrypto.liquidity`: it checks all 35 Base coins and prints
-   any 0x fee; BTC and ETH must pass. Its last line is the `REAL_MONEY_CRYPTO_COINS=` setting of the coins that passed:
-   to trade more than BTC and ETH, copy it into `.env` and redo step 6 (the runbook, "Choosing the coins").
-8. **Fund the wallet on Base mainnet.** Its address is the owner's Privy wallet's (the same as the test wallet's);
-   after step 9 the app shows it under Account, Crypto. Start with about **20 USD of USDC** and **5 USD
-   of ETH** (for network fees). From Coinbase, withdraw on the **Base** network, never Ethereum. Later keep the wallet
-   near the caps, not more (the runbook says why).
-9. **Turn it on, in the dry run.** Open http://localhost:8000 (the port forward), log in, then Account, **Crypto**,
-   **Real money for crypto**: turn it on and type REAL MONEY. Privy's window asks to allow Osprey's key on
-   the wallet: allow it. If anything isn't ready, the card says what and stays off. Run the check (step 7) again: now
-   every line must say OK, the last one being Privy refusing a call Osprey never makes.
-10. **Dry run for about a day, then go live** with a first 5 USD swap: the runbook's steps.
+4. **Run the install command again** ([above](#install-or-update)). With the DID set, it asks for the App Secret,
+   the `osprey-signer` private key and its ID, the `osprey-policy-owner` ID and the RPC URL. The secrets stay hidden
+   while pasted (right-click pastes); the two IDs show. Enter skips one (crypto stays off). It also sets the caps
+   (100 USD a swap, 500 in coins, 1,000 traded a day) and starts in a **dry run** (`REAL_MONEY_CRYPTO_DRY_RUN=1`:
+   nothing is signed).
+5. **Pick the coins and make the lock:** `sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh`. It checks which
+   coins trade close to Coinbase's price, shows what Osprey's Privy policy would allow, asks for MAKE, makes it (owned
+   by `osprey-policy-owner`), saves the coins and `PRIVY_POLICY_ID`, restarts the API and runs the check: every line
+   must say OK, except two SKIPs until crypto is on.
+6. **Turn it on:** open the app, log in, Account, **Crypto**: turn on crypto and type REAL MONEY. Privy's
+   window asks to allow Osprey's key on the wallet: allow it. If anything isn't ready, the card says what and stays off.
+7. **Fund the wallet.** The same page now shows Add money (bank or card) and the wallet's address: send it **10 to 20
+   USD of USDC** from Coinbase on the **Base** network, never Ethereum. Keep the wallet near the caps, not more (the
+   runbook says why).
+8. **Go live:** the runbook's [first 5 USD swaps](../../docs/real-money-crypto.md#go-live-the-first-5-usd-swaps).
 
-Turn it **off** in the app (Account, Crypto): queued swaps are cancelled, a swap already sent is still
+Turn it **off** in the app (Account, Crypto): queued swaps are cancelled, an order already placed is still
 followed and booked, nothing is sold, and Osprey's key comes off the wallet. Other ways to stop it (on the box, or in
 Privy's dashboard): the runbook, "Turning it off".
 
-**Warning: a settings mistake turns it off.** A missing key, a mistyped cap or a policy that doesn't match the caps
-turns crypto off at the next start or hourly check (the inbox says why; nothing is sold). After fixing it, turn it on
-and type REAL MONEY again.
+**Warning: a settings mistake turns it off.** A missing key, a mistyped cap or a policy that doesn't match the coins or
+the cap turns crypto off at the next start or hourly check (the inbox says why; nothing is sold). After fixing it, turn
+it on and type REAL MONEY again.
 
 ## Keep the box running
 
@@ -358,7 +351,7 @@ real-money crypto is live (owner, 2026-12-16).
 The install sets a copy of the whole database every night at 03:17 UTC (`deploy/devbox/backup.sh`, from
 `/etc/cron.d/osprey-backup`): `/opt/osprey/backups/osprey-<time>.dump`, readable by root only, the newest 14 kept.
 Strategies, rules and Activity live only in that database (the coins are on Base). The `.env` is never copied: if the
-box is lost, make new keys in Privy, 0x and the RPC provider.
+box is lost, make new keys in Privy and at the RPC provider.
 
 ```sh
 sudo tail -3 /var/log/osprey-backup.log                          # last night's copy: "backup: ok ..."
