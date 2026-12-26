@@ -351,6 +351,9 @@ def update(session: Session, user: User, sub: Subscription, now: datetime, *, mo
             mixnames.save(session, sub.id, name)
             if mixnames.name_of(session, sub) != old_name:
                 changes.append(f"renamed from {old_name}")
+                for a in approvals.list_approvals(session, user.key, "pending", limit=10_000):
+                    if a.subscription_id == sub.id:  # the trades waiting for a yes show the new name too
+                        a.source_name = mixnames.name_of(session, sub)
         if mode is not None and mode != sub.mode:
             trigger = "mode"
             sub.mode = mode

@@ -70,6 +70,11 @@ def test_an_approval_says_which_mix_asks(env: Env, user: TestClient) -> None:
     ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"allocationUsd": 1500}))
     asked = ok(user.get("/api/approvals", params={"status": "pending"}))
     assert [a["sourceName"] for a in asked] == ["Rainy day"]
+    ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"name": "Long haul"}))  # the one waiting too
+    assert ok(user.get("/api/approvals", params={"status": "pending"}))[0]["sourceName"] == "Long haul"
+    ok(user.post(f"/api/approvals/{asked[0]['id']}/skip"))
+    ok(user.patch(f"/api/subscriptions/{sub['id']}", json={"name": "Later"}))
+    assert ok(user.get("/api/approvals"))[0]["sourceName"] == "Long haul"  # history stays
 
 
 def test_only_your_own_mixes_can_be_named(env: Env, user: TestClient) -> None:
