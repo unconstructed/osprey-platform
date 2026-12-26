@@ -20,6 +20,7 @@ import {
   lossLimitSteps,
   lowestFitting,
   mixPreview,
+  nameChange,
   mixText,
   investedUsd,
   moneyMove,
@@ -52,6 +53,7 @@ import {
   stopFacts,
   stopPrice,
   mixLine,
+  mixName,
   stepShare,
   strategyDoes,
   typedShare,
@@ -434,6 +436,15 @@ describe('the coin list of your own mix', () => {
     expect([0, 5, 12, 40, 98, 100].map((p) => stepShare(p, 1))).toEqual([5, 10, 15, 45, 100, 100]);
     expect([0, 3, 5, 12, 40, 100].map((p) => stepShare(p, -1))).toEqual([0, 0, 0, 10, 35, 95]);
   });
+  it('names your own mix, and sends a name only when it changed', () => {
+    const unnamed = 'Your own mix';
+    expect([mixName('  Rainy   day ', unnamed), mixName('  ', unnamed)]).toEqual(['Rainy day', unnamed]);
+    expect(nameChange('Rainy day', unnamed, unnamed)).toBe('Rainy day');
+    expect(nameChange(' Rainy  day ', 'Rainy day', unnamed)).toBeNull();
+    expect(nameChange('', 'Rainy day', unnamed)).toBe(''); // takes it off
+    expect([nameChange('', unnamed, unnamed), nameChange(unnamed, unnamed, unnamed)]).toEqual([null, null]);
+  });
+
   it('reads a typed share as a whole percent, 100 at most, and never as another number', () => {
     expect(['', '0', '07', '12.', '40%', '250'].map(typedShare)).toEqual([0, 0, 7, 12, 40, 100]);
     expect(['2.5', '2,5', '2.4', '.', '99.6'].map(typedShare)).toEqual([3, 3, 2, 0, 100]); // not 25

@@ -94,7 +94,7 @@ function CryptoHome() {
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
   const tints = useMemo(() => coinTints(holdings.map((h) => h.coin)), [holdings]);
   const planets = useMemo(() => planetsFor(holdings, tints), [holdings, tints]);
-  const pools = useMemo(() => (account.data ? poolsOf(account.data, strategies.data) : []), [account.data, strategies.data]);
+  const pools = useMemo(() => (account.data ? poolsOf(account.data) : []), [account.data]);
   // Each strategy's value as the holdings below show it (GET /account), so the two always match.
   const sleeveValues = useMemo(
     () => (account.data ? Object.fromEntries(account.data.sleeves.map((s) => [s.subscriptionId, s.valueUsd])) : undefined),
@@ -312,7 +312,7 @@ function CryptoHome() {
                   <HoldingsCard
                     holdings={a.holdings}
                     tints={tints}
-                    cash={cashByPool(a, strategies.data)}
+                    cash={cashByPool(a)}
                     totals={cryptoAndCash(a)}
                     pools={pools}
                     onOpenPool={(id) => push({ name: 'subscription', id })}

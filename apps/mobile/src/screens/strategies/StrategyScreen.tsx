@@ -15,7 +15,7 @@ import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_HELP, isCustom, LOSS_LI
 import { SubscriptionMoney } from './MoneyCard';
 import { LevelTag, Lines, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { TapToEdit } from './tiles';
+import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 
 /** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
@@ -31,6 +31,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
   const [amount, setAmount] = useState('');
+  const [named, setNamed] = useState(''); // your own mix's name
   const free = useAccount().data?.free.cash;
   const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
   let section = 0;
@@ -43,7 +44,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
     <Button
       label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
-      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount })}
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount, named })}
       disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : null))}
     />
   ) : undefined;
@@ -69,7 +70,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                       <Row
                         key={x.id}
                         first={i === 0}
-                        label={mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
+                        label={s.own ? x.name : mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
                         detail={`${formatUsd(x.allocationUsd)} put in · ${x.status === 'paused' ? 'paused' : x.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
                         value={x.sleeve.valueUsd !== null ? formatUsd(x.sleeve.valueUsd) : undefined}
                         onPress={() => nav.push({ name: 'subscription', id: x.id })}
@@ -97,6 +98,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
               </Section>
 
               <Section n={n()} title="Settings" hint={<Hint id="strategySettings" />}>
+                {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
                 <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })} />
                 {!s.own && isCustom(s, read.values) ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} /> : null}
                 <Details label="Loss limit and fee budget" style={shared.gap8}>

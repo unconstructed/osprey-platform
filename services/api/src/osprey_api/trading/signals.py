@@ -7,12 +7,11 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from osprey_strategies import by_slug
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import accounts
+from .. import accounts, mixnames
 from ..models import Account, ModelAccount, ModelAccountPoint, SignalReceived, Subscription, iso
 from ..money import MIN_ORDER_CENTS, qty_dec, to_cents, usd
 from ..prices import get_prices
@@ -104,11 +103,10 @@ def act(session: Session, sub: Subscription, sig: SignalReceived, now: datetime,
             session.commit()
             return None
         side, cents = sized
-        spec = by_slug(sub.strategy).spec
         r = router.submit(session, TradeIntent(
             account_id=sub.account_id, pool=sub.id, coin=sig.coin, side=side, usd_cents=cents,
             source="dev" if sig.origin == "dev" else "strategy", source_id=sub.id,
-            source_name=spec.name, mode="approve" if sub.mode == "approve" else "auto",
+            source_name=mixnames.name_of(session, sub), mode="approve" if sub.mode == "approve" else "auto",
             signal_id=sig.id, price_at_decision=sig.price_at_decision, expires_at=sig.expires_at, why=sig.reason,
             quiet_code=quiet_code), now)
         if not r.duplicate:

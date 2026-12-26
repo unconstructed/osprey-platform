@@ -15,10 +15,10 @@ import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
-import { changedSettings, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
+import { changedSettings, FEE_BUDGET_RANGE, feeBudgetText, feesText, fillsOf, formatDay, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, listText, mixPreview, mixText, nameChange, numberProblem, ownMixTargets, parseNumber, permissionNeed, readSettings, settingTexts, stopFacts, subscriptionCoins } from './logic';
 import { SubscriptionMoney } from './MoneyCard';
 import { FeeBudgetTile, FillRows, LossLimitTile, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
-import { TapToEdit } from './tiles';
+import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { ValueSkeleton } from './skeletons';
 
@@ -34,7 +34,7 @@ export function SubscriptionScreen({ id }: { id: string }) {
   // Loaded: its own frame, so Save can be pinned.
   if (sub && strategy.data) return <Manage sub={sub} strategy={strategy.data} stale={subs.error ?? strategy.error} />;
   return (
-    <ScreenFrame title={strategy.data?.name ?? 'Your subscription'}>
+    <ScreenFrame title={sub?.name ?? 'Your subscription'}>
       <Loaded q={subs} label="Loading your subscription" skeleton={<ValueSkeleton />}>
         {() =>
           !sub ? (
@@ -71,7 +71,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
     run(() => api.updateSubscription(sub.id, { status }), { invalidates: AFTER_CHANGE, success: status === 'paused' ? 'Paused' : 'Running again' });
 
   async function stop() {
-    const ok = await run(() => api.stopSubscription(sub.id), { invalidates: [...AFTER_CHANGE, 'permission'], success: `${s.name} stopped` });
+    const ok = await run(() => api.stopSubscription(sub.id), { invalidates: [...AFTER_CHANGE, 'permission'], success: `${sub.name} stopped` });
     setStopping(false);
     if (ok) nav.back();
   }
@@ -84,7 +84,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
   ) : undefined;
 
   return (
-    <ScreenFrame title={s.name} pinned={pinned}>
+    <ScreenFrame title={sub.name} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
       <Section n="01" title="Value">
         <Card padded>
@@ -164,7 +164,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 
       <ConfirmSheet
         visible={stopping}
-        title={`Stop ${s.name}?`}
+        title={`Stop ${sub.name}?`}
         body={stopFacts(sub.sleeve)}
         confirmLabel="Stop strategy"
         cancelLabel="Keep it running"
@@ -180,7 +180,7 @@ function Manage({ sub, strategy: s, stale }: { sub: Subscription; strategy: Stra
 type ChangeForm = ReturnType<typeof useChangeForm>;
 
 /**
- * Change settings, mode, loss limit and fee budget (each one of our picks or a typed value); sends only
+ * Change your own mix's name, settings, mode, loss limit and fee budget (each one of our picks or a typed value); sends only
  * what changed.
  */
 function useChangeForm(sub: Subscription, s: Strategy) {
@@ -190,6 +190,8 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const levels = useApi('riskLevels', api.getRiskLevels);
   const [texts, setTexts] = useState(() => settingTexts(sub.settings));
   const { values: settings, problem } = readSettings(s, texts, sub.settings);
+  const givenName = sub.name === s.name ? '' : sub.name; // your own mix's, once you name it
+  const [named, setNamed] = useState(givenName);
   const [mode, setMode] = useState<Mode>(sub.mode);
   const [lossText, setLossText] = useState(String(sub.lossLimitPct));
   const [feeText, setFeeText] = useState(String(sub.feeBudgetPct));
@@ -199,8 +201,10 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   const lossLimit = parseNumber(lossText, LOSS_LIMIT_RANGE);
   const feeBudget = parseNumber(feeText, FEE_BUDGET_RANGE);
   const changed = changedSettings(sub.settings, settings);
+  const rename = nameChange(named, sub.name, s.name);
   const patch = {
     ...(Object.keys(changed).length ? { settings: changed } : {}),
+    ...(rename !== null ? { name: rename } : {}),
     ...(mode !== sub.mode ? { mode } : {}),
     ...(lossLimit !== null && lossLimit !== sub.lossLimitPct ? { lossLimitPct: lossLimit } : {}),
     ...(feeBudget !== null && feeBudget !== sub.feeBudgetPct ? { feeBudgetPct: feeBudget } : {}),
@@ -219,6 +223,7 @@ function useChangeForm(sub: Subscription, s: Strategy) {
   };
   const reset = () => {
     setTexts(settingTexts(sub.settings));
+    setNamed(givenName);
     setMode(sub.mode);
     setLossText(String(sub.lossLimitPct));
     setFeeText(String(sub.feeBudgetPct));
@@ -231,6 +236,8 @@ function useChangeForm(sub: Subscription, s: Strategy) {
     settings,
     texts,
     setTexts,
+    named,
+    setNamed,
     mode,
     setMode,
     lossText,
@@ -261,6 +268,7 @@ function ChangeFields({ form, strategy: s }: { form: ChangeForm; strategy: Strat
     <TapToEdit>
       <StrategyDoes strategy={s} values={settings} preview={preview} usd={sub.allocationUsd} fixed="money" style={shared.gap24} />
       <Section n="03" title="Settings">
+        {s.own ? <NameTile value={form.named} onChange={form.setNamed} unnamed={s.name} /> : null}
         <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
           <LossLimitTile value={form.lossText} onChange={form.setLossText} options={form.lossOptions} suggested={budget} />
           <FeeBudgetTile value={form.feeText} onChange={form.setFeeText} />

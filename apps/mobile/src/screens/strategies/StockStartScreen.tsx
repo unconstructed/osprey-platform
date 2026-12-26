@@ -15,7 +15,7 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { stocksBlocked } from '../trade/stocks';
 import { StocksOff } from '../trade/StocksPanel';
-import { parseNumber } from './logic';
+import { mixName, parseNumber } from './logic';
 import { StockMoney } from './HowMuch';
 import { MeasureTable, MixBar, MODE_NAMES, OptionRow, shared, type Mode } from './parts';
 import { FormSkeleton } from './skeletons';
@@ -24,6 +24,7 @@ import {
   lossLimitText,
   OWN_LOSS_LIMIT,
   OWN_STOCKS,
+  OWN_STOCKS_NAME,
   permissionOn,
   sameSettings,
   splitPreview,
@@ -41,11 +42,11 @@ const AFTER_START: ApiKey[] = ['stockSubscriptions', 'stocks', 'activity', 'stoc
 
 /**
  * Start a stock mix: how much stock cash to keep for it, where it runs (fixed for its life), how it trades and its
- * loss limit. `mix` is an Osprey mix's slug, or "own-stocks" with the `settings` built and the `testId` of their
- * Test it first. With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
+ * loss limit. `mix` is an Osprey mix's slug, or "own-stocks" with the `settings` built, the `testId` of their
+ * Test it first and the name it was given (`named`). With real money on (the owner only) it runs with real money: the form says REAL MONEY, and the start
  * says realMoney: true (409 from the server if that changed meanwhile).
  */
-export function StockStartScreen({ mix: slug, settings, testId, amount: typed }: { mix: string; settings?: StockMixSettings; testId?: string; amount?: string }) {
+export function StockStartScreen({ mix: slug, settings, testId, amount: typed, named = '' }: { mix: string; settings?: StockMixSettings; testId?: string; amount?: string; named?: string }) {
   const nav = useNav();
   const { me } = useSession();
   const { run, busy } = useRun();
@@ -57,7 +58,7 @@ export function StockStartScreen({ mix: slug, settings, testId, amount: typed }:
   const test = useApi(testId ? `stockTest:${testId}` : null, () => api.getStockTest(testId ?? ''));
   const own = slug === OWN_STOCKS;
   const mix = own ? undefined : mixes.data?.find((m) => m.slug === slug);
-  const name = own ? 'Your own stock mix' : (mix?.name ?? 'Stock mix');
+  const name = own ? mixName(named, OWN_STOCKS_NAME) : (mix?.name ?? 'Stock mix');
   const owner = account.data?.owner;
   const real = isReal(owner);
   const words = formWords({ owner, ownerName: account.data?.ownerName, failed: !!account.error });
@@ -92,7 +93,7 @@ export function StockStartScreen({ mix: slug, settings, testId, amount: typed }:
   async function start() {
     if (usd === null || lossLimit === null) return;
     const started = await run(
-      () => api.startStockMix({ mix: slug, allocationUsd: usd, mode, lossLimitPct: lossLimit, realMoney: real, ...(own ? { settings, testId } : {}) }),
+      () => api.startStockMix({ mix: slug, allocationUsd: usd, mode, lossLimitPct: lossLimit, realMoney: real, ...(own ? { settings, testId, name: named } : {}) }),
       { invalidates: AFTER_START },
     );
     if (!started) return;

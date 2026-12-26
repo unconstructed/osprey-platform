@@ -17,9 +17,9 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
 import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
-import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixPreview, MONEY, numberProblem, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
+import { DEFAULT_FEE_BUDGET, defaultSettings, FEE_BUDGET_RANGE, isCustom, LEVEL_NAMES, levelFit, LOSS_LIMIT_RANGE, mixName, mixPreview, MONEY, numberProblem, parseNumber, permissionNeed, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins } from './logic';
 import { FeeBudgetTile, LossLimitTile, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
-import { TapToEdit } from './tiles';
+import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { FormSkeleton } from './skeletons';
 
@@ -27,13 +27,13 @@ const ENGINE_POLL_MS = 4000; // how often the started screen looks for the engin
 const ENGINE_WAIT_MS = 90_000; // and for how long
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
 
-/** Subscribe to a strategy: its settings (`settings` and `amount`: what was set on its page), allocation, mode, loss limit; then the starting position. */
-export function SubscribeScreen({ slug, settings, amount }: { slug: string; settings?: Record<string, number>; amount?: string }) {
+/** Subscribe to a strategy: its settings (`settings`, `amount` and `named`: what was set on its page), allocation, mode, loss limit; then the starting position. */
+export function SubscribeScreen({ slug, settings, amount, named }: { slug: string; settings?: Record<string, number>; amount?: string; named?: string }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
   // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
   if (q.data && done) return <Started strategy={q.data} {...done} />;
-  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} onDone={setDone} stale={q.error} />;
+  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} initialName={named} onDone={setDone} stale={q.error} />;
   return (
     <ScreenFrame title="Subscribe">
       <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
@@ -45,7 +45,7 @@ export function SubscribeScreen({ slug, settings, amount }: { slug: string; sett
 
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
-function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; onDone: (r: Done) => void; stale?: { message: string } }) {
+function SubscribeForm({ strategy: s, initial, typed, initialName, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; initialName?: string; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me, paper } = useSession();
   const nav = useNav();
   const account = useAccount();
@@ -57,6 +57,8 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
   const [texts, setTexts] = useState<Record<string, string>>(() => settingTexts({ ...defaultSettings(s), ...initial }));
   const { values: settings, problem } = readSettings(s, texts);
   const [amount, setAmount] = useState(typed ?? '');
+  const [named, setNamed] = useState(initialName ?? ''); // your own mix's name
+  const name = mixName(named, s.name);
   const [mode, setMode] = useState<Mode>('approve');
   const [lossTyped, setLossText] = useState<string | null>(null); // null: our recommendation, the level's budget
   const [feeText, setFeeText] = useState(String(DEFAULT_FEE_BUDGET));
@@ -109,7 +111,7 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
         if (!granted) return;
       }
       const sub = await run(
-        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit, feeBudgetPct: feeBudget }),
+        () => api.subscribe({ strategy: s.slug, allocationUsd: usd, mode, settings, lossLimitPct: lossLimit, feeBudgetPct: feeBudget, ...(s.own ? { name: named } : {}) }),
         { invalidates: AFTER_SUBSCRIBE },
       );
       if (!sub) return;
@@ -147,6 +149,7 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
 
         {more ? (
           <Section n={n()} title={s.own ? 'Your mix' : 'Settings'}>
+            {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
             <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTexts((old) => ({ ...old, [key]: v }))}>
               <LossLimitTile value={lossText} onChange={setLossText} options={lossOptions} suggested={budget} />
               <FeeBudgetTile value={feeText} onChange={setFeeText} />
@@ -197,7 +200,7 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
       <Section n={n()} title="Start">
         <Card padded>
           <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${s.name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${s.name} with ${paper ? 'paper' : 'real'} money.`}
+            {usd !== null ? `${formatUsd(usd)} into ${name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${name} with ${paper ? 'paper' : 'real'} money.`}
           </Text>
           {me.pause.paused ? (
             <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
@@ -220,7 +223,7 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
 
       <ConfirmSheet
         visible={sheet}
-        title={grant ? 'Turn on auto-trading and start?' : `Start ${s.name}?`}
+        title={grant ? 'Turn on auto-trading and start?' : `Start ${name}?`}
         confirmLabel={grant ? 'Grant and start' : s.own ? 'Start your mix' : 'Subscribe'}
         cancelLabel="Keep editing"
         busy={working}
@@ -236,7 +239,7 @@ function SubscribeForm({ strategy: s, initial, typed, onDone, stale }: { strateg
               </Text>
             </View>
           ) : null}
-          {usd !== null ? <Text style={text.body}>{`Then ${formatUsd(usd)} moves into ${s.name}, ${MODE_NAMES[mode]}.`}</Text> : null}
+          {usd !== null ? <Text style={text.body}>{`Then ${formatUsd(usd)} moves into ${name}, ${MODE_NAMES[mode]}.`}</Text> : null}
         </View>
       </ConfirmSheet>
     </ScreenFrame>
@@ -270,8 +273,8 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
   const why = entries?.find((e) => e.why)?.why;
   const asked = entries?.filter((e) => e.kind === 'approval_created').length ?? 0;
   useEffect(() => {
-    announce(`${s.name} started with ${formatUsd(sub.allocationUsd)}`);
-  }, [s.name, sub.allocationUsd]);
+    announce(`${sub.name} started with ${formatUsd(sub.allocationUsd)}`);
+  }, [sub.name, sub.allocationUsd]);
   return (
     <ScreenFrame title="Started">
       <Section n="01" title="Starting position">
@@ -283,7 +286,7 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
                 <Led on={!paused} />
                 <Text style={text.label}>{paused ? 'Paused with everything' : 'Running'}</Text>
               </View>
-              <Text style={[text.heading, shared.gap4]}>{`${s.name} started with ${formatUsd(sub.allocationUsd)}`}</Text>
+              <Text style={[text.heading, shared.gap4]}>{`${sub.name} started with ${formatUsd(sub.allocationUsd)}`}</Text>
             </View>
           </View>
           <Text style={[text.body, shared.gap16]}>{`${MODE_NAMES[sub.mode]} · loss limit ${sub.lossLimitPct}% · fee budget ${sub.feeBudgetPct}%`}</Text>

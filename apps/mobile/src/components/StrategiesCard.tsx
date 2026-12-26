@@ -3,7 +3,6 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { formatUsd } from '../lib/format';
 import { runState, runText, type Runnable } from '../lib/runState';
-import { strategyName } from '../screens/home/summary';
 import { subscriptionCoins } from '../screens/strategies/logic';
 import { color, text } from '../theme';
 import { Icon } from './Icon';
@@ -39,7 +38,7 @@ export function StrategiesCard({
   onOpen,
 }: {
   subscriptions: readonly Subscription[];
-  /** For names; slugs show while they load. */
+  /** For their coins, which the permission must cover. */
   strategies: readonly Strategy[] | undefined;
   paused: boolean;
   /** The auto-trading permission (undefined while it loads). */
@@ -53,7 +52,6 @@ export function StrategiesCard({
       {subscriptions.map((s, i) => {
         const on = runState(runnableOf(s, strategies), paused, permission) === 'running';
         const status = subscriptionStatus(s, paused, strategies, permission);
-        const name = strategyName(s.strategy, strategies);
         const value = values && s.id in values ? values[s.id] : s.sleeve.valueUsd;
         return (
           <Tap
@@ -62,13 +60,13 @@ export function StrategiesCard({
             feedback="highlight"
             insetRing
             accessibilityRole="button"
-            accessibilityLabel={`${name}, ${status}, ${s.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
+            accessibilityLabel={`${s.name}, ${status}, ${s.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
             style={[styles.row, i > 0 && styles.divider]}
           >
             <Led on={on} size={8} />
             <View style={styles.main}>
               <Text style={text.name} numberOfLines={1}>
-                {name}
+                {s.name}
               </Text>
               <View style={styles.badges}>
                 <ModeBadge mode={s.mode} />

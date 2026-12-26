@@ -31,6 +31,8 @@ export const MIN_MIX_USD = 100;
 export const MAX_HOLDINGS = 30;
 /** Your own stock mix's slug on the API. */
 export const OWN_STOCKS = 'own-stocks';
+/** What your own stock mix is called until you name it (stockmix.OWN_NAME). */
+export const OWN_STOCKS_NAME = 'Your own stock mix';
 /** A stock mix's loss limit: a whole percent from 5 to 95 (stock_mix.LOSS_LIMIT_RANGE). */
 export const STOCK_LOSS_RANGE: NumberRange = { min: 5, max: 95 };
 /** Quick picks for the loss limit: the five levels' budgets for falls. */

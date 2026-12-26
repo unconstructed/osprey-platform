@@ -266,6 +266,7 @@ once a year. (Plain monthly rebalancing gave the same falls, about 0.1-0.2 point
 ## 6. Your own stock mix (a user-made ETF)
 
 - Pick stocks and funds and their weights (up to about 30 holdings, placeholder).
+- Give it a name of your own, when you build it or later (`name` on `POST` and `PATCH /stocks/subscriptions`).
 - Runs in Nautilus, as Your own mix does for crypto today.
 - Same rebalancing choices as Osprey mixes, and the gain protection switches as options (the lab tested them and
   they did not pass; the app says so).

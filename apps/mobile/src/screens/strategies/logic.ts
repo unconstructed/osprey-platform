@@ -258,6 +258,18 @@ export function mixLine(mix: readonly { coin: TradeCoin; pct: number }[]): strin
 export const stepShare = (pct: number, by: 1 | -1): number =>
   Math.min(100, Math.max(0, by > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5));
 
+/** A name as typed, on one line, as the API keeps it (mixnames.clean). */
+const tidyName = (typed: string): string => typed.trim().replace(/\s+/g, ' ');
+
+/** What a mix of your own will be called: the name typed, or `unnamed` ("Your own mix") without one. */
+export const mixName = (typed: string, unnamed: string): string => tidyName(typed) || unnamed;
+
+/** The name to save when it differs from the `saved` one ('' takes the name off); null when nothing changed. */
+export function nameChange(typed: string, saved: string, unnamed: string): string | null {
+  const name = mixName(typed, unnamed);
+  return name === saved ? null : name === unnamed ? '' : name;
+}
+
 /** A share as typed, to the nearest whole percent and 100 at most; nothing is 0. Null when it isn't a share ("-5"). */
 export function typedShare(typed: string): number | null {
   const n = typed.trim().replace('%', '').replace(',', '.');

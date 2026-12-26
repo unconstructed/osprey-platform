@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import ledger, scheduler
+from . import ledger, mixnames, scheduler
 from .errors import ApiError, bad_request
 from .models import (
     Account,
@@ -290,6 +290,7 @@ def account_json(session: Session, acc: Account, now: datetime) -> dict[str, Any
         else:
             sub = session.get(Subscription, pool.key)
             sleeves.append(view | {"subscriptionId": pool.key, "strategy": sub.strategy if sub else "",
+                                   "name": mixnames.name_of(session, sub) if sub else "",
                                    "allocationUsd": usd(sub.allocation_cents if sub else 0), "valueUsd": usd(v)})
     day_start = datetime.combine(now.date(), time(0), now.tzinfo)
     base = value_at_or_before(session, acc.id, day_start)
