@@ -63,8 +63,8 @@ class Api:
         except urllib.error.HTTPError as e:
             said = e.read().decode(errors="replace")[:400]
             if e.code >= 500:
-                raise Unknown(f"{e.code} {said}") from None
-            raise Refused(f"{e.code} {said}") from None
+                raise Unknown(f"{method} {path}: {e.code} {said}") from None
+            raise Refused(f"{method} {path}: {e.code} {said}") from None
         except OSError as e:
             raise Unknown(type(e).__name__) from None
         try:
@@ -78,19 +78,12 @@ def yes(question: str) -> bool:
 
 
 def connect(api: Api) -> None:
-    """Uses the saved connection, a Personal key's own account, or a new SnapTrade user made for this test."""
+    """Uses the SnapTrade user saved by the last run, or makes one for this test."""
     if os.path.exists(STATE):
         with open(STATE) as f:
             api.user = json.load(f)
         print("Using the connection from last time.")
         return
-    try:
-        api.call("GET", "/accounts")
-        print("This is a SnapTrade Personal key: connect Coinbase in SnapTrade's own dashboard, with trading allowed.")
-        input("Press Enter once it says connected. ")
-        return
-    except Refused:
-        pass  # a Commercial key: it needs a user
     made = api.call("POST", "/snapTrade/registerUser", {"userId": f"osprey-test-{int(time.time())}"})
     api.user = {"userId": made["userId"], "userSecret": made["userSecret"]}
     with os.fdopen(os.open(STATE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
@@ -104,8 +97,27 @@ def link(api: Api) -> None:
     input("\nPress Enter once it says you're connected. ")
 
 
+def coinbase_accounts(api: Api) -> list:
+    """Every account behind the Coinbase connection. (SnapTrade closed the older GET /accounts to new customers.)"""
+    found = []
+    for c in api.call("GET", "/authorizations"):
+        if c["brokerage"]["slug"] == "COINBASE" and not c.get("disabled"):
+            for a in api.call("GET", f"/connections/{c['id']}/accounts")["results"]:
+                found.append({**a, "allows": c.get("type")})
+    return found
+
+
 def cash_of(api: Api, account: str) -> dict:
-    return {b["currency"]["code"]: Decimal(str(b.get("cash") or 0)) for b in api.call("GET", f"/accounts/{account}/balances")}
+    """Cash by currency. A new connection can take a moment to load, so it looks again for about half a minute."""
+    for wait in (0, 5, 10, 15):
+        time.sleep(0 if HOST.startswith("http://127.") else wait)
+        try:
+            held = api.call("GET", f"/accounts/{account}/balances/v2")["cash"]
+        except (Refused, Unknown):
+            continue
+        if held:
+            return {c["currency"]: Decimal(str(c["amount"])) for c in held}
+    return {}
 
 
 def settle(api: Api, account: str, order: dict) -> tuple:
@@ -117,7 +129,7 @@ def settle(api: Api, account: str, order: dict) -> tuple:
             break
         time.sleep(0 if HOST.startswith("http://127.") else 5)
         try:
-            o = api.call("POST", f"/accounts/{account}/orders/details", {"brokerage_order_id": order["brokerage_order_id"]})
+            o = api.call("GET", f"/accounts/{account}/orders/{order['brokerage_order_id']}")
         except (Refused, Unknown):
             continue  # reading again is safe
     return o.get("status") or "PENDING", Decimal(str(o.get("filled_quantity") or 0)), o.get("execution_price")
@@ -142,7 +154,10 @@ def round_trip(api: Api, account: str, name: str, buy, sell) -> str:
 def crypto(api: Api, account: str, cash: dict) -> str:
     pay = next((c for c in ("USD", "USDC") if cash.get(c, 0) >= SPEND + 1), None)
     if not pay:
-        return f"SKIPPED: this account shows less than {SPEND + 1} USD or USDC"
+        print(f"\nSnapTrade shows less than {SPEND + 1} USD or USDC here.")
+        pay = input("If Coinbase itself shows more, type USD or USDC (whichever you hold). Or press Enter to skip: ").strip().upper()
+        if pay not in ("USD", "USDC"):
+            return f"SKIPPED: SnapTrade shows less than {SPEND + 1} USD or USDC"
     pair = f"BTC-{pay}"
     ask = Decimal(api.call("GET", f"/accounts/{account}/trading/instruments/cryptocurrencyPairs/{pair}/quote")["ask"])
     amount = (SPEND / ask).quantize(Decimal("0.00000001"), ROUND_DOWN)
@@ -199,26 +214,26 @@ def main() -> None:
     print("Your SnapTrade keys stay on this screen: they aren't shown, saved or sent anywhere but SnapTrade.")
     api = Api(input("Client ID: ").strip(), getpass.getpass("Consumer key (hidden as you paste): ").strip())
     report = []
-    coinbase = [b for b in api.call("GET", "/brokerages") if b.get("slug") == "COINBASE"]
-    for b in coinbase:
-        report.append(f"SnapTrade says Coinbase: trading {b.get('allows_trading')}, part shares {b.get('allows_fractional_units')}")
     try:
+        for b in api.call("GET", "/brokerages"):
+            if b.get("slug") == "COINBASE":
+                report.append(f"SnapTrade says Coinbase: trading {b.get('allows_trading')}, part shares {b.get('allows_fractional_units')}")
         names = {i["symbol"] for i in api.call("GET", "/brokerages/COINBASE/instruments").get("instruments", [])}
         report.append(f"SnapTrade's list for Coinbase: {len(names)} items, {STOCK} {'IS' if STOCK in names else 'is NOT'} on it")
     except (Refused, Unknown) as e:
         report.append(f"SnapTrade's list for Coinbase: not available ({e})")
 
     connect(api)
-    accounts = [a for a in api.call("GET", "/accounts") if "coinbase" in (a.get("institution_name") or "").lower()]
-    if not accounts and api.user:
+    accounts = coinbase_accounts(api)
+    if not accounts:
         link(api)
-        accounts = [a for a in api.call("GET", "/accounts") if "coinbase" in (a.get("institution_name") or "").lower()]
+        accounts = coinbase_accounts(api)
     report.append(f"Coinbase accounts Osprey can see: {len(accounts)}")
     cash = []
     for n, a in enumerate(accounts, 1):
         cash.append(cash_of(api, a["id"]))
         held = ", ".join(f"{v:.2f} {c}" for c, v in cash[-1].items() if v) or "none"
-        report.append(f"  {n}. {a.get('name') or 'no name'}: cash {held}")
+        report.append(f"  {n}. {a.get('display_name') or 'no name'} ({a.get('kind')}, {a.get('raw_type') or 'no type'}, {a['allows']}): cash {held}")
     print("\n".join(["", *report]))
 
     if accounts:
@@ -230,7 +245,7 @@ def main() -> None:
         report.append(f"Stocks (account {n}): " + attempt(stock, api, accounts[n - 1]["id"]))
 
     print("\n----- COPY FROM HERE (no keys in it) -----\n" + "\n".join(report) + "\n----- TO HERE -----")
-    if api.user and input("\nDelete the test connection now? Keep it if stocks still need a run. y/N: ").strip().lower() == "y":
+    if input("\nDelete the test connection now? Keep it if stocks still need a run. y/N: ").strip().lower() == "y":
         api.user = {"userId": api.user["userId"]}
         api.call("DELETE", "/snapTrade/deleteUser")
         os.remove(STATE)
