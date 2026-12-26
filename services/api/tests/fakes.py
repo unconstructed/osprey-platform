@@ -14,6 +14,7 @@ from osprey_api.broker import (
     Capabilities,
     DailyBar,
     MarketClock,
+    Move,
     Order,
     Position,
     Side,
@@ -77,6 +78,7 @@ class FakeAlpaca:
         self.refuse: str | None = None  # place_order is refused with this message
         self.placed: list[tuple[str, str, Side, Decimal | None, Decimal | None]] = []
         self.bar_points: list[tuple[int, float]] = []
+        self.moves: list[Move] = []  # the account's history at the broker, newest first
         self.daily_since: dict[str, date] = {}  # a young holding: its daily bars start on this day
         self.daily_calls: list[tuple[tuple[str, ...], date, date]] = []  # (symbols, start, end) of each daily call
         self.holidays: set[date] = set()  # weekdays with no session: no daily bar
@@ -160,6 +162,10 @@ class FakeAlpaca:
     def open_buys(self) -> list[Order]:
         self._up()
         return [o for o in self.orders.values() if o.side == "buy" and o.status not in FINAL]
+
+    def history(self) -> list[Move]:
+        self._up()
+        return list(self.moves)
 
     # Test helpers
     def fill(self, order_id: str, qty: Decimal | str | None = None, status: str = "filled") -> None:

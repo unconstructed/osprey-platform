@@ -1,71 +1,42 @@
-import type { StockLevels, StockMix, StockProfile, StockSubscription } from '@osprey/shared';
+import type { StockLevels, StockMix, StockProfile } from '@osprey/shared';
 import { StyleSheet, Text, View } from 'react-native';
 
-import * as api from '../../api/client';
 import {
-  useRun,
   useStockAccount,
   useStockLevels,
   useStockMixes,
   useStockProfile,
-  useStockRebalances,
-  useStockRules,
-  useStockSubscriptions,
-  useWaitingRebalances,
-  type ApiKey,
 } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
 import { Icon } from '../../components/Icon';
-import { ModeBar } from '../../components/ModeBar';
-import { Button, Card, Led, Loaded, Meta, RealMoneyBadge, RealMoneyNote, Row, Section, Tap } from '../../components/ui';
+import { Button, Card, Loaded, RealMoneyNote, Row, Section, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
-import { formatSignedUsd, formatUsd, readsAsLoss } from '../../lib/format';
 import { isReal } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
-import { useSession } from '../../state/session';
 import { color, radius, shadow, text } from '../../theme';
 import { RowsSkeleton } from '../home/skeletons';
 import { accessLine, accessNow, levelName, levelSource, quizDue, tierOf, untilQuiz } from '../trade/access';
 import { StocksOff } from '../trade/StocksPanel';
 import { stocksBlocked } from '../trade/stocks';
-import { ruleBuys } from './logic';
-import { LevelReading, LevelTag, MixBar, MODE_NAMES, shared } from './parts';
-import { mixForLevel, PAST_NOTE, PLACEHOLDER_NOTE, runStatusText, splitPreview, splitText, worstDropLine } from './stockMixes';
-import { ruleRowValue, ruleStatusText } from './stockRules';
-import { AFTER_RULE_CHANGE } from './StockRuleNewScreen';
+import { LevelReading, LevelTag, MixBar, shared } from './parts';
+import { mixForLevel, PAST_NOTE, PLACEHOLDER_NOTE, splitPreview, splitText, worstDropLine } from './stockMixes';
 
-// The Strategies tab's Stocks side: your stock level (or the quiz, until it is taken), the stock mixes you run, the
-// mix suggested for your level, Osprey's five stock mixes, Your own stock mix (docs/stocks-plan.md section 5) and your
-// stock rules (section 7). Its sections number from 01, like Trade's StocksPanel. With stocks off (no Alpaca key on
-// the server) the level and Osprey's mixes still show; "Stocks aren't switched on yet" takes the place of the running
-// mixes, the builder and the rules. With real money on (the owner only) REAL MONEY heads the panel, and each mix or
-// rule that runs with real money carries the badge.
+// The Strategies tab's Stocks side, under what you run (Running.tsx): your stock level (or the quiz, until it is
+// taken), the mix suggested for your level, Osprey's five stock mixes, Your own stock mix (docs/stocks-plan.md section 5) and a new
+// stock rule (section 7). With stocks off (no Alpaca key on
+// the server) the level and Osprey's mixes still show; "Stocks aren't switched on yet" takes the place of the
+// builder and the rules. With real money on REAL MONEY heads the panel.
 
-export function StockStrategiesPanel() {
+/** `from`: its first section's number (what you run comes before it). */
+export function StockStrategiesPanel({ from }: { from: number }) {
   const nav = useNav();
-  const { me } = useSession();
-  const { run } = useRun();
   const stocks = useStockAccount();
   const profile = useStockProfile();
   const guide = useStockLevels();
   const mixes = useStockMixes();
-  const runs = useStockSubscriptions();
-  const rules = useStockRules();
-  const waiting = useWaitingRebalances();
-  const rebalances = useStockRebalances();
   const off = stocksBlocked(stocks.error);
-  const live = runs.data?.filter((r) => r.status !== 'stopped') ?? [];
-  const liveRules = rules.data?.filter((r) => r.status !== 'stopped') ?? [];
-  // Shown while you run a mix, and when your mixes couldn't be read (never hidden as if there were none).
-  const showRunning = !off && (live.length > 0 || (runs.data === undefined && !!runs.error));
-  const placing = new Set(rebalances.data?.filter((r) => r.status === 'placing').map((r) => r.subscriptionId));
   const suggested = mixForLevel(mixes.data, profile.data?.level ?? null);
-  // Mixes' and rules' trades waiting for your OK: under the running mixes, or under the rules when no mix runs.
-  const nWaiting = waiting.data?.length ?? 0;
-  const review = nWaiting ? (
-    <Button label={`Review ${nWaiting === 1 ? 'the trade' : `${nWaiting} waiting trades`}`} variant="secondary" onPress={() => nav.push({ name: 'approvals' })} style={shared.gap8} />
-  ) : null;
-  let section = 0;
+  let section = from - 1;
   const n = () => String(++section).padStart(2, '0');
   return (
     <>
@@ -86,40 +57,6 @@ export function StockStrategiesPanel() {
         <View style={styles.top16}>
           <StocksOff />
         </View>
-      ) : null}
-
-      {showRunning ? (
-        <Section
-          n={n()}
-          title="Running"
-          meta={
-            live.length ? (
-              <Meta led={<Led on={!me.pause.paused} tint={me.pause.paused ? color.loss : color.accent} />}>{`${live.length} ${live.length === 1 ? 'mix' : 'mixes'}`}</Meta>
-            ) : undefined
-          }
-        >
-          <Loaded q={runs} label="Loading your stock mixes">
-            {() => (
-              <Card style={styles.clip}>
-                {live.map((r, i) => (
-                  <RunRow
-                    key={r.id}
-                    name={r.name}
-                    mode={r.mode}
-                    active={r.status === 'active'}
-                    real={isReal(r.owner)}
-                    first={i === 0}
-                    status={runStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
-                    value={mixValue(r)}
-                    onPress={() => nav.push({ name: 'stockRun', id: r.id })}
-                    onMode={(mode) => run(() => api.updateStockMix(r.id, { mode }), { invalidates: AFTER_MIX_CHANGE })}
-                  />
-                ))}
-              </Card>
-            )}
-          </Loaded>
-          {review}
-        </Section>
       ) : null}
 
       {suggested ? (
@@ -165,100 +102,18 @@ export function StockStrategiesPanel() {
       )}
 
       {off ? null : (
-        <Section n={n()} title="Your stock rules" hint={<Hint id="stockRules" />}>
-          {rules.error && rules.data === undefined ? <Text style={[text.body, styles.bottom8]}>{`Can’t load your stock rules: ${rules.error.message}`}</Text> : null}
+        <Section n={n()} title="Stock rules" hint={<Hint id="stockRules" />}>
           <Card style={styles.clip}>
-            {liveRules.map((r, i) => (
-              <RunRow
-                key={r.id}
-                name={r.name}
-                mode={r.mode}
-                active={r.status === 'active'}
-                real={isReal(r.owner)}
-                first={i === 0}
-                status={ruleStatusText(r, { allPaused: me.pause.paused, placing: placing.has(r.id) })}
-                value={ruleRowValue(r, ruleBuys(r.template))}
-                onPress={() => nav.push({ name: 'stockRule', id: r.id })}
-                onMode={(mode) => run(() => api.updateStockRule(r.id, { mode }), { invalidates: AFTER_RULE_CHANGE })}
-              />
-            ))}
             <Row
-              first={!liveRules.length}
+              first
               label="Make a stock rule"
               detail="Buy a dip, a fast drop or your price, each with a stop-loss. Or take profit and trail a stop on shares you hold."
               onPress={() => nav.push({ name: 'stockRuleNew' })}
             />
           </Card>
-          {showRunning ? null : review}
         </Section>
       )}
     </>
-  );
-}
-
-const AFTER_MIX_CHANGE: ApiKey[] = ['stockSubscriptions', 'stockRebalances', 'stocks', 'activity', 'inbox'];
-
-type RowValue = { top: string | null; bottom: string; loss: boolean };
-
-/** A running mix's value and its change on the money kept for it ("kept for it" while a price is missing). */
-function mixValue(run: StockSubscription): RowValue {
-  const value = run.valueUsd;
-  const change = value !== null ? formatSignedUsd(value - run.allocationUsd) : null;
-  return { top: formatUsd(value ?? run.allocationUsd), bottom: change ?? 'kept for it', loss: change !== null && readsAsLoss(change) };
-}
-
-/** One running stock mix or rule: a light (orange while it runs), its name and status (REAL MONEY under it when it
- * runs with real money), and on the right its value and change (a rule that only sells: "Your shares"). */
-function RunRow({
-  name,
-  mode,
-  active,
-  real,
-  first,
-  status,
-  value,
-  onPress,
-  onMode,
-}: {
-  name: string;
-  mode: StockSubscription['mode'];
-  active: boolean;
-  real: boolean;
-  first: boolean;
-  status: string;
-  value: RowValue;
-  onPress: () => void;
-  onMode: (mode: StockSubscription['mode']) => Promise<unknown>;
-}) {
-  const on = active && !status.startsWith('On hold');
-  return (
-    <View style={!first && styles.rule}>
-      <Tap
-        onPress={onPress}
-        feedback="highlight"
-        insetRing
-        accessibilityRole="button"
-        accessibilityLabel={[name, real ? 'real money' : null, status, MODE_NAMES[mode], value.top, value.bottom].filter(Boolean).join(', ')}
-        style={styles.runRow}
-      >
-        <View style={styles.runLed}>
-          <Led on={on} tint={color.accent} />
-        </View>
-        <View style={shared.grow}>
-          <Text style={text.name} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={[text.fine, shared.gap4]} numberOfLines={2}>{status}</Text>
-          {real ? <RealMoneyBadge style={shared.gap4} /> : null}
-        </View>
-        <View style={styles.runRight}>
-          {value.top !== null ? <Text style={text.number}>{value.top}</Text> : null}
-          <Text style={[text.readout, value.top !== null && shared.gap4, value.loss && shared.loss]}>{value.bottom}</Text>
-        </View>
-        <Icon name="chevron" color={color.ink2} size={20} />
-      </Tap>
-      <ModeBar mode={mode} name={name} onChange={onMode} />
-    </View>
   );
 }
 
@@ -337,11 +192,6 @@ function LevelCard({ profile: p, guide }: { profile: StockProfile; guide: StockL
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   top16: { marginTop: 16 },
-  bottom8: { marginBottom: 8 },
-  rule: { borderTopWidth: 1, borderTopColor: color.line },
-  runRow: { minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  runLed: { width: 8, alignItems: 'center' },
-  runRight: { alignItems: 'flex-end' },
   banner: {
     minHeight: 72,
     padding: 16,

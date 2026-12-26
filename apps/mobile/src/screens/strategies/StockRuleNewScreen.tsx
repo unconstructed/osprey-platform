@@ -262,7 +262,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
                   profile={profile}
                   guide={guide}
                   onAdd={add}
-                  footnote={template.oneCoin ? 'Funds and stocks Alpaca can trade in parts of a share. One for this rule: tap another to swap.' : `Funds and stocks Alpaca can trade in parts of a share. At most ${MAX_RULE_SYMBOLS}.`}
+                  footnote={template.oneCoin ? 'Funds and stocks you can buy in parts of a share. One for this rule: tap another to swap.' : `Funds and stocks you can buy in parts of a share. At most ${MAX_RULE_SYMBOLS}.`}
                 />
               </View>
             </SheetTile>

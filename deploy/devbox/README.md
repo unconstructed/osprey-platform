@@ -180,10 +180,10 @@ by itself) and never reaches the app.
 4. Run the install command again (it adds `BROKER_TOKEN_KEY` if missing), or `sudo docker compose up -d api`.
 
 **Other brokers, through SnapTrade:** the install asks once for the SnapTrade Client ID and Consumer key
-(dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Connect a broker in Account.
-"Trade stocks here" on an account sends real-money stock orders there, within `REAL_MONEY_MAX_*`; customers can only at
+(dashboard.snaptrade.com, API keys). Only the owner (`REAL_MONEY_PRIVY_DID`) then sees Add an account in Account.
+The Stocks switch on an account sends real-money stock orders there, within `REAL_MONEY_MAX_*`; customers can only at
 brokers in `brokerlinks.TRIED`, once a real order with part shares went through. To open it to every customer, add `SNAPTRADE_FOR=all` to `.env` and run the install again. Crypto in a
-connected Coinbase (Account, Crypto in Coinbase) stays the owner's only, within `REAL_MONEY_CRYPTO_MAX_*`, and only
+connected Coinbase (Account, Coinbase, the Crypto switch) stays the owner's only, within `REAL_MONEY_CRYPTO_MAX_*`, and only
 through the port forward (or at the public address too, once their own ID is on `REAL_MONEY_CRYPTO_INVITED_DIDS`).
 
 **On a phone (Cloudflare tunnel):** Alpaca sends the customer back to the registered address, and the tunnel's
@@ -311,7 +311,7 @@ In this order:
    6. **Fee sponsorship:** leave Sponsor gas fees off. Under Custom gas payment tokens, **Add token**: Base and USDC,
       then Save. The one-time setup of each coin then takes its network fee (about a cent) from the wallet's USDC, so
       nobody needs ETH.
-   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money. It covers cards and
+   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money (Account, Crypto, Deposit). It covers cards and
       US bank payments, needs no key, and isn't offered in New York.
 3. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
    mainnet: copy the endpoint URL. It holds a key, so treat it as a secret. (Alchemy's free plan works too.)
@@ -326,7 +326,7 @@ In this order:
    must say OK, except two SKIPs until crypto is on.
 6. **Turn it on:** open the app, log in, Account, **Crypto**: turn on crypto and type REAL MONEY. Privy's
    window asks to allow Osprey's key on the wallet: allow it. If anything isn't ready, the card says what and stays off.
-7. **Fund the wallet.** The same page now shows Add money (bank or card) and the wallet's address: send it **10 to 20
+7. **Fund the wallet.** Deposit on the same page shows the wallet's address (and Add money, by bank or card): send it **10 to 20
    USD of USDC** from Coinbase on the **Base** network, never Ethereum. Keep the wallet near the caps, not more (the
    runbook says why).
 8. **Go live:** the runbook's [first 5 USD swaps](../../docs/real-money-crypto.md#go-live-the-first-5-usd-swaps).

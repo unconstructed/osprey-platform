@@ -44,7 +44,7 @@ export function ModeBar({
   return (
     <View style={[styles.bar, style]}>
       <Text style={[text.small, styles.grow]} numberOfLines={1}>
-        {shown === 'auto' ? 'Trades on its own' : 'Asks before each trade'}
+        {shown === 'auto' ? 'Trades on its own' : 'Asks you first'}
       </Text>
       <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel={`How ${name} trades`}>
         {OPTIONS.map((o) => {

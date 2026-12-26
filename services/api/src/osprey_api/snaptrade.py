@@ -116,6 +116,12 @@ class SnapTrade:
         out: dict[str, Any] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/positions/all", user)
         return out
 
+    def transactions(self, user: SnapUser, account_id: str, types: str, limit: int) -> list[dict[str, Any]]:
+        """What happened in the account, newest first, whoever did it. SnapTrade reads it about once a day."""
+        out: list[dict[str, Any]] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/transactions", user,
+                                               type=types, limit=str(limit))["data"]
+        return out
+
     def place(self, user: SnapUser, order: dict[str, Any]) -> dict[str, Any]:
         """Sends a stock order to the broker. Real money."""
         out: dict[str, Any] = self._call("POST", "/trade/place", user, order, say=True)

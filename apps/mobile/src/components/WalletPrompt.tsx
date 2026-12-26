@@ -45,7 +45,7 @@ export function WalletPrompt({ wallet }: { wallet: Wallet }) {
             ))}
           </View>
           <Text style={[text.fine, styles.gap16]}>
-            This is your Osprey account, not Alpaca. You can connect Alpaca later, in the app. Privy runs our logins, so you may see its name.
+            This is your Osprey account. Privy runs our logins, so you may see its name.
           </Text>
         </>
       ) : wallet.status === 'creating' ? (

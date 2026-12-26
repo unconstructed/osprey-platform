@@ -5,12 +5,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { useApi, useCryptoAt, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
+import { RunIn, useRunIn } from '../../components/RunIn';
 import { MoneyNote } from '../../components/Money';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { CoinChoice } from '../../components/CoinPicker';
 import { AmountField, Button, Card, Choice, Empty, Loaded, Section, Skeleton } from '../../components/ui';
 import { overTradeLimit } from '../../lib/buyLimits';
 import { useNav } from '../../nav/nav';
+import { useKeptDraft } from '../../state/draft';
 import { useSession, useTradeCoins } from '../../state/session';
 import { color, font, text } from '../../theme';
 import { RECURRING_CHANGES } from './RecurringScreen';
@@ -34,6 +36,7 @@ import {
   type RecurringDraft,
 } from './schedule';
 
+const DRAFT = 'recurring';
 const MODES = ['approve', 'auto'] as const;
 const MODE_LABEL: Record<(typeof MODES)[number], string> = { approve: 'Approve each trade', auto: 'Auto-trade' };
 
@@ -77,12 +80,18 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
   const copy = recurringCopy(paper, useCryptoAt().coinbase);
   const nav = useNav();
   const { run, busy } = useRun();
-  const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : newDraft()));
+  const place = useRunIn();
+  const runIn = existing ? null : place; // one already set up stays in its account
+  const kept = useKeptDraft<RecurringDraft>(DRAFT);
+  const [d, setD] = useState<RecurringDraft>(() => (existing ? draftOf(existing) : (kept ?? newDraft())));
   const set = (patch: Partial<RecurringDraft>) => setD((old) => ({ ...old, ...patch }));
 
   // Any coin we trade (customers have no risk level since 2026-12-05).
   const coins: readonly TradeCoin[] = useTradeCoins();
   const coin = d.coin;
+
+  let section = 0;
+  const n = () => String(++section).padStart(2, '0');
 
   const offset = localOffsetMinutes();
   const body = toRequest({ ...d, coin });
@@ -93,7 +102,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
     if (!body) return;
     const done = await run(() => (existing ? api.updateRecurring(existing.id, body) : api.createRecurring(body)), {
       invalidates: RECURRING_CHANGES,
-      success: existing ? 'Recurring buy saved.' : 'Recurring buy set up.',
+      success: existing ? 'Recurring buy saved.' : runIn ? `Recurring buy set up in ${runIn.name}.` : 'Recurring buy set up.',
     });
     if (done) nav.back();
   };
@@ -101,18 +110,19 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
   // Save is the screen's one action, pinned in the thumb zone (above the keyboard while typing the amount).
   const pinned = (
     <Button
-      label={existing ? 'Save changes' : 'Set up buy'}
-      accessibilityLabel={existing ? 'Save changes' : 'Set up recurring buy'}
+      label={existing ? 'Save changes' : runIn ? `Set up in ${runIn.name}` : 'Set up buy'}
+      accessibilityLabel={existing ? 'Save changes' : `Set up recurring buy${runIn ? ` in ${runIn.name}` : ''}`}
       variant="primary"
       onPress={() => void save()}
       loading={busy}
-      disabledReason={amountError ?? (body ? null : 'Enter an amount.')}
+      disabledReason={runIn?.problem([coin]) ?? amountError ?? (body ? null : 'Enter an amount.')}
     />
   );
 
   return (
     <ScreenFrame title={title} pinned={pinned}>
-      <Section n="01" title="What to buy">
+      {runIn ? <RunIn n={n()} coins={[coin]} draftKey={DRAFT} draft={d} /> : null}
+      <Section n={n()} title="What to buy">
         <Card padded>
           <CoinChoice label="Coin" coins={coins} value={coin} onChange={(c) => set({ coin: c })} />
           <View style={styles.gap16}>
@@ -129,7 +139,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      <Section n="02" title="When">
+      <Section n={n()} title="When">
         <Card padded>
           <Choice label="Every" options={EVERY} value={d.every} onChange={(every) => set({ every })} format={(e) => EVERY_LABEL[e]} />
           {d.every === 'week' ? (
@@ -147,7 +157,7 @@ function RecurringForm({ title, existing }: { title: string; existing?: Recurrin
         </Card>
       </Section>
 
-      <Section n="03" title="How it trades" hint={<Hint id="howItTrades" />}>
+      <Section n={n()} title="How it trades" hint={<Hint id="howItTrades" />}>
         <Card padded>
           <Choice options={MODES} value={d.mode} onChange={(mode) => set({ mode })} format={(m) => MODE_LABEL[m]} />
           <Text style={[text.fine, styles.gap8]}>

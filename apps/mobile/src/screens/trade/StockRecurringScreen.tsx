@@ -83,7 +83,7 @@ export function StockRecurringScreen() {
       </Section>
 
       <Text style={[text.fine, styles.gap16]}>
-        {`${paper ? 'Paper dollars in your Alpaca paper account' : 'Real dollars in your Alpaca account'}. Each run is a market order in dollars, with the same checks as a buy by hand.`}
+        {`${paper ? 'Paper dollars in your paper stock account' : 'Real dollars in your stock account'}. Each run is a market order in dollars, with the same checks as a buy by hand.`}
       </Text>
 
       <ConfirmSheet

@@ -605,10 +605,16 @@ shows the Privy wallet (web).
   bubble that switches too), approvals waiting (real `SignalCard`s, and a stock mix's
   rebalance as a `RebalanceCard`: approve or skip, Face ID on the phone), active strategies, rules and recurring buys with their mode, guardrails (limits, lost
   today), inbox badge.
-- **Strategies:** a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey stock mixes, your
-  running mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
+- **Strategies:** first **Running**, one list of what trades for you in every account (strategies, stock mixes, rules,
+  recurring buys), each with its account's name; it is the same whichever account the app shows, a row opens in its own,
+  and Auto / Approve changes there. Then a Crypto / Stocks switch (stocks: the quiz, your stock level, the five Osprey
+  stock mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
-  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a
+  honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. **Run it in** (owner, 2026-12-26) comes first on the form of a
+  crypto strategy, rule or recurring buy with real money: Osprey wallet (theirs on Base) or their own Coinbase, each with its free
+  cash or why it can't (crypto off there, a coin it doesn't trade); picking one opens the same form there with what was
+  typed, and the button names it ("Start in Coinbase"). The same strategy can run in both, each with its own money.
+  Stocks run in the one stock account. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a
   subscription (its money: add, take out, auto top-up; settings, mode, pause, stop); your own mix (one page: how much, its name, coins and shares, its level, limits and how it trades, then a summary to confirm); the rule builder (two templates, one or more coins, stop-loss required) and
   your rules.
 - **Trade:** buy and sell (today's screen); a coin's page with its price chart (1D, 1W, 1M, 1Y on the dark display; touch and drag to read a price, with its time and change since the range opened; the range's high and low), recurring buys, a link to your own mix, add cash and cash out (pretend bank link, ACH, card).
@@ -618,10 +624,16 @@ shows the Privy wallet (web).
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** one page, the same whichever side (Crypto or Stocks) the rest of the app shows (owner, 2026-12-26).
-  Top to bottom: login; **Your accounts** (Stocks: the Alpaca account and its real-money switch; Crypto: the wallet
-  on Base, its real-money switch, deposit and send; each linked broker, and Connect a broker), each with what it
-  holds; **Trading**, one Pause everything / Resume for both sides; settings (limits, crypto loss limits, stock risk
-  level with the access tiers and God mode, auto-trading permission, hints); inbox and crypto tax export; the paper
+  Top to bottom: **Your accounts**, with one total. One row per account, tagged **Crypto** or **Stocks** for what
+  Osprey trades there now (owner, 2026-12-26): **Osprey** (the Osprey wallet, on Base, and the stock account, at Alpaca,
+  as one), then each account the customer connected (Coinbase and others), then Add an account ("I already have one" or
+  "I need a new one"). Each opens its own page, laid out alike: what is in it (cash, invested), Deposit and Withdraw (on
+  Osprey they ask crypto or stocks; at a broker they open its own site; the paper account has Add cash), what you own,
+  its history (deposits, withdrawals, trades, dividends), then its settings. Osprey's page opens Crypto and Stocks, each
+  with its own switch and caps; a connected account has a Crypto switch and a Stocks switch (turning stocks on there
+  moves them from Osprey, after typing REAL MONEY) and Disconnect. Alpaca is named only where it matters: signing in,
+  moving money, and one line on Osprey's page that says it holds the stocks. Then **Trading**, one Pause everything / Resume for both sides; settings (limits, crypto loss limits, stock risk
+  level with the access tiers and God mode, auto-trading permission, hints); inbox and crypto tax export; login; the paper
   account (open, reset, or back to real money). Limits, loss limits, permission and inbox are kept per side: with
   both sides on real money, their page has a Crypto / Stocks switch.
 - API base URL: `EXPO_PUBLIC_API_URL`, else on web the same origin's `/api` (or `http://localhost:8000/api` from
@@ -672,9 +684,9 @@ forward (the public address too if the owner is on the invite list; `infra/PROD.
     pause automation and sell nothing; the owner can change them).
   - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
     transfer, and a shortfall pauses everything.
-  - The app: Account, **Crypto** is one page with the switch, Add money (bank or card in Privy's window, or
-    USDC to the address), what the wallet holds, Cash out (USDC to an address on Base, signed by the person's own Privy
-    login, fee out of the USDC) and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
+  - The app: Account, **Crypto** is one page with the switch, Deposit (USDC to the address, or Add money by bank or card
+    in Privy's window), what the wallet holds, Withdraw (USDC to an address on Base, signed by the person's own Privy
+    login, fee out of the USDC), its history and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
     what runs on it. Every trade shows its fees, "Powered by CoW Protocol" and its terms first.
   - `GET /me` `realMoney`: `allowed` (may use real crypto), `cryptoStarted` (has turned it on at least once: the app
     opens on Crypto), `started` (has any real-money account). `GET /real-money` on the real book: `crypto.on`, the caps

@@ -84,6 +84,20 @@ class FakeSnap:
                 {"id": f"acc-{i}", "kind": "investment", "display_name": "Primary", "status": "open",
                  "masked_account_number": "****8443"},
                 {"id": "old", "kind": "investment", "status": "closed", "masked_account_number": "****0000"}]})
+        if path.endswith("/transactions"):
+            assert (path, q["limit"]) == ("/accounts/acc-link-1/transactions", "100")
+            coin, option = {"kind": "crypto", "raw_symbol": "BTC"}, {"kind": "option", "raw_symbol": "F"}
+            row = {"instrument": None, "priced_in": {"kind": "cash", "code": "USD"}, "units": "0"}
+            return httpx.Response(200, json={"data": [
+                row | {"transaction_id": "t1", "type": "BUY", "date": "2026-12-23T15:00:00Z", "instrument": coin,
+                       "units": "0.001", "amount": "-50.45"},
+                row | {"transaction_id": "t2", "type": "BUY", "date": "2026-12-23T14:00:00Z", "instrument": option,
+                       "units": "1", "amount": "-5"},
+                row | {"transaction_id": "t3", "type": "WITHDRAWAL", "date": "2026-12-22T15:00:00Z", "amount": "-20"},
+                row | {"transaction_id": "t4", "type": "CONTRIBUTION", "date": "2026-12-21T15:00:00Z",
+                       "amount": "90", "priced_in": {"kind": "cash", "code": "EUR"}},
+                row | {"transaction_id": "t5", "type": "CONTRIBUTION", "date": "2026-12-20T15:00:00Z",
+                       "amount": "70", "priced_in": None}], "pagination": {}})
         if self.money_down:
             return httpx.Response(425, json={"detail": "still loading"})
         if path.endswith("/balances/v2"):
@@ -118,8 +132,9 @@ def test_connect_see_the_money_and_disconnect(env: Env, snap: FakeSnap) -> None:
     s = owner.get("/api/brokers/linked").json()
     assert s["links"] == []
     # only brokers it can trade at, that are open, and in the US
-    assert s["brokers"] == [{"id": "COINBASE", "name": "Coinbase"}, {"id": "ETRADE", "name": "E*TRADE"},
-                            {"id": "WEBULL-US", "name": "Webull"}]
+    assert s["brokers"] == [{"id": "COINBASE", "name": "Coinbase", "trades": ["crypto", "stocks"]},
+                            {"id": "ETRADE", "name": "E*TRADE", "trades": ["stocks"]},
+                            {"id": "WEBULL-US", "name": "Webull", "trades": ["stocks"]}]
     r = owner.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
     assert r.json() == {"url": "https://app.snaptrade.com/connect?token=t"}
     assert snap.logins == [{"broker": "COINBASE", "connectionType": "trade"}]
@@ -149,6 +164,23 @@ def test_connect_see_the_money_and_disconnect(env: Env, snap: FakeSnap) -> None:
         assert db.scalars(select(LinkedBroker)).all() == []
 
 
+def test_an_accounts_history(env: Env, snap: FakeSnap) -> None:
+    set_settings(dataclasses.replace(get_settings(), snaptrade_for="all"))
+    owner, ann = env.privy_client(OWNER), env.privy_client(ANN)
+    owner.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
+    link = snap.link()
+    owner.get("/api/brokers/linked")
+    at = f"/api/brokers/linked/{link}/accounts/acc-{link}/history"
+    # not the option; an amount in euros, or in a currency nobody named, isn't shown as dollars
+    assert [(m["day"], m["kind"], m["symbol"], m["qty"], m["usd"]) for m in owner.get(at).json()] == [
+        ("2026-12-23", "buy", "BTC", 0.001, 50.45), ("2026-12-22", "withdrawal", None, None, 20.0),
+        ("2026-12-21", "deposit", None, None, None), ("2026-12-20", "deposit", None, None, None)]
+    ann.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
+    assert ann.get(at).status_code == 404  # someone else's
+    snap.down = True
+    assert owner.get(at).json()["error"]["code"] == "broker_unreachable"
+
+
 def test_only_dollars_are_added_up(env: Env, snap: FakeSnap) -> None:
     owner = env.privy_client(OWNER)
     owner.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
@@ -174,7 +206,9 @@ def test_off_for_customers_until_it_is_opened(env: Env, snap: FakeSnap) -> None:
         assert c.delete("/api/brokers/linked/link-1").status_code == 404
     assert snap.calls == []
     for_everyone()
-    assert ann.get("/api/brokers/linked").json()["available"] is True
+    theirs = ann.get("/api/brokers/linked").json()
+    assert theirs["available"] is True
+    assert [b["trades"] for b in theirs["brokers"]] == [[], [], []]  # to look at, until a broker was tried
     assert device.get("/api/brokers/linked").json() == paper.get("/api/brokers/linked").json() == {"available": False}
 
 

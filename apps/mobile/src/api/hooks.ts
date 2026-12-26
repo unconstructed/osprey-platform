@@ -47,6 +47,7 @@ export type ApiKey =
   | 'stockRuleTest'
   | 'broker'
   | 'brokerLinks'
+  | 'accountHistory'
   | 'realMoney'
   | 'transfers'
   | 'realCrypto';
@@ -318,13 +319,13 @@ export const AFTER_INBOX_NEWS: ApiKey[] = [
 /** What connecting or disconnecting your own paper account changes: the stock account shown, and every stock mix and
  * rule in it (disconnecting stops them and skips their waiting trades). */
 export const AFTER_BROKER_CHANGE: ApiKey[] = [
-  'broker', 'stocks', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
+  'broker', 'stocks', 'accountHistory', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
 ];
 
 /** What turning real money on or off changes: where new stock orders go (the stock account shown), and the
  * real-money mixes, rules and recurring buys it stops and the trades it skips. */
 export const AFTER_REAL_MONEY_CHANGE: ApiKey[] = [
-  'realMoney', 'stocks', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
+  'realMoney', 'stocks', 'accountHistory', 'activity', 'inbox', 'stockOrders', 'stockRebalances', 'stockSubscriptions', 'stockRules',
   'stockRecurring',
 ];
 

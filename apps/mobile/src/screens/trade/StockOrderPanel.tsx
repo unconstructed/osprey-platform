@@ -10,7 +10,7 @@ import { checkAmount, formatUsd } from '../../lib/format';
 import { isReal, realCapProblem, realOrderLine } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
-import { freeShares, MIN_STOCK_ORDER_USD, orderStatus, stockOrderProblem, whenItFills } from './stocks';
+import { freeShares, MIN_STOCK_ORDER_USD, orderStatus, placeOf, stockOrderProblem, whenItFills } from './stocks';
 
 // Buy or sell a stock in dollars (fractions of a share allowed) in your Alpaca account: Review, then Confirm in a
 // sheet, then POST /stocks/orders. A market order: placed while the market is closed it waits for the open, and the
@@ -66,6 +66,7 @@ export function useStockOrder({
   const usd = sellAll ? held.usd : checkAmount(amount, { min: MIN_STOCK_ORDER_USD }).usd;
   const cash = account?.freeCash ?? 0;
   const real = isReal(account?.owner);
+  const where = account ? placeOf(account) : 'your stock account';
   const problem = account
     ? (stockOrderProblem({ side, usd, all: sellAll, cash, heldUsd: held.usd, maxPerTradeUsd, locked, inMixes: held.inMixes > 0 }) ??
       realCapProblem({ side, usd, status: real ? (realMoney ?? null) : null }))
@@ -113,8 +114,8 @@ export function useStockOrder({
         title={real ? `${what} with real money?` : `${what}?`}
         body={
           real
-            ? `${realOrderLine(usd ?? 0)} ${whenItFills(market)} A market order in dollars at ${account?.broker ?? "your broker"}, in your real-money account.`
-            : `${whenItFills(market)} A market order in dollars at Alpaca, in ${account?.ownerName ?? 'your account'}.`
+            ? `${realOrderLine(usd ?? 0)} ${whenItFills(market)} A market order in dollars, in ${where}.`
+            : `${whenItFills(market)} A market order in dollars, in ${where}.`
         }
         confirmLabel="Confirm"
         cancelLabel="Back"
