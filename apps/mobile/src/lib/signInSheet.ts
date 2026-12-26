@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
-// A partner's sign-in page (Alpaca's) shown over the app instead of leaving it: on iPhone a sheet that slides up
+// A partner's sign-in page (Alpaca's, or another broker's) shown over the app instead of leaving it: on iPhone a sheet that slides up
 // (Safari's, so the partner's page and its padlock are the real ones), on Android a Chrome tab, on the web a small
 // window. The page itself never talks to the app: the screen that opened it checks the connection, then closes it.
 
@@ -19,7 +19,7 @@ export type SignInOutcome =
   /** The connect request failed; its error is shown already. */
   | { kind: 'none' };
 
-export const CANT_OPEN = "Alpaca's sign-in page didn't open. Try again.";
+export const cantOpen = (who: string) => `${who}'s sign-in page didn't open. Try again.`;
 
 const NAME = 'osprey-sign-in';
 const POPUP = 'popup,width=500,height=720';
@@ -42,14 +42,14 @@ function openWindow(url: string): Win | null {
 
 /** A blank window, opened during the tap itself: browsers allow a window only then, and the request for Alpaca's
  *  address comes back later. */
-function reserveWindow(): Win | null {
+function reserveWindow(who: string): Win | null {
   const win = openWindow('');
   if (!win) return null;
   try {
     win.opener = null; // Alpaca's page gets no handle on the app
     if (win.document) {
-      win.document.title = 'Opening Alpaca';
-      if (win.document.body) win.document.body.textContent = 'Opening Alpaca…';
+      win.document.title = `Opening ${who}`;
+      if (win.document.body) win.document.body.textContent = `Opening ${who}…`;
     }
   } catch {
     // A window we can't write in still works.
@@ -60,9 +60,9 @@ function reserveWindow(): Win | null {
 /** The whole Connect tap: ask the server for Alpaca's sign-in address (`start`, which shows its own error and
  *  returns undefined when it fails), then show the page. On the web the window is opened before the request, so call
  *  this straight from the tap. */
-export async function connectWithSignIn(start: () => Promise<{ url: string } | undefined>, os: Os = Platform.OS): Promise<SignInOutcome> {
+export async function connectWithSignIn(start: () => Promise<{ url: string } | undefined>, os: Os = Platform.OS, who = 'Alpaca'): Promise<SignInOutcome> {
   if (os === 'web') {
-    const win = reserveWindow();
+    const win = reserveWindow(who);
     let got: { url: string } | undefined;
     try {
       got = await start();
@@ -88,7 +88,7 @@ export async function connectWithSignIn(start: () => Promise<{ url: string } | u
     });
     return { kind: 'opened' };
   } catch {
-    return { kind: 'failed', message: CANT_OPEN };
+    return { kind: 'failed', message: cantOpen(who) };
   }
 }
 

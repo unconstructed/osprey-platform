@@ -1,0 +1,98 @@
+"""SnapTrade's API (api.snaptrade.com): the calls behind a customer's own broker (brokerlinks.py). Only this file talks
+to it. Each request is signed with Osprey's consumer key; a customer's calls also carry their own SnapTrade user and
+its secret in the URL, so neither a URL nor SnapTrade's answer is ever logged or shown. Tests: an httpx mock transport.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import quote, urlencode
+
+import httpx
+
+from .broker import BrokerError
+
+log = logging.getLogger(__name__)
+
+URL = "https://api.snaptrade.com"
+TIMEOUT = 20
+
+
+@dataclass(frozen=True)
+class SnapUser:
+    user_id: str
+    secret: str = field(repr=False)
+
+
+def signature(consumer_key: str, path: str, query: str, body: Any) -> str:
+    """SnapTrade's request signature: HMAC-SHA256 over the body, path and query as sorted, compact JSON."""
+    signed = json.dumps({"content": body, "path": path, "query": query}, separators=(",", ":"), sort_keys=True)
+    return base64.b64encode(hmac.new(consumer_key.encode(), signed.encode(), hashlib.sha256).digest()).decode()
+
+
+class SnapTrade:
+    def __init__(self, client_id: str, consumer_key: str, client: httpx.Client | None = None) -> None:
+        self._id, self._key = client_id, consumer_key
+        self._http = client or httpx.Client(timeout=TIMEOUT)
+
+    def _call(self, method: str, path: str, user: SnapUser | None = None, body: Any = None, **query: str) -> Any:
+        who = {"userId": user.user_id, "userSecret": user.secret} if user else {}
+        q = urlencode({"clientId": self._id, "timestamp": int(time.time()), **who, **query})
+        headers = {"Signature": signature(self._key, path, q, body), "Content-Type": "application/json"}
+        what = path.split("/")[1]  # a path holds ids: only its first word is logged
+        try:
+            r = self._http.request(method, f"{URL}{path}?{q}", headers=headers,
+                                   content=json.dumps(body) if body else None)
+        except httpx.HTTPError as e:
+            log.warning("snaptrade %s %s: %s", method, what, type(e).__name__)
+            raise BrokerError(0, "Your broker can't be reached right now. Try again in a minute.") from None
+        if r.is_error:
+            log.warning("snaptrade %s %s: %s", method, what, r.status_code)
+            raise BrokerError(r.status_code, "Your broker's connection didn't answer as expected. Try again in a "
+                                             "minute.")
+        try:
+            return r.json() if r.content else None
+        except ValueError:
+            raise BrokerError(502, "Your broker's answer couldn't be read. Try again in a minute.") from None
+
+    def brokerages(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = self._call("GET", "/brokerages")
+        return out
+
+    def register(self, user_id: str) -> SnapUser:
+        made = self._call("POST", "/snapTrade/registerUser", body={"userId": user_id})
+        return SnapUser(made["userId"], made["userSecret"])
+
+    def delete_user(self, user_id: str) -> None:
+        self._call("DELETE", "/snapTrade/deleteUser", userId=user_id)
+
+    def connect_url(self, user: SnapUser, broker: str, reconnect: str | None = None) -> str:
+        """SnapTrade's connect page for one broker, with trading allowed. It works for about 5 minutes."""
+        body = {"broker": broker, "connectionType": "trade"} | ({"reconnect": reconnect} if reconnect else {})
+        return str(self._call("POST", "/snapTrade/login", user, body)["redirectURI"])
+
+    def connections(self, user: SnapUser) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = self._call("GET", "/authorizations", user)
+        return out
+
+    def disconnect(self, user: SnapUser, connection_id: str) -> None:
+        self._call("DELETE", f"/connection/{quote(connection_id, safe='')}", user)
+
+    def accounts(self, user: SnapUser, connection_id: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = self._call("GET", f"/connections/{quote(connection_id, safe='')}/accounts",
+                                               user)["results"]
+        return out
+
+    def balances(self, user: SnapUser, account_id: str) -> dict[str, Any]:
+        out: dict[str, Any] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/balances/v2", user)
+        return out
+
+    def positions(self, user: SnapUser, account_id: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/positions/all",
+                                               user)["results"]
+        return out

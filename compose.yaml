@@ -79,6 +79,9 @@ services:
       ALPACA_CLIENT_SECRET: ${ALPACA_CLIENT_SECRET:-}
       ALPACA_REDIRECT_URI: ${ALPACA_REDIRECT_URI:-}
       BROKER_TOKEN_KEY: ${BROKER_TOKEN_KEY:-}
+      SNAPTRADE_CLIENT_ID: ${SNAPTRADE_CLIENT_ID:-} # unset: no broker connects through SnapTrade
+      SNAPTRADE_CONSUMER_KEY: ${SNAPTRADE_CONSUMER_KEY:-}
+      SNAPTRADE_FOR: ${SNAPTRADE_FOR:-} # empty: the owner alone; all: every customer
       # Real money for stocks: the owner, and the invited customers (deploy/devbox/README.md). Unset: off.
       ALPACA_LIVE_KEY_ID: ${ALPACA_LIVE_KEY_ID:-}
       ALPACA_LIVE_SECRET_KEY: ${ALPACA_LIVE_SECRET_KEY:-}

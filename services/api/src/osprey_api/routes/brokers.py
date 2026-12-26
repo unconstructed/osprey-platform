@@ -1,5 +1,6 @@
-"""Connect your own Alpaca accounts (connections.py): status, start, Alpaca's return, disconnect. Paper for anyone's
-paper account (pretend.py); live (real money) for invited customers only."""
+"""Connect your own broker through SnapTrade (brokerlinks.py), and your own Alpaca accounts (connections.py): status,
+start, Alpaca's return, disconnect. Alpaca paper for anyone's paper account (pretend.py); live (real money) for invited
+customers only."""
 
 import html
 import logging
@@ -7,8 +8,9 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 
-from .. import connections
+from .. import brokerlinks, connections
 from ..auth import CurrentUser, Db
 from ..broker import BrokerError
 from ..clock import get_clock
@@ -75,3 +77,26 @@ def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
         f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
         f"<title>{t}</title></head><body style='font-family:sans-serif;max-width:32em;margin:3em auto;padding:0 1em'>"
         f"<h1>{t}</h1><p>{b}</p><p><a href='/'>Back to Osprey</a></p></body></html>", status_code=status)
+
+
+class LinkBody(BaseModel):
+    broker: str = Field(max_length=40)  # an id from GET /brokers/linked
+    reconnect: str | None = Field(default=None, max_length=64)  # a link that stopped working
+
+
+@router.get("/brokers/linked")
+def linked(db: Db, user: CurrentUser) -> dict[str, Any]:
+    """The brokers you can connect through SnapTrade, and those you have, with their cash and holdings."""
+    return brokerlinks.status(db, user.key, get_clock().now())
+
+
+@router.post("/brokers/linked/connect")
+def link(body: LinkBody, db: Db, user: CurrentUser) -> dict[str, str]:
+    """Where to send the customer: SnapTrade's connect page for that broker."""
+    return {"url": brokerlinks.connect(db, user.key, body.broker, body.reconnect, get_clock().now())}
+
+
+@router.delete("/brokers/linked/{link_id}")
+def unlink(link_id: str, db: Db, user: CurrentUser) -> dict[str, bool]:
+    brokerlinks.disconnect(db, user.key, link_id, get_clock().now())
+    return {"ok": True}

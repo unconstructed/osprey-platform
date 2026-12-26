@@ -174,6 +174,29 @@ class LiveBrokerConnection(Base):
     connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class SnapTradeUser(Base):
+    """A person's SnapTrade user (brokerlinks.py), under a random name: its secret, encrypted, opens their connected
+    brokers and never leaves the server."""
+
+    __tablename__ = "snaptrade_users"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    snap_id: Mapped[str] = mapped_column(String(64))
+    secret_enc: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class LinkedBroker(Base):
+    """A broker a person connected through SnapTrade. `id` is SnapTrade's connection. Disconnecting
+    sets `removed`; the row goes once SnapTrade, which takes a moment, has dropped it too."""
+
+    __tablename__ = "linked_brokers"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_key: Mapped[str] = mapped_column(String(200), index=True)
+    broker: Mapped[str] = mapped_column(String(80))
+    connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    removed: Mapped[bool] = mapped_column(default=False)
+
+
 class TradeIntentRecord(Base):
     """Idempotency: one row per (signal_id, pool) or (source, source_id, decision key). A repeat is a no-op."""
 
