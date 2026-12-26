@@ -95,7 +95,9 @@ class FakeSnap:
                        "units": "1", "amount": "-5"},
                 row | {"transaction_id": "t3", "type": "WITHDRAWAL", "date": "2026-12-22T15:00:00Z", "amount": "-20"},
                 row | {"transaction_id": "t4", "type": "CONTRIBUTION", "date": "2026-12-21T15:00:00Z",
-                       "amount": "90", "priced_in": {"kind": "cash", "code": "EUR"}}], "pagination": {}})
+                       "amount": "90", "priced_in": {"kind": "cash", "code": "EUR"}},
+                row | {"transaction_id": "t5", "type": "CONTRIBUTION", "date": "2026-12-20T15:00:00Z",
+                       "amount": "70", "priced_in": None}], "pagination": {}})
         if self.money_down:
             return httpx.Response(425, json={"detail": "still loading"})
         if path.endswith("/balances/v2"):
@@ -168,10 +170,10 @@ def test_an_accounts_history(env: Env, snap: FakeSnap) -> None:
     link = snap.link()
     owner.get("/api/brokers/linked")
     at = f"/api/brokers/linked/{link}/accounts/acc-{link}/history"
-    # not the option; an amount in euros isn't shown as dollars
+    # not the option; an amount in euros, or in a currency nobody named, isn't shown as dollars
     assert [(m["day"], m["kind"], m["symbol"], m["qty"], m["usd"]) for m in owner.get(at).json()] == [
         ("2026-12-23", "buy", "BTC", 0.001, 50.45), ("2026-12-22", "withdrawal", None, None, 20.0),
-        ("2026-12-21", "deposit", None, None, None)]
+        ("2026-12-21", "deposit", None, None, None), ("2026-12-20", "deposit", None, None, None)]
     ann.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
     assert ann.get(at).status_code == 404  # someone else's
     snap.down = True

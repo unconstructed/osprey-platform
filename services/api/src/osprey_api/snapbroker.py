@@ -65,7 +65,7 @@ def history(snap: SnapTrade, user: SnapUser, account_id: str) -> list[Move]:
         if kind is None or at is None or what.get("kind") == "option":  # BUY and SELL bring the option trades along
             continue
         usd, qty = dec(t.get("amount")), dec(t.get("units"))
-        if (t.get("priced_in") or {}).get("code") not in (None, "USD", "USDC"):
+        if (t.get("priced_in") or {}).get("code") not in ("USD", "USDC"):  # another currency, or not known (null)
             usd = None
         out.append(Move(str(t.get("transaction_id")), at.astimezone(NEW_YORK).date(), kind,
                         str(what.get("raw_symbol") or what.get("symbol") or "") or None,
