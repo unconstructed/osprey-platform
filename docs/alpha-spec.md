@@ -611,7 +611,7 @@ shows the Privy wallet (web).
   stock mixes, and Your own stock mix with Test it first; `docs/stocks-plan.md`). For
   crypto: a level filter (All levels at first) and "What levels mean" (the five side by side, read only),
   honest cards (its level, summary, risks, the model account's live record, a bar of what it holds), detail with how it works, settings (our picks or a typed value, with the bar redrawn; the loss limit and fee budget sit with them), allocation, mode, subscribe. **One page** (owner, 2026-12-26, replacing the two pages of 2026-12-05): a strategy or stock mix is set up and started on its own page. Only the amount has to be typed: the settings start at our recommendations, Approve each trade and the level's loss limit; a summary to confirm comes up before anything moves. **Run it in** (owner, 2026-12-26) comes first on the form of a
-  crypto strategy, rule or recurring buy with real money: the wallet on Base or their own Coinbase, each with its free
+  crypto strategy, rule or recurring buy with real money: Osprey wallet (theirs on Base) or their own Coinbase, each with its free
   cash or why it can't (crypto off there, a coin it doesn't trade); picking one opens the same form there with what was
   typed, and the button names it ("Start in Coinbase"). The same strategy can run in both, each with its own money.
   Stocks run in the one stock account. While you run one, its page shows yours, and "Start another one" for a crypto strategy; manage a

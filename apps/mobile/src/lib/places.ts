@@ -8,10 +8,11 @@ import { formatUsd } from './format';
 
 export type Place = CryptoBook | 'stocks';
 
-export const PLACE_NAME: Record<CryptoBook, string> = { real: 'Base wallet', coinbase: 'Coinbase' };
+export const PLACE_NAME: Record<CryptoBook, string> = { real: 'Osprey wallet', coinbase: 'Coinbase' };
 
-/** The stock account's short name: its broker, or "Coinbase stocks" where Coinbase alone would read as the crypto there. */
-export const stockPlaceName = (broker: string | undefined): string => (!broker ? 'Stocks' : broker === 'Coinbase' ? 'Coinbase stocks' : broker);
+/** The stock account's short name: "Osprey stocks" for the one opened through Osprey (at Alpaca), "Coinbase stocks" where
+ * Coinbase alone would read as the crypto there, else its broker. */
+export const stockPlaceName = (broker: string | undefined): string => (!broker ? 'Stocks' : broker === 'Alpaca' ? 'Osprey stocks' : broker === 'Coinbase' ? 'Coinbase stocks' : broker);
 
 /** The coins in `wanted` that don't trade there; none while its list isn't read yet (undefined). */
 export const lacking = (wanted: readonly TradeCoin[], there: readonly TradeCoin[] | undefined): TradeCoin[] => (there ? wanted.filter((c) => !there.includes(c)) : []);
@@ -43,7 +44,7 @@ export function placeLine(p: PlaceFacts): string {
 
 const some = (coins: readonly TradeCoin[]) => (coins.length > 2 ? `${coins.slice(0, 2).join(', ')} and ${coins.length - 2} more` : coins.join(' or '));
 
-/** Why a form can't start there, or null: "Base wallet doesn't trade SOL. Pick another account or other coins." */
+/** Why a form can't start there, or null: "Osprey wallet doesn't trade SOL. Pick another account or other coins." */
 export const placeProblem = (name: string, { on, lacks }: Pick<PlaceFacts, 'on' | 'lacks'>): string | null =>
   lacks.length ? `${name} doesn't trade ${some(lacks)}. Pick another account or other coins.`
   : on === false ? `Crypto is off in ${name}. Turn it on in Account first, or pick another account.`

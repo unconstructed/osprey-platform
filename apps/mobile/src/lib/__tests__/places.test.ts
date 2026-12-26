@@ -25,14 +25,15 @@ describe('the account something runs in', () => {
   it('blocks a start only for coins its list lacks, once that list is read', () => {
     expect(lacking(['BTC', 'SOL'], there.real)).toEqual(['SOL']);
     expect(lacking(['SOL'], undefined)).toEqual([]);
-    expect(placeProblem('Base wallet', { on: true, lacks: ['SOL'] })).toBe("Base wallet doesn't trade SOL. Pick another account or other coins.");
-    expect(placeProblem('Base wallet', { on: false, lacks: [] })).toBe('Crypto is off in Base wallet. Turn it on in Account first, or pick another account.');
-    expect(placeProblem('Base wallet', { on: true, lacks: [] })).toBeNull();
-    expect(placeProblem('Base wallet', { on: undefined, lacks: [] })).toBeNull(); // not read yet: the server decides
+    expect(placeProblem('Osprey wallet', { on: true, lacks: ['SOL'] })).toBe("Osprey wallet doesn't trade SOL. Pick another account or other coins.");
+    expect(placeProblem('Osprey wallet', { on: false, lacks: [] })).toBe('Crypto is off in Osprey wallet. Turn it on in Account first, or pick another account.');
+    expect(placeProblem('Osprey wallet', { on: true, lacks: [] })).toBeNull();
+    expect(placeProblem('Osprey wallet', { on: undefined, lacks: [] })).toBeNull(); // not read yet: the server decides
   });
 
-  it('names the stock account by its broker, never as the crypto in Coinbase', () => {
-    expect(stockPlaceName('Alpaca')).toBe('Alpaca');
+  it('names the stock account Osprey’s or by its broker, never as the crypto in Coinbase', () => {
+    expect(stockPlaceName('Alpaca')).toBe('Osprey stocks');
+    expect(stockPlaceName('Webull US')).toBe('Webull US');
     expect(stockPlaceName('Coinbase')).toBe('Coinbase stocks');
     expect(stockPlaceName(undefined)).toBe('Stocks');
   });
