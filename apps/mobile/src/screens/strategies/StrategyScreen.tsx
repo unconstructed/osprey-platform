@@ -6,6 +6,7 @@ import * as api from '../../api/client';
 import { useAccount, useApi, useCryptoAt, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { Hint } from '../../components/Hint';
+import { RunIn, useRunIn } from '../../components/RunIn';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Details, Led, Loaded, Row, Section, StaleNote } from '../../components/ui';
 import { useToast } from '../../components/Toast';
@@ -14,6 +15,7 @@ import { confirmWithBiometrics } from '../../lib/biometric';
 import { checkAmount, formatUsd } from '../../lib/format';
 import { useNav } from '../../nav/nav';
 import { coinName } from '../../state/coins';
+import { useKeptDraft } from '../../state/draft';
 import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
@@ -50,6 +52,9 @@ export function StrategyScreen({ slug }: { slug: string }) {
   );
 }
 
+/** What the form holds, kept when "Run it in" moves it to another account. */
+type Draft = { texts: Record<string, string>; amount: string; named: string; mode: Mode; limits: LimitTexts };
+
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
 function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDone: (r: Done) => void; stale?: { message: string } }) {
@@ -63,16 +68,19 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
   const { run } = useRun();
   const toast = useToast();
 
-  const [texts, setTexts] = useState<Record<string, string>>(() => settingTexts(defaultSettings(s)));
+  const runIn = useRunIn();
+  const draftKey = `strategy:${s.slug}`;
+  const kept = useKeptDraft<Draft>(draftKey);
+  const [texts, setTexts] = useState<Record<string, string>>(() => kept?.texts ?? settingTexts(defaultSettings(s)));
   const { values: settings, problem } = readSettings(s, texts);
-  const [amount, setAmount] = useState('');
-  const [named, setNamed] = useState(''); // your own mix's name
+  const [amount, setAmount] = useState(kept?.amount ?? '');
+  const [named, setNamed] = useState(kept?.named ?? ''); // your own mix's name
   const name = mixName(named, s.name);
-  const [mode, setMode] = useState<Mode>('approve');
-  const [typedLimits, setTypedLimits] = useState<LimitTexts>(DEFAULT_LIMITS);
+  const [mode, setMode] = useState<Mode>(kept?.mode ?? 'approve');
+  const [typedLimits, setTypedLimits] = useState<LimitTexts>(kept?.limits ?? DEFAULT_LIMITS);
   const [sheet, setSheet] = useState(false);
   const [working, setWorking] = useState(false);
-  const [another, setAnother] = useState(false);
+  const [another, setAnother] = useState(kept !== undefined);
   // Yours, when you already run this one. Each mix of your own is a new one, so those stay on the Strategies tab.
   const mine = s.own ? [] : (subs.data?.filter((x) => x.strategy === s.slug) ?? []);
   // Starting one: the form stays up while it works, though the new one is already in the list by then.
@@ -87,7 +95,9 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
   const { lossLimit, feeBudget } = limits;
   const free = account.data?.free.cash;
   const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
-  const need = mode === 'auto' && permission.data ? permissionNeed(subscriptionCoins(s, settings), permission.data) : null;
+  const coins = subscriptionCoins(s, settings);
+  const cantRun = runIn?.problem(coins) ?? null;
+  const need = mode === 'auto' && permission.data ? permissionNeed(coins, permission.data) : null;
   const custom = isCustom(s, settings);
   // What it does follows the form; with one running, that one's settings and money.
   const one = !starting && mine.length === 1 ? mine[0] : null;
@@ -97,6 +107,7 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
   const blocked =
     s.halted ? 'On hold right now, so it can’t be started.'
     : problem ? problem
+    : cantRun ? cantRun
     : fit.level === null ? fit.problem
     : limits.problem ? limits.problem
     : free === undefined ? (account.error ? `Can't check your free cash: ${account.error.message}` : 'Checking your free cash…')
@@ -136,7 +147,7 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
   }
 
   const grant = need !== null;
-  const verb = s.own ? 'Start your mix' : 'Subscribe';
+  const verb = runIn ? `Start in ${runIn.name}` : s.own ? 'Start your mix' : 'Subscribe';
 
   // The screen's one action, pinned in the thumb zone (and above the keyboard while typing the amount): what will
   // happen is said once more before anything moves. With one running, its page.
@@ -155,6 +166,7 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
 
         {starting ? (
           <>
+            {runIn ? <RunIn n={n()} coins={coins} draftKey={draftKey} draft={{ texts, amount, named, mode, limits: typedLimits } satisfies Draft} /> : null}
             <CryptoMoney n={n()} value={amount} onChange={setAmount} />
             <Section n={n()} title={s.own ? 'Your mix' : 'Settings'} hint={s.own ? undefined : <Hint id="strategySettings" />}>
               {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
@@ -283,7 +295,8 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
           ) : null}
           {usd !== null ? (
             <Card style={styles.clip}>
-              <Row first label="Put in" value={`${formatUsd(usd)} ${paper ? 'paper' : 'real'} money`} />
+              {runIn ? <Row first label="Runs in" value={runIn.name} /> : null}
+              <Row first={!runIn} label="Put in" value={`${formatUsd(usd)} ${paper ? 'paper' : 'real'} money`} />
               {s.own ? <Row label="Mix" detail={mixText(ownMixTargets(settings))} /> : <Row label="Settings" value={custom ? 'Your own' : 'Recommended'} />}
               <Row label="Each trade" value={MODE_NAMES[mode]} />
               <Row label="Loss limit" value={`${lossLimit ?? '?'}%`} />

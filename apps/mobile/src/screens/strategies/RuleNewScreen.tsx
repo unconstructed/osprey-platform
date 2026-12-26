@@ -2,9 +2,11 @@ import type { Rule } from '@osprey/shared';
 
 import * as api from '../../api/client';
 import { useApi, useCryptoAt, usePaper, useRun } from '../../api/hooks';
+import { RunIn, useRunIn } from '../../components/RunIn';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Empty, ErrorBox } from '../../components/ui';
 import { useNav } from '../../nav/nav';
+import { useKeptDraft } from '../../state/draft';
 import { useTradeCoins } from '../../state/session';
 import { initialParams } from './logic';
 import { RuleForm, type RuleValues } from './RuleForm';
@@ -21,10 +23,14 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
   const money = usePaper() ? '' : at.rule;
   const coins = [...useTradeCoins()]; // any coin we trade (customers have no risk level since 2026-12-05); real coins on real money
 
+  const runIn = useRunIn();
+  const draftKey = `rule:${id}`;
+  const kept = useKeptDraft<RuleValues>(draftKey);
+
   const create = async ({ coins: picked, params, mode, name }: RuleValues) => {
     const rule = await run(() => api.createRule({ template: id, coins: picked, params, mode, name: name.trim() || undefined }), {
       invalidates: AFTER_RULE_CHANGE,
-      success: 'Rule saved',
+      success: runIn ? `Rule saved in ${runIn.name}` : 'Rule saved',
     });
     // Back to your rules at once; the toast says it's saved.
     if (rule) nav.back();
@@ -36,17 +42,19 @@ export function RuleNewScreen({ template: id }: { template: Rule['template'] }) 
       <RuleForm
         template={template}
         coins={coins}
-        n={1}
+        n={runIn ? 2 : 1}
         detail={`${template.buys ? '' : 'Sells coins you or a rule bought. '}${money}`}
-        initial={{ coins: coins.slice(0, 1), params: initialParams(template), mode: 'approve', name: '' }}
+        initial={kept ?? { coins: coins.slice(0, 1), params: initialParams(template), mode: 'approve', name: '' }}
+        disabledReason={(v) => runIn?.problem(v.coins) ?? null}
         onSubmit={(v) => void create(v)}
       >
-        {({ does, fields, problem, submit }) => (
+        {({ does, fields, values, problem, submit }) => (
           <ScreenFrame
             title={title}
-            pinned={<Button label="Save rule" variant="primary" onPress={submit} loading={busy} disabledReason={problem} />}
+            pinned={<Button label={runIn ? `Save in ${runIn.name}` : 'Save rule'} variant="primary" onPress={submit} loading={busy} disabledReason={problem} />}
           >
             {does}
+            {runIn ? <RunIn n="01" coins={values.coins} draftKey={draftKey} draft={values} /> : null}
             {fields}
           </ScreenFrame>
         )}
