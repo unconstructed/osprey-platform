@@ -70,7 +70,7 @@ export function StockStrategiesPanel() {
   return (
     <>
       {isReal(stocks.data?.owner) ? (
-        <RealMoneyNote body="Real money is on: new stock mixes and rules use real dollars in your Alpaca account." style={styles.top16} />
+        <RealMoneyNote body="Real money is on: new stock mixes and rules use real dollars in your stock account." style={styles.top16} />
       ) : null}
       <Section n={n()} title="Your level" hint={<Hint id="stockLevel" />}>
         <Loaded q={profile} label="Loading your stock level" skeleton={<RowsSkeleton label="Loading your stock level" rows={1} rowHeight={88} />}>

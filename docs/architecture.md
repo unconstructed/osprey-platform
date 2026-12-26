@@ -224,7 +224,13 @@ sequenceDiagram
   API->>DB: linked_brokers and Activity "Connected your ... account"
 ```
 
-Osprey only reads these accounts for now: no order is sent through SnapTrade (`brokerlinks.py`, `snaptrade.py`).
+**Trading stocks there** (built; not yet tried with a real order): "Trade stocks here" on one account makes it the
+person's real-money stock account instead of Alpaca (`stock_homes`). Every stock order then goes through the same
+`stocks.send`, with the same REAL MONEY switch and caps, to `snapbroker.py`, which places it at SnapTrade
+(`POST /trade/place`) and keeps the broker's order id (`snaptrade_orders`). A lost answer is looked for in the account's
+orders, never sent again. Picking, leaving or losing the account turns real money for stocks off; nothing falls back to
+Alpaca. Customers can trade only at brokers in `brokerlinks.TRIED` (none yet); the owner at any.
+
 Disconnect removes the connection at SnapTrade; nothing is sold. Not offered in the paper account.
 
 #### The risk quiz, your stock level and God mode (built)

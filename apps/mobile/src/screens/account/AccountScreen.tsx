@@ -97,7 +97,7 @@ export function AccountScreen() {
         : needsRealMoney(stocks.error)
           ? realMoney?.account
             ? 'Connected. Real money is off'
-            : 'Connect your Alpaca account'
+            : 'Connect your stock account'
           : (stocks.error?.message ?? 'Loading');
   const cryptoDetail = paper
     ? 'Paper cash and coins'
@@ -159,7 +159,7 @@ export function AccountScreen() {
           {links?.available
             ? links.links.flatMap((l) =>
                 l.working && l.accounts.length
-                  ? l.accounts.map((a) => <Row key={a.id} label={l.name} detail={accountDetail(a)} value={a.loaded && a.total !== null ? moneyText(a.total) : undefined} onPress={() => nav.push({ name: 'linkedBrokers' })} />)
+                  ? l.accounts.map((a) => <Row key={a.id} label={l.name} detail={a.tradesStocks ? 'Your stocks trade here' : accountDetail(a)} value={a.loaded && a.total !== null && !a.tradesStocks ? moneyText(a.total) : undefined} onPress={() => nav.push({ name: 'linkedBrokers' })} />)
                   : [<Row key={l.id} label={l.name} detail={l.working ? 'Loading your account' : 'Sign in again to reconnect'} onPress={() => nav.push({ name: 'linkedBrokers' })} />],
               )
             : null}

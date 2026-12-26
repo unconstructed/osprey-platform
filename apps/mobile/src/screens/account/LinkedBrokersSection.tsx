@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 import type { BrokerLink } from '@osprey/shared';
 
 import * as api from '../../api/client';
-import { invalidate, useApi, useRun } from '../../api/hooks';
+import { AFTER_REAL_MONEY_CHANGE, invalidate, useApi, useRun } from '../../api/hooks';
 import { Button, Card, ConfirmSheet, ErrorBox, Led, Meta, Row, Section } from '../../components/ui';
 import { closeSignIn, connectWithSignIn, openSignInWindow, type SignInOutcome } from '../../lib/signInSheet';
 import { color, text } from '../../theme';
@@ -24,6 +24,7 @@ export function LinkedBrokersSection({ n }: { n: string }) {
   const [outcome, setOutcome] = useState<SignInOutcome | null>(null);
   const [leaving, setLeaving] = useState<BrokerLink | null>(null);
   const [every, setEvery] = useState(POLL_MS.idle);
+  const [moving, setMoving] = useState<{ link: BrokerLink; account: string; on: boolean } | null>(null);
   const query = useApi('brokerLinks', api.getBrokerLinks, { pollMs: every });
   const d = query.data?.available ? query.data : null;
 
@@ -57,8 +58,12 @@ export function LinkedBrokersSection({ n }: { n: string }) {
     void query.refresh();
   };
   const disconnect = async () => {
-    if (leaving) await run(() => api.disconnectBroker(leaving.id), { invalidates: ['brokerLinks', 'activity'], success: 'Disconnected. Nothing was sold.' });
+    if (leaving) await run(() => api.disconnectBroker(leaving.id), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: 'Disconnected. Nothing was sold.' });
     setLeaving(null);
+  };
+  const move = async () => {
+    if (moving) await run(() => api.tradeStocksAt(moving.link.id, moving.account, moving.on), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: moving.on ? 'Now turn on real money for stocks, in Account, Stocks.' : 'Stopped. Nothing was sold.' });
+    setMoving(null);
   };
   const add = brokersToAdd(d);
 
@@ -75,6 +80,15 @@ export function LinkedBrokersSection({ n }: { n: string }) {
                 a.loaded ? <Row key={`${a.id}-cash`} label="Cash" value={moneyText(a.cash)} /> : null,
                 ...a.holdings.slice(0, SHOWN).map((h, k) => <Row key={`${a.id}-${k}`} label={h.symbol} detail={holdingDetail(h)} value={holdingValue(h)} />),
                 a.holdings.length > SHOWN ? <Row key={`${a.id}-more`} label={`${a.holdings.length - SHOWN} more`} /> : null,
+                a.tradesStocks || l.canTradeStocks ? (
+                  <Button
+                    key={`${a.id}-stocks`}
+                    label={a.tradesStocks ? 'Stop trading stocks here' : 'Trade stocks here'}
+                    variant={a.tradesStocks ? 'secondary' : 'primary'}
+                    onPress={() => setMoving({ link: l, account: a.id, on: !a.tradesStocks })}
+                    style={styles.trade}
+                  />
+                ) : null,
               ])}
           <Button label="Disconnect" variant="secondary" onPress={() => setLeaving(l)} style={styles.button} />
         </Card>
@@ -87,7 +101,7 @@ export function LinkedBrokersSection({ n }: { n: string }) {
         </Card>
       ) : null}
       {picked ? <SignInNotice outcome={outcome} onContinue={(url) => void (openSignInWindow(url) && setOutcome({ kind: 'opened' }))} onRetry={() => void connect(picked)} busy={busy} who={picked.name} /> : null}
-      <Text style={[text.fine, styles.fine]}>You sign in on your broker’s own page, through SnapTrade. Osprey never sees your password, and doesn’t trade there yet.</Text>
+      <Text style={[text.fine, styles.fine]}>You sign in on your broker’s own page, through SnapTrade. Osprey never sees your password.</Text>
 
       <ConfirmSheet
         visible={leaving !== null}
@@ -100,6 +114,17 @@ export function LinkedBrokersSection({ n }: { n: string }) {
         onConfirm={() => void disconnect()}
         onCancel={() => setLeaving(null)}
       />
+      <ConfirmSheet
+        visible={moving !== null}
+        title={moving?.on ? `Trade stocks at ${moving.link.name}?` : `Stop trading stocks at ${moving?.link.name ?? 'your broker'}?`}
+        body={moving?.on ? 'Your real-money stock orders go there. If real money is on, it turns off first and what runs now stops. Nothing is sold.' : 'Real money for stocks turns off, and what runs there stops. Nothing is sold.'}
+        confirmLabel={moving?.on ? 'Trade here' : 'Stop'}
+        cancelLabel="Cancel"
+        danger={!moving?.on}
+        busy={busy}
+        onConfirm={() => void move()}
+        onCancel={() => setMoving(null)}
+      />
     </Section>
   );
 }
@@ -107,5 +132,6 @@ export function LinkedBrokersSection({ n }: { n: string }) {
 const styles = StyleSheet.create({
   card: { overflow: 'hidden', marginBottom: 12 },
   button: { margin: 16 },
+  trade: { marginHorizontal: 16, marginTop: 16 },
   fine: { marginTop: 4 },
 });

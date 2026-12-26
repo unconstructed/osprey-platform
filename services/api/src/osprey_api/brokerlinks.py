@@ -1,5 +1,7 @@
 """A customer's own broker, connected through SnapTrade (owner, 2026-12-26: "customers who have a broker will connect
-through snaptrade"): connect, see the accounts with their cash and holdings, disconnect. No order is sent from here yet.
+through snaptrade"): connect, see the accounts with their cash and holdings, disconnect, and
+pick the account their real-money stock orders go to (snapbroker.py sends them, behind real money's switch and caps:
+realmoney.py).
 
 - Who (`allowed`): with SnapTrade's keys and BROKER_TOKEN_KEY on the server, the owner alone (REAL_MONEY_PRIVY_DID);
   every logged-in customer only once SNAPTRADE_FOR=all, as each connected customer costs money. Never a device user or
@@ -20,12 +22,13 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import accounts, ledger, realmoney
+from . import accounts, ledger, realmoney, stocks
 from .broker import BrokerError
 from .config import get_settings
 from .connections import box
 from .errors import ApiError, bad_request, not_found
-from .models import LinkedBroker, SnapTradeUser, iso
+from .models import LinkedBroker, SnapTradeUser, StockHome, iso
+from .snapbroker import SnapBroker
 from .snaptrade import SnapTrade, SnapUser
 
 log = logging.getLogger(__name__)
@@ -35,6 +38,9 @@ log = logging.getLogger(__name__)
 NAMES = {"coinbase": "Coinbase", "kraken": "Kraken", "webull": "Webull", "webullus": "Webull", "webullusa": "Webull",
          "public": "Public", "publiccom": "Public", "etrade": "E*TRADE", "tastytrade": "tastytrade",
          "moomoo": "Moomoo"}
+# Brokers where a real stock order, part shares included, went through (docs/stocks-plan.md). Customers may trade only
+# at these; the owner, who does the trying, at any.
+TRIED: frozenset[str] = frozenset()
 # What is worth its units times its price.
 PRICED = {"stock", "adr", "cef", "etf", "mutualfund", "preferred_stock", "crypto", "tokenized_asset"}
 LIST_FOR = timedelta(hours=1)  # SnapTrade's list of brokers is asked again after this
@@ -44,6 +50,7 @@ LOADING_FOR = timedelta(seconds=10)  # sooner while one hasn't loaded: a new con
 _snap: SnapTrade | None = None
 _brokers: tuple[datetime, dict[str, str]] | None = None  # slug -> name
 _seen: dict[str, tuple[datetime, frozenset[str], dict[str, list[dict[str, Any]]]]] = {}  # user -> accounts by link
+_homes: dict[str, tuple[tuple[str, str, str], SnapBroker]] = {}  # user -> the account orders go to
 _guard = threading.Lock()
 
 
@@ -51,6 +58,7 @@ def set_snaptrade(s: SnapTrade | None) -> None:
     global _snap, _brokers
     _snap, _brokers = s, None
     _seen.clear()
+    _homes.clear()
 
 
 def allowed(user_key: str) -> bool:
@@ -194,11 +202,15 @@ def status(session: Session, user_key: str, now: datetime) -> dict[str, Any]:
     since = _record(session, user_key, names, now)
     names = {i: names[i] for i in since}
     money = _accounts(snap, user, user_key, frozenset(names), now) if user and names else {}
+    home = session.get(StockHome, user_key)
+    at = home.account_id if home else None
     return {"available": True,
             "brokers": [{"id": slug, "name": name} for slug, name in offered.items()],
             "links": [{"id": i, "broker": str(c["brokerage"]["slug"]), "name": names[i],
                        "connectedAt": iso(since[i]), "working": not c.get("disabled"),
-                       "canTrade": c.get("type") == "trade", "accounts": money.get(i, [])}
+                       "canTrade": c.get("type") == "trade",
+                       "canTradeStocks": c.get("type") == "trade" and _may_trade(user_key, names[i]),
+                       "accounts": [a | {"tradesStocks": a["id"] == at} for a in money.get(i, [])]}
                       for c in links for i in [str(c["id"])] if i in names]}
 
 
@@ -214,11 +226,17 @@ def _record(session: Session, user_key: str, names: dict[str, str], now: datetim
                 session.add(rows[i])
                 ledger.add_entry(session, user_key=user_key, kind="broker_connected", now=now,
                                  title=f"Connected your {name} account",
-                                 detail="Osprey can see its cash and holdings. It doesn't trade there yet.")
+                                 detail="Osprey can see its cash and holdings. It trades there only "
+                                        "if you say so.")
         for i in rows.keys() - names.keys():
             session.delete(rows[i])
         session.commit()
-        return {i: rows[i].connected_at for i in names if not rows[i].removed}
+        home = session.get(StockHome, user_key)
+        lost = home is not None and home.link_id not in {i for i in names if not rows[i].removed}
+        since = {i: rows[i].connected_at for i in names if not rows[i].removed}
+    if lost:  # disconnected at the broker or at SnapTrade
+        _leave(session, user_key, now, "Your broker account is no longer connected")
+    return since
 
 
 def connect(session: Session, user_key: str, broker: str, reconnect: str | None, now: datetime) -> str:
@@ -256,6 +274,9 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
     snap, user, row = _require(user_key), _user(session, user_key), session.get(LinkedBroker, link_id)
     if user is None or row is None or row.user_key != user_key or row.removed:
         raise not_found()
+    home = session.get(StockHome, user_key)
+    if home is not None and home.link_id == link_id:
+        _leave(session, user_key, now, f"You disconnected your {row.broker} account")
     try:
         snap.disconnect(user, link_id)
     except BrokerError as e:
@@ -268,3 +289,85 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
                          detail="Osprey no longer has access to it. Nothing was sold.")
         session.commit()
     _seen.pop(user_key, None)
+
+
+# --- the account stock orders go to ---
+
+def _may_trade(user_key: str, broker: str) -> bool:
+    return realmoney.may_link(user_key) and (broker in TRIED or realmoney.is_owner(user_key))
+
+
+def stock_home(session: Session, user_key: str) -> bool:
+    """Whether they picked a connected broker for stocks. While they have, nothing falls back to Alpaca."""
+    return session.get(StockHome, user_key) is not None
+
+
+def stock_broker(session: Session, user_key: str) -> SnapBroker | None:
+    """The account they picked, or None when it can't be used now. The same object while nothing changes
+    (realmoney.check_send compares it)."""
+    home = session.get(StockHome, user_key)
+    link = session.get(LinkedBroker, home.link_id) if home else None
+    if _snap is None or home is None or link is None or link.removed or not _may_trade(user_key, link.broker):
+        return None
+    user = _user(session, user_key)
+    if user is None:
+        return None
+    key = (home.account_id, user.user_id, user.secret)
+    kept = _homes.get(user_key)
+    if kept is None or kept[0] != key:
+        kept = _homes[user_key] = key, SnapBroker(_snap, user, home.account_id, link.broker)
+    return kept[1]
+
+
+def trade_stocks(session: Session, user_key: str, link_id: str, account_id: str, on: bool, now: datetime) -> None:
+    """Their real-money stock orders go to this account from now on (`on`), or no longer do. Either way real money for
+    stocks turns off first, so what runs at the old account stops there and nothing moves without REAL MONEY typed
+    again. Nothing is sold."""
+    snap, user, link = _require(user_key), _user(session, user_key), session.get(LinkedBroker, link_id)
+    if user is None or link is None or link.user_key != user_key or link.removed:
+        raise not_found()
+    home = session.get(StockHome, user_key)
+    here = home is not None and (home.link_id, home.account_id) == (link_id, account_id)
+    if on == here:
+        return
+    if not on:
+        if home is not None and home.link_id == link_id:
+            _leave(session, user_key, now, f"You stopped trading stocks at {link.broker}")
+        return
+    if not _may_trade(user_key, link.broker):
+        raise bad_request("broker_cant_trade", f"Osprey can't trade stocks at {link.broker} yet.")
+    try:
+        c = next((c for c in snap.connections(user) if str(c["id"]) == link_id), None)
+        if c is None or c.get("disabled") or c.get("type") != "trade":
+            raise bad_request("broker_cant_trade", f"Sign in to {link.broker} again first.")
+        if account_id not in {a["id"] for a in snap.accounts(user, link_id) if a.get("status") not in
+                              ("closed", "archived")}:
+            raise not_found()
+    except BrokerError as e:
+        raise _unreachable(e) from None
+    _move(session, user_key, now, f"You chose {link.broker} for stocks",
+          StockHome(user_key=user_key, link_id=link_id, account_id=account_id, chosen_at=now))
+    ledger.add_entry(session, user_key=user_key, kind="real_money", now=now, title=f"Chose {link.broker} for stocks",
+                     detail="Your real-money stock orders go there once you turn on real money for stocks.")
+    session.commit()
+
+
+def _leave(session: Session, user_key: str, now: datetime, why: str) -> None:
+    _move(session, user_key, now, why, None)
+    session.commit()
+
+
+def _move(session: Session, user_key: str, now: datetime, why: str, to: StockHome | None) -> None:
+    key = stocks.cache_key(realmoney.OWNER, user_key)
+    with accounts.account_lock(stocks.lock_key(key)):
+        realmoney.turn_off(session, user_key, now, why)
+        stocks.untrack_real(session, user_key, now)
+        old = session.get(StockHome, user_key)
+        if old is not None:
+            session.delete(old)
+            session.flush()
+        if to is not None:
+            session.add(to)
+        session.commit()
+    _homes.pop(user_key, None)
+    stocks.get_stocks().forget_holdings(key)

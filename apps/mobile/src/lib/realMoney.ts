@@ -37,11 +37,11 @@ export function capsText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>
 }
 
 /** What the card says it is, in two sentences. */
-export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own Alpaca account. Only you can see this.';
+export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own stock account. Only you can see this.';
 
 /** The card's line while there is no real-money account to trade in (a customer connects their own first). */
 export const NO_ACCOUNT_TEXT =
-  'Connect your own real-money Alpaca account first.';
+  'Connect your own real-money stock account first.';
 
 /** The note under the caps: the most Osprey allows, whether yours are lower, and what counts. */
 export function capsNote(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' | 'limitTradeUsd' | 'limitTotalUsd'>): string {
@@ -49,7 +49,7 @@ export function capsNote(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' 
   return (
     `Osprey allows at most ${capDollars(s.limitTradeUsd)} a trade and ${capDollars(s.limitTotalUsd)} in stocks` +
     `${lower ? '; you set yours lower' : ''}. In stocks: what you hold plus buys waiting to fill, also ones placed in ` +
-    'Alpaca’s own app. Sells are never capped, and your own limits and Pause everything still apply.'
+    'your broker’s own app. Sells are never capped, and your own limits and Pause everything still apply.'
   );
 }
 
@@ -81,12 +81,12 @@ export function usedValue(s: Pick<RealMoneyStatus, 'on' | 'usedUsd'>): string | 
 
 /** The confirm sheet that turns it on. */
 export function turnOnText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>): string {
-  return `New stock orders, mixes, rules and recurring buys will use real dollars in your Alpaca account, up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks. You can lose money.`;
+  return `New stock orders, mixes, rules and recurring buys will use real dollars in your stock account, up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks. You can lose money.`;
 }
 
 /** The confirm sheet that turns it off. */
 export const TURN_OFF_TEXT =
-  'Your real-money stock mixes, rules and recurring buys stop, and trades waiting for your OK are skipped. Nothing is sold: your shares stay in your Alpaca account. You can turn it on again any time.';
+  'Your real-money stock mixes, rules and recurring buys stop, and trades waiting for your OK are skipped. Nothing is sold: your shares stay in your stock account. You can turn it on again any time.';
 
 /** The order sheet's line for a real-money order: "This uses real money: $50.00." */
 export function realOrderLine(usd: number): string {
@@ -129,7 +129,7 @@ export const PAPER_ACCOUNT_WORDS = {
 /** The Stocks page's words about your own real-money (live) Alpaca account, for invited customers. */
 export const LIVE_ACCOUNT_WORDS = {
   connect:
-    'Trade stocks with real dollars in your own Alpaca account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
+    'Trade stocks with real dollars in your own stock account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
   connected:
     'Your real-money Alpaca account is connected. Osprey only trades it while real money is on, within your caps.',
   fine: 'Osprey never sees your Alpaca password, and the app never holds the access. Connecting another account, or disconnecting this one, turns real money off first.',
@@ -148,7 +148,7 @@ export const SIDES = [
 ] as const;
 
 /** Where the money on a side is, in the bar at the top. */
-export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your Alpaca account');
+export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your stock account');
 
 /** The paper account's bar. */
 /** The book a login opens on: paper until there is a real-money account, then real money, always. */

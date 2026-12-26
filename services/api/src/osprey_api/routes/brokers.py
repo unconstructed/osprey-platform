@@ -96,6 +96,18 @@ def link(body: LinkBody, db: Db, user: CurrentUser) -> dict[str, str]:
     return {"url": brokerlinks.connect(db, user.key, body.broker, body.reconnect, get_clock().now())}
 
 
+class StocksBody(BaseModel):
+    account: str = Field(max_length=64)  # an account's id from GET /brokers/linked
+    on: bool
+
+
+@router.post("/brokers/linked/{link_id}/stocks")
+def trade_stocks(link_id: str, body: StocksBody, db: Db, user: CurrentUser) -> dict[str, bool]:
+    """Real-money stock orders go to this account from now on, or no longer do. Real money for stocks turns off."""
+    brokerlinks.trade_stocks(db, user.key, link_id, body.account, body.on, get_clock().now())
+    return {"ok": True}
+
+
 @router.delete("/brokers/linked/{link_id}")
 def unlink(link_id: str, db: Db, user: CurrentUser) -> dict[str, bool]:
     brokerlinks.disconnect(db, user.key, link_id, get_clock().now())

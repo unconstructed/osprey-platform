@@ -220,8 +220,9 @@ def test_a_lost_order_is_checked_before_another(env: Env, user: TestClient, monk
         raise BrokerError(0, "Alpaca can't be reached right now. Try again in a minute.")
 
     monkeypatch.setattr(env.alpaca, "place_order", lost)  # never reached Alpaca, but Osprey can't know yet
-    assert error(buy(user, "SPY")) == {"code": "broker_unsure", "message": "We couldn't tell if Alpaca got this order. "
-                                                                         "Check your orders before trying again."}
+    assert error(buy(user, "SPY")) == {
+        "code": "broker_unsure",
+        "message": "We couldn't tell if your broker got this order. Check your orders before trying again."}
     monkeypatch.undo()
     env.advance(minutes=1)
     e = error(buy(user, "SPY"))  # it may have reached Alpaca: it counts, with its own words
