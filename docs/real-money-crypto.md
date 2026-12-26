@@ -352,7 +352,7 @@ real book and a switch of their own, within the same caps. The one setting that 
 `REAL_MONEY_CRYPTO_INVITED_DIDS` in `/opt/osprey/.env`: their Privy DIDs, or `all`. Someone taken off the list is off at
 once. All of this comes before the owner sets it for anyone but themself:
 
-- the owner's own 5 USD swaps, there and back;
+- the owner's own small swaps, there and back: done 2026-12-26 (3 USD of BTC, below);
 - the bank and card payment [tried in test mode](#try-it-in-test-mode-not-run-yet), then the
   [owner's pilot](#the-owners-pilot-bank-to-bank-not-run-yet) from bank to bank, both written down;
 - Claude's own security pass, then the outside security check (one can cover SnapTrade too; `infra/PROD.md`);
@@ -366,10 +366,13 @@ once. All of this comes before the owner sets it for anyone but themself:
 
 ## Not checked from here
 
-No real key exists in the build, so these were never tried against the real services. Each fails closed (refuses,
-holds or turns crypto off) until the owner's check and first 5 USD swaps show it works.
+**Seen on the owner's wallet, 2026-12-26:** 3.00 USD of BTC bought and sold again, about a minute apart, each booked from
+its Trade record on Base with CoW's fee (0.01 USD each way), so the RPC provider's free tier allows the log searches too.
+The one-time setup was 0.01 USD a coin. 3.00 USD out, 2.99 back, with BTC up 0.3% in between.
 
-- **CoW Protocol:** a filled order: its Trade record on Base as Osprey reads it, and the fee CoW reports.
+No real key exists in the build, so these were never tried against the real services. Each fails closed (refuses,
+holds or turns crypto off) until it is seen to work.
+
 - **Privy:** that a repeated idempotency key answers the first result. In the app: that `addSigners` adds exactly
   Osprey's key, that `removeSigners` removes it, and that Withdraw goes through with its fee out of USDC. (Seen on the
   owner's wallet on 2026-12-26, with USDC in it: the check's last two lines, Privy's policy refusing an order and an
@@ -377,7 +380,6 @@ holds or turns crypto off) until the owner's check and first 5 USD swaps show it
 - **Add money:** a payment by bank or card, in test mode or for real, once switched on in Privy's dashboard (Funding
   page, card onramps). How Privy reports its end comes from its docs and the code of its web SDK (3.52.1): read both
   again when that is updated (`NOBODY_KNOWS` in `apps/mobile/src/lib/addMoney.ts`).
-- **The RPC provider:** whether its free tier allows the log searches Osprey uses (10 blocks at a time).
 - **Backups:** the copy to S3 (the box's AWS CLI in Docker with its role).
 
 ## CLAUDE.md rule 3

@@ -6,9 +6,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidate, useCryptoAt, useRealCrypto } from '../../api/hooks';
 import { Sheet, SheetActions } from '../../components/Sheet';
+import { Notice } from '../../components/StateView';
 import { AmountField, Button, ErrorBox, RealMoneyNote, Segmented, Skeleton } from '../../components/ui';
 import { checkAmount, formatPrice, formatQty, formatUsd } from '../../lib/format';
-import { capDollars, coinbaseFee, cryptoTradeProblem, onTheWayText, priceGuard, reviewKey, sellLegsText, type UnclearReview } from '../../lib/realMoney';
+import { againText, capDollars, coinbaseFee, cryptoTradeProblem, onTheWayText, priceGuard, reviewKey, sellLegsText, type UnclearReview } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
 import { SwapStatus, TradeTerms } from './RealSwaps';
@@ -18,7 +19,7 @@ import { MIN_ORDER_USD, orderProblem } from './tradeMath';
 // gets a new idempotency key; Confirm sends it with the trade, so trying again after a lost answer can never make a
 // second swap. A Review of the same trade after a Confirm with no clear answer keeps that key (even after Not now),
 // and the coin's swaps on their way show under the form. Osprey's key signs (no Privy window); the swap shows where it
-// is, then Done or why not, with a BaseScan link. Buys over the caps are refused here and again by the server; sells are never capped and go out in swaps of
+// is, then Done or why not, with a BaseScan link. The same trade again while one is on its way asks "another?". Buys over the caps are refused here and again by the server; sells are never capped and go out in swaps of
 // at most the trade cap.
 
 const PRESETS = [25, 50, 100];
@@ -140,6 +141,9 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
   const legs = !buying && usd !== null ? sellLegsText(usd, crypto.caps.maxTradeUsd) : null;
   const onTheWay = onTheWayText(crypto.activeSwaps, coin);
   const r = review;
+  // Your last trade counts as on its way until the server lists it; a retry of an unclear one is the same trade.
+  const known = [...crypto.activeSwaps, ...crypto.recentSwaps].some((s) => s.id === swap?.id);
+  const again = r && r.key !== unclear?.key ? againText(swap && !known ? [...crypto.activeSwaps, swap] : crypto.activeSwaps, coin, r.side) : null;
   const form = (
     <View>
       <Segmented options={SIDES} value={side} onChange={pickSide} accessibilityLabel="Buy or sell" shape="key" />
@@ -189,11 +193,11 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
       <Sheet
         visible={r !== null}
         kind="confirm"
-        title={r ? `${r.side === 'buy' ? 'Buy' : 'Sell'} ${r.all ? 'all your' : formatUsd(r.usd)} ${r.all ? coin : `of ${coin}`}?` : ''}
+        title={r ? `${r.side === 'buy' ? 'Buy' : 'Sell'} ${r.all ? 'all your' : `${again ? 'another ' : ''}${formatUsd(r.usd)}`} ${r.all ? coin : `of ${coin}`}?` : ''}
         onClose={() => (busy ? undefined : setReview(null))}
         footer={
           <SheetActions>
-            <Button label={r?.side === 'sell' ? 'Sell now' : 'Buy now'} variant="danger" haptic="warn" onPress={() => void confirm()} loading={busy} />
+            <Button label={again ? (r?.side === 'sell' ? 'Sell again' : 'Buy another') : r?.side === 'sell' ? 'Sell now' : 'Buy now'} variant="danger" haptic="warn" onPress={() => void confirm()} loading={busy} />
             <Button label="Not now" variant="secondary" onPress={() => setReview(null)} disabled={busy} />
           </SheetActions>
         }
@@ -201,7 +205,7 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
         {r ? (
           <View>
             <RealMoneyNote body={`This uses real money from ${at.from}, and can't be undone.`} />
-            {onTheWay ? <Text style={[text.fine, styles.gap4]}>{onTheWay}</Text> : null}
+            {again ? <Notice tone="warn" body={again} style={styles.gap8} /> : onTheWay ? <Text style={[text.fine, styles.gap4]}>{onTheWay}</Text> : null}
             <View style={styles.gap16}>
               <Readout
                 lines={[

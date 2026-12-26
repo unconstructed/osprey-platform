@@ -10,6 +10,7 @@ import ownCapsFixture from '../../../../../packages/shared/fixtures/api/real-mon
 import {
   accountWords,
   fillCash,
+  againText,
   onTheWayText,
   openOn,
   priceGuard,
@@ -286,6 +287,9 @@ describe('real money: what the review fixed', () => {
     expect(onTheWayText(swaps, 'BTC')).toBe('On its way: Buy $100.00 of BTC, trading now.');
     expect(onTheWayText(swaps, 'ETH')).toBe('On its way: Sell $50.00 of ETH, waiting its turn.');
     expect(onTheWayText([], 'BTC')).toBeNull();
+    expect(againText(swaps, 'BTC', 'buy')).toBe('A $100.00 buy of BTC is already on its way. This would be another one.');
+    expect(againText([...swaps, ...swaps], 'ETH', 'sell')).toBe('2 sells of ETH are already on their way. This would be another one.');
+    expect([againText(swaps, 'BTC', 'sell'), againText(swaps, 'SOL', 'buy'), againText([], 'BTC', 'buy')]).toEqual([null, null, null]);
     expect([0, 500, 504].map(unclearAnswer)).toEqual([true, true, true]);
     expect([400, 403, 409].map(unclearAnswer)).toEqual([false, false, false]);
   });
