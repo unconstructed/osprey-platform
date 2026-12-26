@@ -40,7 +40,9 @@
       "matchesBooks": true,
       "status": "ok",
       "diff": {},
-      "reconciledAt": "2026-11-30T12:11:14Z"
+      "reconciledAt": "2026-11-30T12:11:14Z",
+      "received": [],
+      "depositTest": false
     },
     "signer": {
       "id": "auth-key-id-1",

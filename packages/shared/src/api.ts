@@ -481,7 +481,8 @@ export type RealSwap = {
  * the first one; matchesBooks: the wallet and Osprey's books agree (null before the first one); status: ok, drift (a
  * difference shown, nothing booked yet) or short (it holds less than the books: automatic trading is paused and no
  * real swap is made); diff: what still differs per coin, in dollars (chain less books; null where it has no price
- * now). */
+ * now); received: the last USDC that came in from outside Osprey, newest first; depositTest: a deposit by bank or card is
+ * a test, with no real money (the owner alone, REAL_MONEY_CRYPTO_DEPOSIT_TEST=1). */
 export type RealWallet = {
   address: string;
   id: string | null;
@@ -490,6 +491,8 @@ export type RealWallet = {
   status: 'ok' | 'drift' | 'short' | null;
   diff: Partial<Record<Coin, Usd | null>>;
   reconciledAt: Iso | null;
+  received: { at: Iso; usd: Usd }[];
+  depositTest: boolean;
 };
 /** Real money for crypto, for the owner and the invited customers: GET /real-money. crypto is null off the real book
  * (the X-Osprey-Book: real header). Swaps on Base mainnet (chainId 8453) from the person's own Privy wallet, signed by

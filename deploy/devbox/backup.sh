@@ -125,7 +125,7 @@ Restored $chosen. The API and engines are starting.
 Next (docs/real-money-crypto.md, Backups and restore):
   1. If real money for crypto is set up: in the app, Real money, Account, turn crypto off. Then wait about 20
      minutes: the wallet check books what changed on Base since the copy as Received on Base or Sent from Base.
-  2. Check Activity and Crypto (in Account). Then set REAL_MONEY_CRYPTO_DRY_RUN=0 in $ENV_FILE when you are ready,
+  2. Check Activity and Crypto (Account, Osprey, Crypto). Then set REAL_MONEY_CRYPTO_DRY_RUN=0 in $ENV_FILE when you are ready,
      restart the API (cd $base/src && sudo docker compose up -d api) and turn crypto on again (type REAL MONEY).
 MSG
 }

@@ -1,4 +1,4 @@
-import type { Coin } from '@osprey/shared';
+import type { Coin, RealWallet } from '@osprey/shared';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,8 +10,8 @@ import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
 import { useToast } from '../../components/Toast';
-import { Button, Card, CoinMark, ConfirmSheet, Details, ErrorBox, Loading, Row, TextField } from '../../components/ui';
-import { addMoneyBlocked, addMoneyErrorMessage } from '../../lib/addMoney';
+import { Button, Card, CoinMark, ConfirmSheet, Details, ErrorBox, Loading, Row, TextButton, TextField } from '../../components/ui';
+import { addMoneyBlocked, arrivedSince, keepWaiting, pay, type Payment, paymentWords } from '../../lib/addMoney';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { shortAddress } from '../../lib/chain';
 import { formatUsd, formatWhen } from '../../lib/format';
@@ -19,6 +19,7 @@ import { haptics } from '../../lib/haptics';
 import { addressUrl, type RealCrypto } from '../../lib/realMoney';
 import { checkRealSend, mostToSend, realSendErrorMessage } from '../../lib/realSend';
 import { useNav } from '../../nav/nav';
+import { usePayment } from '../../state/payment';
 import { color, font, text } from '../../theme';
 import type { Wallet } from '../../wallet/types';
 import { useWallet } from '../../wallet/WalletProvider';
@@ -180,23 +181,22 @@ function useMyWallet() {
  * lib/addMoney.ts guards it). */
 export function CryptoDepositScreen() {
   const { crypto: c, mine: wallet, missing } = useMyWallet();
-  const address = c?.wallet?.address;
+  const w = c?.wallet;
+  const address = w?.address;
+  const test = w?.depositTest ?? false;
   const toast = useToast();
+  const [payment, keep] = usePayment(address, test);
   const [paying, setPaying] = useState(false);
-  const [paid, setPaid] = useState(false);
+  const [again, setAgain] = useState(false);
   const blocked = wallet && address ? addMoneyBlocked(wallet.address, address) : null;
-  async function pay() {
-    if (!wallet || blocked) return;
+  const waiting = !!payment && !payment.test && !!w && arrivedSince(payment, w.received).length < payment.count;
+  async function start() {
+    setAgain(false);
+    if (!wallet || !w || blocked || payment === undefined) return;
     setPaying(true);
-    try {
-      await wallet.addMoney();
-      setPaid(true);
-    } catch (e) {
-      const message = addMoneyErrorMessage(e);
-      if (message) toast.show(message, 'error');
-    } finally {
-      setPaying(false);
-    }
+    const problem = await pay(() => wallet.addMoney(test), { before: waiting ? payment : null, received: w.received, test, keep });
+    if (problem) toast.show(problem, 'error');
+    setPaying(false);
   }
   async function copy() {
     if (!address) return;
@@ -221,19 +221,53 @@ export function CryptoDepositScreen() {
           <Button label="Copy address" variant="primary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
         </Card>
       ) : null}
-      {address && wallet ? (
+      {w && wallet ? (
         <Card padded style={styles.gap16}>
           <Text style={text.heading}>From your bank or card</Text>
           <Text style={[text.body, styles.gap8]}>
             Pay in dollars and get USDC, the cash you buy coins with. The payment company checks who you are the first time, and shows its fee before you pay.
           </Text>
-          <Text style={[text.fine, styles.gap8]}>If a payment seems slow, don&apos;t pay again. Check your history here first.</Text>
+          <Text style={[text.body, styles.gap8]}>To get dollars back to your bank later, you need an account at an exchange such as Coinbase.</Text>
           {blocked ? <Notice tone="error" body={blocked} style={styles.gap8} /> : null}
-          {paid ? <Notice tone="info" live body="Payment sent. Your money shows here within about 5 minutes of arriving. A bank payment can take a few days." style={styles.gap8} /> : null}
-          <Button label="Add money" variant="secondary" loading={paying} onPress={() => void pay()} disabledReason={blocked} style={styles.gap16} />
+          {test ? <Notice tone="warn" body="Test mode: no real money moves." style={styles.gap8} /> : null}
+          {payment && !paying ? <PaymentNotice wallet={w} payment={payment} keep={keep} /> : null}
+          <Button
+            label={test ? 'Test a payment' : waiting ? 'Pay again' : 'Add money'}
+            variant="secondary"
+            loading={paying || payment === undefined}
+            onPress={() => (waiting ? setAgain(true) : void start())}
+            disabledReason={blocked}
+            style={styles.gap16}
+          />
         </Card>
       ) : null}
+      <ConfirmSheet
+        visible={again}
+        title="Pay a second time?"
+        body="Your last payment may still arrive. Check your bank or card first: this would be a new payment."
+        confirmLabel="Pay again"
+        cancelLabel="Not now"
+        onConfirm={() => void start()}
+        onCancel={() => setAgain(false)}
+      />
     </ScreenFrame>
+  );
+}
+
+/** The payment by bank or card being waited for: what is known of it, what has come in since, and where to check. */
+function PaymentNotice({ wallet: w, payment, keep }: { wallet: RealWallet; payment: Payment; keep: (p: Payment | null) => void }) {
+  const arrived = arrivedSince(payment, w.received);
+  const { title, body } = paymentWords(payment, arrived);
+  const done = arrived.length > 0 || payment.test;
+  return (
+    <View style={styles.gap16}>
+      <Notice tone={payment.status === 'unsure' && !done ? 'warn' : 'info'} live title={title} body={body} />
+      {done ? null : <Link label="See your wallet on BaseScan" url={addressUrl(w.address)} />}
+      <View style={styles.actions}>
+        <TextButton label={done ? 'Done' : 'Stop waiting'} onPress={() => keep(null)} />
+        {arrived.length > 0 ? <TextButton label="Keep waiting" onPress={() => keep(keepWaiting(payment, w.received))} /> : null}
+      </View>
+    </View>
   );
 }
 
@@ -343,6 +377,7 @@ const styles = StyleSheet.create({
   gap24: { marginTop: 24 },
   address: { fontFamily: font.mono, fontSize: 13, lineHeight: 20, color: color.ink },
   chips: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   sent: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
   sentHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1 },

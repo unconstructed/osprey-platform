@@ -4,6 +4,8 @@ off: the server still reads balances while crypto is off, so the books stay true
 - It runs only while the wallet is quiet: no swap on its way, and none ended in the last 10 minutes (time for a
   lagging RPC node to catch up with a receipt already booked). Then the chain is read at one block and each coin is
   compared with the books: every pool's cash (USDC) or coins, together.
+- A read from a node that is behind (its block is older than the last reconciliation) is dropped: it would book money
+  that already came in as sent out again, and then as received a second time.
 - A difference worth less than $0.05 is left alone (the books are rounded so they never show more than the chain).
   Rounding adds up over many swaps: up to $0.50 of USDC too much goes back into free cash as "Small change", which is
   no deposit.
@@ -27,7 +29,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger
-from ..models import RealSwap, RealWallet, Transfer, User, iso
+from ..models import LedgerEntry, RealSwap, RealWallet, Transfer, User, iso
 from ..money import value_cents_of
 from ..prices import get_prices
 from . import book, gate, swaps
@@ -40,6 +42,7 @@ EVERY = timedelta(minutes=5)
 QUIET = timedelta(minutes=10)
 TOLERANCE_CENTS = 5
 SMALL_CHANGE_CENTS = 50
+CAME_IN = "came into your wallet from outside Osprey"
 SHORT = ("Your wallet on Base holds less than Osprey's books, even after taking what left it from your free cash. "
          "Automatic trading is paused and no real swap is made until the coins are back. Nothing was sold.")
 
@@ -71,6 +74,10 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
     with accounts.account_lock(acc.id):
         row = session.get(RealWallet, user_key, populate_existing=True)
         if row is None or busy(session, user_key, now):
+            session.commit()
+            return None
+        if row.reconciled_at is not None and snap.time < int(row.reconciled_at.timestamp()):
+            log.warning("reconcile of a wallet: the node is behind (block %d), read dropped", snap.block)
             session.commit()
             return None
         on_chain = {c.coin: snap.balances.get(cd.address(c.address), 0) for c in read}
@@ -160,10 +167,17 @@ def _received(session: Session, account_id: str, user_key: str, coin: RealCoin, 
                                                        "price here, so rules that sell at a profit leave them alone"
     ledger.add_entry(session, user_key=user_key, account_id=account_id, kind="chain_in", now=now,
                      title="Received on Base", ref_id=t.id, amount_cents=value,
-                     detail=f"{amount} came into your wallet from outside Osprey (worth {_money(value)} now). It's in "
+                     detail=f"{amount} {CAME_IN} (worth {_money(value)} now). It's in "
                             f"{what}.")
     accounts.snapshot(session, account_id, now)
     return booked
+
+
+def received_usdc(session: Session, user_key: str, limit: int = 10) -> list[LedgerEntry]:
+    """The last USDC that came into the wallet from outside Osprey, newest first, as _received booked it."""
+    return list(session.scalars(select(LedgerEntry).where(
+        LedgerEntry.user_key == user_key, LedgerEntry.kind == "chain_in",
+        LedgerEntry.detail.like(f"% {CASH} {CAME_IN}%")).order_by(LedgerEntry.seq.desc()).limit(limit)))
 
 
 def _sent(session: Session, account_id: str, user_key: str, coin: RealCoin, units: int, price: Decimal,

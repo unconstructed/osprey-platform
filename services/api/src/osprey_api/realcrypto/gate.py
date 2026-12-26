@@ -226,7 +226,7 @@ def status_json(session: Session, user: User) -> dict[str, Any]:
         "caps": {"maxTradeUsd": usd(trade), "maxTotalUsd": usd(total), "maxDayUsd": usd(day),
                  "maxGapPct": s.real_money_crypto_max_gap_pct},
         "coins": coins.json_list(), "chainId": coins.CHAIN_ID, "dryRun": s.real_money_crypto_dry_run,
-        "wallet": _wallet_json(row) if row is not None and row.address else None,
+        "wallet": _wallet_json(session, row) if row is not None and row.address else None,
         "signer": ({"id": s.privy_auth_key_id, "policyId": s.privy_policy_id,
                     "ok": bool(row is not None and row.crypto_on and row.signer_ok_at),
                     "checkedAt": iso(row.signer_ok_at) if row is not None else None}
@@ -264,9 +264,13 @@ def alert(session: Session, user_key: str, *, kind: str, title: str, body: str, 
                          body=body, now=now, dedupe_key=None if dedupe_key is None else f"{dedupe_key}:owner")
 
 
-def _wallet_json(row: RealWallet) -> dict[str, Any]:
-    """The wallet as the last reconciliation read it (nothing is asked of the chain here): balances in coins, and
-    whether it matches Osprey's books (the difference in dollars per coin, null where it has no price now)."""
+def _wallet_json(session: Session, row: RealWallet) -> dict[str, Any]:
+    """The wallet as the last reconciliation read it (nothing is asked of the chain here): balances in coins, whether
+    it matches Osprey's books (the difference in dollars per coin, null where it has no price now), the last USDC that
+    came in from outside (the app matches a payment by bank or card with it) and, for the owner while
+    REAL_MONEY_CRYPTO_DEPOSIT_TEST=1, that such a payment is a test."""
+    from .reconcile import received_usdc  # (it imports this module)
+
     balances = None
     if row.balances is not None:
         balances = {c.coin: float(Decimal(row.balances.get(c.coin, "0")) / 10**c.decimals)
@@ -275,7 +279,10 @@ def _wallet_json(row: RealWallet) -> dict[str, Any]:
             "matchesBooks": None if row.reconcile_status is None else row.reconcile_status == "ok",
             "status": row.reconcile_status,
             "diff": {coin: d.get("usd") for coin, d in (row.diff or {}).items()},
-            "reconciledAt": iso(row.reconciled_at)}
+            "reconciledAt": iso(row.reconciled_at),
+            "received": [{"at": iso(e.at), "usd": usd(e.amount_cents)} for e in received_usdc(session, row.user_key)],
+            "depositTest": (get_settings().real_money_crypto_deposit_test
+                            and did_of(row.user_key) == realmoney.owner_did())}
 
 
 def _used_json(session: Session, user_key: str) -> dict[str, Any]:

@@ -698,7 +698,7 @@ sequenceDiagram
 
 #### Turn real money for crypto on (built, not set up yet)
 
-The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Crypto). The app adds
+The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Osprey, Crypto). The app adds
 Osprey's key to the wallet with Privy's `addSigners` (the signer and policy IDs come from GET /api/real-money), then
 asks the server; if the server refuses, the key is removed again. Turning off asks the server first, then removes
 the key with `removeSigners`. Code: `apps/mobile/src/screens/account/RealCryptoSection.tsx`. The swaps: [the next flow](#a-real-money-crypto-swap-built-not-set-up-yet).
@@ -842,7 +842,7 @@ sequenceDiagram
   participant P as Privy
   participant B as Base mainnet
   participant API as App API
-  O->>A: Account, Crypto, Withdraw: address (their Coinbase account, say) and amount
+  O->>A: Account, Osprey, Crypto, Withdraw: address (their Coinbase account, say) and amount
   A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance less 10 cents for the fee, and a warning past free cash
   O->>A: reads the full address and the amount, and says Send
   A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
@@ -927,7 +927,9 @@ sequenceDiagram
 
 #### Add money by bank or card (built for the owner's wallet, web only)
 
-Account, Crypto, Deposit, Add money. Osprey's server takes no part until the USDC is on Base.
+Account, Osprey, Crypto, Deposit, Add money. Osprey's server takes no part until the USDC is on Base. The app keeps the
+payment on the device while it is out (`lib/addMoney.ts`, `state/payment.ts`): not sure, sent, confirmed or arrived.
+`REAL_MONEY_CRYPTO_DEPOSIT_TEST=1` puts the owner's window in the partner's test mode.
 
 ```mermaid
 sequenceDiagram
@@ -940,9 +942,11 @@ sequenceDiagram
   U->>A: Add money
   A->>P: USDC on Base, to the wallet the books follow
   U->>P: ID check the first time, then pay by bank or card (fee shown first)
+  P-->>A: submitted (closed before the partner confirmed it) or confirmed
   P->>B: send USDC to the wallet
   API->>B: read the wallet (every 5 minutes)
-  API->>API: book it as "Received on Base", into free cash
+  API->>API: book it once as "Received on Base", into free cash
+  API-->>A: GET /real-money, wallet.received: what arrived
 ```
 
 #### Cash in and cash out (planned)

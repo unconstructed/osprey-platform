@@ -118,14 +118,15 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 
 ## Day to day
 
-- **Crypto** (Account, Osprey, Crypto) is the one page for real crypto: the switch, Deposit, Withdraw, the balances and whether
-  they match the books (checked every 5 minutes while no swap is on its way), the history and Export key.
+- **Crypto** (Account, Osprey, Crypto) is the one page for real crypto: the switch, Deposit, Withdraw, the balances and
+  whether they match the books (checked every 5 minutes while no swap is on its way), the history and Export key.
 - **The inbox** says when a swap fails or gets no answer, the wallet is short, or crypto was turned off and why. These
   alerts also go to the inbox on the Stocks side, where a red dot on Crypto says when something waits.
-- **Money in:** Account, Osprey, Crypto, Deposit. Add money there pays by bank or card in Privy's window and delivers USDC; the partner's fee shows before you
-  pay. It needs **card onramps** switched on once in Privy's dashboard (Funding page): cards, and US bank payments
-  through Stripe, not in New York. (The page's own "bank transfer" needs a business account with Bridge; not used.) Or
-  send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
+- **Money in:** Account, Osprey, Crypto, Deposit. Add money there pays by bank or card in Privy's window and delivers
+  USDC; the partner's fee shows before you pay. It needs **card onramps** switched on once in Privy's dashboard (Funding
+  page): cards, and US bank payments through Stripe, not in New York. (The page's own "bank transfer" needs a business
+  account with Bridge; not used.) The page then says what is known of the payment ([below](#a-payment-by-bank-or-card)).
+  Or send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
   and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave
   them alone.
 - **Money out:** Withdraw (Account, Osprey, Crypto) sends USDC from free cash to an address on Base; it shows as "Sent from
@@ -136,6 +137,68 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 - **What every trade shows first:** its fees, "Powered by CoW Protocol" and a link to CoW's terms, also when crypto is
   turned on and when Auto-trade is allowed. CoW's terms for apps ask for all three (cow.fi/legal/integrator-terms,
   3.3), so they are never folded away (`SwapTerms` in the app).
+
+## A payment by bank or card
+
+Osprey takes no part in the payment: Privy's partner (Stripe) does, and all Osprey sees for itself is USDC reaching the
+wallet on Base. So Deposit keeps the last payment on the device, from the moment the window opens, and says which of
+these it is:
+
+| The page says | What it means |
+|---|---|
+| Did your payment go through? | The page was closed or reloaded with the window open, or Privy gave up asking the partner (it stops after 10 minutes). The payment may still go through |
+| Payment sent, not confirmed yet | Privy's `submitted`: the window was closed before the partner confirmed it. Bank payments can take days |
+| Payment confirmed | Privy's `confirmed`: the partner has the money. The USDC isn't on Base yet |
+| $23.72 arrived | USDC reached the wallet after the payment began, and is in the books |
+
+A cancel or a sure failure forgets the payment. While one is out, paying again asks first. Two limits: Privy can't be
+asked about an old payment, so a doubtful one is checked with the bank or card, or on BaseScan (linked there); and any
+USDC that comes in counts as an arrival, so "Keep waiting" is there for money that was something else. The kept payment
+is on one device only.
+
+**Counted once.** The server books what the wallet holds beyond the books, at one block, under the account's lock. So
+reading the same money again, a crash before saving or a restart books it once, net of the partner's fee. A read from a
+node that is behind the last one booked is dropped (`tests/test_real_reconcile.py`).
+
+### Try it in test mode (not run yet)
+
+Stripe's test mode moves no real money, and only the owner's account gets it. It needs card onramps on in Privy's
+dashboard. One paste in Session Manager turns it on:
+
+```sh
+cd /opt/osprey/src && sudo sed -i '/^REAL_MONEY_CRYPTO_DEPOSIT_TEST=/d' /opt/osprey/.env && echo REAL_MONEY_CRYPTO_DEPOSIT_TEST=1 | sudo tee -a /opt/osprey/.env && sudo docker compose up -d api
+```
+
+Then Deposit says "Test mode" and the button "Test a payment". Use an amount under 200 USD, a US phone number, code
+`000000`, card `4242 4242 4242 4242`, any three digits and any date to come. Try a payment that finishes, one closed
+early and one cancelled. To turn it off, run the same paste with `=0` in place of `=1`: while it is on, the owner can't
+add real money by bank or card.
+
+Write down what the window showed. Nothing arrives on Base in test mode, so arrival is the pilot's to show.
+
+| Date | Tried | Wallet shown | Network and coin | Paid, fee, USDC | What Deposit said |
+|---|---|---|---|---|---|
+| | finishes | | | | |
+| | closed early | | | | |
+| | cancelled | | | | |
+
+### The owner's pilot, bank to bank (not run yet)
+
+Real money, small, once the first 5 USD swaps are done. Dollars get back to a bank only through an exchange account of
+the person's own, such as Coinbase: the Deposit page says so before they pay.
+
+| Step | Date and time | Amount in | Fee | Amount out | Took | Link |
+|---|---|---|---|---|---|---|
+| 1. Deposit by bank or card | | | | | | |
+| 2. Buy BTC | | | | | | |
+| 3. Sell it | | | | | | |
+| 4. Withdraw USDC to Coinbase, on Base | | | | | | |
+| 5. Coinbase pays the bank | | | | | | |
+
+### Not part of this
+
+Separate pieces of work, neither built nor promised: linking a bank once and using it again, and deposits that repeat by
+themselves. Trading in a connected Coinbase account is a different path and proves nothing about this one.
 
 ## Turning it off
 
@@ -290,6 +353,8 @@ real book and a switch of their own, within the same caps. The one setting that 
 once. All of this comes before the owner sets it for anyone but themself:
 
 - the owner's own 5 USD swaps, there and back;
+- the bank and card payment [tried in test mode](#try-it-in-test-mode-not-run-yet), then the
+  [owner's pilot](#the-owners-pilot-bank-to-bank-not-run-yet) from bank to bank, both written down;
 - Claude's own security pass, then the outside security check (one can cover SnapTrade too; `infra/PROD.md`);
 - a production Privy app (new logins and wallets for everyone, the owner too), with USDC on Base again under Custom gas
   payment tokens;
@@ -310,7 +375,9 @@ holds or turns crypto off) until the owner's check and first 5 USD swaps show it
   check proves it once the wallet holds USDC; if it FAILs, stay off: the approvals need another way. That a repeated
   idempotency key answers the first result. In the app: that `addSigners` adds exactly Osprey's key, that
   `removeSigners` removes it, and that Withdraw goes through with its fee out of USDC.
-- **Add money:** a payment by bank or card, once switched on in Privy's dashboard (Funding page, card onramps).
+- **Add money:** a payment by bank or card, in test mode or for real, once switched on in Privy's dashboard (Funding
+  page, card onramps). How Privy reports its end comes from its docs and the code of its web SDK (3.52.1): read both
+  again when that is updated (`NOBODY_KNOWS` in `apps/mobile/src/lib/addMoney.ts`).
 - **The RPC provider:** whether its free tier allows the log searches Osprey uses (10 blocks at a time).
 - **Backups:** the copy to S3 (the box's AWS CLI in Docker with its role).
 

@@ -16,8 +16,10 @@ from sqlalchemy import select
 
 from osprey_api import accounts, scheduler
 from osprey_api.config import get_settings, set_settings
-from osprey_api.models import InboxMessage, LedgerEntry, RealWallet, Transfer, User
-from osprey_api.realcrypto import reconcile
+from osprey_api.main import create_app
+from osprey_api.models import InboxMessage, LedgerEntry, RealWallet, Transfer, User, iso
+from osprey_api.realcrypto import reconcile, worker
+from osprey_api.realcrypto.chain import Snapshot
 from osprey_api.realcrypto.coins import by_coin
 from osprey_api.trading import controls
 
@@ -114,6 +116,76 @@ def test_money_from_outside_is_received_into_free_cash_and_coins(w: World) -> No
     assert wallet(w).reconcile_status == "ok"
     later(w)
     assert len(entries(w, "chain_in")) == 2  # booked once
+
+
+def test_a_payment_is_credited_exactly_once_net_of_its_fee_through_repeats_and_restarts(
+        w: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    w.tick()
+    w.env.advance(minutes=5)
+    w.chain.fund(WALLET, "USDC", 23_720_000)  # $25 paid by card, less a $1.28 fee
+
+    def crash(*a: object) -> None:
+        raise RuntimeError("the worker stopped")
+
+    with monkeypatch.context() as m:  # it stops after counting the money, before it is saved
+        m.setattr(accounts, "snapshot", crash)
+        with pytest.raises(RuntimeError):
+            reconcile_now(w)
+    assert w.cash() == 50_000 and entries(w, "chain_in") == [] and transfers(w) == []
+
+    for _ in range(3):
+        assert reconcile_now(w) == "ok"
+        w.env.advance(minutes=5)
+    # The server starts again on the same database, with new clients.
+    create_app(get_settings(), w.env.clock, w.env.feed, w.env.privy.jwks, stock_market=w.env.alpaca,
+               stock_broker=w.env.alpaca, oauth=w.env.oauth)
+    w.env.prices.refresh_quotes(w.env.clock.now())
+    worker.set_services(worker.Services(w.chain.client(), w.cow.client(), w.privy.privy()))
+    for _ in range(3):
+        w.tick()
+        w.env.advance(minutes=5)
+
+    assert w.cash() == 52_372
+    assert [(e.amount_cents, e.title) for e in entries(w, "chain_in")] == [(2372, "Received on Base")]
+    assert entries(w, "chain_out") == []
+    assert [(t.kind, t.status, t.usd_cents) for t in transfers(w)] == [("deposit", "completed", 2372)]
+
+
+def test_a_node_that_is_behind_never_books_the_same_money_twice(w: World) -> None:
+    w.tick()
+    before = w.svc.chain.snapshot(WALLET, [by_coin("USDC").address])  # type: ignore[union-attr]
+    w.env.advance(minutes=5)
+    w.chain.fund(WALLET, "USDC", 40 * USDC)
+    assert reconcile_now(w) == "ok" and w.cash() == 54_000
+    row = wallet(w)
+
+    class Behind:
+        def snapshot(self, wallet: str, tokens: list[str]) -> Snapshot:
+            return before
+
+    w.env.advance(minutes=5)
+    with w.env.session() as s:
+        assert reconcile.run(s, Behind(), REAL_KEY, w.env.clock.now()) is None  # type: ignore[arg-type]
+    assert wallet(w).reconciled_at == row.reconciled_at  # read again at the next tick
+    assert reconcile_now(w) == "ok"
+    assert w.cash() == 54_000 and len(entries(w, "chain_in")) == 1 and entries(w, "chain_out") == []
+
+
+def test_the_app_is_told_which_usdc_came_in_and_when_a_deposit_is_a_test(w: World) -> None:
+    w.tick()
+    assert status(w)["wallet"]["received"] == [] and status(w)["wallet"]["depositTest"] is False
+    w.env.advance(minutes=5)
+    w.chain.fund(WALLET, "ETH", WETH // 100)  # a coin isn't a payment by bank or card
+    w.chain.fund(WALLET, "USDC", 40 * USDC)
+    w.tick()
+    at = [iso(e.at) for e in entries(w, "chain_in")][0]
+    assert status(w)["wallet"]["received"] == [{"at": at, "usd": 40.0}]
+    later(w)
+    w.chain.fund(WALLET, "USDC", 5 * USDC)
+    later(w)
+    assert [r["usd"] for r in status(w)["wallet"]["received"]] == [5.0, 40.0]  # newest first
+    set_settings(dataclasses.replace(get_settings(), real_money_crypto_deposit_test=True))
+    assert status(w)["wallet"]["depositTest"] is True
 
 
 def test_a_withdrawal_comes_from_free_cash_and_never_trips_the_loss_limit(env: Env) -> None:

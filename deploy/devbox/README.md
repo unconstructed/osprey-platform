@@ -311,7 +311,7 @@ In this order:
    6. **Fee sponsorship:** leave Sponsor gas fees off. Under Custom gas payment tokens, **Add token**: Base and USDC,
       then Save. The one-time setup of each coin then takes its network fee (about a cent) from the wallet's USDC, so
       nobody needs ETH.
-   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money (Account, Crypto, Deposit). It covers cards and
+   7. **Funding** (dashboard.privy.io/apps?page=funding): switch on **card onramps**, for Add money (Account, Osprey, Crypto, Deposit). It covers cards and
       US bank payments, needs no key, and isn't offered in New York.
 3. **Base mainnet RPC.** Coinbase Developer Platform (portal.cdp.coinbase.com), **Node**, free tier (no card), Base
    mainnet: copy the endpoint URL. It holds a key, so treat it as a secret. (Alchemy's free plan works too.)
@@ -324,14 +324,14 @@ In this order:
    coins trade close to Coinbase's price, shows what Osprey's Privy policy would allow, asks for MAKE, makes it (owned
    by `osprey-policy-owner`), saves the coins and `PRIVY_POLICY_ID`, restarts the API and runs the check: every line
    must say OK, except two SKIPs until crypto is on.
-6. **Turn it on:** open the app, log in, Account, **Crypto**: turn on crypto and type REAL MONEY. Privy's
+6. **Turn it on:** open the app, log in, Account, Osprey, **Crypto**: turn on crypto and type REAL MONEY. Privy's
    window asks to allow Osprey's key on the wallet: allow it. If anything isn't ready, the card says what and stays off.
 7. **Fund the wallet.** Deposit on the same page shows the wallet's address (and Add money, by bank or card): send it **10 to 20
    USD of USDC** from Coinbase on the **Base** network, never Ethereum. Keep the wallet near the caps, not more (the
    runbook says why).
 8. **Go live:** the runbook's [first 5 USD swaps](../../docs/real-money-crypto.md#go-live-the-first-5-usd-swaps).
 
-Turn it **off** in the app (Account, Crypto): queued swaps are cancelled, an order already placed is still
+Turn it **off** in the app (Account, Osprey, Crypto): queued swaps are cancelled, an order already placed is still
 followed and booked, nothing is sold, and Osprey's key comes off the wallet. Other ways to stop it (on the box, or in
 Privy's dashboard): the runbook, "Turning it off".
 

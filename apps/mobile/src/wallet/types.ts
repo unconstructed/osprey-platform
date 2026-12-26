@@ -1,3 +1,4 @@
+import type { PaidStatus } from '../lib/addMoney';
 import type { SignInWay } from '../lib/signIn';
 
 // What the app knows about the user's own wallet.
@@ -19,9 +20,9 @@ export type Wallet =
       /** Sends USDC on Base out of this wallet, signed by this login (lib/realSend.ts guards it). walletId: the
        * wallet's id at Privy (GET /real-money). landed: it is there; false: still on its way. */
       sendRealUsdc: (walletId: string, to: `0x${string}`, units: bigint) => Promise<{ landed: boolean }>;
-      /** Privy's own window to pay by bank or card for USDC on Base, into this wallet (lib/addMoney.ts). Done once the
-       * payment is made; the USDC can land later. */
-      addMoney: () => Promise<void>;
+      /** Privy's own window to pay by bank or card for USDC on Base, into this wallet (lib/addMoney.ts). Answers how the
+       * payment ended; the USDC lands later. `test`: no real money moves. */
+      addMoney: (test: boolean) => Promise<PaidStatus>;
       /** Privy's own window to copy the wallet's key. Osprey never sees it. */
       exportKey: () => Promise<void>;
       /** Adds Osprey's key to the wallet with Osprey's policy (Privy asks the person to allow it), or removes it. */
