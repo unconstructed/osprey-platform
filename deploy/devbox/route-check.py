@@ -1,14 +1,14 @@
-"""The second check of a new way to swap crypto on Base (CoW Protocol) before Osprey is built on it. The first one
-(2026-12-26) showed that Privy signs only orders that pay the wallet itself. It buys nothing, moves nothing and prints
-no keys. On the box:
+"""The third check of a new way to swap crypto on Base (CoW Protocol) before Osprey is built on it. The first showed
+that Privy signs only orders that pay the wallet itself; the second that CoW's main address answers no cloud server, and
+points them to a second one, x402.cow.fi. This one tries that address. It buys nothing, moves nothing and prints no
+keys. On the box:
 
   cd /opt/osprey/src && sudo docker compose exec -T api python - < /tmp/route-check.py
 
-1. Prices: what CoW quotes for small swaps of the coins Osprey trades, against Coinbase's price; and, when CoW doesn't
-   answer, exactly what it says.
-2. Contracts: CoW's contracts on Base are the ones Osprey would pin.
+1. Prices: for each coin Osprey trades, the price CoW's own sources give, against Coinbase's.
+2. An order: signed by Osprey's key for an empty test wallet and sent to CoW, which must refuse it only because the
+   wallet is empty. That proves the whole way an order goes.
 3. The network fee in USDC: whether Privy takes it from a wallet's own USDC, and still refuses what the policy refuses.
-   On an empty test wallet, so nothing can be sent.
 """
 
 import time
@@ -21,109 +21,64 @@ from osprey_api.prices import CoinbaseFeed
 from osprey_api.realcrypto import calldata as cd
 from osprey_api.realcrypto import policy as pol
 from osprey_api.realcrypto import privy as pv
-from osprey_api.realcrypto.chain import Chain
 from osprey_api.realcrypto.coins import by_coin, tradable
 
-COW = "https://api.cow.fi/base/api/v1"
+COW = "https://x402.cow.fi/base/api/v1"
 SETTLEMENT = "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
 RELAYER = "0xC92E8bdf79f0507f65a392b0ab4667716BFE0110"
 APP_DATA = '{"appCode":"Osprey","metadata":{},"version":"1.3.0"}'
-TEST_WALLET = "0xA23092dc2D02D4F40c549C2dB4e665C69b62C025"  # the first check's, empty: the quotes name no real wallet
 NOBODY = "0x000000000000000000000000000000000000dEaD"
-PATIENCE = 150  # seconds to wait for CoW in all before giving up
+TYPES = {
+    "EIP712Domain": [{"name": n, "type": t} for n, t in (
+        ("name", "string"), ("version", "string"), ("chainId", "uint256"), ("verifyingContract", "address"))],
+    "Order": [{"name": n, "type": t} for n, t in (
+        ("sellToken", "address"), ("buyToken", "address"), ("receiver", "address"), ("sellAmount", "uint256"),
+        ("buyAmount", "uint256"), ("validTo", "uint32"), ("appData", "bytes32"), ("feeAmount", "uint256"),
+        ("kind", "string"), ("partiallyFillable", "bool"), ("sellTokenBalance", "string"),
+        ("buyTokenBalance", "string"))]}
 
 settings = from_env()
 set_settings(settings)
 coinbase = CoinbaseFeed().quoter()
 cash = by_coin("USDC")
 coins = [by_coin(c) for c in tradable()]
-
-
-class Blocked(Exception):
-    pass
+http = httpx.Client(timeout=30)
 
 
 def words(r: httpx.Response) -> str:
-    """What an answer says: its status, its headers about limits, and the start of its text."""
-    kept = {k: v for k, v in r.headers.items()
-            if any(w in k for w in ("retry", "limit", "server", "content-type", "amzn", "cf-", "mitigated"))}
-    return f"{r.status_code} {kept} {r.text[:200]!r}"
+    kept = {k: v for k, v in r.headers.items() if any(w in k for w in ("retry", "limit", "server", "content-type"))}
+    return f"{r.status_code} {kept} {r.text[:300]!r}"
 
 
-class Cow:
-    """CoW's public API, one request at a time and slower than its limit; it waits when told to, then gives up."""
-
-    def __init__(self) -> None:
-        self.http = httpx.Client(timeout=30)
-        self.waited = 0.0
-
-    def ask(self, method: str, path: str, body: dict | None = None) -> httpx.Response:
-        while True:
-            time.sleep(1.5)
-            r = self.http.request(method, COW + path, json=body)
-            if r.status_code != 429:
-                return r
-            pause = float(r.headers.get("retry-after") or 30)
-            print(f"   CoW said wait: {words(r)}", flush=True)
-            if self.waited + pause > PATIENCE:
-                raise Blocked(f"gave up after {self.waited:.0f} seconds; it asks for {pause:.0f} more")
-            time.sleep(pause)
-            self.waited += pause
-
-    def quote(self, sell, buy, units: int) -> int | str:
-        """The buy amount CoW quotes for `units` of `sell` after every cost, or why there is none."""
-        r = self.ask("POST", "/quote", {
-            "sellToken": sell.address, "buyToken": buy.address, "from": TEST_WALLET, "kind": "sell",
-            "sellAmountBeforeFee": str(units), "validFor": 300, "signingScheme": "eip712", "priceQuality": "optimal",
-            "appData": APP_DATA})
-        if r.status_code != 200:
-            try:
-                return f"{r.status_code} {r.json()['errorType']}"
-            except (ValueError, KeyError, TypeError):
-                return words(r)
-        return int(r.json()["quote"]["buyAmount"])
-
-    def cost(self, coin, side: str, usd: int) -> str:
-        """The cost of a swap in percent: what goes in against what comes out, at Coinbase's price."""
-        try:
-            price = Decimal(coinbase(coin.coin))
-        except Exception:  # whatever Coinbase's feed raises means no price
-            return "no Coinbase price"
-        if side == "buy":
-            out = self.quote(cash, coin, usd * 10**cash.decimals)
-            got = out if isinstance(out, str) else Decimal(out) / 10**coin.decimals * price
-        else:
-            out = self.quote(coin, cash, int(Decimal(usd) / price * 10**coin.decimals))
-            got = out if isinstance(out, str) else Decimal(out) / 10**cash.decimals
-        return got if isinstance(got, str) else f"{(1 - got / usd) * 100:.2f}%"
+def native(coin) -> Decimal | str:
+    """CoW's price of one whole coin in ETH, or why there is none."""
+    time.sleep(0.4)
+    r = http.get(f"{COW}/token/{coin.address}/native_price")
+    if r.status_code != 200:
+        return words(r) if r.status_code == 429 else f"{r.status_code} {r.text[:60]!r}"
+    return Decimal(str(r.json()["price"])) * 10**coin.decimals / 10**18
 
 
 def prices() -> None:
-    print("1. PRICES: the cost of a swap, network fee included")
-    cow = Cow()
-    r = cow.ask("GET", "/version")
-    print(f"   CoW answers: {r.status_code} {r.text[:60]}", flush=True)
+    print("1. PRICES, as CoW sees them")
+    print(f"   CoW answers: {words(http.get(COW + '/version'))}", flush=True)
+    dollar = native(cash)
+    if isinstance(dollar, str):
+        print(f"   no price for USDC: {dollar}")
+        return
+    out = []
     for coin in coins:
-        if coin.coin in ("BTC", "ETH"):
-            for side in ("buy", "sell"):
-                print(f"   {coin.coin} {side}: " + ", ".join(f"${n} {cow.cost(coin, side, n)}" for n in (5, 25, 100)),
-                      flush=True)
-    for coin in coins:
-        if coin.coin not in ("BTC", "ETH"):
-            print(f"   {coin.coin} buy: $25 {cow.cost(coin, 'buy', 25)}", flush=True)
-
-
-def contracts() -> None:
-    print("2. CONTRACTS on Base")
-    chain = Chain(settings.base_mainnet_rpc_url)
-    chain.require_base()
-    found = "0x" + chain._call(SETTLEMENT, cd.selector("vaultRelayer()")).hex()[-40:]
-    print(f"   {'OK  ' if found == RELAYER.lower() else 'FAIL'} CoW's relayer: {found}", flush=True)
-    text = "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-    domain = cd.keccak(cd.keccak(text.encode()) + cd.keccak(b"Gnosis Protocol") + cd.keccak(b"v2")
-                       + (8453).to_bytes(32, "big") + bytes(12) + bytes.fromhex(SETTLEMENT[2:]))
-    print(f"   {'OK  ' if chain._call(SETTLEMENT, cd.selector('domainSeparator()')) == domain else 'FAIL'} CoW's "
-          "settlement contract", flush=True)
+        price = native(coin)
+        if isinstance(price, str):
+            out.append(f"{coin.coin} {price}")
+            if price.startswith("429"):
+                break
+            continue
+        try:
+            out.append(f"{coin.coin} {(price / dollar / Decimal(coinbase(coin.coin)) - 1) * 100:+.2f}%")
+        except Exception:  # whatever Coinbase's feed raises means no price
+            out.append(f"{coin.coin} no Coinbase price")
+    print("   against Coinbase: " + ", ".join(out), flush=True)
 
 
 def make(app: pv.Privy, what: str, body: dict) -> dict:
@@ -134,29 +89,58 @@ def make(app: pv.Privy, what: str, body: dict) -> dict:
     return r.json()
 
 
-def fee() -> None:
-    print("3. THE NETWORK FEE IN USDC, on an empty test wallet")
-    app = pv.without_key(settings)
-    policy = make(app, "policies", {"version": "1.0", "name": "Osprey fee check", "chain_type": "ethereum", "rules": [
+def order_and_fee() -> None:
+    app, key = pv.without_key(settings), pv.load_key(settings.privy_auth_key)
+    usdc, first = cd.checksum(cash.address), cd.checksum(coins[0].address)
+
+    def said(field: str, operator: str, value) -> dict:
+        return {"field_source": "ethereum_typed_data_message", "field": field, "operator": operator, "value": value,
+                "typed_data": {"types": TYPES, "primary_type": "Order"}}
+
+    rules = [
+        {"name": "Buy with USDC", "method": "eth_signTypedData_v4", "action": "ALLOW", "conditions": [
+            said("receiver", "eq", "{{wallet.address}}"), said("sellToken", "eq", usdc),
+            said("buyToken", "in", [first]), said("sellAmount", "lte", "110000000")]},
         {"name": "Approve CoW's relayer", "method": "eth_sendTransaction", "action": "ALLOW", "conditions": [
-            *pol._base(), pol._tx("to", "in", [cd.checksum(cash.address)]),
-            pol._call(pol.APPROVE_ABI, "approve.spender", "eq", RELAYER)]}]})
+            *pol._base(), pol._tx("to", "in", [usdc]), pol._call(pol.APPROVE_ABI, "approve.spender", "eq", RELAYER)]}]
+    policy = make(app, "policies", {"version": "1.0", "name": "Osprey order check", "chain_type": "ethereum",
+                                    "rules": rules})
     wallet = make(app, "wallets", {
         "chain_type": "ethereum", "owner_id": settings.privy_policy_owner_id,
         "additional_signers": [{"signer_id": settings.privy_auth_key_id, "override_policy_ids": [policy["id"]]}]})
-    key, path = pv.load_key(settings.privy_auth_key), f"/v1/wallets/{wallet['id']}/rpc"
-    for label, spender in (("approves someone else", NOBODY), ("approves CoW", RELAYER)):
-        body = {"method": "eth_sendTransaction", "chain_type": "ethereum", "caip2": "eip155:8453", "sponsor": True,
-                "sponsor_options": {"asset": "usdc"}, "params": {"transaction": {
-                    "to": cd.checksum(cash.address), "value": 0, "chain_id": 8453,
-                    "data": "0x" + cd.encode_call("approve(address,uint256)", spender, 5_000_000).hex()}}}
+    address, path = cd.checksum(wallet["address"]), f"/v1/wallets/{wallet['id']}/rpc"
+
+    def ask(request: dict) -> httpx.Response:
+        body = {"chain_type": "ethereum", **request}
         payload = pv.signature_payload("POST", pv.API + path, body, settings.privy_app_id)
-        r = httpx.post(pv.API + path, content=pv.canonical_json(body), timeout=60, headers={
+        return httpx.post(pv.API + path, content=pv.canonical_json(body), timeout=60, headers={
             **app._headers, "Content-Type": "application/json", "privy-authorization-signature": pv.sign(key, payload)})
+
+    print("2. AN ORDER from an empty test wallet")
+    order = {"sellToken": usdc, "buyToken": first, "receiver": address, "sellAmount": "5000000", "buyAmount": "1",
+             "validTo": int(time.time()) + 180, "feeAmount": "0", "kind": "sell", "partiallyFillable": False,
+             "sellTokenBalance": "erc20", "buyTokenBalance": "erc20"}
+    app_hash = "0x" + cd.keccak(APP_DATA.encode()).hex()
+    r = ask({"method": "eth_signTypedData_v4", "params": {"typed_data": {
+        "types": TYPES, "primary_type": "Order", "message": {**order, "appData": app_hash},
+        "domain": {"name": "Gnosis Protocol", "version": "v2", "chainId": 8453, "verifyingContract": SETTLEMENT}}}})
+    if r.status_code == 200:
+        r = http.post(f"{COW}/orders", json={**order, "from": address, "appData": APP_DATA, "appDataHash": app_hash,
+                                             "signingScheme": "eip712", "signature": r.json()["data"]["signature"]})
+        print(f"   CoW said: {words(r)}", flush=True)
+    else:
+        print(f"   Privy said: {r.status_code} {r.text[:300]}", flush=True)
+
+    print("3. THE NETWORK FEE IN USDC, on the same wallet")
+    for label, spender in (("approves someone else", NOBODY), ("approves CoW", RELAYER)):
+        r = ask({"method": "eth_sendTransaction", "caip2": "eip155:8453", "sponsor": True,
+                 "sponsor_options": {"asset": "usdc"}, "params": {"transaction": {
+                     "to": usdc, "value": 0, "chain_id": 8453,
+                     "data": "0x" + cd.encode_call("approve(address,uint256)", spender, 5_000_000).hex()}}})
         print(f"   {label}: {r.status_code} {r.text[:400]}", flush=True)
 
 
-for part in (prices, contracts, fee):
+for part in (prices, order_and_fee):
     try:
         part()
     except Exception as e:  # one part's trouble never hides the next one's answer
