@@ -22,12 +22,11 @@ from typing import Literal
 from osprey_strategies import by_slug
 from sqlalchemy.orm import Session
 
-from .. import accounts, mixnames, risklevels
+from .. import accounts, mixnames, risklevels, venue
 from ..models import (
     Account,
     Permission,
     RealSwap,
-    RealWallet,
     RecurringBuy,
     Rule,
     Subscription,
@@ -37,7 +36,6 @@ from ..models import (
 )
 from ..money import FEE_RATE, MIN_ORDER_CENTS, qty_dec, value_cents, value_cents_of
 from ..prices import get_prices
-from ..realcrypto import coins as real_coins
 from ..realcrypto import gate as real_gate
 from ..realcrypto import swaps as real_swaps
 from . import feebudget
@@ -51,7 +49,8 @@ PAUSED = {"user": "Trading is paused (you paused everything), so this automatic 
           "daily_loss_limit": "Trading is paused because your daily loss limit was reached.",
           "weekly_loss_limit": "Trading is paused because your weekly loss limit was reached.",
           "monthly_loss_limit": "Trading is paused because your monthly loss limit was reached.",
-          "wallet_short": "Trading is paused because your wallet on Base holds less than Osprey's books."}
+          "wallet_short": "Trading is paused because your wallet holds less than Osprey's books.",
+          "order_lost": "Trading is paused because Osprey couldn't see what became of an order in your Coinbase."}
 LOSS_PAUSES = ("daily_loss_limit", "weekly_loss_limit", "monthly_loss_limit")
 
 
@@ -242,19 +241,16 @@ def _real(session: Session, intent: TradeIntent, now: datetime, price: Decimal, 
           swap: RealSwap | None) -> tuple[int, str | None]:
     """The real book's own layer (see the module's note). Returns the dollars to trade (a buy may be cut) and a note."""
     cents, note = intent.usd_cents, None
-    if not real_gate.crypto_on(session, user.key):
+    if not venue.crypto_on(session, user.key):
         raise Stop("blocked", "real_money_off", "Real money for crypto is off, so nothing was swapped.")
     if intent.source == "dev":
         raise Stop("blocked", "not_on_real_money", "This can't be done with real money, so nothing was swapped.")
-    if intent.coin not in (real_coins.sellable() if intent.side == "sell" else real_coins.tradable()):
+    if not (venue.can_sell(user.key, intent.coin) if intent.side == "sell"
+            else intent.coin in venue.tradable(user.key)):
         raise Stop("blocked", "coin_not_real", f"{intent.coin} isn't one of the coins traded with real money, so "
                                                 "nothing was swapped.")
-    wallet = session.get(RealWallet, user.key, populate_existing=True)
-    if wallet is None or not wallet.wallet_id or not wallet.address:
-        raise Stop("blocked", "no_wallet", "Your wallet on Base wasn't found, so nothing was swapped.")
-    if wallet.reconcile_status == "short":
-        raise Stop("blocked", "wallet_short", "Your wallet on Base holds less than Osprey's books, so nothing was "
-                                              "swapped.")
+    if (stop := venue.not_ready(session, user.key)) is not None:
+        raise Stop("blocked", *stop)
     if swap is None and cents < MIN_ORDER_CENTS:
         raise Stop("blocked", "too_small", "The smallest swap is $1.")
     pool = accounts.get_pool(session, intent.account_id, intent.pool)

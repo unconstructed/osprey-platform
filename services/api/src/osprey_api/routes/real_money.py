@@ -1,22 +1,28 @@
-"""Real money for crypto (realcrypto/gate.py): its status and its switch, for the owner and the invited customers. On
-their real book (the X-Osprey-Book: real header)."""
+"""Real money for crypto: its status and its switch, for the owner and the invited customers. On their real book
+(X-Osprey-Book: real, realcrypto/gate.py) or the book of their own Coinbase (coinbase, coinbase/gate.py)."""
 
 from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from .. import accounts
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
+from ..coinbase import gate as coinbase
 from ..realcrypto import gate
 
 router = APIRouter()
 
 
+def _status(db: Db, user: CurrentUser) -> dict[str, Any]:
+    return coinbase.status_json(db, user) if accounts.is_coinbase(user.key) else gate.status_json(db, user)
+
+
 @router.get("/real-money")
 def status(db: Db, user: CurrentUser) -> dict[str, Any]:
     """On a real book: the crypto switch, the caps and the coins. Off it: {allowed, crypto: null}."""
-    out = gate.status_json(db, user)
+    out = _status(db, user)
     db.commit()  # the user row, on a first call
     return out
 
@@ -30,5 +36,6 @@ class CryptoBody(BaseModel):
 def switch(body: CryptoBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     """Turns real money for crypto on (confirm "REAL MONEY", and the server's checks pass) or off. Off a real book:
     404."""
-    gate.switch(db, user, body.on, body.confirm, get_clock().now())
-    return gate.status_json(db, user)
+    of = coinbase if accounts.is_coinbase(user.key) else gate
+    of.switch(db, user, body.on, body.confirm, get_clock().now())
+    return _status(db, user)

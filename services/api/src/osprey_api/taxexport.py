@@ -46,10 +46,16 @@ REAL_HEADER = ("# Real money on Base mainnet (Osprey). Fees are in fee_usd. Coin
                "from outside Osprey have no cost basis here: it says unknown. Check it with a tax adviser.\n")
 
 
+COINBASE_HEADER = ("# Real money in your own Coinbase, traded by Osprey. Fees are in fee_usd: what Coinbase said they "
+                   "would be, so Coinbase's own tax report decides. Coins you already had have no cost basis here: it "
+                   "says unknown. Check it with a tax adviser.\n")
+
+
 def tax_csv(session: Session, user_key: str) -> str:
     real = accounts.is_real(user_key)
     out = io.StringIO()
-    out.write(REAL_HEADER if real else "# Paper money only. Not for a real tax return.\n")
+    out.write(COINBASE_HEADER if accounts.is_coinbase(user_key) else REAL_HEADER if real
+              else "# Paper money only. Not for a real tax return.\n")
     w = csv.writer(out)
     w.writerow(HEADER)
     lots: dict[tuple[str, str], deque[list[Decimal]]] = defaultdict(deque)  # (account, coin) -> [qty_e12, cents]

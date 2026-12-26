@@ -15,14 +15,13 @@ from osprey_strategies.base import mix_text
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, mixnames, risklevels, scheduler
+from .. import accounts, ledger, mixnames, risklevels, scheduler, venue
 from ..clock import get_clock
 from ..errors import bad_request, not_found
 from ..models import Account, Fill, ModelAccount, Pool, SignalReceived, Subscription, User, iso, strategy_halted
 from ..money import moved_peak, qty, qty_dec, usd, value_cents
 from ..prices import get_prices
 from ..realcrypto import book as real_book
-from ..realcrypto import coins as real_coins
 from ..realcrypto import swaps as real_swaps
 from ..risklevels import TRADE_COINS
 from . import approvals, catchup, feebudget, signals
@@ -82,10 +81,11 @@ def real_coins_only(user_key: str, spec: StrategySpec, settings: dict[str, int])
     if not accounts.is_real(user_key):
         return
     coins = own_mix.targets_for(settings) if spec.own else dict.fromkeys(spec.coins, 1.0)
-    other = [c for c, share in coins.items() if share > 0 and c != real_coins.CASH and not real_coins.is_tradable(c)]
+    allowed = {risklevels.CASH, *venue.tradable(user_key)}
+    other = [c for c, share in coins.items() if share > 0 and c not in allowed]
     if other:
-        raise bad_request("coin_not_real", f"{spec.name} would trade {', '.join(other)}, and real money trades only "
-                                           f"{', '.join(real_coins.tradable())} for now.")
+        raise bad_request("coin_not_real", f"{spec.name} would trade {', '.join(other)}, which it can't here. "
+                                           + venue.only_these(user_key))
 
 
 def _custom(spec: StrategySpec, settings: dict[str, int]) -> bool:
@@ -181,7 +181,7 @@ def create(session: Session, user: User, now: datetime, *, strategy: str, alloca
                          amount_cents=allocation_cents,
                          detail=f"{_m(allocation_cents)} moved into it from your free cash. {MODES[mode]}. "
                                 + ("Your own mix, not one of ours." if spec.own else
-                                   "Real money: it swaps on Base." if accounts.is_real(user.key) else
+                                   f"Real money: it trades {venue.where(user.key)}." if accounts.is_real(user.key) else
                                    "Paper money."))
         session.commit()
     starting_position(session, sub, now)

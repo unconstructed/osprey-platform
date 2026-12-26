@@ -178,7 +178,8 @@ def tick(now: datetime) -> None:
         return
     session = db.new_session()
     try:
-        keys = session.scalars(select(RealSwap.user_key).where(RealSwap.status.in_(swaps.ACTIVE)).distinct()).all()
+        keys = session.scalars(select(RealSwap.user_key).where(  # (Coinbase's orders: coinbase/worker.py)
+            RealSwap.status.in_(swaps.ACTIVE), RealSwap.user_key.startswith(accounts.REAL_PREFIX)).distinct()).all()
         for key in sorted(keys):
             try:
                 _wallet(session, svc, key, now)

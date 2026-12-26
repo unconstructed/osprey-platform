@@ -12,7 +12,8 @@ from . import approvals, catchup
 TITLES = {"user": "You paused everything", "daily_loss_limit": "Paused: daily loss limit reached",
           "weekly_loss_limit": "Paused: weekly loss limit reached",
           "monthly_loss_limit": "Paused: monthly loss limit reached",
-          "wallet_short": "Paused: your wallet holds less than Osprey's books"}  # the real book (realcrypto/)
+          "wallet_short": "Paused: your wallet holds less than Osprey's books",  # the real books
+          "order_lost": "Paused: look at an order in your Coinbase"}  # coinbase/worker.py
 
 
 def revoke_permission(session: Session, user_key: str, now: datetime, detail: str) -> bool:

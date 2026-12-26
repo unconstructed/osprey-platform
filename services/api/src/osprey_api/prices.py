@@ -61,6 +61,7 @@ class Listing:
     coin: str
     name: str
     price: Decimal
+    step: Decimal | None = None  # the smallest part of the coin an order can be for
 
 
 @dataclass(frozen=True)
@@ -101,8 +102,17 @@ def usd_listings(products: list[dict[str, Any]]) -> list[Listing]:
             continue
         if not price.is_finite() or price <= 0:
             continue
-        out[coin] = Listing(coin, str(p.get("base_name") or coin).strip() or coin, price)
+        out[coin] = Listing(coin, str(p.get("base_name") or coin).strip() or coin, price,
+                            _step(p.get("base_increment")))
     return list(out.values())
+
+
+def _step(value: Any) -> Decimal | None:
+    try:
+        d = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() and d > 0 else None
 
 
 class CoinbaseFeed:
@@ -152,6 +162,7 @@ class PriceService:
         self.keep_bars, self.backfill_hours = keep_bars, backfill_hours
         self._names: dict[str, str] = {c: COIN_NAMES.get(c, c) for c in featured}  # the coins traded, in order
         self._quotes: dict[str, Quote] = {}
+        self._steps: dict[str, Decimal] = {}
         self._bars: dict[str, list[Candle]] = {}
         self._candle_coins: dict[str, None] = dict.fromkeys(featured)  # coins given candles, in order
         self._history: dict[tuple[str, str], tuple[datetime, list[tuple[int, float]]]] = {}
@@ -172,6 +183,10 @@ class PriceService:
         """A coin Demo can trade now (the cash isn't one)."""
         return coin in self._names
 
+    def step(self, coin: str) -> Decimal | None:
+        """The smallest part of `coin` an order at Coinbase can be for, or None when Coinbase hasn't said."""
+        return self._steps.get(coin)
+
     # --- updating (scheduler jobs) ---
 
     def refresh_quotes(self, now: datetime) -> None:
@@ -189,6 +204,7 @@ class PriceService:
         with self._lock:
             for li in got:
                 self._quotes[li.coin] = Quote(Decimal(li.price), now)
+            self._steps = {li.coin: li.step for li in got if li.step is not None}
             self._names = {c: by_coin[c].name for c in order}
 
     def refresh_candles(self, now: datetime) -> None:

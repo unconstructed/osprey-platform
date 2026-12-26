@@ -22,6 +22,7 @@ from . import auth, brokerlinks, connections, db, pretend, realmoney, scheduler,
 from .alpaca import AlpacaBroker, AlpacaLiveBroker, AlpacaMarket, AlpacaOAuth, key_headers
 from .broker import Broker, Market
 from .clock import Clock, SystemClock, set_clock
+from .coinbase import gate as coinbase_gate
 from .config import Settings, from_env, set_settings
 from .errors import ApiError
 from .prices import CoinbaseFeed, PriceFeed, PriceService, set_prices
@@ -33,14 +34,14 @@ from .snaptrade import SnapTrade
 # Modules that register scheduler jobs at import, in run order (prices first: prices.py registers on import).
 JOB_MODULES = ["accounts", "bank", "trading.approvals", "trading.controls", "trading.permission", "trading.signals",
                "trading.subscriptions", "trading.catchup", "freepool.rules",
-               "freepool.recurring", "stocks", "stockmix", "stockrecurring", "topups", "drift"]
+               "freepool.recurring", "stocks", "stockmix", "stockrecurring", "topups", "drift", "coinbase.worker"]
 # Routers, each `router = APIRouter()` with paths relative to /api.
 CUSTOMER_ROUTES = ["health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "bank",
                    "tax_export", "strategies", "subscriptions", "approvals", "permission", "rules", "recurring",
                    "stock_levels", "stockmixes", "stockrules", "stock_recurring", "stocks", "brokers", "real_money",
                    "drift_page"]
-# The routes the owner's real book (X-Osprey-Book: real; realcrypto/gate.py) may use. Every other route refuses that
-# header (403 not_on_real_money): the bank, dev tools and stocks.
+# The routes a real book (X-Osprey-Book: real, realcrypto/gate.py; or coinbase, coinbase/gate.py) may use. Every other
+# route refuses that header (403 not_on_real_money): the bank, dev tools and stocks.
 REAL_ROUTES = {"health", "me", "risk_levels", "prices", "account", "trades", "activity", "inbox", "tax_export",
                "strategies", "subscriptions", "approvals", "permission", "rules", "recurring", "real_money"}
 # A change here is refused on a person's own book (pretend.py): crypto trades on the real book or in the paper account.
@@ -105,6 +106,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None, fee
     with db.session_scope() as s:  # a switch left on with the config gone (or another DID) is turned off for good
         realmoney.turn_off_where_not_allowed(s, clock.now())
         real_gate.turn_off_where_not_set_up(s, clock.now())
+        coinbase_gate.turn_off_where_not_set_up(s, clock.now())
         pretend.apply(s, clock.now())
     # Base mainnet, CoW Protocol and Privy for real money for crypto: one client each, asked nothing until it is turned
     # on or a swap is sent. Without the config, no check (crypto stays off) and no swap is sent.

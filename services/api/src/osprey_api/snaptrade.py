@@ -121,6 +121,31 @@ class SnapTrade:
         out: dict[str, Any] = self._call("POST", "/trade/place", user, order, say=True)
         return out
 
+    def crypto_pairs(self, user: SnapUser, account_id: str, base: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = self._call("GET", self._pairs(account_id), user, base=base)["items"]
+        return out
+
+    def crypto_quote(self, user: SnapUser, account_id: str, pair: str) -> dict[str, Any]:
+        """`bid` and `ask` of a pair such as BTC-USDC."""
+        out: dict[str, Any] = self._call("GET", f"{self._pairs(account_id)}/{quote(pair, safe='')}/quote", user)
+        return out
+
+    def crypto_preview(self, user: SnapUser, account_id: str, order: dict[str, Any]) -> dict[str, Any]:
+        """What the broker would charge for a crypto order (`estimated_fee`). Sends nothing."""
+        out: dict[str, Any] = self._call("POST", f"/accounts/{quote(account_id, safe='')}/trading/crypto/preview",
+                                         user, order)
+        return out
+
+    def place_crypto(self, user: SnapUser, account_id: str, order: dict[str, Any]) -> dict[str, Any]:
+        """Sends a crypto order to the broker. Real money."""
+        out: dict[str, Any] = self._call("POST", f"/accounts/{quote(account_id, safe='')}/trading/crypto", user,
+                                         order, say=True)
+        return out
+
+    @staticmethod
+    def _pairs(account_id: str) -> str:
+        return f"/accounts/{quote(account_id, safe='')}/trading/instruments/cryptocurrencyPairs"
+
     def order(self, user: SnapUser, account_id: str, brokerage_order_id: str) -> dict[str, Any]:
         out: dict[str, Any] = self._call(
             "GET", f"/accounts/{quote(account_id, safe='')}/orders/{quote(brokerage_order_id, safe='')}", user)
