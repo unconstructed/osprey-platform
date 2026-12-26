@@ -30,8 +30,8 @@ const PAPER_COPY = {
 };
 const REAL_COPY = {
   empty: 'Buy a coin with your USDC every hour, day, week or month, on its own or after your OK each time.',
-  note: `Each run is a swap on Base from your wallet, within the server’s caps. The network fee is paid in ETH; no Osprey fee. ${WHEN_ASKED}`,
-  amountHint: 'From your free cash (USDC). The network fee is paid in ETH.',
+  note: `Each run buys from your own wallet, within your limits. Fees are inside the price; no Osprey fee. ${WHEN_ASKED}`,
+  amountHint: 'From your free cash (USDC), fees included.',
   footer: 'Real money from your wallet. You can pause or delete it any time.',
 };
 

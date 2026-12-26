@@ -1,31 +1,35 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
-import { usePaper } from '../../api/hooks';
 import { ProgressRing, SuccessMark } from '../../components/Celebrate';
 import { Icon } from '../../components/Icon';
 import { Button, Card, FoldAway, Row, Tap } from '../../components/ui';
 import { useLayout } from '../../hooks/layout';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { useNav } from '../../nav/nav';
+import type { Route } from '../../nav/routes';
 import { color, duration, ease, font, size, text } from '../../theme';
-import type { LossLimits } from '../account/logic';
-import { startSteps, type StartStep } from './summary';
+import type { StartStep } from './summary';
 
-// "Get started" on Home while nothing runs on its own: three steps, the first already done (the account is open), so
-// it starts at 1 of 3. The loss-limit step opens Loss limits until it is done. Then the moment something is set up, a short "You're set up" that folds away. It rewards
-// setting up, never trading: nothing here counts trades.
+// "Get started" on Home while nothing runs on its own: a few steps, each opening its page until it is done, and one
+// button for what comes next: turning crypto on and adding money (real money), then picking a strategy. Then the moment
+// something is set up, a short "You're set up" that folds away. It rewards setting up, never trading: nothing here
+// counts trades.
 
 /** "1 of 3 done", for the section's label row. */
 export function startMeta(steps: readonly StartStep[]): string {
   return `${steps.filter((s) => s.done).length} of ${steps.length} done`;
 }
 
-export function GetStartedCard({ valueUsd, lossLimits }: { valueUsd: number | null; lossLimits: LossLimits }) {
+/** Where a step's work is done. */
+const PAGES: Partial<Record<StartStep['key'], Route>> = { crypto: { name: 'realWallet' }, money: { name: 'realWallet' }, limit: { name: 'lossLimits' } };
+
+export function GetStartedCard({ steps }: { steps: readonly StartStep[] }) {
   const { push } = useNav();
   const { cardPad } = useLayout();
-  const steps = startSteps(valueUsd, lossLimits, usePaper());
   const done = steps.filter((s) => s.done).length;
+  // Money first: a strategy has nothing to run on without it. The loss limit is a suggestion, never in the way.
+  const next = steps.find((s) => !s.done && (s.key === 'crypto' || s.key === 'money'));
   return (
     <Card style={styles.clip}>
       <View style={{ padding: cardPad }}>
@@ -39,11 +43,12 @@ export function GetStartedCard({ valueUsd, lossLimits }: { valueUsd: number | nu
         </View>
         <Segments done={done} total={steps.length} />
         <View style={styles.steps}>
-          {steps.map((s, i) => (
-            <StepRow key={s.key} step={s} n={i + 1} onPress={s.key === 'limit' && !s.done ? () => push({ name: 'lossLimits' }) : undefined} />
-          ))}
+          {steps.map((s, i) => {
+            const page = s.done ? undefined : PAGES[s.key];
+            return <StepRow key={s.key} step={s} n={i + 1} onPress={page ? () => push(page) : undefined} />;
+          })}
         </View>
-        <Button label="Pick a strategy" variant="primary" onPress={() => push({ name: 'strategies' })} style={styles.gap16} />
+        <Button label={next ? next.title : 'Pick a strategy'} variant="primary" onPress={() => push((next && PAGES[next.key]) ?? { name: 'strategies' })} style={styles.gap16} />
       </View>
       <View style={styles.links}>
         <Row first label="Set up your own mix" detail="Any coins and cash, in shares you pick" onPress={() => push({ name: 'strategy', slug: 'own-mix' })} />

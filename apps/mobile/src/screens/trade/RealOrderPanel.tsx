@@ -11,14 +11,14 @@ import { checkAmount, formatPrice, formatQty, formatUsd } from '../../lib/format
 import { capDollars, cryptoTradeProblem, onTheWayText, priceGuard, reviewKey, sellLegsText, type UnclearReview } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Chip, Readout } from './parts';
-import { SwapStatus } from './RealSwaps';
+import { SwapStatus, SwapTerms } from './RealSwaps';
 import { MIN_ORDER_USD, orderProblem } from './tradeMath';
 
-// A hand swap on Base (the owner only): Buy or Sell, then Review, then Confirm. Each Review
+// A hand swap on Base: Buy or Sell, then Review, then Confirm. Each Review
 // gets a new idempotency key; Confirm sends it with the trade, so trying again after a lost answer can never make a
 // second swap. A Review of the same trade after a Confirm with no clear answer keeps that key (even after Not now),
-// and the coin's swaps on their way show under the form. Osprey's key signs (no Privy window); the swap shows Sending, then Done or why not, with a BaseScan
-// link. Buys over the caps are refused here and again by the server; sells are never capped and go out in swaps of
+// and the coin's swaps on their way show under the form. Osprey's key signs (no Privy window); the swap shows where it
+// is, then Done or why not, with a BaseScan link. Buys over the caps are refused here and again by the server; sells are never capped and go out in swaps of
 // at most the trade cap.
 
 const PRESETS = [25, 50, 100];
@@ -168,7 +168,7 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
       <View style={styles.preview}>
         <Text style={text.fine}>
           {buying
-            ? `Free cash ${formatUsd(freeCash)}. Most a swap ${capDollars(crypto.caps.maxTradeUsd)}.`
+            ? `Free cash ${formatUsd(freeCash)}. Most a trade ${capDollars(crypto.caps.maxTradeUsd)}.`
             : `You hold ${formatQty(heldQty)} ${coin}${price ? ` (${formatUsd(heldUsd)})` : ''}. Sells are never capped.`}
         </Text>
         {legs ? <Text style={[text.fine, styles.gap4]}>{legs}</Text> : null}
@@ -192,14 +192,14 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
         onClose={() => (busy ? undefined : setReview(null))}
         footer={
           <SheetActions>
-            <Button label="Confirm swap" variant="danger" haptic="warn" onPress={() => void confirm()} loading={busy} />
+            <Button label={r?.side === 'sell' ? 'Sell now' : 'Buy now'} variant="danger" haptic="warn" onPress={() => void confirm()} loading={busy} />
             <Button label="Not now" variant="secondary" onPress={() => setReview(null)} disabled={busy} />
           </SheetActions>
         }
       >
         {r ? (
           <View>
-            <RealMoneyNote body="This swap uses real money from your wallet on Base." />
+            <RealMoneyNote body="This uses real money from your own wallet, and can't be undone." />
             {onTheWay ? <Text style={[text.fine, styles.gap4]}>{onTheWay}</Text> : null}
             <View style={styles.gap16}>
               <Readout
@@ -207,14 +207,14 @@ export function useRealOrder({ coin, price, stale, cash, heldQty, maxPerTradeUsd
                   { label: r.side === 'buy' ? 'You pay' : r.all ? 'You sell' : 'You sell about', value: r.all ? `${formatQty(heldQty)} ${coin}` : formatUsd(r.usd), strong: true },
                   { label: `${coin} on Coinbase`, value: price ? formatPrice(price) : '—' },
                   ...(price && r.side === 'buy' ? [{ label: 'You get about', value: `${formatQty(r.usd / price)} ${coin}` }] : []),
-                  { label: 'Network fee', value: 'About a cent or two' },
+                  { label: 'Fees', value: 'Inside the price' },
                 ]}
               />
             </View>
-            <Text style={[text.fine, styles.gap8]}>{`${priceGuard(crypto)} Then nothing is swapped.`}</Text>
-            {r.side === 'sell' ? <Text style={[text.fine, styles.gap4]}>{sellLegsText(r.usd, crypto.caps.maxTradeUsd) ?? ''}</Text> : null}
-            <Text style={[text.fine, styles.gap4]}>{`Osprey's key signs it, through 0x, with ${crypto.coins.find((x) => x.coin === coin)?.token ?? coin} on Base. No Osprey fee. A swap can't be undone.`}</Text>
-            {crypto.dryRun ? <Text style={[text.fine, styles.gap4]}>Dry run: it is quoted only, nothing is signed or sent.</Text> : null}
+            {legs && r.side === 'sell' ? <Text style={[text.fine, styles.gap8]}>{legs}</Text> : null}
+            <Text style={[text.fine, styles.gap8]}>{priceGuard(crypto)}</Text>
+            <SwapTerms style={styles.gap4} />
+            {crypto.dryRun ? <Text style={[text.fine, styles.gap4]}>Practice run: Osprey only checks the price, and nothing is bought or sold.</Text> : null}
             {error ? (
               <View style={styles.gap16}>
                 <ErrorBox error={error} />

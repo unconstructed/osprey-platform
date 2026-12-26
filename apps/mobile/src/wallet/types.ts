@@ -16,8 +16,9 @@ export type Wallet =
       email: string | null;
       logout: () => void;
       getAccessToken: () => Promise<string | null>;
-      /** Sends USDC on Base mainnet, in Privy's own window (lib/realSend.ts guards it). */
-      sendRealUsdc: (to: `0x${string}`, units: bigint) => Promise<`0x${string}`>;
+      /** Sends USDC on Base out of this wallet, signed by this login (lib/realSend.ts guards it). walletId: the
+       * wallet's id at Privy (GET /real-money). landed: it is there; false: still on its way. */
+      sendRealUsdc: (walletId: string, to: `0x${string}`, units: bigint) => Promise<{ landed: boolean }>;
       /** Privy's own window to pay by bank or card for USDC on Base, into this wallet (lib/addMoney.ts). Done once the
        * payment is made; the USDC can land later. */
       addMoney: () => Promise<void>;

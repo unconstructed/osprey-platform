@@ -23,8 +23,9 @@ export type Me = {
   pause: PauseState;
   devTools: boolean;
   /** allowed: this person may use real money for crypto (the owner, and invited customers). started: they have connected a real-money
-   * account or turned real money on, so the app opens on real money; until then it opens on their paper account. */
-  realMoney: { allowed: boolean; started: boolean };
+   * account or turned real money on, so the app opens on real money; until then it opens on their paper account.
+   * cryptoStarted: they have turned crypto on at least once, so it opens on that side. */
+  realMoney: { allowed: boolean; started: boolean; cryptoStarted: boolean };
 };
 /** null is no limit: the default (owner decision, 2026-11-30). The customer may set either or both, and remove them. */
 export type Limits = {
@@ -408,11 +409,11 @@ export type RealMoneyCapsRequest = { maxTradeUsd?: Usd | null; maxTotalUsd?: Usd
 
 /** Why real money for crypto can't be on: names what is missing, never a secret. */
 export type RealCryptoReason = { code: string; message: string };
-/** One trade on the real book: a swap on Base, signed by Osprey's key, in legs of at most the trade cap (sells).
- * queued: waits its turn (one at a time per wallet); working: being quoted, signed or mined; then confirmed, failed,
- * expired, cancelled, or dry_run (quoted only, nothing signed). usd: what was asked; qty: a sell's coins (null for a
- * buy). txHash: the last transaction sent (on basescan.org); fillIds: one per leg booked. code and reason: why it
- * ended without (all of) it. */
+/** One trade on the real book: a swap on Base through CoW Protocol, signed by Osprey's key, in legs of at most the
+ * trade cap (sells). queued: waits its turn (one at a time per wallet); working: under way (step: approve, a coin's
+ * one-time setup, or swap, its order is out); then confirmed, failed, expired, cancelled, or dry_run (nothing signed).
+ * usd: what was asked; qty: a sell's coins (null for a buy). txHash: the last transaction on Base (on basescan.org);
+ * fillIds: one per leg booked. code and reason: why it ended without (all of) it. */
 export type RealSwap = {
   id: string;
   coin: TradeCoin;
@@ -420,6 +421,7 @@ export type RealSwap = {
   usd: Usd;
   qty: number | null;
   status: 'queued' | 'working' | 'confirmed' | 'failed' | 'expired' | 'cancelled' | 'dry_run';
+  step: 'approve' | 'swap' | null;
   leg: number;
   code: string | null;
   reason: string | null;
@@ -428,24 +430,23 @@ export type RealSwap = {
   createdAt: Iso;
   doneAt: Iso | null;
 };
-/** The owner's wallet as the last reconciliation read it (every 5 minutes, nothing asked of the chain here). balances:
- * in coins (USDC, ETH held as WETH, BTC as cbBTC), null before the first one; ethForFees: ETH for network fees,
- * lowOnFees under the server's minimum; matchesBooks: the wallet and Osprey's books agree (null before the first
- * one); status: ok, drift (a difference shown, nothing booked yet) or short (it holds less than the books: automatic
- * trading is paused and no real swap is made); diff: what still differs per coin, in dollars (chain less books; null
- * where it has no price now). */
+/** The person's own wallet as the last reconciliation read it (every 5 minutes, nothing asked of the chain here). id:
+ * its id at Privy, which their own sends name; balances: in coins (USDC, ETH held as WETH, BTC as cbBTC), null before
+ * the first one; matchesBooks: the wallet and Osprey's books agree (null before the first one); status: ok, drift (a
+ * difference shown, nothing booked yet) or short (it holds less than the books: automatic trading is paused and no
+ * real swap is made); diff: what still differs per coin, in dollars (chain less books; null where it has no price
+ * now). */
 export type RealWallet = {
   address: string;
+  id: string | null;
   balances: Partial<Record<Coin, number>> | null;
-  ethForFees: number | null;
-  lowOnFees: boolean;
   matchesBooks: boolean | null;
   status: 'ok' | 'drift' | 'short' | null;
   diff: Partial<Record<Coin, Usd | null>>;
   reconciledAt: Iso | null;
 };
-/** Real money for crypto, the owner only (owner, 2026-12-16): GET /real-money. crypto is null off the real book (the
- * X-Osprey-Book: real header). Swaps on Base mainnet (chainId 8453) from the owner's own Privy wallet, signed by
+/** Real money for crypto, for the owner and the invited customers: GET /real-money. crypto is null off the real book
+ * (the X-Osprey-Book: real header). Swaps on Base mainnet (chainId 8453) from the person's own Privy wallet, signed by
  * Osprey's key within the caps (the server's; the app can't change them) and a Privy policy. ready: the server's
  * config is complete. POST /real-money/crypto (RealMoneyRequest) answers it too: turning on needs confirm exactly
  * "REAL MONEY" (400 real_money_confirm), the config (503 real_money_off) and the server's check of the wallet and
@@ -456,7 +457,8 @@ export type RealCryptoStatus = {
     on: boolean;
     ready: boolean;
     reasons: RealCryptoReason[];
-    caps: { maxTradeUsd: Usd; maxTotalUsd: Usd; maxDayUsd: Usd; slippagePct: number; maxGapPct: number };
+    /** maxGapPct: the most a swap's price, fees included, may be worse than Coinbase's. */
+    caps: { maxTradeUsd: Usd; maxTotalUsd: Usd; maxDayUsd: Usd; maxGapPct: number };
     /** USDC (the cash), then the coins traded (REAL_MONEY_CRYPTO_COINS; BTC and ETH when unset): ETH held as WETH,
      * BTC as cbBTC, XRP as cbXRP and so on. */
     coins: { coin: Coin; token: string; address: string }[];
@@ -475,8 +477,8 @@ export type RealCryptoStatus = {
     activeSwaps: RealSwap[];
     recentSwaps: RealSwap[];
   } | null;
-  /** Off the real book, for the owner only: what waits on the real book (unread messages, trades to approve) and
-   * whether crypto is on, so the app can show it while you look at Demo or Live. */
+  /** Off the real book, for whoever may use it: what waits there (unread messages, trades to approve) and whether
+   * crypto is on, so the app can show it while you look at Stocks. */
   realBook?: { unread: number; approvals: number; cryptoOn: boolean };
 };
 

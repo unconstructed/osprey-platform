@@ -19,6 +19,7 @@
   "devTools": true,
   "realMoney": {
     "allowed": false,
-    "started": false
+    "started": false,
+    "cryptoStarted": false
   }
 }

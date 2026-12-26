@@ -177,13 +177,15 @@ def test_the_wallet_is_read_for_the_coins_traded_and_any_coin_it_holds(env: Env)
 def test_the_real_book_is_the_owners_alone(env: Env) -> None:
     configure()
     me = ok(real(env).get("/api/me"))
-    assert (me["userKey"], me["kind"], me["realMoney"]) == (REAL_KEY, "real", {"allowed": True, "started": False})
+    theirs = {"allowed": True, "started": False, "cryptoStarted": False}
+    nobodys = {**theirs, "allowed": False}
+    assert (me["userKey"], me["kind"], me["realMoney"]) == (REAL_KEY, "real", theirs)
     save_fixture("me-real", me)
     demo = ok(env.privy_client(OWNER_DID).get("/api/me"))  # the owner without the header: Demo, as today
-    assert demo["userKey"] == "privy:" + OWNER_DID and demo["realMoney"] == {"allowed": True, "started": False}
+    assert demo["userKey"] == "privy:" + OWNER_DID and demo["realMoney"] == theirs
     assert demo["accountId"] != me["accountId"]
-    assert ok(env.privy_client("did:privy:someone").get("/api/me"))["realMoney"] == {"allowed": False, "started": False}
-    assert ok(env.device_client().get("/api/me"))["realMoney"] == {"allowed": False, "started": False}
+    assert ok(env.privy_client("did:privy:someone").get("/api/me"))["realMoney"] == nobodys
+    assert ok(env.device_client().get("/api/me"))["realMoney"] == nobodys
     for client in (TestClient(env.app, base_url=LOCAL,
                               headers={"X-Device-Id": "00000000-0000-4000-8000-000000000001", **REAL}),
                    TestClient(env.app, base_url=LOCAL, headers=REAL), real(env, "did:privy:someone")):
@@ -254,7 +256,8 @@ def test_each_customer_has_their_own_book_wallet_and_switch(env: Env) -> None:
     configure(real_money_crypto_invited_dids="all")
     gate.set_checker(wallets_found)
     ann, ben = customer(env, ANN), customer(env, BEN)
-    assert ok(env.privy_client(ANN).get("/api/me"))["realMoney"] == {"allowed": True, "started": False}
+    theirs = {"allowed": True, "started": False, "cryptoStarted": False}
+    assert ok(env.privy_client(ANN).get("/api/me"))["realMoney"] == theirs
     assert ok(ann.post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]["address"] == "0x" + "02" * 20
     assert not ok(ben.get("/api/real-money"))["crypto"]["on"]
     assert ok(ben.post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]["address"] == "0x" + "03" * 20
@@ -390,6 +393,7 @@ def test_on_then_off(env: Env, owner: TestClient) -> None:
     assert not ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]["started"]
     status = ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]
     assert status["on"] and status["ready"] and status["wallet"]["address"] == ADDRESS
+    assert status["wallet"]["id"] == "wallet-1"  # the person's own sends name it
     assert status["wallet"]["matchesBooks"] is None and status["activeSwaps"] == []  # not reconciled yet
     assert status["caps"] == {"maxTradeUsd": 100, "maxTotalUsd": 500, "maxDayUsd": 1000, "maxGapPct": 1.5}
     assert [c["token"] for c in status["coins"]] == ["USDC", "WETH", "cbBTC"] and status["chainId"] == 8453
@@ -397,7 +401,8 @@ def test_on_then_off(env: Env, owner: TestClient) -> None:
     assert ok(owner.post("/api/real-money/crypto", json=ON))["crypto"]["on"]  # again: nothing new
     me = ok(owner.get("/api/me"))
     assert (me["limits"]["dailyLossLimitPct"], me["limits"]["weeklyLossLimitPct"]) == (10, 20)
-    assert me["realMoney"]["started"] and ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]["started"]
+    everywhere = {"allowed": True, "started": True, "cryptoStarted": True}
+    assert me["realMoney"] == everywhere == ok(env.privy_client(OWNER_DID).get("/api/me"))["realMoney"]
     titles = [a["title"] for a in ok(owner.get("/api/activity"))]
     assert titles.count("Turned on real money for crypto") == 1 and titles.count("Limits changed") == 1
     with env.session() as s:

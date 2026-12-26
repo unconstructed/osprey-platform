@@ -129,7 +129,13 @@ def started(session: Session, user_key: str) -> bool:
     did = user_key.partition(":")[2]
     own = "privy:" + did
     return (session.get(LiveBrokerConnection, own) is not None or session.get(RealMoneySwitch, own) is not None
-            or session.get(RealWallet, real_user_key(did)) is not None)
+            or crypto_started(session, user_key))
+
+
+def crypto_started(session: Session, user_key: str) -> bool:
+    """For /me: they have turned real money on for crypto at least once, so the app opens on that side. Someone who
+    may use crypto but only ever started stocks opens on stocks."""
+    return session.get(RealWallet, real_user_key(user_key.partition(":")[2])) is not None
 
 
 # --- config and the switch's state ---
@@ -265,7 +271,7 @@ def _wallet_json(row: RealWallet) -> dict[str, Any]:
     if row.balances is not None:
         balances = {c.coin: float(Decimal(row.balances.get(c.coin, "0")) / 10**c.decimals)
                     for c in coins.watched(row.balances)}
-    return {"address": row.address, "balances": balances,
+    return {"address": row.address, "id": row.wallet_id, "balances": balances,
             "matchesBooks": None if row.reconcile_status is None else row.reconcile_status == "ok",
             "status": row.reconcile_status,
             "diff": {coin: d.get("usd") for coin, d in (row.diff or {}).items()},

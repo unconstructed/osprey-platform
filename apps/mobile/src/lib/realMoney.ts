@@ -4,12 +4,12 @@ import type { Book } from '../api/client';
 import { formatUsd } from './format';
 
 // Real money: for stocks, the owner's Alpaca account (owner, 2026-12-16) and invited customers' own real-money Alpaca
-// accounts (owner, 2026-12-20); for crypto, the owner only (swaps on Base mainnet from the owner's own Privy wallet,
-// REAL MONEY mode). The words and checks the screens share. The server decides who may use it and where each order
+// accounts (owner, 2026-12-20); for crypto, the owner's and invited customers' own Privy wallets (swaps on Base
+// mainnet). The words and checks the screens share. The server decides who may use it and where each order
 // goes (GET /stocks/real-money, the stock account's owner, GET /real-money); the app only shows what it says. Everyone
 // else sees nothing of it. Pure, for tests.
 
-/** What the owner types to turn real money on. The server checks the same words. */
+/** What you type to turn real money on. The server checks the same words. */
 export const REAL_MONEY_CONFIRM = 'REAL MONEY';
 
 /** True for the owner's real-money stock account: the stock account, a run, a rebalance or an order on owner "real". */
@@ -139,8 +139,8 @@ export const LIVE_ACCOUNT_WORDS = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// The two sides of the app: Crypto (the owner's wallet on Base, for now) and Stocks (your own Alpaca account). The
-// paper account has both sides for everyone.
+// The two sides of the app: Crypto (your own wallet on Base) and Stocks (your own Alpaca account). The paper account
+// has both sides for everyone.
 
 export const SIDES = [
   { value: 'crypto', label: 'Crypto' },
@@ -150,10 +150,14 @@ export const SIDES = [
 /** Where the money on a side is, in the bar at the top. */
 export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your Alpaca account');
 
-/** The paper account's bar. */
-/** The book a login opens on: paper until there is a real-money account, then real money, always. */
-export const openOn = (me: Pick<Me, 'realMoney'>): Book => (!me.realMoney.started ? 'paper' : me.realMoney.allowed ? 'real' : 'own');
+/** The book a login opens on: paper until there is a real-money account, then real money, always: the Crypto side for
+ * whoever has turned crypto on, else Stocks. */
+export function openOn({ realMoney: r }: Pick<Me, 'realMoney'>): Book {
+  if (!r.started) return 'paper';
+  return r.allowed && r.cryptoStarted ? 'real' : 'own';
+}
 
+/** The paper account's bar. */
 export const PAPER_BAR = 'Paper money';
 export const paperBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'practice crypto at live prices' : 'your Alpaca paper account');
 
@@ -173,28 +177,34 @@ export type RealCrypto = NonNullable<RealCryptoStatus['crypto']>;
 export const REAL_BAR = 'Real money';
 
 export const CRYPTO_ABOUT =
-  "Swaps on Base from your own Privy wallet. Osprey never holds your money: its key can only make swaps through 0x, within its policy's limits, never a send.";
+  'Buy and sell coins from a wallet only you own. Osprey can trade for you, but it can never send your money to anyone else.';
 
-/** "ETH (held as WETH) and BTC (as cbBTC)": the coins offered, not the cash. */
+/** Who finds the price and makes the swap, and what its terms ask every app to say before a trade. */
+export const SWAP_BY = 'Powered by CoW Protocol';
+export const SWAP_TERMS = { label: 'CoW Swap terms', url: 'https://cow.fi/legal/cowswap-terms' };
+
+const COINS_NAMED = 4;
+/** The coins offered, not the cash: "BTC and ETH", or the first few and how many more. */
 export function coinsText(c: Pick<RealCrypto, 'coins'>): string {
-  const parts = c.coins.filter((x) => x.coin !== 'USDC').map((x, i) => `${x.coin} (${i === 0 ? 'held as ' : 'as '}${x.token})`);
-  return parts.length <= 1 ? (parts[0] ?? 'no coins') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  const all: string[] = c.coins.filter((x) => x.coin !== 'USDC').map((x) => x.coin);
+  if (all.length === 0) return 'no coins';
+  if (all.length === 1) return all[0];
+  if (all.length <= COINS_NAMED) return `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+  return `${all.slice(0, COINS_NAMED - 1).join(', ')} and ${all.length - COINS_NAMED + 1} more`;
 }
 
 /** The crypto switch's state, in a title and a line. */
 export function cryptoState(c: Pick<RealCrypto, 'on' | 'ready' | 'reasons' | 'dryRun'>): { title: string; detail: string; on: boolean } {
-  if (!c.ready) {
-    return { title: 'Not set up on the server', detail: c.reasons.map((r) => r.message).join(' ') || 'The server is missing its settings.', on: false };
-  }
-  if (!c.on) return { title: 'Off', detail: 'No swap is made. Your wallet and its coins stay as they are.', on: false };
-  if (c.dryRun) return { title: 'On, dry run', detail: 'Swaps are quoted only: nothing is signed or sent.', on: true };
-  return { title: 'On', detail: 'Swaps use real money from your wallet on Base.', on: true };
+  if (!c.ready) return { title: 'Not ready yet', detail: c.reasons.map((r) => r.message).join(' ') || "Osprey isn't set up for it yet.", on: false };
+  if (!c.on) return { title: 'Off', detail: 'Nothing trades. Your wallet and its coins stay as they are.', on: false };
+  if (c.dryRun) return { title: 'On, practice run', detail: 'Osprey only checks prices: nothing is bought or sold.', on: true };
+  return { title: 'On', detail: 'Trades use real money from your wallet.', on: true };
 }
 
 /** The caps, as the server set them (the app can't change them), and how much of each is used. */
 export function cryptoCapLines(c: Pick<RealCrypto, 'caps' | 'usedTotalUsd' | 'usedTodayUsd'>): { label: string; value: string; strong?: boolean }[] {
   return [
-    { label: 'Most a swap', value: capDollars(c.caps.maxTradeUsd) },
+    { label: 'Most a trade', value: capDollars(c.caps.maxTradeUsd) },
     { label: 'Put into coins', value: `${capDollars(c.usedTotalUsd)} of ${capDollars(c.caps.maxTotalUsd)}`, strong: true },
     { label: 'Traded today', value: `${capDollars(c.usedTodayUsd)} of ${capDollars(c.caps.maxDayUsd)}` },
   ];
@@ -202,21 +212,24 @@ export function cryptoCapLines(c: Pick<RealCrypto, 'caps' | 'usedTotalUsd' | 'us
 
 /** The promise every swap keeps, in one sentence. */
 export function priceGuard(c: Pick<RealCrypto, 'caps'>): string {
-  return `A swap is refused if its price is more than ${c.caps.maxGapPct}% worse than Coinbase's, or it would slip more than ${c.caps.slippagePct}%.`;
+  return `Osprey never takes a price more than ${c.caps.maxGapPct}% worse than Coinbase's, fees included.`;
 }
+
+/** What a swap costs, said before it is made. */
+export const SWAP_FEES =
+  "Fees are inside the price: the exchange's 0.02% (it also keeps up to half of any better price it finds) and Base's network fee, usually a few cents. The first trade with a coin has a one-time setup fee of a few cents too. No Osprey fee.";
 
 /** The sheet that turns crypto on. */
 export function cryptoTurnOnText(c: Pick<RealCrypto, 'caps' | 'coins'>): string {
-  return `Osprey's key is added to your wallet, so new swaps, mixes, rules and recurring buys here use real money on Base: up to ${capDollars(c.caps.maxTradeUsd)} a swap, ${capDollars(c.caps.maxTotalUsd)} in coins and ${capDollars(c.caps.maxDayUsd)} traded a day, in ${coinsText(c)}. Privy asks you to allow the key. You can lose money.`;
+  return `Osprey gets a key that can trade for you in ${coinsText(c)}: up to ${capDollars(c.caps.maxTradeUsd)} a trade, ${capDollars(c.caps.maxTotalUsd)} in coins and ${capDollars(c.caps.maxDayUsd)} traded a day. Everything it buys or sells comes back to your own wallet. It's real money, and you can lose it. Privy asks you to allow the key next.`;
 }
 
 export const CRYPTO_TURN_OFF_TEXT =
-  "Queued swaps are cancelled, and their trades catch up when you turn it back on. Swaps already sent to Base finish. Nothing is sold, and Osprey's key is removed from your wallet.";
+  "Trades still waiting are cancelled, and catch up when you turn it back on. One already on its way finishes. Nothing is sold, and Osprey's key comes off your wallet.";
 
 /** Why the switch can't be turned on yet, or null. */
 export function cryptoOnProblem(c: Pick<RealCrypto, 'ready' | 'signer'>, walletAddress: string | null): string | null {
-  if (!c.ready) return 'The server is not set up for it yet.';
-  if (!c.signer) return "The server doesn't name Osprey's key yet.";
+  if (!c.ready || !c.signer) return "Osprey isn't set up for real crypto yet.";
   if (!walletAddress) return 'Your wallet is still loading.';
   return null;
 }
@@ -226,9 +239,9 @@ export function cryptoOnProblem(c: Pick<RealCrypto, 'ready' | 'signer'>, walletA
 export function cryptoTradeProblem(o: { side: Side; usd: number | null; crypto: RealCrypto | null }): string | null {
   const c = o.crypto;
   if (!c) return 'Checking real money…';
-  if (!c.on) return 'Real money for crypto is off. Turn it on in Account.';
+  if (!c.on) return 'Crypto is off. Turn it on in Account.';
   if (o.side !== 'buy' || o.usd === null) return null;
-  if (o.usd > c.caps.maxTradeUsd + 0.005) return `Real money is capped at ${capDollars(c.caps.maxTradeUsd)} a swap.`;
+  if (o.usd > c.caps.maxTradeUsd + 0.005) return `Real money is capped at ${capDollars(c.caps.maxTradeUsd)} a trade.`;
   if (c.usedTotalUsd + o.usd > c.caps.maxTotalUsd + 0.005) {
     return `Real money is capped at ${capDollars(c.caps.maxTotalUsd)} in coins: this buy would take it to ${capDollars(c.usedTotalUsd + o.usd)}.`;
   }
@@ -238,10 +251,10 @@ export function cryptoTradeProblem(o: { side: Side; usd: number | null; crypto: 
   return null;
 }
 
-/** How a sell goes out: in swaps of at most the trade cap, one after another. */
+/** How a sell goes out: in trades of at most the trade cap, one after another. */
 export function sellLegsText(usd: number, maxTradeUsd: number): string | null {
   const legs = Math.ceil(usd / maxTradeUsd - 1e-9);
-  return legs > 1 ? `It goes out as ${legs} swaps of at most ${capDollars(maxTradeUsd)}, one after another.` : null;
+  return legs > 1 ? `It sells in ${legs} parts of at most ${capDollars(maxTradeUsd)}, one after another.` : null;
 }
 
 export const BASESCAN = 'https://basescan.org';
@@ -254,36 +267,40 @@ export function latestSwap(id: string, c: Pick<RealCrypto, 'activeSwaps' | 'rece
 }
 
 export type SwapView = { title: string; body: string; done: boolean; ok: boolean };
-/** A swap's state in plain words: Waiting, Sending, then Done or why not. "Nothing was swapped" whenever nothing was. */
-export function swapView(w: Pick<RealSwap, 'status' | 'reason' | 'fillIds'>): SwapView {
+/** A swap's state in plain words: waiting, setting up or finding a price, then Done or why not. "Nothing was swapped"
+ * whenever nothing was. */
+export function swapView(w: Pick<RealSwap, 'coin' | 'status' | 'step' | 'reason' | 'fillIds'>): SwapView {
   const nothing = w.fillIds.length === 0;
   const partly = nothing ? 'Nothing was swapped.' : `${w.fillIds.length === 1 ? 'One swap' : `${w.fillIds.length} swaps`} went through before it stopped; they're in Activity.`;
   switch (w.status) {
     case 'queued':
-      return { title: 'Waiting its turn', body: 'Swaps go out one at a time from your wallet.', done: false, ok: false };
+      return { title: 'Waiting its turn', body: 'Trades go out one at a time from your wallet.', done: false, ok: false };
     case 'working':
-      return { title: 'Sending', body: 'Getting a price, signing and waiting for Base.', done: false, ok: false };
+      return w.step === 'approve'
+        ? { title: 'Setting up', body: `A one-time step before your wallet can trade ${w.coin}. It takes about a minute.`, done: false, ok: false }
+        : { title: 'Finding the best price', body: 'This usually takes a minute or two. You can leave this screen.', done: false, ok: false };
     case 'confirmed':
-      return { title: 'Done', body: 'Recorded on Base.', done: true, ok: true };
+      return { title: 'Done', body: 'It went through.', done: true, ok: true };
     case 'expired':
       return { title: 'Not sent', body: `It waited too long, so it wasn't sent. ${partly}`, done: true, ok: false };
     case 'cancelled':
       return { title: 'Cancelled', body: `Real money was turned off before it was sent. ${partly}`, done: true, ok: false };
     case 'dry_run':
-      return { title: 'Dry run', body: 'Quoted only: nothing was signed or sent.', done: true, ok: false };
+      return { title: 'Practice run', body: 'Osprey only checked the price: nothing was bought or sold.', done: true, ok: false };
     default:
       return { title: 'Failed', body: [w.reason, partly].filter(Boolean).join(' '), done: true, ok: false };
   }
 }
 
-/** What a confirmed swap got, from its fills in Activity: the coins, the dollars, the network fee and the price paid. */
-export function swapReceipt(w: Pick<RealSwap, 'fillIds'>, entries: readonly ActivityEntry[] | undefined): { qty: number; usd: number; fee: number; price: number } | null {
+/** What a confirmed swap got, from its fills in Activity: the coins, the dollars (a buy's include the fees, a sell's are
+ * before them), the fees, and the price without them. */
+export function swapReceipt(w: Pick<RealSwap, 'side' | 'fillIds'>, entries: readonly ActivityEntry[] | undefined): { qty: number; usd: number; fee: number; price: number } | null {
   const fills = (entries ?? []).flatMap((e) => (e.fill && w.fillIds.includes(e.fill.id) ? [e.fill] : []));
   if (fills.length === 0 || fills.length < w.fillIds.length) return null;
   const qty = fills.reduce((n, f) => n + f.qty, 0);
   const usd = fills.reduce((n, f) => n + f.usd, 0);
   const fee = fills.reduce((n, f) => n + f.fee, 0);
-  return { qty, usd, fee, price: qty > 0 ? usd / qty : 0 };
+  return { qty, usd, fee, price: qty > 0 ? (w.side === 'buy' ? usd - fee : usd) / qty : 0 };
 }
 
 /** An answer that says nothing for sure (lost, or a server error): what was asked may still happen on the server, so
@@ -301,39 +318,32 @@ export function reviewKey(unclear: UnclearReview | null, next: Omit<UnclearRevie
   return same ? unclear.key : fresh();
 }
 
-/** One line of the coin's swaps on their way: "Buy $100.00 of BTC, sending". */
+/** One line of the coin's swaps on their way: "Buy $100.00 of BTC, trading now". */
 export function onTheWayText(swaps: readonly Pick<RealSwap, 'coin' | 'side' | 'usd' | 'status'>[], coin: string): string | null {
   const mine = swaps.filter((s) => s.coin === coin);
   if (mine.length === 0) return null;
-  return `On its way: ${mine.map((s) => `${s.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(s.usd)} of ${s.coin}, ${s.status === 'queued' ? 'waiting its turn' : 'sending'}`).join('; ')}.`;
+  return `On its way: ${mine.map((s) => `${s.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(s.usd)} of ${s.coin}, ${s.status === 'queued' ? 'waiting its turn' : 'trading now'}`).join('; ')}.`;
 }
 
-/** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. Real money: the
- * network fee was paid in ETH apart from the swap, so the cash moved by exactly the fill's amount. Paper: the 0.3% fee
- * is inside what was spent, or comes out of the sale. */
+/** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. The fees are inside
+ * what a buy spent, and come out of what a sell sold for: 0.3% on paper; the exchange's and the network's for real. */
 export function fillCash(f: { side: Side; usd: number; fee: number }, paper = false): { feeLabel: string; label: string; usd: number; note: string } {
   const buy = f.side === 'buy';
-  if (paper) {
-    return {
-      feeLabel: 'Fee',
-      label: buy ? 'Spent' : 'Cash received',
-      usd: buy ? f.usd : f.usd - f.fee,
-      note: `${buy ? 'The fee is included in what you spent.' : 'The fee comes out of what it sold for.'} It is 0.3%, standing in for a real swap's costs.`,
-    };
-  }
   return {
-    feeLabel: 'Network fee (paid in ETH)',
+    feeLabel: paper ? 'Fee' : 'Fees',
     label: buy ? 'Spent' : 'Cash received',
-    usd: f.usd,
-    note: 'The network fee was paid in ETH from your wallet, apart from this amount. No Osprey fee.',
+    usd: buy ? f.usd : f.usd - f.fee,
+    note: paper
+      ? `${buy ? 'The fee is included in what you spent.' : 'The fee comes out of what it sold for.'} It is 0.3%, standing in for a real swap's costs.`
+      : `The exchange's and the network's fees ${buy ? 'are included in what you spent' : 'come out of what it sold for'}. No Osprey fee.`,
   };
 }
 
-/** The auto-trading permission on real money: what it may do, in the design's words. */
+/** The auto-trading permission on real money: what it may do, in plain words. */
 export const REAL_PERMISSION_WARNING =
-  "Osprey's key can only make swaps, never send money out. If our server were broken into, swaps up to the policy's daily limits could be misdirected, so keep only what you're willing to trade in this wallet.";
+  "Osprey's key can only trade, and what it buys or sells always comes back to your own wallet. If our server were broken into, someone could still make bad trades within the daily limits, so keep only what you're willing to trade in this wallet.";
 
-/** The permission's caps on real money: the server's caps, or less if you set your own. */
+/** The permission's caps on real money: Osprey's, or less if you set your own. */
 export function realPermissionCaps(c: Pick<RealCrypto, 'caps'>): string {
-  return `At most ${capDollars(c.caps.maxTradeUsd)} a swap and ${capDollars(c.caps.maxDayUsd)} a day (the server's caps), or less if you set caps below.`;
+  return `At most ${capDollars(c.caps.maxTradeUsd)} a trade and ${capDollars(c.caps.maxDayUsd)} a day, or less if you set caps below.`;
 }

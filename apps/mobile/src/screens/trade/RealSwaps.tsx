@@ -1,20 +1,38 @@
 import type { RealSwap } from '@osprey/shared';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import * as api from '../../api/client';
 import { useApi, useRealCrypto } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { Card, Section } from '../../components/ui';
 import { formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
-import { fillCash, latestSwap, swapReceipt, swapView, txUrl } from '../../lib/realMoney';
+import { fillCash, latestSwap, SWAP_BY, SWAP_FEES, SWAP_TERMS, swapReceipt, swapView, txUrl } from '../../lib/realMoney';
 import { color, text } from '../../theme';
 import { Link } from '../account/WalletScreen';
 import { PAGE } from '../activity/paging';
 import { Readout } from './parts';
 
-// Swaps on the real book (REAL MONEY mode): one swap's state as it goes (Waiting, Sending, then Done with what it got
-// and a BaseScan link, or why not), and the swaps on their way, for Activity. The server's GET /real-money says where
-// each swap is; it is read every 4 seconds while one is on its way.
+// Swaps on the real book (REAL MONEY mode): what one costs and whose terms it is under, one swap's state as it goes
+// (waiting, setting up or finding a price, then Done with what it got and a BaseScan link, or why not), and the swaps on
+// their way, for Activity. The server's GET /real-money says where each swap is; it is read every 4 seconds while one
+// is on its way.
+
+/** What a swap costs, who makes it and its terms: CoW Protocol's own terms ask every app to say so before a trade, so
+ * this is never folded away. */
+export function SwapTerms({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={style}>
+      <Text style={text.fine}>{SWAP_FEES}</Text>
+      <Text style={[text.fine, styles.gap4]}>
+        {`${SWAP_BY}. Trades are subject to the `}
+        <Text accessibilityRole="link" onPress={() => void Linking.openURL(SWAP_TERMS.url)} style={styles.terms}>
+          {SWAP_TERMS.label}
+        </Text>
+        .
+      </Text>
+    </View>
+  );
+}
 
 /** One swap, followed until it ends. `swap`: as the trade or approve answered; the latest status replaces it. */
 export function SwapStatus({ swap }: { swap: RealSwap }) {
@@ -40,9 +58,9 @@ export function SwapStatus({ swap }: { swap: RealSwap }) {
           <Readout
             lines={[
               { label: bought ? 'You got' : 'You sold', value: `${formatQty(got.qty)} ${w.coin}` },
-              { label: 'Price paid', value: formatPrice(got.price) },
-              { label: 'Network fee (paid in ETH)', value: formatUsd(got.fee) },
-              { label: bought ? 'You paid' : 'You got', value: formatUsd(fillCash({ side: w.side, ...got }).usd), strong: true },
+              { label: 'Price', value: formatPrice(got.price) },
+              { label: 'Fees', value: formatUsd(got.fee) },
+              { label: bought ? 'You paid, fees included' : 'You got, after fees', value: formatUsd(fillCash({ side: w.side, ...got }).usd), strong: true },
             ]}
           />
         </View>
@@ -76,6 +94,7 @@ export function ActiveSwapsSection({ n }: { n: string }) {
 
 const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
+  terms: { textDecorationLine: 'underline', color: color.ink },
   gap8: { marginTop: 8 },
   grow: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 16 },

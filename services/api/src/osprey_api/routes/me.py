@@ -51,7 +51,8 @@ def me_json(db: Db, u: User) -> dict[str, Any]:
             "limits": limits_json(db, u),
             "pause": {"paused": u.paused, "reason": u.pause_reason, "since": iso(u.paused_at)},
             "devTools": get_settings().dev_tools,
-            "realMoney": {"allowed": real_gate.allowed(u.key), "started": real_gate.started(db, u.key)}}
+            "realMoney": {"allowed": real_gate.allowed(u.key), "started": real_gate.started(db, u.key),
+                          "cryptoStarted": real_gate.crypto_started(db, u.key)}}
 
 
 @router.get("/me")
