@@ -24,6 +24,7 @@ STATUS = {"EXECUTED": "filled", "PARTIAL": "partially_filled", "PARTIALLY_EXECUT
           "REJECTED": "rejected", "FAILED": "rejected", "CANCELED": "canceled", "PARTIAL_CANCELED": "canceled",
           "REPLACED": "canceled", "EXPIRED": "expired"}
 CLOCKS_APART = timedelta(minutes=1)  # the broker's clock and ours
+PRICE_MOVES = Decimal("0.05")  # how far a dollar order's worth may be from what we asked for, to still be ours
 
 
 def dec(value: Any) -> Decimal | None:
@@ -172,7 +173,7 @@ class SnapBroker:
         return self._order(order_id, row.symbol, side, row.notional, row.qty, got)
 
     def _find(self, row: SnapTradeOrder) -> dict[str, Any] | None:
-        """The order whose answer was lost, in the account's list: the same stock, side and shares, sent then and not
+        """The order whose answer was lost, in the account's list: the same stock, side and size, sent then and not
         another order of ours. None: it never got there. Two that fit: we can't tell, so it stays unknown."""
         with session_scope() as s:
             ours = set(s.scalars(select(SnapTradeOrder.brokerage_order_id).where(
@@ -182,12 +183,22 @@ class SnapBroker:
             at = _time(o.get("time_placed"))
             if (o.get("brokerage_order_id") in ours or _leg(o) != (row.symbol, row.side)
                     or (at is not None and abs(at - row.sent_at) > CLOCKS_APART)
-                    or (row.qty is not None and dec(o.get("total_quantity")) != row.qty)):
+                    or not self._same_size(row, o)):
                 continue
             fits.append(o)
         if len(fits) > 1:
             raise BrokerError(0, f"{self.name} has more than one order that could be this one.")
         return fits[0] if fits else None
+
+    def _same_size(self, row: SnapTradeOrder, o: dict[str, Any]) -> bool:
+        """The shares we asked for, or shares worth the dollars we asked for. Raises when its size can't be told."""
+        total = dec(o.get("total_quantity"))
+        if total is None:
+            raise BrokerError(0, f"{self.name} doesn't say how big an order that could be this one is.")
+        if row.notional is None:
+            return total == row.qty
+        worth = total * (dec(o.get("execution_price")) or self._price(row.symbol))
+        return abs(worth - row.notional) <= row.notional * PRICE_MOVES
 
     def _orders(self) -> list[dict[str, Any]]:
         """The account's orders of the last 30 days, whoever placed them: the last day's are live."""
@@ -215,9 +226,10 @@ class SnapBroker:
             at = _time(o.get("time_executed")) or _time(o.get("time_updated")) or _time(o.get("time_placed"))
             if filled and as_of is not None and at is not None and at > as_of:
                 out.append(Order(order_id + ":filled", leg[0], "buy", "filled", None, filled, Decimal(0), None, price))
-            if STATUS.get(str(o.get("status")), "accepted") in FINAL:
+            open_buy = self._order(order_id, leg[0], "buy", notional, qty, o)
+            if open_buy.status in FINAL:  # an executed one stays open until it says how much it filled
                 continue
             if notional is None and qty is None:
                 raise BrokerError(0, "One of your open orders can't be read right now. Try again in a minute.")
-            out.append(self._order(order_id, leg[0], "buy", notional, qty, o))
+            out.append(open_buy)
         return out

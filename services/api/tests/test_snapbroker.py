@@ -185,7 +185,8 @@ def test_a_lost_answer_is_found_again_and_never_sent_twice(env: Env, owner: Test
     follow(env)
     assert latest(env).status == "unknown"
 
-    snap.orders = snap.orders[:1]  # it never got there
+    snap.orders = snap.orders[:1]  # it never got there, and a far bigger one placed at Coinbase then isn't ours
+    snap.add("big", "BUY", Decimal(10), "EXECUTED", latest(env).at)
     follow(env)
     assert latest(env).status == "failed" and len(snap.sent) == 2
 
@@ -198,7 +199,7 @@ def test_an_order_waits_and_a_refusal_says_why(env: Env, owner: TestClient, snap
     assert latest(env).status == "accepted"
     snap.orders[0] |= {"status": "EXECUTED"}  # how much and at what price come a moment later
     follow(env)
-    assert latest(env).status == "accepted"
+    assert latest(env).status == "accepted" and status(owner)["usedUsd"] >= 60
     snap.orders[0] |= {"filled_quantity": "0.1", "execution_price": "600"}
     follow(env)
     assert latest(env).status == "filled"
