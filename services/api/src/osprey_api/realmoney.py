@@ -2,7 +2,8 @@
 rule. Customers will need to trade real money soon anyway."). docs/stocks-plan.md decisions 15 (cleared by the lawyer),
 24 and 25; CLAUDE.md, rule 3.
 
-Each trades real money only in their own live Alpaca account, stocks only, with hard caps. Everything else stays test
+Each trades real money only in their own account, live at Alpaca or at a broker they connected through SnapTrade and
+picked for stocks (brokerlinks.py; owner, 2026-12-26), stocks only, with hard caps. Everything else stays test
 money. Nobody has it unless the server's git-ignored .env says so; keys and tokens are never logged or returned.
 
 - Who (`allowed`): the owner, the Privy user "privy:" + REAL_MONEY_PRIVY_DID, in the account of the owner's live key
@@ -51,7 +52,7 @@ CONFIRM = "REAL MONEY"  # what the user types to turn it on
 DID_PREFIX = "did:privy:"
 NOT_SET_UP = "Real money isn't set up on this server right now."
 OFF = "Real money for stocks is off."
-NO_ACCOUNT = "Connect your real-money Alpaca account in Account first."
+NO_ACCOUNT = "Connect your real-money stock account in Account first."
 
 _live: Broker | None = None
 
@@ -128,14 +129,24 @@ def allowed_by_connection(user_key: str) -> bool:
 def allowed(user_key: str) -> bool:
     """Who may use real money for stocks: the owner with the owner's set up, or an invited customer with customers'
     set up. A customer still needs a live account connected to turn it on or trade (_account)."""
-    return (is_owner(user_key) and configured()) or allowed_by_connection(user_key)
+    return (is_owner(user_key) and configured()) or allowed_by_connection(user_key) or may_link(user_key)
+
+
+def may_link(user_key: str) -> bool:
+    """Who may use real money for stocks at a broker they connect through SnapTrade: with its keys and both caps set."""
+    from .brokerlinks import allowed as may_connect
+
+    return may_connect(user_key) and _caps_and_stocks()
 
 
 def _account(session: Session, user_key: str) -> Broker | None:
     """The user's real-money account: the owner's live key, or an invited customer's own live connection; None when
     not allowed or not connected."""
+    from .brokerlinks import stock_broker, stock_home
     from .connections import live_broker
 
+    if stock_home(session, user_key):  # they picked a connected broker: never another account in its place
+        return stock_broker(session, user_key)
     if is_owner(user_key):
         return _live if configured() else None
     return live_broker(session, user_key) if allowed_by_connection(user_key) else None
@@ -382,7 +393,7 @@ def switch(session: Session, user: User, on: bool, confirm: str | None, now: dat
             ledger.add_entry(session, user_key=user.key, kind="real_money", now=now,
                              title="Turned on real money for stocks",
                              detail=f"New stock orders, mixes, rules and recurring buys use your real-money account at "
-                                    f"Alpaca, capped at {_dollars(most)} a trade and {_dollars(total)} in stocks.")
+                                    f"{live.name}, capped at {_dollars(most)} a trade and {_dollars(total)} in stocks.")
         else:
             if row is None or not row.is_on:
                 return
@@ -444,7 +455,7 @@ def _stop(session: Session, user_key: str, now: datetime, by_you: bool, why: str
              else "Real money isn't set up on the server any more, so it was turned off. ")
     ledger.add_entry(session, user_key=user_key, kind="real_money", now=now, title="Turned off real money for stocks",
                      detail=f"{first}Your real-money stock mixes, rules and recurring buys stopped, and what waited "
-                            "for your OK was skipped. Nothing was sold; orders already sent to Alpaca still go "
+                            "for your OK was skipped. Nothing was sold; orders already sent to your broker still go "
                             "through.")
 
 

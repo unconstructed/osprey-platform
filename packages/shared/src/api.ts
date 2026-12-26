@@ -392,11 +392,23 @@ export type BrokerLink = {
   connectedAt: Iso;
   working: boolean;
   canTrade: boolean;
+  /** Osprey can send stock orders there: the broker was tried, and the server allows it for you. */
+  canTradeStocks: boolean;
   accounts: LinkedAccount[];
 };
 /** `loaded` false: its money isn't in yet (cash and total are 0). USDC counts as cash (dollars only).
  * `total` null: some of it has no price in dollars. */
-export type LinkedAccount = { id: string; name: string; number: string | null; loaded: boolean; cash: Usd; total: Usd | null; holdings: LinkedHolding[] };
+export type LinkedAccount = {
+  id: string;
+  name: string;
+  number: string | null;
+  loaded: boolean;
+  cash: Usd;
+  total: Usd | null;
+  holdings: LinkedHolding[];
+  /** Your real-money stock orders go here (instead of Alpaca). */
+  tradesStocks: boolean;
+};
 export type LinkedHolding = { symbol: string; name: string; units: number; value: Usd | null };
 /** GET /stocks/real-money for anyone who can't use real money, or while the server isn't set up for it. */
 export type RealMoneyUnavailable = { available: false };

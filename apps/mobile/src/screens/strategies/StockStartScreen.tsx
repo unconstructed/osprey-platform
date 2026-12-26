@@ -105,7 +105,7 @@ export function StockStartForm({ slug, name, title, budget, does, amount: typed 
 
   return (
     <ScreenFrame title={title} pinned={<Button label={`Start ${name}`} variant="primary" onPress={() => setSheet(true)} loading={busy} disabledReason={problem} />}>
-      {real ? <RealMoneyNote body="Real money is on: this mix will run with real dollars in your Alpaca account for its whole life." style={styles.top16} /> : null}
+      {real ? <RealMoneyNote body="Real money is on: this mix will run with real dollars in your stock account for its whole life." style={styles.top16} /> : null}
       {does}
       <StockMoney n="01" value={amount} onChange={setAmount} note={words.money} />
 

@@ -123,7 +123,7 @@ class StockOrder(Base):
     id: Mapped[str] = mapped_column(Id, primary_key=True, default=new_id)
     user_key: Mapped[str] = mapped_column(String(200))
     owner: Mapped[str] = mapped_column(String(10))  # osprey | own | real
-    broker: Mapped[str] = mapped_column(String(20))  # alpaca
+    broker: Mapped[str] = mapped_column(String(20))  # alpaca, or a connected broker's name (Coinbase)
     at: Mapped[datetime] = mapped_column(UtcDateTime)
     symbol: Mapped[str] = mapped_column(String(12))
     side: Mapped[str] = mapped_column(String(4))
@@ -195,6 +195,30 @@ class LinkedBroker(Base):
     broker: Mapped[str] = mapped_column(String(80))
     connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
     removed: Mapped[bool] = mapped_column(default=False)
+
+
+class StockHome(Base):
+    """The connected broker account a person's real-money stock orders go to (brokerlinks.py). Without a row: Alpaca."""
+
+    __tablename__ = "stock_homes"
+    user_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    link_id: Mapped[str] = mapped_column(String(64))
+    account_id: Mapped[str] = mapped_column(String(64))  # SnapTrade's
+    chosen_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class SnapTradeOrder(Base):
+    """A stock order sent through SnapTrade: the broker's id for ours (snapbroker.py), empty until it is known."""
+
+    __tablename__ = "snaptrade_orders"
+    order_id: Mapped[str] = mapped_column(Id, primary_key=True)  # stock_orders.id
+    account_id: Mapped[str] = mapped_column(String(64), index=True)
+    brokerage_order_id: Mapped[str | None] = mapped_column(String(100))
+    symbol: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(4))
+    notional: Mapped[Decimal | None] = mapped_column(DecimalStr)
+    qty: Mapped[Decimal | None] = mapped_column(DecimalStr)
+    sent_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class TradeIntentRecord(Base):

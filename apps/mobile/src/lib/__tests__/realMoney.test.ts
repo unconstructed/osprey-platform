@@ -165,7 +165,7 @@ describe('the two sides', () => {
   it('say where the money is', () => {
     expect(SIDES.map((o) => o.label)).toEqual(['Crypto', 'Stocks']);
     expect(realBarDetail('crypto')).toBe('Your wallet on Base');
-    expect(realBarDetail('stocks')).toBe('Your Alpaca account');
+    expect(realBarDetail('stocks')).toBe('Your stock account');
   });
 });
 

@@ -10,7 +10,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -35,12 +35,25 @@ def signature(consumer_key: str, path: str, query: str, body: Any) -> str:
     return base64.b64encode(hmac.new(consumer_key.encode(), signed.encode(), hashlib.sha256).digest()).decode()
 
 
+def _reason(r: httpx.Response, user: SnapUser | None) -> str:
+    try:
+        got = r.json()
+    except ValueError:
+        got = None
+    said = str(got.get("detail") or got.get("message") or "") if isinstance(got, dict) else ""
+    if not said or (user is not None and (user.secret in said or user.user_id in said)):
+        return "It gave no reason."
+    return f"It said: {said[:200].rstrip('.')}."
+
+
 class SnapTrade:
     def __init__(self, client_id: str, consumer_key: str, client: httpx.Client | None = None) -> None:
         self._id, self._key = client_id, consumer_key
         self._http = client or httpx.Client(timeout=TIMEOUT)
 
-    def _call(self, method: str, path: str, user: SnapUser | None = None, body: Any = None, **query: str) -> Any:
+    def _call(self, method: str, path: str, user: SnapUser | None = None, body: Any = None, *,
+              say: bool = False, **query: str) -> Any:
+        """`say`: a refusal's message is SnapTrade's own reason, for the customer (a stock order)."""
         who = {"userId": user.user_id, "userSecret": user.secret} if user else {}
         q = urlencode({"clientId": self._id, "timestamp": int(time.time()), **who, **query})
         headers = {"Signature": signature(self._key, path, q, body), "Content-Type": "application/json"}
@@ -53,6 +66,8 @@ class SnapTrade:
             raise BrokerError(0, "Your broker can't be reached right now. Try again in a minute.") from None
         if r.is_error:
             log.warning("snaptrade %s %s: %s", method, what, r.status_code)
+            if say and r.status_code < 500:
+                raise BrokerError(r.status_code, _reason(r, user))
             raise BrokerError(r.status_code, "Your broker's connection didn't answer as expected. Try again in a "
                                              "minute.")
         try:
@@ -93,6 +108,28 @@ class SnapTrade:
         return out
 
     def positions(self, user: SnapUser, account_id: str) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/positions/all",
-                                               user)["results"]
+        out: list[dict[str, Any]] = self.positions_page(user, account_id)["results"]
+        return out
+
+    def positions_page(self, user: SnapUser, account_id: str) -> dict[str, Any]:
+        """`results`, and `data_freshness.as_of`: when SnapTrade read them at the broker."""
+        out: dict[str, Any] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/positions/all", user)
+        return out
+
+    def place(self, user: SnapUser, order: dict[str, Any]) -> dict[str, Any]:
+        """Sends a stock order to the broker. Real money."""
+        out: dict[str, Any] = self._call("POST", "/trade/place", user, order, say=True)
+        return out
+
+    def order(self, user: SnapUser, account_id: str, brokerage_order_id: str) -> dict[str, Any]:
+        out: dict[str, Any] = self._call(
+            "GET", f"/accounts/{quote(account_id, safe='')}/orders/{quote(brokerage_order_id, safe='')}", user)
+        return out
+
+    def orders(self, user: SnapUser, account_id: str, which: Literal["recent", "all"]) -> list[dict[str, Any]]:
+        """Orders of any status, whoever placed them: `recent` the last 24 hours, read live; `all` the last 30 days,
+        perhaps a little old."""
+        only = {"only_executed": "false"} if which == "recent" else {}
+        out: list[dict[str, Any]] = self._call("GET", f"/accounts/{quote(account_id, safe='')}/orders/{which}", user,
+                                               say=False, **only)["results"]
         return out

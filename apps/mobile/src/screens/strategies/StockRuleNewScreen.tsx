@@ -213,7 +213,7 @@ function Builder({ templates }: { templates: RuleTemplate[] }) {
   return (
     <ScreenFrame title="New stock rule" pinned={pinned}>
       <TapToEdit>
-        {real ? <RealMoneyNote body="Real money is on: this rule will trade with real dollars in your Alpaca account." style={styles.top16} /> : null}
+        {real ? <RealMoneyNote body="Real money is on: this rule will trade with real dollars in your stock account." style={styles.top16} /> : null}
         <WhatItDoes
           summary={canSay(template, settings.params) ? stockRuleSummary(template.template, settings.symbols, settings.params, tappable) : template.summary}
           picture={picture ? <RulePicture picture={picture} /> : undefined}

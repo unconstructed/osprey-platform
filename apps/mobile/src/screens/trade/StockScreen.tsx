@@ -90,7 +90,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
       </Section>
 
       <Section n="03" title="Buy or sell" meta={real ? <RealMoneyBadge /> : undefined}>
-        {real ? <RealMoneyNote body={`This uses real dollars in your Alpaca account. ${realMoney ? capsText(realMoney) : ''}`.trim()} style={styles.gapBelow} /> : null}
+        {real ? <RealMoneyNote body={`This uses real dollars in your stock account. ${realMoney ? capsText(realMoney) : ''}`.trim()} style={styles.gapBelow} /> : null}
         {account.error && !account.data ? (
           <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} />
         ) : (

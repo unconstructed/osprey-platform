@@ -70,7 +70,7 @@ LAYERS = [
 OUTSIDE = ('5', 'OUTSIDE SERVICES', "other companies' services we call", [
     ('Privy', "login and wallets (web); Osprey's signer and policy for the owner's crypto", PARTLY, 'box'),
     ('Coinbase (public data)', 'free live prices, the coin list and candles', BUILT, 'box'),
-    ('Alpaca and SnapTrade', "your own stocks account; free prices. Other brokers: read only, owner first",
+    ('Alpaca and SnapTrade', "your own stocks account; free prices. Other brokers: stocks, owner first",
      BUILT, 'box'),
     ('RPC provider', "a free-tier Base mainnet provider, for the owner's crypto", BUILT,
      'box'),
@@ -370,8 +370,8 @@ GROUPS = [
           I('db_stock_rebalances', 'stock_rebalances', "a run's trades; they expire", BUILT, store=True),
           I('db_stock_tests', 'stock_tests', 'Test it first results', BUILT, store=True),
           I('db_stock_recurring', 'stock_recurring_buys', 'buys at the open', BUILT, store=True),
-          I('db_real_money', 'real_money_switches', 'switch, caps, recurring; '
-            'live_broker_connections, snaptrade_users (encrypted)', BUILT, store=True),
+          I('db_real_money', 'real_money_switches', 'switch, caps; '
+            'live_broker_connections, snaptrade_users, stock_homes', BUILT, store=True),
       ]),
     G('redis', None, 'REDIS', 'Valkey 8 on the dev box; unused', (16.5, 22.0, 5.0, 6.6), 2, [
         I('rd_prices', 'Live prices', "for rules and risk checks; today they are in the API's memory", PLANNED,
@@ -406,7 +406,7 @@ GROUPS = [
             'list', BUILT),
           I('alp_live', 'Live trading', "the owner's account (live key), or an invited customer's own (Alpaca "
             'sign-in); with the switch on, capped', BUILT),
-          I('snaptrade', 'SnapTrade', "a customer's other broker: cash and holdings, no orders yet (owner first)", BUILT),
+          I('snaptrade', 'SnapTrade', "a customer's other broker: holdings and stock orders (owner first)", BUILT),
       ]),
     G('cash_partners', 'cash', 'Cash partners', 'they run the ID checks', (36.75, 25.2, 10.0, 1.7), 2, [
         I('ext_onramp', 'Coinbase Onramp and Offramp', 'cash in and out with Apple Pay, card or bank', PLANNED),

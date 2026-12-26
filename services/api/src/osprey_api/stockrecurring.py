@@ -381,7 +381,7 @@ def _run_one(session: Session, rb: StockRecurringBuy, now: datetime) -> None:
         session.rollback()
         if e.code in stocks.MAYBE_SENT_CODES:  # it may be at Alpaca: never "not made"; the order sync says how it ended
             kind, title, body = "stock_order", f"Recurring buy sent, answer lost: {_m(rb.usd_cents)} of {rb.symbol}", (
-                "We couldn't tell if Alpaca got this order. Osprey checks it with Alpaca and writes what happened in "
+                "We couldn't tell if your broker got this order. Osprey checks it and writes what happened in "
                 "Activity. Look at your orders before buying by hand.")
         else:
             kind, title, body = "blocked", f"Recurring buy not made: {_m(rb.usd_cents)} of {rb.symbol}", e.message

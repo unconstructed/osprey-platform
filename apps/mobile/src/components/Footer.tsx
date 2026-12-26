@@ -22,7 +22,7 @@ export const FOOTER_NOTE: Record<Side | 'paper', string> = {
   crypto:
     "Real money: your own wallet on Base. Osprey's key makes swaps within your caps; your coins stay in your wallet. Prices can fall as well as rise. Not FDIC insured.",
   paper: 'Paper money: practice trades at live prices. Nothing here is real money, and it never touches your real accounts.',
-  stocks: 'Real money: your own Alpaca account, where your cash and shares stay. Osprey trades it only while real money for stocks is on, within your caps. Prices can fall as well as rise.',
+  stocks: 'Real money: your own stock account, where your cash and shares stay. Osprey trades it only while real money for stocks is on, within your caps. Prices can fall as well as rise.',
 };
 
 export function Footer({ screen }: { screen: string }) {
