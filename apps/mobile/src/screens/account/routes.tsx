@@ -6,7 +6,7 @@ import { LinkedBrokersScreen } from './LinkedBrokersScreen';
 import { LimitsScreen } from './LimitsScreen';
 import { LossLimitsScreen } from './LossLimitsScreen';
 import { PermissionScreen } from './PermissionScreen';
-import { RealWalletScreen } from './RealWalletScreen';
+import { CryptoScreen } from './RealWalletScreen';
 import { StockLevelScreen } from './StockLevelScreen';
 import { TaxExportScreen } from './TaxExportScreen';
 import { WalletScreen } from './WalletScreen';
@@ -46,7 +46,7 @@ export function renderAccountRoute(route: AccountRoute): ReactNode {
     case 'wallet':
       return <WalletScreen />;
     case 'realWallet':
-      return <RealWalletScreen />;
+      return <CryptoScreen />;
     case 'limits':
       return <LimitsScreen />;
     case 'lossLimits':

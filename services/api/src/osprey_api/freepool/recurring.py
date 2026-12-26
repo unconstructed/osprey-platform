@@ -17,12 +17,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, prices, scheduler
+from .. import accounts, ledger, prices, scheduler, venue
 from ..errors import bad_request, not_found
 from ..models import Account, CatchUp, RecurringBuy, User, iso
 from ..money import MAX_AMOUNT_CENTS, MIN_ORDER_CENTS, usd
 from ..realcrypto import book as real_book
-from ..realcrypto import coins as real_coins
 from ..trading.catchup import PASSING, RETRIED
 from ..trading.intent import SubmitResult, TradeIntent
 from ..trading.router import submit
@@ -84,8 +83,8 @@ def _validate(user: User, coin: str, cents: int, every: str, weekday: int | None
     lists, or real money no longer trades, can still be paused (and deleted)."""
     if new_coin and not prices.tradable(coin):
         raise bad_request("unknown_coin", "That coin can't be bought here.")
-    if new_coin and accounts.is_real(user.key) and not real_coins.is_tradable(coin):
-        raise bad_request("coin_not_real", f"Real money trades only {', '.join(real_coins.tradable())} for now.")
+    if new_coin and accounts.is_real(user.key) and coin not in venue.tradable(user.key):
+        raise bad_request("coin_not_real", venue.only_these(user.key))
     if cents < MIN_ORDER_CENTS:
         raise bad_request("too_small", "The smallest recurring buy is $1.")
     if cents > MAX_AMOUNT_CENTS:

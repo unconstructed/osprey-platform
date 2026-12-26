@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useApi, useRealCrypto, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
+import { useApi, useCryptoAt, useRealCrypto, useRun, type ApiKey, type ApiQuery } from '../../api/hooks';
 import { SidePicker } from '../../components/AppBar';
 import { Hint } from '../../components/Hint';
 import { MoneyBadge } from '../../components/Money';
@@ -12,10 +12,10 @@ import { Button, Card, ConfirmSheet, Led, Loaded, Meta, OptionalAmountField, Row
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { formatUsd } from '../../lib/format';
 import { useRealTradeCoins } from '../../state/coins';
-import { REAL_PERMISSION_WARNING, realPermissionCaps, type RealCrypto } from '../../lib/realMoney';
+import { COINBASE_PERMISSION_WARNING, REAL_PERMISSION_WARNING, realPermissionCaps, type RealCrypto } from '../../lib/realMoney';
 import { useSession } from '../../state/session';
 import { FormSkeleton } from '../strategies/skeletons';
-import { SwapTerms } from '../trade/RealSwaps';
+import { TradeTerms } from '../trade/RealSwaps';
 import { color, text } from '../../theme';
 import {
   capsText,
@@ -99,6 +99,8 @@ function Body({
 }) {
   const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'grant' | 'revoke' | null>(null);
+  const at = useCryptoAt();
+  const warning = at.coinbase ? COINBASE_PERMISSION_WARNING : REAL_PERMISSION_WARNING;
   const coins = useRealTradeCoins(onCrypto);
   const status = permissionStatus(p);
   const reminder = reminderText(p);
@@ -196,7 +198,7 @@ function Body({
             </>
           ) : onCrypto ? (
             <>
-              <Bullet>{`Trades only, in ${listCoins(coins)}. What it buys or sells always comes back to your own wallet.`}</Bullet>
+              <Bullet>{`Trades only, in ${listCoins(coins)}. What it buys or sells ${at.coinbase ? 'stays in' : 'always comes back to'} ${at.from}.`}</Bullet>
               <Bullet>{crypto ? realPermissionCaps(crypto) : 'Within Osprey’s caps, or less if you set caps below.'}</Bullet>
             </>
           ) : (
@@ -210,8 +212,8 @@ function Body({
           <Bullet>Revoke it any time here. Pause everything turns it off too.</Bullet>
           {onCrypto ? (
             <>
-              <Text style={[text.body, styles.gap8]}>{REAL_PERMISSION_WARNING}</Text>
-              <SwapTerms style={styles.gap8} />
+              <Text style={[text.body, styles.gap8]}>{warning}</Text>
+              <TradeTerms style={styles.gap8} />
             </>
           ) : null}
           {onCrypto && active && coins.some((c) => !p.allowedCoins.includes(c)) ? (
@@ -264,7 +266,7 @@ function Body({
           paper
             ? `Paper money: Osprey may trade for you in your paper account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))}, for 90 days.`
             : onCrypto
-            ? `Real money: Osprey may trade ${listCoins(coins)} for you from your own wallet, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within Osprey's caps, for 90 days. ${REAL_PERMISSION_WARNING}`
+            ? `Real money: Osprey may trade ${listCoins(coins)} for you from ${at.from}, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within Osprey's caps, for 90 days. ${warning}`
             : `Real money: Osprey may send stock orders for you in your stock account, ${capsText(smallerCap(trade ?? null, tradeLimit), smallerCap(day ?? null, dayLimit))} and within your real-money caps, for 90 days. ${STOCKS_PERMISSION}`
         }
         confirmLabel={active ? 'Grant again' : 'Allow auto-trading'}

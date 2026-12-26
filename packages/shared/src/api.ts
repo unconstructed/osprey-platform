@@ -16,7 +16,7 @@ export type ApiError = { error: { code: string; message: string } };
 export type Me = {
   userKey: string;
   /** 'real': this person's real book for crypto (the X-Osprey-Book: real header). */
-  kind: 'privy' | 'device' | 'real';
+  kind: 'privy' | 'device' | 'real' | 'coinbase';
   email: string | null;
   accountId: string;
   limits: Limits;
@@ -24,8 +24,9 @@ export type Me = {
   devTools: boolean;
   /** allowed: this person may use real money for crypto (the owner, and invited customers). started: they have connected a real-money
    * account or turned real money on, so the app opens on real money; until then it opens on their paper account.
-   * cryptoStarted: they have turned crypto on at least once, so it opens on that side. */
-  realMoney: { allowed: boolean; started: boolean; cryptoStarted: boolean };
+   * cryptoStarted: they have turned crypto on at least once, so it opens on that side. coinbase: they may trade crypto in
+   * their own connected Coinbase, a book of its own (X-Osprey-Book: coinbase). */
+  realMoney: { allowed: boolean; started: boolean; cryptoStarted: boolean; coinbase?: boolean };
 };
 /** null is no limit: the default (owner decision, 2026-11-30). The customer may set either or both, and remove them. */
 export type Limits = {
@@ -38,7 +39,8 @@ export type Limits = {
 };
 export type PauseState = {
   paused: boolean;
-  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null;
+  /** wallet_short: the wallet or Coinbase holds less than the books. order_lost: an order at Coinbase that can't be found. */
+  reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | 'wallet_short' | 'order_lost' | null;
   since: Iso | null;
 };
 
@@ -483,6 +485,9 @@ export type RealWallet = {
 export type RealCryptoStatus = {
   allowed: boolean;
   crypto: {
+    /** Set on the book of their own Coinbase: no wallet, no signer, and matchesBooks says whether it agrees. */
+    venue?: 'coinbase';
+    matchesBooks?: boolean | null;
     on: boolean;
     ready: boolean;
     reasons: RealCryptoReason[];

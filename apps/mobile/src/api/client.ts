@@ -141,8 +141,11 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
 // behind the X-Osprey-Book: real header. The header goes only to the routes the server allows on it
 // (main.REAL_ROUTES). Stocks never get it. Anything else is refused here, before it is sent. 'paper' is the person's
 // paper account (pretend.py), a separate account on the server for crypto and stocks alike: every request carries it.
+// 'coinbase' is crypto in their own connected Coinbase, one more book like 'real' (coinbase/gate.py).
 
-export type Book = 'own' | 'real' | 'paper';
+export type Book = 'own' | 'real' | 'coinbase' | 'paper';
+/** The two books with real crypto. */
+export type CryptoBook = 'real' | 'coinbase';
 export const BOOK_HEADER = 'X-Osprey-Book';
 /** The first path segment of every route the real book may use (services/api main.REAL_ROUTES). */
 export const REAL_PATHS: ReadonlySet<string> = new Set([
@@ -158,7 +161,7 @@ export function bookHeaders(book: Book, path: string): Record<string, string> {
   if (book === 'own') return {};
   if (book === 'paper') return { [BOOK_HEADER]: 'paper' };
   const first = path.replace(/^\/+/, '').split(/[/?]/, 1)[0];
-  if (REAL_PATHS.has(first)) return { [BOOK_HEADER]: 'real' };
+  if (REAL_PATHS.has(first)) return { [BOOK_HEADER]: book };
   if (OWN_ACCOUNT_PATHS.has(first)) return {};
   throw new ApiError(403, 'not_on_real_money', NOT_ON_REAL_MONEY);
 }

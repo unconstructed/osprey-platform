@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import accounts, ledger, scheduler
+from .. import accounts, ledger, scheduler, venue
 from ..errors import bad_request, not_found
 from ..models import Approval, Rule, RuleLot, SignalReceived
 from ..money import MIN_ORDER_CENTS, value_cents_of
@@ -25,7 +25,7 @@ NO_CASH = ("There's no cash in the strategy's pot for this buy now (a sale it co
            "was traded.")
 DONE = {"approved": "You already approved this trade.", "skipped": "This trade was skipped.",
         "expired": EXPIRED, "failed": "This trade couldn't be made.",
-        "sending": "You already approved this trade. It's being swapped on Base."}  # the real book (realcrypto/)
+        "sending": "You already approved this trade. It's being made now."}  # the real book (realcrypto/)
 
 
 def _close_inbox(session: Session, a: Approval) -> None:
@@ -159,7 +159,7 @@ def approve(session: Session, user_key: str, approval_id: str, now: datetime) ->
             ledger.add_entry(session, user_key=user_key, account_id=a.account_id, kind="approval_approved",
                              now=now, title=f"You approved: {router.label(intent, lower=True)}", why=intent.why,
                              ref_id=a.id, amount_cents=intent.usd_cents,
-                             detail=f"From {a.source_name or a.source}. Being swapped on Base.")
+                             detail=f"From {a.source_name or a.source}. Being traded {venue.where(user_key)}.")
         elif res.status == "filled" and res.fill is not None:
             a.status, a.fill_id = "approved", res.fill.id
             was = "" if intent.usd_cents == a.usd_cents else f" You were asked about {router.money(a.usd_cents)}."

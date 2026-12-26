@@ -4,7 +4,7 @@ import { Animated, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, usePendingApprovals, useRealCrypto } from '../../api/hooks';
+import { useAccount, useApi, useCryptoAt, usePendingApprovals, useRealCrypto } from '../../api/hooks';
 import { AppBar, MoneyBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
@@ -70,6 +70,7 @@ function CryptoHome() {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const { me, refreshMe, paper } = useSession();
+  const at = useCryptoAt();
   const { push } = useNav();
   const [scrollY] = useState(() => new Animated.Value(0));
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -162,7 +163,7 @@ function CryptoHome() {
     ? { start: 2, approvals: 3, holdings: 4, guardrails: 5 }
     : { approvals: 2, strategies: 3, own: 4, holdings: 5, guardrails: 6 };
 
-  const steps = startSteps(total, me.limits, paper, realCrypto.data?.crypto?.on);
+  const steps = startSteps(total, me.limits, paper, realCrypto.data?.crypto?.on, at.coinbase);
   const getStarted = (
     <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(steps)}</Meta>}>
       <GetStartedCard steps={steps} />
@@ -281,7 +282,7 @@ function CryptoHome() {
             <MoneyBar />
             <PillRoom gap={40} />
             <BalanceDisplay
-              label={paper ? 'Paper account' : 'Your wallet'}
+              label={paper ? 'Paper account' : at.coinbase ? 'Your Coinbase' : 'Your wallet'}
               paper={paper}
               balanceUsd={total}
               period={history.period}

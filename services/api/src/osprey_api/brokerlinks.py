@@ -228,12 +228,15 @@ def _record(session: Session, user_key: str, names: dict[str, str], now: datetim
                                  title=f"Connected your {name} account",
                                  detail="Osprey can see its cash and holdings. It trades there only "
                                         "if you say so.")
-        for i in rows.keys() - names.keys():
+        gone = rows.keys() - names.keys()
+        for i in gone:
             session.delete(rows[i])
         session.commit()
         home = session.get(StockHome, user_key)
         lost = home is not None and home.link_id not in {i for i in names if not rows[i].removed}
         since = {i: rows[i].connected_at for i in names if not rows[i].removed}
+    if gone:
+        _crypto_off(session, user_key, set(gone), now)
     if lost:  # disconnected at the broker or at SnapTrade
         _leave(session, user_key, now, "Your broker account is no longer connected")
     return since
@@ -277,6 +280,7 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
     home = session.get(StockHome, user_key)
     if home is not None and home.link_id == link_id:
         _leave(session, user_key, now, f"You disconnected your {row.broker} account")
+    _crypto_off(session, user_key, {link_id}, now)
     try:
         snap.disconnect(user, link_id)
     except BrokerError as e:
@@ -289,6 +293,25 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
                          detail="Osprey no longer has access to it. Nothing was sold.")
         session.commit()
     _seen.pop(user_key, None)
+
+
+def reach(session: Session, user_key: str) -> tuple[SnapTrade, SnapUser] | None:
+    """SnapTrade and the person's user there, or None when they may not use it or never connected a broker."""
+    user = _user(session, user_key) if allowed(user_key) else None
+    return (_snap, user) if _snap is not None and user is not None else None
+
+
+def links_at(session: Session, user_key: str, broker: str) -> set[str]:
+    """The ids of the person's connections to one broker (by its name in NAMES), as last seen."""
+    return set(session.scalars(select(LinkedBroker.id).where(
+        LinkedBroker.user_key == user_key, LinkedBroker.broker == broker, LinkedBroker.removed.is_(False))))
+
+
+def _crypto_off(session: Session, user_key: str, link_ids: set[str], now: datetime) -> None:
+    """Crypto traded at these connections turns off: they are gone."""
+    from .coinbase import gate  # (gate imports this module)
+
+    gate.link_gone(session, user_key, link_ids, now)
 
 
 # --- the account stock orders go to ---

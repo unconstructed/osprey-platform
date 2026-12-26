@@ -2,7 +2,8 @@
 device:<uuid>; else 401. With X-Osprey-Book: real, a verified Privy token of someone who may use real money for crypto
 (the owner, or an invited customer), as their real book real:<did> (realcrypto/gate.py); anyone else 403. With
 X-Osprey-Book: paper, any verified Privy token, as that person's paper account paper:<did> (pretend.py). Plus token
-checks for internal (engine), admin and dev routes.
+checks for internal (engine), admin and dev routes. X-Osprey-Book: coinbase is the same for crypto in their own
+Coinbase, as coinbase:<did> (coinbase/gate.py).
 
 Invited customers' real money works from the public address. The owner's own is only for the box's port forward
 (http://localhost:8000; infra/PROD.md): a request that came through Cloudflare (its cf-* or cdn-loop headers) or for any
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session
 from . import pretend, realmoney
 from .accounts import get_or_create_user
 from .clock import get_clock
+from .coinbase import gate as coinbase_gate
 from .config import get_settings
 from .db import get_db
 from .errors import ApiError
@@ -86,6 +88,7 @@ class PrivyVerifier:
 
 
 _verifier: PrivyVerifier | None = None
+REAL_BOOKS = (real_gate.REAL_BOOK, coinbase_gate.BOOK)
 
 
 def set_verifier(v: PrivyVerifier) -> None:
@@ -104,7 +107,7 @@ def _verified_sub(header: str) -> str:
 
 
 def book_of(request: Request) -> str:
-    """The book a request asks for: "" (the person's own), "real" or "paper" (current_user refuses anything else)."""
+    """The book a request asks for: "" (the person's own), "real", "coinbase" or "paper" (else current_user refuses)."""
     return request.headers.get(real_gate.BOOK_HEADER, "").strip()
 
 
@@ -117,15 +120,18 @@ def current_user(request: Request, session: Annotated[Session, Depends(get_db)])
             raise SIGNED_OUT
         return pretend.paper_user(session, _verified_sub(header), now)
     if book:
-        if book != real_gate.REAL_BOOK:
+        if book not in REAL_BOOKS:
             raise ApiError(400, "bad_book", "That book isn't known. Please reload the app.")
         if not header.lower().startswith("bearer "):  # a device never reaches real money
             raise NOT_REAL
         sub = _verified_sub(header)
-        if not real_gate.may_use(sub):
+        coinbase = book == coinbase_gate.BOOK
+        if not (coinbase_gate if coinbase else real_gate).may_use(sub):
             raise NOT_REAL
         if from_outside(request) and not real_gate.invited(sub):  # the tunnel, or another host: customers only
             raise LOCAL_ONLY
+        if coinbase:
+            return get_or_create_user(session, coinbase_gate.key_of(sub), coinbase_gate.BOOK, now)
         return get_or_create_user(session, real_gate.real_user_key(sub), "real", now)
     if header.lower().startswith("bearer "):
         return get_or_create_user(session, f"privy:{_verified_sub(header)}", "privy", now)
@@ -178,7 +184,7 @@ def real_stocks_local_only(request: Request, session: Annotated[Session, Depends
 
 def not_on_real_book(request: Request) -> None:
     """Every route but main.REAL_ROUTES: the real book's header is refused (bank, dev, stocks, ...)."""
-    if book_of(request) == real_gate.REAL_BOOK:
+    if book_of(request) in REAL_BOOKS:
         raise ApiError(403, "not_on_real_money", "This isn't available with real money.")
 
 

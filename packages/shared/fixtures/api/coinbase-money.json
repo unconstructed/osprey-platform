@@ -1,0 +1,92 @@
+{
+  "allowed": true,
+  "crypto": {
+    "venue": "coinbase",
+    "on": true,
+    "ready": true,
+    "reasons": [],
+    "caps": {
+      "maxTradeUsd": 100.0,
+      "maxTotalUsd": 500.0,
+      "maxDayUsd": 1000.0,
+      "maxGapPct": 1.5
+    },
+    "coins": [
+      {
+        "coin": "USDC",
+        "token": "USDC",
+        "address": ""
+      },
+      {
+        "coin": "BTC",
+        "token": "BTC",
+        "address": ""
+      },
+      {
+        "coin": "ETH",
+        "token": "ETH",
+        "address": ""
+      },
+      {
+        "coin": "SOL",
+        "token": "SOL",
+        "address": ""
+      },
+      {
+        "coin": "XRP",
+        "token": "XRP",
+        "address": ""
+      },
+      {
+        "coin": "DOGE",
+        "token": "DOGE",
+        "address": ""
+      },
+      {
+        "coin": "ADA",
+        "token": "ADA",
+        "address": ""
+      },
+      {
+        "coin": "LINK",
+        "token": "LINK",
+        "address": ""
+      },
+      {
+        "coin": "AVAX",
+        "token": "AVAX",
+        "address": ""
+      },
+      {
+        "coin": "LTC",
+        "token": "LTC",
+        "address": ""
+      },
+      {
+        "coin": "AAVE",
+        "token": "AAVE",
+        "address": ""
+      },
+      {
+        "coin": "UNI",
+        "token": "UNI",
+        "address": ""
+      },
+      {
+        "coin": "AERO",
+        "token": "AERO",
+        "address": ""
+      }
+    ],
+    "chainId": 0,
+    "dryRun": false,
+    "wallet": null,
+    "signer": null,
+    "matchesBooks": true,
+    "changedAt": "2026-11-30T12:00:00Z",
+    "usedTotalUsd": 0.0,
+    "usedTodayUsd": 0.0,
+    "activeSwaps": [],
+    "recentSwaps": []
+  }
+}

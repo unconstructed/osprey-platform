@@ -118,6 +118,7 @@ describe('the book header', () => {
     expect(BOOK_HEADER).toBe('X-Osprey-Book');
     for (const path of ['/account', '/trades', '/real-money', '/real-money/crypto', '/activity?limit=20', '/tax-export.csv', '/me']) {
       expect(bookHeaders('real', path)).toEqual({ 'X-Osprey-Book': 'real' });
+      expect(bookHeaders('coinbase', path)).toEqual({ 'X-Osprey-Book': 'coinbase' });
       expect(bookHeaders('own', path)).toEqual({});
     }
   });

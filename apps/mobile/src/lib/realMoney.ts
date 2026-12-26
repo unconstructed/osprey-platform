@@ -1,6 +1,6 @@
 import type { ActivityEntry, Me, RealCryptoStatus, RealMoney, RealMoneyStatus, RealSwap, Side, StockOwner } from '@osprey/shared';
 
-import type { Book } from '../api/client';
+import type { Book, CryptoBook } from '../api/client';
 import { formatUsd } from './format';
 
 // Real money: for stocks, the owner's Alpaca account (owner, 2026-12-16) and invited customers' own real-money Alpaca
@@ -148,12 +148,57 @@ export const SIDES = [
 ] as const;
 
 /** Where the money on a side is, in the bar at the top. */
-export const realBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'Your wallet on Base' : 'Your stock account');
+export const realBarDetail = (side: 'crypto' | 'stocks', at: CryptoBook = 'real') => (side === 'stocks' ? 'Your stock account' : at === 'coinbase' ? 'Your Coinbase' : 'Your wallet on Base');
+
+/** What Coinbase takes from a trade at its first level; the server measures each trade's (coinbase/worker.py FEE). */
+const COINBASE_FEE = 0.009;
+export const coinbaseFee = (usd: number) => usd * COINBASE_FEE;
+/** What a trade in your own Coinbase costs, said before it is made. CoW's words (SWAP_FEES) are for its own swaps only. */
+export const COINBASE_FEES = "Coinbase charges its own fee, about 0.9% of the trade (less if you trade a lot there). It's taken from what you spend or get. No Osprey fee.";
+
+/** The words that depend on where crypto trades: the wallet on Base, or their own Coinbase. */
+export const CRYPTO_AT = {
+  real: {
+    coinbase: false,
+    money: 'Your money on Base',
+    from: 'your own wallet',
+    cash: 'USDC, in your wallet on Base',
+    strategyMoney: 'Real money, in your wallet on Base.',
+    rule: 'Real money, swapped on Base.',
+    did: 'Swapped on Base',
+    record: 'Recorded on Base.',
+    trades: 'Swaps on Base, each recorded there.',
+    hand: 'A swap on Base from your own wallet',
+    prices: 'Trades come from your own wallet, with fees inside the price. No Osprey fee.',
+    entry: 'A swap on Base from your own wallet, at the price it got. Its BaseScan link is in the entry above.',
+    export: 'Your swaps on Base',
+    listed: ' on Base',
+    safe: 'Money can never leave your wallet.',
+  },
+  coinbase: {
+    coinbase: true,
+    money: 'Your money in Coinbase',
+    from: 'your own Coinbase',
+    cash: 'Dollars and USDC, in your Coinbase',
+    strategyMoney: 'Real money, in your Coinbase.',
+    rule: 'Real money, traded in your Coinbase.',
+    did: 'Traded in your Coinbase',
+    record: 'In your Coinbase.',
+    trades: 'Trades in your Coinbase, each listed there too.',
+    hand: 'A trade in your own Coinbase',
+    prices: `Trades happen in your own Coinbase. ${COINBASE_FEES}`,
+    entry: 'A trade in your own Coinbase, at the price it got. The fee is what Coinbase said it would be; Coinbase lists the exact one.',
+    export: 'Your trades in Coinbase',
+    listed: ' in your Coinbase',
+    safe: 'Osprey can’t send money out of your Coinbase.',
+  },
+} as const;
 
 /** The book a login opens on: paper until there is a real-money account, then real money, always: the Crypto side for
- * whoever has turned crypto on, else Stocks. */
-export function openOn({ realMoney: r }: Pick<Me, 'realMoney'>): Book {
+ * whoever has turned crypto on, else Stocks. `last`: where they traded crypto last on this device. */
+export function openOn({ realMoney: r }: Pick<Me, 'realMoney'>, last: CryptoBook = 'real'): Book {
   if (!r.started) return 'paper';
+  if (r.coinbase && last === 'coinbase') return 'coinbase';
   return r.allowed && r.cryptoStarted ? 'real' : 'own';
 }
 
@@ -194,11 +239,11 @@ export function coinsText(c: Pick<RealCrypto, 'coins'>): string {
 }
 
 /** The crypto switch's state, in a title and a line. */
-export function cryptoState(c: Pick<RealCrypto, 'on' | 'ready' | 'reasons' | 'dryRun'>): { title: string; detail: string; on: boolean } {
+export function cryptoState(c: Pick<RealCrypto, 'on' | 'ready' | 'reasons' | 'dryRun' | 'venue'>): { title: string; detail: string; on: boolean } {
   if (!c.ready) return { title: 'Not ready yet', detail: c.reasons.map((r) => r.message).join(' ') || "Osprey isn't set up for it yet.", on: false };
-  if (!c.on) return { title: 'Off', detail: 'Nothing trades. Your wallet and its coins stay as they are.', on: false };
+  if (!c.on) return { title: 'Off', detail: `Nothing trades. Your ${c.venue ? 'Coinbase' : 'wallet'} and its coins stay as they are.`, on: false };
   if (c.dryRun) return { title: 'On, practice run', detail: 'Osprey only checks prices: nothing is bought or sold.', on: true };
-  return { title: 'On', detail: 'Trades use real money from your wallet.', on: true };
+  return { title: 'On', detail: `Trades use real money ${c.venue ? 'in your Coinbase' : 'from your wallet'}.`, on: true };
 }
 
 /** The caps, as the server set them (the app can't change them), and how much of each is used. */
@@ -211,7 +256,8 @@ export function cryptoCapLines(c: Pick<RealCrypto, 'caps' | 'usedTotalUsd' | 'us
 }
 
 /** The promise every swap keeps, in one sentence. */
-export function priceGuard(c: Pick<RealCrypto, 'caps'>): string {
+export function priceGuard(c: Pick<RealCrypto, 'caps' | 'venue'>): string {
+  if (c.venue) return `Osprey sends nothing while Coinbase's quote is more than ${c.caps.maxGapPct}% worse than its last price. It's a market order, so the price you get can differ a little from the quote.`;
   return `Osprey never takes a price more than ${c.caps.maxGapPct}% worse than Coinbase's, fees included.`;
 }
 
@@ -226,6 +272,13 @@ export function cryptoTurnOnText(c: Pick<RealCrypto, 'caps' | 'coins'>): string 
 
 export const CRYPTO_TURN_OFF_TEXT =
   "Trades still waiting are cancelled, and catch up when you turn it back on. One already on its way finishes. Nothing is sold, and Osprey's key comes off your wallet.";
+
+/** The sheets that turn crypto in your own Coinbase on and off. */
+export function coinbaseTurnOnText(c: Pick<RealCrypto, 'caps'>): string {
+  return `Osprey can then trade coins in your own Coinbase: up to ${capDollars(c.caps.maxTradeUsd)} a trade, ${capDollars(c.caps.maxTotalUsd)} in coins and ${capDollars(c.caps.maxDayUsd)} traded a day. Coins you already hold there count too. It's real money, and you can lose it.`;
+}
+export const COINBASE_TURN_OFF_TEXT =
+  'Trades still waiting are cancelled, and catch up when you turn it back on. One already sent finishes. Nothing is sold: everything stays in your Coinbase.';
 
 /** Why the switch can't be turned on yet, or null. */
 export function cryptoOnProblem(c: Pick<RealCrypto, 'ready' | 'signer'>, walletAddress: string | null): string | null {
@@ -269,7 +322,8 @@ export function latestSwap(id: string, c: Pick<RealCrypto, 'activeSwaps' | 'rece
 export type SwapView = { title: string; body: string; done: boolean; ok: boolean };
 /** A swap's state in plain words: waiting, setting up or finding a price, then Done or why not. "Nothing was swapped"
  * whenever nothing was. */
-export function swapView(w: Pick<RealSwap, 'coin' | 'status' | 'step' | 'reason' | 'fillIds'>): SwapView {
+export function swapView(w: Pick<RealSwap, 'coin' | 'status' | 'step' | 'reason' | 'fillIds'>, at: CryptoBook = 'real'): SwapView {
+  if (at === 'coinbase') return coinbaseView(w);
   const nothing = w.fillIds.length === 0;
   const partly = nothing ? 'Nothing was swapped.' : `${w.fillIds.length === 1 ? 'One swap' : `${w.fillIds.length} swaps`} went through before it stopped; they're in Activity.`;
   switch (w.status) {
@@ -289,6 +343,28 @@ export function swapView(w: Pick<RealSwap, 'coin' | 'status' | 'step' | 'reason'
       return { title: 'Practice run', body: 'Osprey only checked the price: nothing was bought or sold.', done: true, ok: false };
     default:
       return { title: 'Failed', body: [w.reason, partly].filter(Boolean).join(' '), done: true, ok: false };
+  }
+}
+
+/** The same for an order in your own Coinbase. The server's reason says what happened, and that nothing was traded. */
+function coinbaseView(w: Pick<RealSwap, 'status' | 'reason' | 'fillIds'>): SwapView {
+  const partly = w.fillIds.length ? 'Part of it went through before it stopped; it’s in Activity.' : null;
+  const why = [w.reason, partly].filter(Boolean).join(' ') || 'Nothing was traded.';
+  switch (w.status) {
+    case 'queued':
+      return { title: 'Waiting its turn', body: 'Trades go out one at a time to your Coinbase.', done: false, ok: false };
+    case 'working':
+      return { title: 'Sent to Coinbase', body: w.reason ?? 'This usually takes a few seconds. You can leave this screen.', done: false, ok: false };
+    case 'confirmed':
+      return { title: 'Done', body: 'It went through.', done: true, ok: true };
+    case 'expired':
+      return { title: 'Not sent', body: why, done: true, ok: false };
+    case 'cancelled':
+      return { title: 'Cancelled', body: why, done: true, ok: false };
+    case 'dry_run':
+      return { title: 'Practice run', body: 'Osprey only checked the price: nothing was bought or sold.', done: true, ok: false };
+    default:
+      return { title: 'Failed', body: why, done: true, ok: false };
   }
 }
 
@@ -327,7 +403,7 @@ export function onTheWayText(swaps: readonly Pick<RealSwap, 'coin' | 'side' | 'u
 
 /** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. The fees are inside
  * what a buy spent, and come out of what a sell sold for: 0.3% on paper; the exchange's and the network's for real. */
-export function fillCash(f: { side: Side; usd: number; fee: number }, paper = false): { feeLabel: string; label: string; usd: number; note: string } {
+export function fillCash(f: { side: Side; usd: number; fee: number }, paper = false, at: CryptoBook = 'real'): { feeLabel: string; label: string; usd: number; note: string } {
   const buy = f.side === 'buy';
   return {
     feeLabel: paper ? 'Fee' : 'Fees',
@@ -335,6 +411,8 @@ export function fillCash(f: { side: Side; usd: number; fee: number }, paper = fa
     usd: buy ? f.usd : f.usd - f.fee,
     note: paper
       ? `${buy ? 'The fee is included in what you spent.' : 'The fee comes out of what it sold for.'} It is 0.3%, standing in for a real swap's costs.`
+      : at === 'coinbase'
+        ? `Coinbase's fee ${buy ? 'is included in what you spent' : 'comes out of what it sold for'}. No Osprey fee.`
       : `The exchange's and the network's fees ${buy ? 'are included in what you spent' : 'come out of what it sold for'}. No Osprey fee.`,
   };
 }
@@ -342,6 +420,9 @@ export function fillCash(f: { side: Side; usd: number; fee: number }, paper = fa
 /** The auto-trading permission on real money: what it may do, in plain words. */
 export const REAL_PERMISSION_WARNING =
   "Osprey's key can only trade, and what it buys or sells always comes back to your own wallet. If our server were broken into, someone could still make bad trades within the daily limits, so keep only what you're willing to trade in this wallet.";
+
+export const COINBASE_PERMISSION_WARNING =
+  "Osprey can only trade in your Coinbase; it can't send money out. If our server were broken into, someone could still make bad trades within the daily limits, so keep only what you're willing to trade there.";
 
 /** The permission's caps on real money: Osprey's, or less if you set your own. */
 export function realPermissionCaps(c: Pick<RealCrypto, 'caps'>): string {

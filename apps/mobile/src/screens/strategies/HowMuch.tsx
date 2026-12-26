@@ -1,6 +1,6 @@
 import { Text } from 'react-native';
 
-import { useAccount, useStockAccount } from '../../api/hooks';
+import { useAccount, useCryptoAt, useStockAccount } from '../../api/hooks';
 import { AddPaperCash } from '../../components/AddPaperCash';
 import { Hint } from '../../components/Hint';
 import { AmountField, Card, Section } from '../../components/ui';
@@ -20,6 +20,7 @@ export const MIN_STRATEGY_USD = 10;
 /** The money for a new crypto strategy: the first thing under "What it does", wherever you open or set one up. */
 export function CryptoMoney({ n, value, onChange }: Props) {
   const { paper } = useSession();
+  const at = useCryptoAt();
   const free = useAccount().data?.free.cash;
   const least = `At least ${formatUsd(MIN_STRATEGY_USD, 0)}.`;
   const field = (
@@ -37,7 +38,7 @@ export function CryptoMoney({ n, value, onChange }: Props) {
       <Card padded>
         {field}
         <AddPaperCash style={shared.gap8} />
-        <Text style={[text.fine, shared.gap8]}>{`The most this strategy can use.${paper ? '' : ' Real money, in your wallet on Base.'}`}</Text>
+        <Text style={[text.fine, shared.gap8]}>{`The most this strategy can use.${paper ? '' : ` ${at.strategyMoney}`}`}</Text>
       </Card>
       <SettingSheet id={MONEY} title="How much">
         {field}

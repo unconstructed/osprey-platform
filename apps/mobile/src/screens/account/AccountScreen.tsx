@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
+import type { Book, CryptoBook } from '../../api/client';
 import { invalidateAll, POLL, useApi, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile, useWaitingRebalances } from '../../api/hooks';
 import { useOpenOnSide } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -11,12 +12,12 @@ import { formatUsd } from '../../lib/format';
 import { isReal, realMoneyFor, realWaitingText } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { setHintsOn, useHintsOn } from '../../state/hints';
-import { bookOf, useSession, type Side } from '../../state/session';
+import { useSession, type Side } from '../../state/session';
 import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
 import { needsPaperAccount, needsRealMoney, stocksAreOff, stocksBlocked } from '../trade/stocks';
 import { accountDetail, brokersToAdd, moneyText } from './linkedBrokers';
-import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText } from './logic';
+import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText, type SidePause } from './logic';
 
 // The Account tab: one page for crypto and stocks together, the same whichever side the app shows (owner, 2026-12-26:
 // "we should have one unified accounts page"). Your login, your accounts (stocks, crypto, your own brokers; each opens
@@ -26,16 +27,31 @@ import { bySide, limitsSummary, lossLimitsSummary, permissionStatus, tradingText
 
 const NO_ANSWER = 'Can’t be reached now';
 const limitsLine = (m: Me) => limitsSummary(m.limits);
+const lossLine = (m: Me) => lossLimitsSummary(m.limits);
 const permissionLine = (p: Permission) => permissionStatus(p).detail;
 
+/** The book of crypto in their own Coinbase, by name, whichever side shows. `on`: they have it. */
+function useCoinbaseBook(on: boolean) {
+  const book = 'coinbase' as const;
+  return {
+    on,
+    me: useApi(on ? 'me' : null, api.getMe, { pollMs: POLL.me, book }),
+    permission: useApi(on ? 'permission' : null, api.getPermission, { book }),
+    inbox: useApi(on ? 'inbox' : null, () => api.getInbox(), { pollMs: POLL.inbox, book }),
+    approvals: useApi(on ? 'approvals:pending' : null, () => api.getApprovals('pending'), { pollMs: POLL.approvals, book }),
+    account: useApi(on ? 'account' : null, api.getAccount, { pollMs: POLL.account, book }),
+    money: useApi(on ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book }),
+  };
+}
+
 export function AccountScreen() {
-  const { me, side, realCrypto, paper, setPaper } = useSession();
+  const { me, side, realCrypto, coinbase, cryptoBook: shownCrypto, paper, setPaper } = useSession();
   const nav = useNav();
   const open = useOpenOnSide();
   const hasCrypto = realCrypto || paper;
   const twoBooks = realCrypto && !paper;
-  const cryptoBook = paper ? 'paper' : bookOf('crypto');
-  const stocksBook = paper ? 'paper' : bookOf('stocks');
+  const cryptoBook = paper ? 'paper' : 'real';
+  const stocksBook = paper ? 'paper' : 'own';
 
   const cryptoMe = useApi(twoBooks ? 'me' : null, api.getMe, { pollMs: POLL.me, book: cryptoBook });
   const stocksMe = useApi(twoBooks ? 'me' : null, api.getMe, { pollMs: POLL.me, book: stocksBook });
@@ -47,6 +63,7 @@ export function AccountScreen() {
   const stockApprovals = useWaitingRebalances();
   const wallet = useApi(hasCrypto ? 'account' : null, api.getAccount, { pollMs: POLL.account, book: cryptoBook });
   const crypto = useApi(twoBooks ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book: cryptoBook }).data?.crypto;
+  const cb = useCoinbaseBook(coinbase && !paper);
   const stockAccount = useStockAccount();
   // No account to trade in (any more): the last answer is of the one before.
   const stocks = { error: stockAccount.error, data: stocksBlocked(stockAccount.error) ? undefined : stockAccount.data };
@@ -63,15 +80,16 @@ export function AccountScreen() {
 
   // Each side with a book of its own, its pause unknown until it answers (the side shown always has). One book: the
   // person's own (stocks), or the paper account's.
-  const sides = twoBooks
+  const sides: (SidePause & { book: Book })[] = twoBooks
     ? [
-        { name: 'Crypto' as const, book: cryptoBook, pause: (cryptoMe.data ?? (side === 'crypto' ? me : undefined))?.pause },
+        { name: 'Crypto' as const, book: cryptoBook, pause: (cryptoMe.data ?? (side === 'crypto' && shownCrypto === 'real' ? me : undefined))?.pause },
+        ...(cb.on ? [{ name: 'Coinbase' as const, book: 'coinbase' as const, pause: cb.me.data?.pause }] : []),
         { name: 'Stocks' as const, book: stocksBook, pause: (stocksMe.data ?? (side === 'stocks' ? me : undefined))?.pause },
       ]
     : [{ name: 'Stocks' as const, book: stocksBook, pause: me.pause }];
   const trading = tradingText(sides);
   const unknown = sides.find((s) => !s.pause)?.name;
-  const missing = unknown ? (unknown === 'Crypto' ? cryptoMe : stocksMe).error : undefined;
+  const missing = unknown ? (unknown === 'Crypto' ? cryptoMe : unknown === 'Coinbase' ? cb.me : stocksMe).error : undefined;
   const checking = unknown !== undefined && !missing;
 
   // A setting's line from its answer; a side that can't be reached says why once, on its own row above.
@@ -83,10 +101,14 @@ export function AccountScreen() {
   const news = twoBooks
     ? { crypto: waiting(cryptoInbox, cryptoNews), stocks: waiting(stocksInbox, stocksNews) }
     : { crypto: null, stocks: waiting(stocksInbox, cryptoNews + stocksNews) };
-  const both = (t: { crypto: string; stocks: string }) => (twoBooks ? bySide([{ name: 'Crypto', text: t.crypto }, { name: 'Stocks', text: t.stocks }]) : t.stocks);
+  const both = (t: { crypto: string; coinbase: string; stocks: string }) =>
+    twoBooks ? bySide([{ name: 'Crypto', text: t.crypto }, ...(cb.on ? [{ name: 'Coinbase', text: t.coinbase }] : []), { name: 'Stocks', text: t.stocks }]) : t.stocks;
+  const cbNews = waiting(cb.inbox, cb.approvals.data?.length ?? 0);
 
   // The inbox opens where something waits; else on the side shown.
-  const inboxSide: Side = !twoBooks || news[side] ? side : news.crypto ? 'crypto' : news.stocks ? 'stocks' : side;
+  const shownNews = side === 'crypto' && shownCrypto === 'coinbase' ? cbNews : news[side];
+  const inboxSide: Side = !twoBooks || shownNews ? side : news.crypto || cbNews ? 'crypto' : news.stocks ? 'stocks' : side;
+  const inboxBook: CryptoBook | undefined = shownNews ? undefined : news.crypto ? 'real' : cbNews ? 'coinbase' : undefined;
 
   const stocksDetail = stocks.data
     ? isReal(stocks.data.owner)
@@ -155,7 +177,15 @@ export function AccountScreen() {
               label="Crypto"
               detail={cryptoDetail}
               value={cryptoTotal === null ? undefined : formatUsd(cryptoTotal)}
-              onPress={paper ? undefined : () => void open({ name: 'realWallet' }, 'crypto')}
+              onPress={paper ? undefined : () => void open({ name: 'realWallet' }, 'crypto', 'real')}
+            />
+          ) : null}
+          {cb.on ? (
+            <Row
+              label="Crypto in Coinbase"
+              detail={cb.money.data?.crypto ? `Real money is ${cb.money.data.crypto.on ? 'on' : 'off'}` : (cb.money.error?.message ?? 'Loading')}
+              value={cb.account.data?.totalValueUsd != null && cb.money.data?.crypto?.changedAt ? formatUsd(cb.account.data.totalValueUsd) : undefined}
+              onPress={() => void open({ name: 'realWallet' }, 'crypto', 'coinbase')}
             />
           ) : null}
           {links?.available
@@ -193,14 +223,18 @@ export function AccountScreen() {
 
       <Section n="04" title="Your settings">
         <Card>
-          <Row first label="Limits" detail={both({ crypto: line(cryptoMe, limitsLine), stocks: twoBooks ? line(stocksMe, limitsLine) : limitsSummary(me.limits) })} onPress={() => nav.push({ name: 'limits' })} />
+          <Row first label="Limits" detail={both({ crypto: line(cryptoMe, limitsLine), coinbase: line(cb.me, limitsLine), stocks: twoBooks ? line(stocksMe, limitsLine) : limitsSummary(me.limits) })} onPress={() => nav.push({ name: 'limits' })} />
           {hasCrypto ? (
-            <Row label="Crypto loss limits" detail={twoBooks ? line(cryptoMe, (m) => lossLimitsSummary(m.limits)) : lossLimitsSummary(me.limits)} onPress={() => void open({ name: 'lossLimits' }, 'crypto')} />
+            <Row label="Crypto loss limits" detail={
+                twoBooks
+                  ? bySide([{ name: 'Base', text: line(cryptoMe, lossLine) }, ...(cb.on ? [{ name: 'Coinbase', text: line(cb.me, lossLine) }] : [])])
+                  : lossLimitsSummary(me.limits)
+              } onPress={() => void open({ name: 'lossLimits' }, 'crypto')} />
           ) : null}
           <Row label="Stock risk level" detail={stockLevelDetail} onPress={() => void open({ name: 'stockLevel' }, 'stocks')} />
           <Row
             label="Auto-trading permission"
-            detail={both({ crypto: line(cryptoPermission, permissionLine), stocks: line(stocksPermission, permissionLine) })}
+            detail={both({ crypto: line(cryptoPermission, permissionLine), coinbase: line(cb.permission, permissionLine), stocks: line(stocksPermission, permissionLine) })}
             onPress={() => nav.push({ name: 'permission' })}
           />
           <View style={styles.toggle}>
@@ -211,7 +245,7 @@ export function AccountScreen() {
 
       <Section n="05" title={hasCrypto ? 'Messages and tax' : 'Messages'}>
         <Card>
-          <Row first label="Inbox" detail={both({ crypto: newsText(cryptoInbox, news.crypto), stocks: newsText(stocksInbox, news.stocks) })} onPress={() => void open({ name: 'inbox' }, inboxSide)} />
+          <Row first label="Inbox" detail={both({ crypto: newsText(cryptoInbox, news.crypto), coinbase: newsText(cb.inbox, cbNews), stocks: newsText(stocksInbox, news.stocks) })} onPress={() => void open({ name: 'inbox' }, inboxSide, inboxBook)} />
           {hasCrypto ? <Row label="Crypto tax export" detail={`Every ${paper ? 'paper crypto' : 'crypto'} trade, as a CSV file`} onPress={() => void open({ name: 'taxExport' }, 'crypto')} /> : null}
         </Card>
       </Section>

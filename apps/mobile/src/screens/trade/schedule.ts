@@ -1,3 +1,4 @@
+import { COINBASE_FEES } from '../../lib/realMoney';
 import { MAX_AMOUNT_USD, type RecurringBuy, type TradeCoin } from '@osprey/shared';
 
 import type { RecurringRequest } from '../../api/client';
@@ -21,7 +22,7 @@ const WHEN_ASKED =
   'Auto-trade needs the auto-trading permission in Account; Approve each trade waits 30 minutes for your OK on Home.';
 
 /** The recurring-buy screens' words: the paper account's, or real money's (swaps on Base). */
-export const recurringCopy = (paper: boolean) => (paper ? PAPER_COPY : REAL_COPY);
+export const recurringCopy = (paper: boolean, coinbase = false) => (paper ? PAPER_COPY : coinbase ? COINBASE_COPY : REAL_COPY);
 const PAPER_COPY = {
   empty: 'Buy a coin with paper money every hour, day, week or month, on its own or after your OK each time.',
   note: `Paper money. Each run is a buy at the live price with a 0.3% fee. ${WHEN_ASKED}`,
@@ -33,6 +34,12 @@ const REAL_COPY = {
   note: `Each run buys from your own wallet, within your limits. Fees are inside the price; no Osprey fee. ${WHEN_ASKED}`,
   amountHint: 'From your free cash (USDC), fees included.',
   footer: 'Real money from your wallet. You can pause or delete it any time.',
+};
+const COINBASE_COPY = {
+  empty: 'Buy a coin with your cash in Coinbase every hour, day, week or month, on its own or after your OK each time.',
+  note: `Each run buys in your own Coinbase, within your limits. ${COINBASE_FEES} ${WHEN_ASKED}`,
+  amountHint: 'From your free cash in Coinbase, fees included.',
+  footer: 'Real money in your Coinbase. You can pause or delete it any time.',
 };
 
 /** "09:00". */

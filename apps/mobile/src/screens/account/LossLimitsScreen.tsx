@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as api from '../../api/client';
 import { invalidateAll, useApi, useRun } from '../../api/hooks';
 import { Hint } from '../../components/Hint';
+import { SidePicker } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Details, Led, Meta, Section } from '../../components/ui';
 import { useSession } from '../../state/session';
@@ -18,6 +19,11 @@ import { ACCOUNT_LOSS_RANGE, lossLimitPicks, lossLimitsPatch, lossLimitsProblem,
 // page; the rest folds away (owner, 2026-12-24: "still too wordy").
 
 export function LossLimitsScreen() {
+  // Each crypto book has its own: the other's start the form again.
+  return <LossLimitsForm key={useSession().cryptoBook} />;
+}
+
+function LossLimitsForm() {
   const { me } = useSession();
   const { run, busy } = useRun();
   const limits = me.limits;
@@ -37,7 +43,7 @@ export function LossLimitsScreen() {
   const suggested = SUGGESTED_LOSS_LIMITS[level];
   const why = subs.data?.length ? `the riskiest level you run (${LEVEL_NAMES[level]})` : `the ${LEVEL_NAMES[level]} level`;
   const problem = lossLimitsProblem(form) ?? (patch ? null : 'Nothing changed yet.');
-  const byLossLimit = me.pause.paused && me.pause.reason !== 'user';
+  const byLossLimit = me.pause.paused && !!me.pause.reason?.endsWith('_loss_limit');
   const [saved, flash] = useSavedFlash();
 
   async function save() {
@@ -67,6 +73,7 @@ export function LossLimitsScreen() {
         )
       }
     >
+      <SidePicker cryptoOnly />
       <Section n="01" title="Loss limits" hint={<Hint id="lossLimits" />} meta={<Meta>{lossLimitsSummary(limits)}</Meta>}>
         <Card padded>
           <Text style={text.body}>Pause automatic trading if your account falls this much.</Text>

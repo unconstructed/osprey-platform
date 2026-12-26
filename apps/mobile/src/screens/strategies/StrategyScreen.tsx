@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, useRun, type ApiKey } from '../../api/hooks';
+import { useAccount, useApi, useCryptoAt, useRun, type ApiKey } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
 import { Hint } from '../../components/Hint';
 import { ScreenFrame } from '../../components/ScreenFrame';
@@ -54,6 +54,7 @@ type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
 function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me, paper } = useSession();
+  const at = useCryptoAt();
   const nav = useNav();
   const account = useAccount();
   const permission = useApi('permission', api.getPermission);
@@ -276,7 +277,7 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
             <View>
               <Text style={text.label}>Auto-trading permission</Text>
               <Text style={[text.body, shared.gap4]}>
-                {`Lets Osprey swap coins for you, only between the coins we trade, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. Money can never leave your wallet. Ends in 90 days; turn it off any time in Account.`}
+                {`Lets Osprey swap coins for you, only between the coins we trade, ${capsText(permission.data.maxPerTradeUsd, permission.data.maxPerDayUsd)}. ${at.safe} Ends in 90 days; turn it off any time in Account.`}
               </Text>
             </View>
           ) : null}
@@ -300,6 +301,7 @@ function StrategyPage({ strategy: s, onDone, stale }: { strategy: Strategy; onDo
 function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strategy }) {
   const nav = useNav();
   const { me, paper } = useSession();
+  const at = useCryptoAt();
   const paused = me.pause.paused;
   // On your own settings the strategy engine decides the starting position within a minute: watch for it.
   const awaited = sub.customSettings && !paused;
@@ -375,7 +377,7 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
 
       <Section n="02" title="Its money now">
         <PoolRows pool={sleeve} />
-        <Text style={[text.fine, shared.gap8]}>{paper ? 'Paper trades at live prices.' : 'Swaps on Base, each recorded there.'}</Text>
+        <Text style={[text.fine, shared.gap8]}>{paper ? 'Paper trades at live prices.' : at.trades}</Text>
       </Section>
 
       <View style={[shared.stack, shared.gap24]}>

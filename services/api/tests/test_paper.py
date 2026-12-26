@@ -45,7 +45,8 @@ def connect_paper(env: Env, c: TestClient, code: str = "ann-paper") -> httpx.Res
 def test_it_opens_with_its_own_paper_cash_and_trades_apart_from_the_live_side(env: Env) -> None:
     live, p = env.privy_client(ANN), paper(env)
     me = ok(p.get("/api/me"))
-    assert (me["kind"], me["realMoney"]) == ("paper", {"allowed": False, "started": False, "cryptoStarted": False})
+    assert (me["kind"], me["realMoney"]) == (
+        "paper", {"allowed": False, "started": False, "cryptoStarted": False, "coinbase": False})
     assert ok(p.get("/api/account"))["free"]["cash"] == 10_000
     before = ok(live.get("/api/account"))
     ok(p.post("/api/trades", json={"coin": "BTC", "side": "buy", "usd": 1000}))

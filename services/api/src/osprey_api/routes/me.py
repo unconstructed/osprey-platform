@@ -6,9 +6,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .. import ledger
-from ..accounts import current_account
+from ..accounts import current_account, is_coinbase
 from ..auth import CurrentUser, Db
 from ..clock import get_clock
+from ..coinbase import gate as coinbase_gate
 from ..config import get_settings
 from ..errors import bad_request
 from ..models import User, iso
@@ -47,12 +48,16 @@ def limits_text(lim: dict[str, Any], keys: list[str]) -> str:
 
 def me_json(db: Db, u: User) -> dict[str, Any]:
     acc = current_account(db, u.key, get_clock().now())
+    did = u.key.partition(":")[2]
+    own = "privy:" + did if is_coinbase(u.key) else u.key  # who may use what is asked of the person
     return {"userKey": u.key, "kind": u.kind, "email": u.email, "accountId": acc.id,
             "limits": limits_json(db, u),
             "pause": {"paused": u.paused, "reason": u.pause_reason, "since": iso(u.paused_at)},
             "devTools": get_settings().dev_tools,
-            "realMoney": {"allowed": real_gate.allowed(u.key), "started": real_gate.started(db, u.key),
-                          "cryptoStarted": real_gate.crypto_started(db, u.key)}}
+            "realMoney": {"allowed": real_gate.allowed(own),
+                          "started": real_gate.started(db, u.key) or coinbase_gate.started(db, did),
+                          "cryptoStarted": real_gate.crypto_started(db, u.key),
+                          "coinbase": coinbase_gate.offered(db, did)}}
 
 
 @router.get("/me")

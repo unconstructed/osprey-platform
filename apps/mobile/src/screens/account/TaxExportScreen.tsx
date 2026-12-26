@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { usePaper, useRun } from '../../api/hooks';
+import { useCryptoAt, usePaper, useRun } from '../../api/hooks';
 import { SuccessMark } from '../../components/Celebrate';
+import { SidePicker } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Meta, Section } from '../../components/ui';
 import { useToast } from '../../components/Toast';
@@ -23,6 +24,7 @@ export function TaxExportScreen() {
   const toast = useToast();
   const [done, setDone] = useState<{ at: number; trades: number } | null>(null);
   const paper = usePaper();
+  const at = useCryptoAt();
   const filename = paper ? api.PAPER_TAX_EXPORT_FILENAME : api.REAL_TAX_EXPORT_FILENAME;
 
   async function exportCsv() {
@@ -49,6 +51,7 @@ export function TaxExportScreen() {
         <Button label={WEB ? 'Download CSV' : 'Save or share CSV'} variant="primary" onPress={() => void exportCsv()} loading={busy} />
       }
     >
+      <SidePicker cryptoOnly />
       <Section n="01" title="Tax export" meta={<Meta>CSV file</Meta>}>
         <Card padded>
           <Text style={text.heading}>Every crypto trade, in one file</Text>
@@ -59,7 +62,7 @@ export function TaxExportScreen() {
           <Text style={[text.fine, styles.gap8]}>
             {paper
               ? 'Paper trades only, and the file’s first line says so. It’s not for a real tax return.'
-              : 'Your swaps on Base, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.'}
+              : `${at.export}, and the file’s first line says so. Coins that came from outside Osprey have no cost basis here, so their gain shows as unknown. Check it with a tax professional.`}
           </Text>
         </Card>
       </Section>

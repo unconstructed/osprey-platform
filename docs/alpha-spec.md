@@ -646,6 +646,11 @@ forward (the public address too if the owner is on the invite list; `infra/PROD.
 
 - **Stocks:** the owner's own live Alpaca account behind a switch typed REAL MONEY (`realmoney.py`), capped by
   `REAL_MONEY_MAX_TRADE_USD` (100) and `REAL_MONEY_MAX_TOTAL_USD` (500). The app's Stocks side.
+- **Crypto in their own Coinbase** (the owner only): one more real book, the user `coinbase:<did>` (kind `coinbase`,
+  header `X-Osprey-Book: coinbase`), on the same routes. `GET /api/real-money` there says `venue: "coinbase"` with no
+  wallet and no signer; `POST /api/real-money/crypto` turns it on (typed REAL MONEY; 409 `not_connected` or
+  `coinbase_not_ready`). `/me` has `realMoney.coinbase`: they may use it and have connected Coinbase. Any coin Coinbase
+  lists in dollars. How it trades: [architecture.md](architecture.md#connecting-your-own-broker-through-snaptrade-built-the-owner-only-until-snaptrade_forall).
 - **Crypto:** a separate real book: the user `real:<did>` (kind `real`), its own account starting at $0 (never
   pretend cash, never reset), chosen by the header `X-Osprey-Book: real`, which the app sends only on its Crypto
   side and only to `main.REAL_ROUTES`; any other route refuses it (403 `not_on_real_money`). The switch is typed REAL

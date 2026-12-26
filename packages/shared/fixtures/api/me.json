@@ -20,6 +20,7 @@
   "realMoney": {
     "allowed": false,
     "started": false,
-    "cryptoStarted": false
+    "cryptoStarted": false,
+    "coinbase": false
   }
 }
