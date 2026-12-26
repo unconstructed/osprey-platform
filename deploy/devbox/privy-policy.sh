@@ -64,7 +64,7 @@ docker compose up -d --wait api || die "the API didn't start; see: docker compos
 crypto check || die "the check found a problem (see above). If crypto was still on in the app, turn it off, then run this again."
 cat <<MSG
 
-Done. Now turn crypto on in the app (Account, Real money, Crypto): it puts Osprey's key on your wallet with this
+Done. Now turn crypto on in the app (Account, Your wallet on Base): it puts Osprey's key on your wallet with this
 policy. If it was still on, turn it off first. Then run the check once more, for its last lines:
 
   cd $base/src && sudo docker compose exec api python -m osprey_api.realcrypto.check

@@ -665,4 +665,12 @@ forward (the public address too if the owner is on the invite list; `infra/PROD.
     pause automation and sell nothing; the owner can change them).
   - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
     transfer, and a shortfall pauses everything.
+  - The app: Account, **Your wallet on Base** is one page with the switch, Add money (bank or card in Privy's window, or
+    USDC to the address), what the wallet holds, Cash out (USDC to an address on Base, signed by the person's own Privy
+    login, fee out of the USDC) and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
+    what runs on it. Every trade shows its fees, "Powered by CoW Protocol" and its terms first.
+  - `GET /me` `realMoney`: `allowed` (may use real crypto), `cryptoStarted` (has turned it on at least once: the app
+    opens on Crypto), `started` (has any real-money account). `GET /real-money` on the real book: `crypto.on`, the caps
+    and what is used of them, `wallet` (its `id` at Privy, address, balances), and each swap with its `step` (`approve`
+    or `swap`).
   - `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it): everything up to the order; nothing is signed.

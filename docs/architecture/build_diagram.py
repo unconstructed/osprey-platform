@@ -156,7 +156,7 @@ GROUPS = [
         I('st_api', 'API client', 'every request carries the device ID; on the web, also the Privy token', BUILT),
         I('st_poll', 'Refreshing', 'prices every 15 s; approvals and inbox every 20 s; the account every 30 s',
           BUILT),
-        I('st_modes', 'Crypto, Stocks', "Crypto: the owner's wallet on Base (web, the owner only). Stocks: your own "
+        I('st_modes', 'Crypto, Stocks', "Crypto: your own wallet on Base (web; customers off today). Stocks: your own "
           'real-money Alpaca account. Paper: a separate account, both sides', BUILT),
         I('st_wallet', 'Login and wallet', 'Privy login; the app opens only after it; web only for now',
           PARTLY),
@@ -210,8 +210,8 @@ GROUPS = [
     G('privy', None, 'PRIVY', 'login and wallets (an outside service)', (36.5, 2.8, 10.5, 6.6), 2, [
         I('pv_login', 'Login', 'on the web: email, plus Google, Apple and Microsoft once switched on in Privy; the phone needs the '
           'development build', PARTLY),
-        I('pv_wallet', 'Embedded wallet', 'one per customer, made at first login; only the '
-          "owner's is used, on Base mainnet; keys never leave Privy", PARTLY),
+        I('pv_wallet', 'Embedded wallet', "one per customer, made at first login, on Base mainnet; customers' "
+          'off today; keys never leave Privy', PARTLY),
         I('pv_token', 'Public keys', 'the App API checks each login token against them (kept for an hour)', BUILT),
         I('pv_passkey', 'Face ID passkey', 'the customer adds our signer, approves trades and cashes out', PLANNED),
         I('pv_policy', 'Signer and policy', "Osprey's key on the owner's wallet (the app adds and removes it); its "
@@ -502,7 +502,7 @@ FLOWS = [
     F('sec_key:top', 'tr_execute:bottom', 'trade', 'signing key', at=(34.17, 21.4)),
     F('privy:right:0.95', 'base:right:0.6', 'trade', "sends each\ncoin's one\napproval", BUILT, via=(47.8,),
       at=(47.8, 30.0)),
-    F('privy:right:0.4', 'base:right:0.2', 'app', 'the\nowner\'s\nsends', BUILT, via=(48.3,), at=(48.3, 12.0)),
+    F('privy:right:0.4', 'base:right:0.2', 'app', 'your\nown\ncash-outs', BUILT, via=(48.3,), at=(48.3, 12.0)),
     F('rpc:right:0.8', 'base:right:0.3', 'app', 'reads', BUILT, via=(47.6,), at=(47.6, 24.0)),
     F('router:bottom:0.05', 'pg_trading:right', 'data', "signals, intents, approvals, fills, ledger, real swaps", BUILT,
       via=(21.15, 16.15)),

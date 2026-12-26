@@ -320,15 +320,14 @@ In this order:
    coins trade close to Coinbase's price, shows what Osprey's Privy policy would allow, asks for MAKE, makes it (owned
    by `osprey-policy-owner`), saves the coins and `PRIVY_POLICY_ID`, restarts the API and runs the check: every line
    must say OK, except two SKIPs until crypto is on.
-6. **Fund the wallet.** The app shows its address under Account, Your wallet on Base. Add money there (bank or card), or
-   send **10 to 20 USD of USDC** from Coinbase on the **Base** network, never Ethereum. Keep the wallet near the caps,
-   not more (the runbook says why).
-7. **Turn it on and go live:** open the app, log in, Account, **Real money (crypto)**: turn it on and type REAL MONEY.
-   Privy's window asks to allow Osprey's key on the wallet: allow it. If anything isn't ready, the card says what and
-   stays off. Then the runbook's [first 5 USD
-   swaps](../../docs/real-money-crypto.md#go-live-the-first-5-usd-swaps).
+6. **Turn it on:** open the app, log in, Account, **Your wallet on Base**: turn on crypto and type REAL MONEY. Privy's
+   window asks to allow Osprey's key on the wallet: allow it. If anything isn't ready, the card says what and stays off.
+7. **Fund the wallet.** The same page now shows Add money (bank or card) and the wallet's address: send it **10 to 20
+   USD of USDC** from Coinbase on the **Base** network, never Ethereum. Keep the wallet near the caps, not more (the
+   runbook says why).
+8. **Go live:** the runbook's [first 5 USD swaps](../../docs/real-money-crypto.md#go-live-the-first-5-usd-swaps).
 
-Turn it **off** in the app (Account, Real money (crypto)): queued swaps are cancelled, an order already placed is still
+Turn it **off** in the app (Account, Your wallet on Base): queued swaps are cancelled, an order already placed is still
 followed and booked, nothing is sold, and Osprey's key comes off the wallet. Other ways to stop it (on the box, or in
 Privy's dashboard): the runbook, "Turning it off".
 

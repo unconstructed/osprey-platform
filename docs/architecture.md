@@ -768,9 +768,11 @@ The owner, on the web through the box's port forward (the app isn't published, a
 API refuses the owner's real money through the tunnel), and invited customers from the public address (off today).
 Everyone else has only the Stocks side with real money.
 
-- **The top switch** reads Crypto | Stocks for someone who may use real crypto (`me.realMoney.allowed`), and for everyone in a paper account. Crypto shows the five tabs on the
-  owner's real book, under a red bar that says Real money, your wallet on Base; Stocks shows them on the owner's Alpaca
-  account. A reload starts on Crypto, once the owner has turned real money on.
+- **The top switch** reads Crypto | Stocks for someone who may use real crypto (`me.realMoney.allowed`), and for
+  everyone in a paper account. Crypto shows the five tabs on the person's real book, under a red bar that says Real
+  money, your wallet on Base; Stocks shows them on their Alpaca account. A reload starts on Crypto once they have
+  turned crypto on (`me.realMoney.cryptoStarted`), on Stocks if only that has real money, else on paper.
+- **Home's Get started** leads there: turn on crypto, add money, set a loss limit, choose what runs on it.
 - **The book header in one place:** `apps/mobile/src/api/client.ts` adds X-Osprey-Book: real to the routes in
   `main.REAL_ROUTES` only, never to stocks (the owner's real-money stocks are on the Privy user), and refuses any
   other route on the real book before it is sent (the pretend bank, dev tools). A request keeps the book it started
@@ -780,24 +782,28 @@ Everyone else has only the Stocks side with real money.
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
-- **Your wallet on Base** (Account): the address, the balances as reconciliation last read them, whether they match
-  the books, Add money, Send USDC and Export key.
+- **Your wallet on Base** (Account), one page: the switch (first while crypto is off), Add money (bank or card in
+  Privy's window, or the address to send USDC to), the balances as reconciliation last read them and whether they match
+  the books, Cash out and Export key.
+- **Fees and CoW's terms** show before every trade and before crypto is turned on (`SwapTerms`; CoW's terms for apps
+  ask for it).
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor O as Owner
+  actor O as Person
   participant A as Osprey app (REAL MONEY, web)
   participant P as Privy
   participant B as Base mainnet
   participant API as App API
-  O->>A: Account, Your wallet on Base, Send USDC: address and amount
-  A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance, and a warning past free cash
-  A->>P: switch the wallet to chain 8453, then a USDC transfer (the only call the app may ask for on Base mainnet)
-  P->>O: Privy's own window: the owner approves with the owner's own key (Osprey's key can't send)
-  P->>B: the transfer
+  O->>A: Account, Your wallet on Base, Cash out: address (their Coinbase account, say) and amount
+  A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance less 10 cents for the fee, and a warning past free cash
+  O->>A: reads the full address and the amount, and says Send
+  A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
+  P->>B: the transfer, its network fee taken out of the same USDC
+  A->>P: did it land? (every 3 seconds, for up to a minute)
   API->>B: reconciliation (every 5 minutes) books it as Sent from Base
-  O->>A: Export key: Privy's own window shows the wallet's key to the owner only. Osprey never sees it
+  O->>A: Export key: Privy's own window shows the wallet's key to that person only. Osprey never sees it
 ```
 
 #### Your own settings and Your own mix (built, pretend money)

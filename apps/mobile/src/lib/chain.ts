@@ -1,6 +1,3 @@
-/** A wallet's EIP-1193 provider, such as Privy's embedded wallet's. */
-export type EthereumProvider = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
-
 export type Hex = `0x${string}`;
 export const WALLET_LOADING = 'Your wallet is still loading, so nothing was sent. Try again in a moment.';
 

@@ -205,7 +205,7 @@ function CashOutSection({ n, wallet, crypto: c }: { n: string; wallet: LoggedIn;
             <Text key={step} style={[text.body, i > 0 && styles.gap8]}>{`${i + 1}. ${step}`}</Text>
           ))}
         </Details>
-        <View style={styles.gap8}>
+        <View style={styles.gap16}>
           <TextField label="Send to (address on Base)" value={to} onChange={setTo} placeholder="0x…" maxLength={42} autoComplete="off" error={check.toError} />
         </View>
         <View style={styles.gap16}>
