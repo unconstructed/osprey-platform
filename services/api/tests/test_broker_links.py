@@ -132,8 +132,9 @@ def test_connect_see_the_money_and_disconnect(env: Env, snap: FakeSnap) -> None:
     s = owner.get("/api/brokers/linked").json()
     assert s["links"] == []
     # only brokers it can trade at, that are open, and in the US
-    assert s["brokers"] == [{"id": "COINBASE", "name": "Coinbase"}, {"id": "ETRADE", "name": "E*TRADE"},
-                            {"id": "WEBULL-US", "name": "Webull"}]
+    assert s["brokers"] == [{"id": "COINBASE", "name": "Coinbase", "trades": ["crypto", "stocks"]},
+                            {"id": "ETRADE", "name": "E*TRADE", "trades": ["stocks"]},
+                            {"id": "WEBULL-US", "name": "Webull", "trades": ["stocks"]}]
     r = owner.post("/api/brokers/linked/connect", json={"broker": "COINBASE"})
     assert r.json() == {"url": "https://app.snaptrade.com/connect?token=t"}
     assert snap.logins == [{"broker": "COINBASE", "connectionType": "trade"}]
@@ -205,7 +206,9 @@ def test_off_for_customers_until_it_is_opened(env: Env, snap: FakeSnap) -> None:
         assert c.delete("/api/brokers/linked/link-1").status_code == 404
     assert snap.calls == []
     for_everyone()
-    assert ann.get("/api/brokers/linked").json()["available"] is True
+    theirs = ann.get("/api/brokers/linked").json()
+    assert theirs["available"] is True
+    assert [b["trades"] for b in theirs["brokers"]] == [[], [], []]  # to look at, until a broker was tried
     assert device.get("/api/brokers/linked").json() == paper.get("/api/brokers/linked").json() == {"available": False}
 
 

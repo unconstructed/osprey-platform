@@ -1073,12 +1073,15 @@ export function Details({ label, open: startOpen = false, children, style }: { l
 
 /** An on/off switch with its label. The knob slides with a little overshoot; on is ink. */
 export function Toggle({
+  mark,
   label,
   value,
   onChange,
   hint,
   disabled = false,
 }: {
+  /** On the left: an account's mark. */
+  mark?: ReactNode;
   label: string;
   value: boolean;
   onChange: (value: boolean) => void;
@@ -1111,6 +1114,7 @@ export function Toggle({
       aria-checked={value}
       style={[styles.toggleRow, disabled && styles.disabled]}
     >
+      {mark}
       <View style={styles.grow}>
         <Text style={text.name}>{label}</Text>
         {hint ? <Text style={[text.fine, styles.gap4]}>{hint}</Text> : null}
@@ -1129,6 +1133,7 @@ export function Row({
   value,
   valueDetail,
   detail,
+  tags,
   onPress,
   chevron,
   first = false,
@@ -1141,6 +1146,8 @@ export function Row({
   /** Under the value: a gain, say. */
   valueDetail?: string;
   detail?: string;
+  /** Under the label: small tags, such as Crypto and Stocks. */
+  tags?: ReactNode;
   onPress?: () => void;
   /** Defaults to true when the row opens something. */
   chevron?: boolean;
@@ -1157,6 +1164,7 @@ export function Row({
         <Text style={text.name} numberOfLines={2}>
           {label}
         </Text>
+        {tags ? <View style={styles.rowTags}>{tags}</View> : null}
         {detail ? <Text style={[text.fine, styles.gap4]}>{detail}</Text> : null}
       </View>
       {right}
@@ -1445,6 +1453,7 @@ const styles = StyleSheet.create({
   rule: { borderTopWidth: 1, borderTopColor: color.line },
   rowValue: { textAlign: 'right' },
   rowMark: { marginRight: 4 },
+  rowTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
   emptyCentre: { alignItems: 'center' },
   emptyIcon: { opacity: 0.6, marginBottom: 16 },
   centreText: { textAlign: 'center' },

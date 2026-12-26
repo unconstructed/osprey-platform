@@ -215,7 +215,7 @@ sequenceDiagram
   participant API as App API
   participant ST as SnapTrade
   participant DB as Postgres
-  U->>A: Account, Connect a broker: picks one (Coinbase, Kraken, Webull, Public, E*TRADE, tastytrade, Moomoo)
+  U->>A: Account, Add an account: picks one (Coinbase, Kraken, Webull, Public, E*TRADE, tastytrade, Moomoo)
   A->>API: POST /brokers/linked/connect
   API->>ST: first time: a SnapTrade user under a random name
   API->>DB: snaptrade_users: its secret, encrypted with BROKER_TOKEN_KEY
@@ -226,12 +226,12 @@ sequenceDiagram
   API->>DB: linked_brokers and Activity "Connected your ... account"
 ```
 
-**Trading stocks there** (built; not yet tried with a real order): "Trade stocks here" on one account makes it the
+**Trading stocks there** (built; not yet tried with a real order): the Stocks switch on one account makes it the
 person's real-money stock account instead of Alpaca (`stock_homes`). Every stock order then goes through the same
 `stocks.send`, with the same REAL MONEY switch and caps, to `snapbroker.py`, which places it at SnapTrade
 (`POST /trade/place`) and keeps the broker's order id (`snaptrade_orders`). A lost answer is looked for in the account's
-orders, never sent again. Picking, leaving or losing the account turns real money for stocks off; nothing falls back to
-Alpaca. Customers can trade only at brokers in `brokerlinks.TRIED` (none yet); the owner at any.
+orders, never sent again. Picking, leaving or losing the account turns real money for stocks off (the switch turns it on
+again with the REAL MONEY typed for it); nothing falls back to Alpaca. Customers can trade only at brokers in `brokerlinks.TRIED` (none yet); the owner at any.
 
 **Trading crypto in a connected Coinbase** (built; the owner only, `coinbase/gate.py` CUSTOMERS; not yet tried with a
 real order): a book of its own, the user `coinbase:<did>`, reached with the header X-Osprey-Book: coinbase. It is a real
@@ -820,12 +820,12 @@ Everyone else has only the Stocks side with real money.
   in. The cache (`api/hooks.ts`) keeps each book's answers apart and forgets them all on a switch, so one side's number
   never shows on the other.
 - **Base or Coinbase:** the Crypto side shows one crypto book at a time, the wallet on Base or their own Coinbase
-  (header `coinbase`). Switch in the red bar, or open either in Account; the device remembers the last one.
+  (header `coinbase`). Switch in the red bar, or open either in Account (Osprey, or Coinbase); the device remembers the last one.
 - **Trade:** the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 checked Base coins of `packages/shared/real-coins.json`
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
-- **Crypto** (Account), one page: what is in it, Deposit (the address to send USDC to, or Add money: bank
+- **Crypto** (Account, Osprey), one page: what is in it, Deposit (the address to send USDC to, or Add money: bank
   or card in Privy's window), Withdraw, the coins, the history, the switch (first while crypto is off), whether the
   wallet matches the books, and Export key.
 - **Fees and CoW's terms** show before every trade and before crypto is turned on (`SwapTerms`; CoW's terms for apps

@@ -1,10 +1,10 @@
-import type { Account, AccountMove, ActivityEntry, BrokerLink, Coin, LinkedAccount, TradeCoin } from '@osprey/shared';
+import type { Account, AccountMove, ActivityEntry, BrokerLink, Coin, LinkedAccount, TradeCoin, Trades } from '@osprey/shared';
 
 import { coinName } from '../../lib/coinNames';
 import { formatQty, formatUsd } from '../../lib/format';
 import { amountText, dayLabel, filterOf, sourceLabel } from '../activity/entries';
 
-// What the account pages (Stocks, Crypto, a connected broker) say about an account: its history in words, where its
+// What the account pages (Osprey, its Stocks and Crypto, a connected broker) say about an account: its history in words, where its
 // deposits happen, and the total of all of them. Pure, for tests.
 
 /** One line of an account's history. */
@@ -47,17 +47,32 @@ export function activityLines(entries: readonly ActivityEntry[], now = new Date(
 }
 
 /** The coins of a crypto account, biggest first, with how much of each it holds in all (its strategies' too). */
-export function coinLines(a: Pick<Account, 'holdings' | 'free' | 'sleeves'>): { coin: Coin; name: string; qty: string; value: string }[] {
+export function coinLines(a: Pick<Account, 'holdings' | 'free' | 'sleeves'>): { coin: Coin; name: string; qty: string; usd: number }[] {
   return a.holdings.flatMap((h) => {
     if (h.coin === 'USDC') return [];
     const coin: TradeCoin = h.coin;
     const qty = [a.free, ...a.sleeves].reduce((sum, p) => sum + (p.qty[coin] ?? 0), 0);
-    return [{ coin, name: coinName(coin), qty: `${formatQty(qty)} ${coin}`, value: formatUsd(h.valueUsd) }];
+    return [{ coin, name: coinName(coin), qty: `${formatQty(qty)} ${coin}`, usd: h.valueUsd }];
   });
 }
 
 /** A crypto account's cash: USDC, its strategies' too. */
 export const cashIn = (a: Pick<Account, 'holdings'>) => a.holdings.find((h) => h.coin === 'USDC')?.valueUsd ?? 0;
+
+/** What is in one part of the Osprey account. */
+export type Pot = { total: number; cash: number };
+
+/** The Osprey account as one: your Osprey wallet (crypto) and your own stock account. A part is null when you have
+ * none, undefined while it can't be read: then what is in it all isn't known. */
+export function ospreyMoney(parts: readonly (Pot | null | undefined)[]): Pot | undefined {
+  if (parts.includes(undefined)) return undefined;
+  return parts.reduce<Pot>((sum, p) => ({ total: sum.total + (p?.total ?? 0), cash: sum.cash + (p?.cash ?? 0) }), { total: 0, cash: 0 });
+}
+
+/** What Osprey trades in a connected account now, for its tags. */
+export function linkedTrades(a: Pick<LinkedAccount, 'tradesStocks'>, on: { crypto?: boolean; stocks?: boolean }): Trades[] {
+  return [...(on.crypto ? (['crypto'] as const) : []), ...(a.tradesStocks && on.stocks ? (['stocks'] as const) : [])];
+}
 
 /** Your accounts together, or null while any of them isn't known. */
 export function accountsTotal(parts: readonly (number | null)[]): number | null {
@@ -77,10 +92,16 @@ const SITES: Record<string, string> = {
 };
 export const brokerSite = (name: string): string | undefined => SITES[name];
 
-/** What moving money at a broker takes, in one or two sentences. */
+/** What moving money at a broker takes: a sheet's title, and its one or two sentences. The Osprey account's stocks are
+ * held at Alpaca, so this is one of the few places that name it. */
+export function transferTitle(name: string, out: boolean): string {
+  if (name === 'Alpaca') return out ? 'Withdraw from stocks' : 'Deposit to stocks';
+  return `${out ? 'Withdraw from' : 'Deposit to'} ${name}`;
+}
 export function transferText(name: string, out: boolean): string {
+  const held = name === 'Alpaca' ? 'Your stocks are held at Alpaca, a US broker. ' : '';
   const how = name === 'Alpaca' ? ' Log in, then Banking, then Transfer Money. A transfer takes 1 to 3 business days.' : '';
-  return `Your bank is linked at ${name}, so money ${out ? 'goes out' : 'comes in'} there.${how}`;
+  return `${held}Your bank is linked at ${name}, so money ${out ? 'goes out' : 'comes in'} there.${how}`;
 }
 
 /** The connected account your stocks trade in, if any. */

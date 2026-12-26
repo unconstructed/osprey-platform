@@ -1,35 +1,44 @@
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { AFTER_REAL_MONEY_CHANGE, POLL, useApi, useRun } from '../../api/hooks';
+import { AFTER_REAL_MONEY_CHANGE, POLL, useApi, useRealMoney, useRun } from '../../api/hooks';
 import { useOpenOnSide } from '../../components/AppBar';
 import { ScreenFrame } from '../../components/ScreenFrame';
-import { CoinMark, ConfirmSheet, ErrorBox, Loading, Meta, Row } from '../../components/ui';
+import { Card, CoinMark, ConfirmSheet, ErrorBox, Loading, Meta, Row, Section, Toggle } from '../../components/ui';
+import { cryptoState, realMoneyFor, turnOnText } from '../../lib/realMoney';
 import { useNav } from '../../nav/nav';
 import { useSession } from '../../state/session';
-import { AccountCard, HistorySection, MoveMoneyAt, OwnedSection, ThisAccount } from './AccountPage';
-import { moveLines } from './accounts';
-import { accountDetail, coinbaseLine, holdingDetail, holdingValue } from './linkedBrokers';
-import { DisconnectBroker } from './LinkedBrokersSection';
+import { color } from '../../theme';
+import { AccountCard, AccountMark, HistorySection, MoveMoneyAt, OwnedSection, ThisAccount } from './AccountPage';
+import { moveLines, stocksHome } from './accounts';
+import { DisconnectBroker } from './AddAccountScreen';
+import { CoinbaseSwitchSheets } from './CoinbaseCryptoScreen';
+import { accountDetail, holdingDetail, holdingValue } from './linkedBrokers';
+import { RealMoneyCaps, RealMoneyOnSheet } from './RealMoneyRows';
 
-/** Account > one account at your own broker (Coinbase, Kraken, ...), connected through SnapTrade: what is in it, its
- * history, and what Osprey may do there: trade your stocks, and at Coinbase your crypto (its own page and switch). */
+/** Account > one account at your own broker (Coinbase, Kraken, ...), connected through SnapTrade: what is in it, a switch
+ * each for the crypto (Coinbase only) and the stocks Osprey trades there, and its history. Both switches are real money:
+ * REAL MONEY typed turns one on. Stocks trade in one account at a time, so turning them on here ends them elsewhere. */
 export function LinkedAccountScreen({ link: linkId, account: accountId }: { link: string; account: string }) {
   const nav = useNav();
   const open = useOpenOnSide();
   const { coinbase } = useSession();
   const { run, busy } = useRun();
-  const [sheet, setSheet] = useState<'stocks' | 'leave' | null>(null);
+  const [sheet, setSheet] = useState<'cryptoOn' | 'cryptoOff' | 'stocksOn' | 'stocksOff' | 'leave' | null>(null);
+  const close = () => setSheet(null);
   const links = useApi('brokerLinks', api.getBrokerLinks, { pollMs: POLL.account });
   const link = links.data?.available ? links.data.links.find((l) => l.id === linkId) : undefined;
   const a = link?.accounts.find((x) => x.id === accountId);
   const history = useApi(a?.loaded ? `accountHistory:${linkId}:${accountId}` : null, () => api.getLinkedHistory(linkId, accountId));
   const hasCrypto = coinbase && link?.name === 'Coinbase';
-  const crypto = useApi(hasCrypto ? 'realCrypto' : null, api.getRealCrypto, { book: 'coinbase' });
+  const cryptoQuery = useApi(hasCrypto ? 'realCrypto' : null, api.getRealCrypto, { pollMs: POLL.account, book: 'coinbase' });
+  const crypto = cryptoQuery.data?.crypto;
+  const realMoney = realMoneyFor(useRealMoney().data);
 
   if (!link || !a) {
     return (
-      <ScreenFrame title="Your broker" bothSides>
+      <ScreenFrame title="Your account" bothSides>
         {links.error ? (
           <ErrorBox error={links.error} onRetry={() => void links.refresh()} retrying={links.refreshing} />
         ) : links.data ? (
@@ -41,13 +50,15 @@ export function LinkedAccountScreen({ link: linkId, account: accountId }: { link
     );
   }
 
-  const here = !a.tradesStocks;
-  const move = async () => {
-    await run(() => api.tradeStocksAt(linkId, accountId, here), {
-      invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE],
-      success: here ? 'Now turn on real money for stocks, in Account, Stocks.' : 'Stopped. Nothing was sold.',
-    });
-    setSheet(null);
+  const state = crypto && cryptoState(crypto);
+  const hasStocks = !!realMoney && (a.tradesStocks || link.canTradeStocks);
+  const stocksOn = a.tradesStocks && !!realMoney?.on;
+  // Where stocks trade now, if not here: they stop there first.
+  const home = links.data?.available ? stocksHome(links.data.links) : undefined;
+  const elsewhere = !realMoney?.on || a.tradesStocks ? null : home ? home.link.name : 'your Osprey account';
+  const leaveStocks = async () => {
+    await run(() => api.tradeStocksAt(linkId, accountId, false), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: 'Stocks are off here. Nothing was sold.' });
+    close();
   };
 
   return (
@@ -59,32 +70,75 @@ export function LinkedAccountScreen({ link: linkId, account: accountId }: { link
         invested={a.total === null || !a.loaded ? undefined : a.total - a.cash}
         actions={<MoveMoneyAt broker={link.name} />}
       />
-      <OwnedSection n="01" empty={a.loaded ? 'Nothing yet' : 'Loading'}>
+      <Section n="01" title="What Osprey trades here">
+        <Card>
+          {hasCrypto ? (
+            <View style={styles.toggle}>
+              <Toggle
+                mark={<AccountMark kind="crypto" />}
+                label="Crypto"
+                hint={state ? (state.on || crypto.ready ? state.title : state.detail) : (cryptoQuery.error?.message ?? 'Loading')}
+                value={!!crypto?.on}
+                onChange={(on) => setSheet(on ? 'cryptoOn' : 'cryptoOff')}
+                disabled={!crypto || (!crypto.on && !crypto.ready)}
+              />
+            </View>
+          ) : null}
+          {hasStocks ? (
+            <View style={[styles.toggle, hasCrypto && styles.rule]}>
+              <Toggle
+                mark={<AccountMark kind="stocks" />}
+                label="Stocks"
+                hint={stocksOn ? 'On' : elsewhere ? `Off. They trade in ${elsewhere}` : 'Off'}
+                value={stocksOn}
+                onChange={(on) => setSheet(on ? 'stocksOn' : 'stocksOff')}
+                disabled={busy}
+              />
+            </View>
+          ) : null}
+          {hasCrypto || hasStocks ? null : <Row first label="Nothing yet" detail={`Osprey can't trade at ${link.name} yet. You can see what's in it here.`} />}
+        </Card>
+      </Section>
+      <OwnedSection n="02" empty={a.loaded ? 'Nothing yet' : 'Loading'}>
         {a.holdings.map((h, i) => (
           <Row key={`${h.symbol}-${i}`} first={i === 0} mark={<CoinMark coin={h.symbol} size={36} />} label={h.symbol} detail={holdingDetail(h)} value={holdingValue(h)} />
         ))}
       </OwnedSection>
-      <HistorySection n="02" q={history} lines={moveLines} meta={<Meta>Updated daily</Meta>} />
-      <ThisAccount n="03">
-        {hasCrypto ? <Row label="Crypto in Coinbase" detail={coinbaseLine(crypto.data?.crypto, crypto.error)} onPress={() => void open({ name: 'realWallet' }, 'crypto', 'coinbase', true)} /> : null}
-        {a.tradesStocks || link.canTradeStocks ? (
-          <Row label={here ? 'Trade stocks here' : 'Stop trading stocks here'} detail={here ? `Use ${link.name} for your stock orders` : 'Your stock orders go here now'} onPress={() => setSheet('stocks')} />
-        ) : null}
+      <HistorySection n="03" q={history} lines={moveLines} meta={<Meta>Updated daily</Meta>} />
+      <ThisAccount n="04">
+        {hasCrypto ? <Row label="Crypto limits and fees" onPress={() => void open({ name: 'realWallet' }, 'crypto', 'coinbase', true)} /> : null}
+        {stocksOn && realMoney ? <RealMoneyCaps status={realMoney} label="Stock caps" /> : null}
         <Row label={`Disconnect ${link.name}`} detail="Nothing is sold" onPress={() => setSheet('leave')} />
       </ThisAccount>
 
-      <DisconnectBroker link={sheet === 'leave' ? link : null} onClose={() => setSheet(null)} onDone={nav.back} />
+      {crypto ? <CoinbaseSwitchSheets crypto={crypto} sheet={sheet === 'cryptoOn' ? 'on' : sheet === 'cryptoOff' ? 'off' : null} onClose={close} /> : null}
+      {realMoney ? (
+        <RealMoneyOnSheet
+          visible={sheet === 'stocksOn'}
+          title={`Trade stocks in ${link.name}?`}
+          body={`${elsewhere ? `They stop in ${elsewhere} first, and what runs there ends. Nothing is sold. ` : ''}${turnOnText(realMoney, `your ${link.name}`)}`}
+          before={a.tradesStocks ? undefined : () => api.tradeStocksAt(linkId, accountId, true)}
+          onClose={close}
+        />
+      ) : null}
       <ConfirmSheet
-        visible={sheet === 'stocks'}
-        title={here ? `Trade stocks at ${link.name}?` : `Stop trading stocks at ${link.name}?`}
-        body={here ? 'Your real-money stock orders go there. If real money is on, it turns off first and what runs now stops. Nothing is sold.' : 'Real money for stocks turns off, and what runs there stops. Nothing is sold.'}
-        confirmLabel={here ? 'Trade here' : 'Stop'}
-        cancelLabel="Cancel"
-        danger={!here}
+        visible={sheet === 'stocksOff'}
+        title={`Stop trading stocks in ${link.name}?`}
+        body="Your stock mixes, rules and recurring buys there stop. Nothing is sold."
+        confirmLabel="Stop"
+        cancelLabel="Keep trading"
+        danger
         busy={busy}
-        onConfirm={() => void move()}
-        onCancel={() => setSheet(null)}
+        onConfirm={() => void leaveStocks()}
+        onCancel={close}
       />
+      <DisconnectBroker link={sheet === 'leave' ? link : null} onClose={close} onDone={nav.back} />
     </ScreenFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  // A switch row in a list card: the rows' inset and the rule above.
+  toggle: { paddingHorizontal: 16, paddingVertical: 4 },
+  rule: { borderTopWidth: 1, borderTopColor: color.line },
+});

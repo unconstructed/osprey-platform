@@ -205,7 +205,8 @@ def status(session: Session, user_key: str, now: datetime) -> dict[str, Any]:
     home = session.get(StockHome, user_key)
     at = home.account_id if home else None
     return {"available": True,
-            "brokers": [{"id": slug, "name": name} for slug, name in offered.items()],
+            "brokers": [{"id": slug, "name": name, "trades": _trades(user_key, name)}
+                        for slug, name in offered.items()],
             "links": [{"id": i, "broker": str(c["brokerage"]["slug"]), "name": names[i],
                        "connectedAt": iso(since[i]), "working": not c.get("disabled"),
                        "canTrade": c.get("type") == "trade",
@@ -329,6 +330,14 @@ def _crypto_off(session: Session, user_key: str, link_ids: set[str], now: dateti
 
 def _may_trade(user_key: str, broker: str) -> bool:
     return realmoney.may_link(user_key) and (broker in TRIED or realmoney.is_owner(user_key))
+
+
+def _trades(user_key: str, broker: str) -> list[str]:
+    """What Osprey could trade for them there once connected. Nothing: they can only see what is in it."""
+    from .coinbase import gate
+
+    crypto = broker == gate.BROKER and gate.may_use(user_key.removeprefix("privy:"))
+    return [*(["crypto"] if crypto else []), *(["stocks"] if _may_trade(user_key, broker) else [])]
 
 
 def stock_home(session: Session, user_key: str) -> bool:

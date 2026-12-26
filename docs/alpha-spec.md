@@ -618,11 +618,15 @@ shows the Privy wallet (web).
 - **Activity:** every ledger entry with its why, filters (trades, cash, approvals, controls), fill details. Demo
   trades say "Pretend trade, no blockchain record".
 - **Account:** one page, the same whichever side (Crypto or Stocks) the rest of the app shows (owner, 2026-12-26).
-  Top to bottom: **Your accounts**, with one total (Stocks: the Alpaca account; Crypto: the wallet on Base; each
-  connected broker; Connect a broker). Each opens its own page, all laid out alike: what is in it (cash, invested),
-  Deposit and Withdraw (at a broker they open its own site; the paper account has Add cash), what you own, its history
-  (deposits, withdrawals, trades, dividends), then its switches: real money and the caps, Trade stocks here, Crypto in
-  Coinbase, Disconnect, Export key. Then **Trading**, one Pause everything / Resume for both sides; settings (limits, crypto loss limits, stock risk
+  Top to bottom: **Your accounts**, with one total. One row per account, tagged **Crypto** or **Stocks** for what
+  Osprey trades there now (owner, 2026-12-26): **Osprey** (the Osprey wallet, on Base, and the stock account, at Alpaca,
+  as one), then each account the customer connected (Coinbase and others), then Add an account ("I already have one" or
+  "I need a new one"). Each opens its own page, laid out alike: what is in it (cash, invested), Deposit and Withdraw (on
+  Osprey they ask crypto or stocks; at a broker they open its own site; the paper account has Add cash), what you own,
+  its history (deposits, withdrawals, trades, dividends), then its settings. Osprey's page opens Crypto and Stocks, each
+  with its own switch and caps; a connected account has a Crypto switch and a Stocks switch (turning stocks on there
+  moves them from Osprey, after typing REAL MONEY) and Disconnect. Alpaca is named only where it matters: signing in,
+  moving money, and one line on Osprey's page that says it holds the stocks. Then **Trading**, one Pause everything / Resume for both sides; settings (limits, crypto loss limits, stock risk
   level with the access tiers and God mode, auto-trading permission, hints); inbox and crypto tax export; login; the paper
   account (open, reset, or back to real money). Limits, loss limits, permission and inbox are kept per side: with
   both sides on real money, their page has a Crypto / Stocks switch.

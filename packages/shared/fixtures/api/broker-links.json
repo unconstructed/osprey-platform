@@ -3,15 +3,25 @@
   "brokers": [
     {
       "id": "COINBASE",
-      "name": "Coinbase"
+      "name": "Coinbase",
+      "trades": [
+        "crypto",
+        "stocks"
+      ]
     },
     {
       "id": "ETRADE",
-      "name": "E*TRADE"
+      "name": "E*TRADE",
+      "trades": [
+        "stocks"
+      ]
     },
     {
       "id": "WEBULL-US",
-      "name": "Webull"
+      "name": "Webull",
+      "trades": [
+        "stocks"
+      ]
     }
   ],
   "links": [

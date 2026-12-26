@@ -383,9 +383,12 @@ export type StockHistory = { symbol: string; range: PriceRange; points: PricePoi
 /** byKey: the owner's paper account, connected by the owner's paper key on the server (no sign-in; it can't be disconnected in the app). */
 export type BrokerStatus = { available: boolean; connected: boolean; connectedAt: Iso | null; byKey: boolean; live: LiveBroker };
 export type LiveBroker = { available: false } | { available: true; connected: boolean; connectedAt: Iso | null };
-/** GET /brokers/linked: your own broker, connected through SnapTrade (owner, 2026-12-26). Osprey reads it; it doesn't
- * trade there yet. `available` is false until it is opened for you. A link that isn't `working` needs a new sign-in. */
-export type BrokerLinks = { available: false } | { available: true; brokers: { id: string; name: string }[]; links: BrokerLink[] };
+/** GET /brokers/linked: your own brokers, connected through SnapTrade (owner, 2026-12-26). `available` is false until it
+ * is opened for you. `brokers`: the ones to connect, and what Osprey could trade for you there (nothing: only see it).
+ * A link that isn't `working` needs a new sign-in. */
+export type BrokerLinks = { available: false } | { available: true; brokers: { id: string; name: string; trades: Trades[] }[]; links: BrokerLink[] };
+/** What Osprey trades in an account. */
+export type Trades = 'crypto' | 'stocks';
 export type BrokerLink = {
   id: string;
   /** The id in `brokers`. */

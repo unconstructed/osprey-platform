@@ -2,8 +2,7 @@ import type { AccountMove, ActivityEntry, BrokerLinks } from '@osprey/shared';
 
 import history from '../../../../../../packages/shared/fixtures/api/account-history.json';
 import links from '../../../../../../packages/shared/fixtures/api/broker-links.json';
-import { accountsTotal, activityLines, brokerSite, coinLines, cashIn, markOf, moveLines, stocksHome, transferText } from '../accounts';
-import { coinbaseLine, linkedDetail } from '../linkedBrokers';
+import { accountsTotal, activityLines, brokerSite, coinLines, cashIn, linkedTrades, markOf, moveLines, ospreyMoney, stocksHome, transferText, transferTitle } from '../accounts';
 
 const NOW = new Date(2026, 11, 26, 12);
 const d = links as Extract<BrokerLinks, { available: true }>;
@@ -37,7 +36,7 @@ it('adds up a coin across the free pool and the strategies', () => {
     free: { cash: 50, qty: { BTC: 0.001 } },
     sleeves: [{ cash: 25, qty: { BTC: 0.0005 }, subscriptionId: 's', strategy: 'x', name: 'X', allocationUsd: 50, valueUsd: 50 }],
   };
-  expect(coinLines(a)).toEqual([{ coin: 'BTC', name: 'Bitcoin', qty: '0.0015 BTC', value: '$120.00' }]);
+  expect(coinLines(a)).toEqual([{ coin: 'BTC', name: 'Bitcoin', qty: '0.0015 BTC', usd: 120 }]);
   expect(cashIn(a)).toBe(75);
   expect(cashIn({ holdings: [] })).toBe(0);
 });
@@ -55,22 +54,27 @@ it('finds where stocks trade, and where a broker is', () => {
   expect(stocksHome([here])?.link.name).toBe('Coinbase');
   expect(brokerSite('Alpaca')).toBe('https://app.alpaca.markets');
   expect(brokerSite('Nowhere')).toBeUndefined();
-  expect(transferText('Alpaca', false)).toMatch(/^Your bank is linked at Alpaca, so money comes in there\. Log in/);
+  expect(transferText('Alpaca', false)).toMatch(/^Your stocks are held at Alpaca, a US broker\. Your bank is linked at Alpaca, so money comes in there\. Log in/);
   expect(transferText('Coinbase', true)).toBe('Your bank is linked at Coinbase, so money goes out there.');
+  expect([transferTitle('Alpaca', false), transferTitle('Alpaca', true), transferTitle('Coinbase', true)]).toEqual(['Deposit to stocks', 'Withdraw from stocks', 'Withdraw from Coinbase']);
   expect([markOf('Coinbase'), markOf('Kraken'), markOf('tastytrade')]).toEqual(['CB', 'K', 'T']);
 });
 
-it('says whether Osprey trades crypto in Coinbase', () => {
-  expect(coinbaseLine({ on: true })).toBe('Trading is on');
-  expect(coinbaseLine({ on: false })).toBe('Trading is off');
-  expect(coinbaseLine(undefined)).toBe('Loading');
-  expect(coinbaseLine(null, { message: 'No answer' })).toBe('No answer');
+it('adds the Osprey wallet and stock account up as one account', () => {
+  const [crypto, stocks] = [{ total: 250, cash: 75 }, { total: 1000, cash: 412.6 }];
+  expect(ospreyMoney([crypto, stocks])).toEqual({ total: 1250, cash: 487.6 });
+  // No stock account, or your stocks are at your own broker: only the wallet counts.
+  expect(ospreyMoney([crypto, null])).toEqual(crypto);
+  expect(ospreyMoney([null, null])).toEqual({ total: 0, cash: 0 });
+  // One of them can't be read: no total, rather than a wrong one.
+  expect(ospreyMoney([crypto, undefined])).toBeUndefined();
 });
 
-it('says what Osprey does in a connected account', () => {
+it('tags a connected account with what Osprey trades there now', () => {
   const a = d.links[0].accounts[0];
-  expect(linkedDetail(a)).toMatch(/8443$/);
-  expect(linkedDetail(a, { on: false })).toBe('Crypto in Coinbase: off');
-  expect(linkedDetail({ ...a, tradesStocks: true }, { on: true })).toBe('Stocks trade here. Crypto in Coinbase: on');
-  expect(linkedDetail(a, {})).toBe('Crypto in Coinbase');
+  expect(linkedTrades(a, { crypto: true, stocks: true })).toEqual(['crypto']);
+  expect(linkedTrades({ ...a, tradesStocks: true }, { crypto: true, stocks: true })).toEqual(['crypto', 'stocks']);
+  // Chosen for stocks, but real money is off: nothing trades.
+  expect(linkedTrades({ ...a, tradesStocks: true }, { crypto: false, stocks: false })).toEqual([]);
+  expect(linkedTrades(a, {})).toEqual([]);
 });

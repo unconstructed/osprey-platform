@@ -24,7 +24,7 @@ import { color, text } from '../../theme';
 import { PoolRows } from '../strategies/parts';
 import { Readout } from '../trade/parts';
 
-// Account > Crypto in Coinbase: trading coins in your own connected Coinbase, a book of its own beside the wallet on
+// Account > Coinbase > Crypto limits and fees: trading coins in your own connected Coinbase, a book of its own beside the wallet on
 // Base. The switch (REAL MONEY typed; no key to add, the connection is the permission), Osprey's caps, and what is
 // there. Money comes and goes in the Coinbase app.
 
@@ -70,23 +70,8 @@ export function CoinbaseCryptoScreen() {
 
 function SwitchSection({ crypto: c }: { crypto: RealCrypto }) {
   const { push } = useNav();
-  const { run, busy } = useRun();
   const [sheet, setSheet] = useState<'on' | 'off' | null>(null);
-  const [typed, setTyped] = useState('');
   const state = cryptoState(c);
-  const typedIt = typedRealMoney(typed);
-  const close = () => {
-    setSheet(null);
-    setTyped('');
-  };
-  const turnOn = async () => {
-    if (!typedIt) return;
-    if (await run(() => api.setRealCrypto({ on: true, confirm: REAL_MONEY_CONFIRM }), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Crypto in your Coinbase is on.' })) close();
-  };
-  const turnOff = async () => {
-    await run(() => api.setRealCrypto({ on: false }), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Crypto in your Coinbase is off. Nothing was sold.' });
-    close();
-  };
   return (
     <Section
       n="01"
@@ -112,7 +97,31 @@ function SwitchSection({ crypto: c }: { crypto: RealCrypto }) {
           style={styles.gap16}
         />
       </Card>
+      <CoinbaseSwitchSheets crypto={c} sheet={sheet} onClose={() => setSheet(null)} />
+    </Section>
+  );
+}
 
+/** The sheets that turn crypto in their Coinbase on (REAL MONEY typed) and off, whichever book the app shows. */
+export function CoinbaseSwitchSheets({ crypto: c, sheet, onClose }: { crypto: RealCrypto; sheet: 'on' | 'off' | null; onClose: () => void }) {
+  const { run, busy } = useRun();
+  const [typed, setTyped] = useState('');
+  const typedIt = typedRealMoney(typed);
+  const close = () => {
+    onClose();
+    setTyped('');
+  };
+  const turnOn = async () => {
+    if (!typedIt) return;
+    await run(() => api.inBook('coinbase', () => api.setRealCrypto({ on: true, confirm: REAL_MONEY_CONFIRM })), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Crypto in your Coinbase is on.' });
+    close(); // also when it failed: the message saying why waits until the sheet is gone
+  };
+  const turnOff = async () => {
+    await run(() => api.inBook('coinbase', () => api.setRealCrypto({ on: false })), { invalidates: AFTER_REAL_CRYPTO_CHANGE, success: 'Crypto in your Coinbase is off. Nothing was sold.' });
+    close();
+  };
+  return (
+    <>
       <Sheet
         visible={sheet === 'on'}
         kind="confirm"
@@ -141,7 +150,7 @@ function SwitchSection({ crypto: c }: { crypto: RealCrypto }) {
         onConfirm={() => void turnOff()}
         onCancel={close}
       />
-    </Section>
+    </>
   );
 }
 

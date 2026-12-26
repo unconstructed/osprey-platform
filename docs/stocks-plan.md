@@ -63,7 +63,7 @@ keeps its five tabs; stocks are added inside them, not as a sixth tab.
 | **Trade** | A Crypto / Stocks switch. Stocks: market status, cash, search, funds first; single stocks show "unlocks at" a level when the customer's level is too low. Built (steps 1 and 3). |
 | **A stock's page** | Price card and chart, holdings, Buy / Sell in dollars (fractions allowed), Review then Confirm. When the market is closed, an order waits for the open. |
 | **Activity** | Stock trades listed with crypto ones, marked by market. |
-| **Account** | Stocks (connect Alpaca, status, reconnect, real money), Connect a broker (through SnapTrade), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then on at once; owner, 2026-12-15: no 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the Stocks page, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
+| **Account** | Osprey, then Stocks (connect Alpaca, status, reconnect, real money), Add an account (through SnapTrade), risk level (retake the quiz), the three access tiers and God mode (typed "I understand", then on at once; owner, 2026-12-15: no 24-hour wait), limits, and the tax export with stock trades. Built (steps 1 to 3): the Stocks page, the stock risk level, the three tiers and God mode; the tax export has no stock trades yet. |
 
 **First time in Stocks:** a short quiz (about 6 questions) → "We suggest Steady" → the suggested mix with Test it
 first (its history against the S&P 500, and its worst drop) → where to run it: Demo, or a connected Alpaca paper

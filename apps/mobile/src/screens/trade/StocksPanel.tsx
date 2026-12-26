@@ -15,7 +15,7 @@ import { RowsSkeleton } from '../home/skeletons';
 import { accessNote, levelMeta, splitPopular, unlocksAt } from './access';
 import { MoneySkeleton } from './parts';
 import { recurringDetail } from './stockSchedule';
-import { marketText, needsPaperAccount, noStockAccount, sharesText, stocksAreOff, stocksBlocked } from './stocks';
+import { marketText, needsPaperAccount, noStockAccount, placeOf, sharesText, stocksAreOff, stocksBlocked } from './stocks';
 
 // The Trade tab's Stocks side: the market's hours, the stock account's cash and holdings, and search (funds, then
 // stocks, before anything is typed). What your stock access doesn't allow yet says where it unlocks (access.ts). A
@@ -67,7 +67,7 @@ export function StocksPanel() {
           </Loaded>
         </View>
         <Text style={[text.fine, styles.gap8]}>
-          {`Prices from Alpaca (IEX feed). Orders are market orders in dollars, ${paper ? 'with paper money in your Alpaca paper account' : 'with real money in your Alpaca account, within the caps in Account'}. No commission.`}
+          {`Prices from the IEX exchange. Orders are market orders in dollars, ${paper ? 'with paper money in your paper stock account' : 'with real money in your stock account, within the caps in Account'}. No commission.`}
         </Text>
       </Section>
 
@@ -90,14 +90,14 @@ export function StocksOff() {
   if (needsPaperAccount(account.error)) {
     return (
       <Empty
-        title="Connect an Alpaca paper account"
-        body="Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Paper crypto needs nothing: it's ready now."
-        action={{ label: 'Connect a broker', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+        title="Connect your paper stock account"
+        body="It's free, at real prices with no real dollars. Paper crypto needs nothing: it's ready now."
+        action={{ label: 'Connect it', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
       />
     );
   }
   if (stocksAreOff(account.error)) {
-    return <Empty title="Stocks aren't switched on yet" body="Stock trading starts once this server is connected to Alpaca." />;
+    return <Empty title="Stocks aren't switched on yet" body="Stock trading starts once this server is set up for it." />;
   }
   if (!realMoney.data) {
     return realMoney.error ? (
@@ -120,7 +120,7 @@ export function StocksOff() {
     <Empty
       title="Connect your stock account"
       body="Stocks trade with real dollars in your own stock account. Connect it, then turn on real money."
-      action={{ label: 'Connect a broker', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
+      action={{ label: 'Connect it', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   );
 }
@@ -143,7 +143,7 @@ export function StockMoneyCard({ account }: { account: StockAccount }) {
       </View>
       {account.freeCash < account.cash - 0.005 ? <Text style={[text.body, styles.free]}>{`Free cash ${formatUsd(account.freeCash)}`}</Text> : null}
       <Text style={[text.fine, styles.note]}>
-        {`${account.broker}, ${account.ownerName}.${account.freeCash < account.cash - 0.005 ? ` The rest is kept for stock mixes and buys waiting to fill.` : ''} Market: ${marketText(account.market)}.`}
+        {`${placeOf(account)}.${account.freeCash < account.cash - 0.005 ? ` The rest is kept for stock mixes and buys waiting to fill.` : ''} Market: ${marketText(account.market)}.`}
       </Text>
       <StockHoldingRows account={account} />
     </Card>

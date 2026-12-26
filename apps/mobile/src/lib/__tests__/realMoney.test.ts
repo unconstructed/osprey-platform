@@ -173,7 +173,7 @@ const swap = (over: Partial<RealSwap> = {}): RealSwap => ({ ...reconciled.recent
 describe('the two sides', () => {
   it('say where the money is', () => {
     expect(SIDES.map((o) => o.label)).toEqual(['Crypto', 'Stocks']);
-    expect(realBarDetail('crypto')).toBe('Your wallet on Base');
+    expect(realBarDetail('crypto')).toBe('Your Osprey wallet');
     expect(realBarDetail('stocks')).toBe('Your stock account');
   });
 });

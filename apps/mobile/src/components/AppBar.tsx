@@ -46,9 +46,11 @@ export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook, keep?
 }
 
 const PLACES = [
-  { value: 'real', label: 'Base wallet' },
+  { value: 'real', label: 'Osprey wallet' },
   { value: 'coinbase', label: 'Coinbase' },
 ] as const;
+/** Three on a phone: "Osprey wallet" doesn't fit. */
+const THREE = [{ value: 'real', label: 'Wallet' }, PLACES[1], { value: 'stocks', label: 'Stocks' }] as const;
 
 /** On a page whose setting or messages each side has its own of: whose they are, and the other side's. Nothing where
  * there is one for both (the paper account) or only one side. Crypto in your own Coinbase has its own too.
@@ -61,10 +63,10 @@ export function SidePicker({ cryptoOnly = false }: { cryptoOnly?: boolean }) {
   if (coinbase) {
     return (
       <Segmented
-        options={cryptoOnly ? PLACES : [...PLACES, { value: 'stocks', label: 'Stocks' }]}
+        options={cryptoOnly ? PLACES : THREE}
         value={side === 'stocks' ? 'stocks' : cryptoBook}
         onChange={(v) => void (v === 'stocks' ? openOnSide(route, 'stocks') : openOnSide(route, 'crypto', v))}
-        accessibilityLabel={cryptoOnly ? 'Base wallet or Coinbase' : 'Base wallet, Coinbase or stocks'}
+        accessibilityLabel={cryptoOnly ? 'Osprey wallet or Coinbase' : 'Osprey wallet, Coinbase or stocks'}
         shape="pill"
         style={styles.picker}
       />

@@ -58,7 +58,7 @@ function Holdings({ n, account }: { n: string; account: ReturnType<typeof useAcc
   return (
     <OwnedSection n={n} empty="No coins yet">
       {coinLines(account.data).map((c, i) => (
-        <Row key={c.coin} first={i === 0} mark={<CoinMark coin={c.coin} size={36} />} label={c.name} detail={c.qty} value={c.value} onPress={() => nav.push({ name: 'coin', coin: c.coin })} />
+        <Row key={c.coin} first={i === 0} mark={<CoinMark coin={c.coin} size={36} />} label={c.name} detail={c.qty} value={formatUsd(c.usd)} onPress={() => nav.push({ name: 'coin', coin: c.coin })} />
       ))}
     </OwnedSection>
   );
@@ -105,11 +105,11 @@ function RealWalletScreen() {
         <>
           {w ? (
             <AccountCard
-              name="Your wallet"
+              name="Your Osprey wallet"
               total={total}
               cash={cash}
               invested={invested}
-              actions={<MoveMoney quiet={!c.on} onDeposit={() => nav.push({ name: 'cryptoDeposit' })} onWithdraw={() => nav.push({ name: 'cryptoWithdraw' })} />}
+              actions={<MoveMoney quiet={!c.on} ways={[{ kind: 'crypto', detail: '', go: (out) => nav.push({ name: out ? 'cryptoWithdraw' : 'cryptoDeposit' }) }]} />}
             />
           ) : null}
           {w?.status === 'short' ? (

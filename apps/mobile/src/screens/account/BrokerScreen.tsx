@@ -17,9 +17,11 @@ import { moveLines, stocksHome } from './accounts';
 import { RealMoneyRows } from './RealMoneyRows';
 import { SignInNotice } from './SignInNotice';
 
-// Account's Stocks page: the account your stocks trade in (your own real-money Alpaca account, connected with Alpaca's
-// sign-in, or another broker of yours), with what is in it, Deposit and Withdraw at the broker, its history, and the
-// switch for real money. In the paper account: your own Alpaca paper account, connected the same way.
+// Account > Osprey > Stocks: the account your stocks trade in (your own real-money account at Alpaca, connected with its
+// sign-in), with what is in it, Deposit and Withdraw there, its history, and the switch for real money. It is called
+// Osprey's, and Alpaca is named only where you meet it: signing in, moving money, and who holds the stocks. While your
+// stocks trade at your own broker, this shows them and points to that broker's page, which has the switch. In the paper
+// account: your own Alpaca paper account, connected the same way.
 
 /** While this screen is open, check every few seconds: the sign-in finishes in another tab or app. */
 const STATUS_POLL_MS = 5_000;
@@ -33,7 +35,7 @@ export function BrokerScreen() {
   const links = useApi(paper ? null : 'brokerLinks', api.getBrokerLinks).data;
   const status = useApi('broker', api.getBrokerStatus, { pollMs: STATUS_POLL_MS });
   const { run, busy } = useRun();
-  const [leaving, setLeaving] = useState(false);
+  const [sheet, setSheet] = useState<'leave' | 'back' | null>(null);
   const [outcome, setOutcome] = useState<SignInOutcome | null>(null);
   const off = stocksAreOff(account.error);
   const waiting = noStockAccount(account.error);
@@ -68,10 +70,15 @@ export function BrokerScreen() {
       invalidates: paper ? AFTER_BROKER_CHANGE : ['broker', ...AFTER_REAL_MONEY_CHANGE],
       success: words.disconnected,
     });
-    setLeaving(false);
+    setSheet(null);
   };
 
   const home = links?.available ? stocksHome(links.links) : undefined;
+  const toHome = () => home && nav.push({ name: 'linkedAccount', link: home.link.id, account: home.account.id });
+  const bringBack = async () => {
+    if (home) await run(() => api.tradeStocksAt(home.link.id, home.account.id, false), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: 'Stocks are back in Osprey. Nothing was sold.' });
+    setSheet(null);
+  };
   const canConnect = !off && !!alpaca?.available && !alpaca.connected && !s?.byKey;
   // Connecting is the page's one action while there is no account; later it is a row.
   const first = canConnect && !a && !home;
@@ -84,7 +91,7 @@ export function BrokerScreen() {
       {a ? (
         <>
           <AccountCard
-            name={paper ? `${a.broker} paper account` : a.broker}
+            name={paper ? 'Your paper stocks' : home ? `Your stocks in ${home.link.name}` : 'Your Osprey stocks'}
             total={a.equity}
             cash={a.cash}
             invested={a.equity - a.cash}
@@ -111,9 +118,9 @@ export function BrokerScreen() {
           <Card padded>
             <Text style={text.body}>
               {off
-                ? 'Stock trading starts once this server is connected to Alpaca.'
+                ? 'Stock trading starts once this server is set up for it.'
                 : home
-                  ? `Your stocks trade at ${home.link.name}. Turn on real money below.`
+                  ? `Your stocks trade in ${home.link.name}. Turn them on there, or bring them back to Osprey below.`
                   : !paper && realMoney?.account
                     ? 'Your account is connected. Turn on real money below to see it and trade.'
                     : !s
@@ -121,15 +128,16 @@ export function BrokerScreen() {
                       : canConnect
                       ? words.connect
                       : paper
-                        ? "Alpaca's sign-in isn't set up on this server yet."
-                        : "Connecting a real-money Alpaca account isn't open on this server yet."}
+                        ? "Connecting isn't set up on this server yet."
+                        : "Connecting a real-money account isn't open on this server yet."}
             </Text>
             {first ? (
               <>
-                <Button label={paper ? 'Connect with Alpaca' : 'Connect real-money account'} variant="primary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
+                <Button label={paper ? 'Connect paper account' : 'Connect real-money account'} variant="primary" onPress={() => void connect()} loading={busy} style={styles.gap16} />
                 {notice}
               </>
             ) : null}
+            {home ? <Button label={`Open ${home.link.name}`} variant="primary" onPress={toHome} style={styles.gap16} /> : null}
           </Card>
           {first && !paper ? <Text style={[text.fine, styles.gap8]}>{LIVE_ACCOUNT_WORDS.fine}</Text> : null}
         </Section>
@@ -140,30 +148,38 @@ export function BrokerScreen() {
       )}
 
       <ThisAccount n={n()}>
-        {!paper && realMoney ? <RealMoneyRows status={realMoney} /> : null}
+        {!paper && realMoney && !home ? <RealMoneyRows status={realMoney} /> : null}
         {a ? <Row label="Market" detail={marketText(a.market)} /> : null}
-        {home ? (
-          <Row label={`Your ${home.link.name}`} detail="Your stocks trade here" onPress={() => nav.push({ name: 'linkedAccount', link: home.link.id, account: home.account.id })} />
-        ) : links?.available ? (
-          <Row label="Use another broker" detail="One you already have" onPress={() => nav.push({ name: 'linkedBrokers' })} />
-        ) : null}
-        {canConnect && !first ? <Row label="Connect Alpaca" detail={`Your ${paper ? 'paper' : 'real-money'} stock account there`} onPress={() => void connect()} /> : null}
-        {paper && s?.byKey ? <Row label="Alpaca" detail="Connected with your paper key on the server" /> : null}
-        {alpaca?.connected && !(paper && s?.byKey) ? <Row label="Disconnect Alpaca" detail="Nothing is sold" onPress={() => setLeaving(true)} /> : null}
+        {home && a ? <Row label={`Your ${home.link.name}`} detail="Turn stocks on or off there" onPress={toHome} /> : null}
+        {home ? <Row label="Bring stocks back to Osprey" detail={`They stop trading in ${home.link.name}`} onPress={() => setSheet('back')} /> : null}
+        {!home && links?.available ? <Row label="Use an account I already have" detail="At another broker" onPress={() => nav.push({ name: 'addAccount' })} /> : null}
+        {canConnect && !first ? <Row label="Connect your stock account" detail="At Alpaca, a US broker" onPress={() => void connect()} /> : null}
+        {paper && s?.byKey ? <Row label="Your paper stock account" detail="Connected with your key on the server" /> : null}
+        {alpaca?.connected && !(paper && s?.byKey) ? <Row label="Disconnect your stock account" detail="At Alpaca. Nothing is sold" onPress={() => setSheet('leave')} /> : null}
       </ThisAccount>
       {first ? null : notice}
       {status.error && !s ? <ErrorBox error={status.error} onRetry={() => void status.refresh()} retrying={status.refreshing} /> : null}
 
       <ConfirmSheet
-        visible={leaving}
-        title={paper ? 'Disconnect Alpaca?' : 'Disconnect your real-money account?'}
+        visible={sheet === 'leave'}
+        title={paper ? 'Disconnect your paper stock account?' : 'Disconnect your real-money account?'}
         body={words.disconnectBody}
         confirmLabel="Disconnect"
         cancelLabel="Stay connected"
         danger
         busy={busy}
         onConfirm={() => void disconnect()}
-        onCancel={() => setLeaving(false)}
+        onCancel={() => setSheet(null)}
+      />
+      <ConfirmSheet
+        visible={sheet === 'back'}
+        title="Bring stocks back to Osprey?"
+        body={`Real money turns off first, and what runs in ${home?.link.name ?? 'your broker'} stops. Nothing is sold: your shares stay there.`}
+        confirmLabel="Bring them back"
+        cancelLabel="Leave them there"
+        busy={busy}
+        onConfirm={() => void bringBack()}
+        onCancel={() => setSheet(null)}
       />
     </ScreenFrame>
   );

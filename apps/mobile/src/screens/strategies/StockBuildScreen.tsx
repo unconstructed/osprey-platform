@@ -175,7 +175,7 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
             profile={profile}
             guide={guide}
             onAdd={add}
-            footnote="Funds and stocks Alpaca can trade in parts of a share. At most 30 holdings."
+            footnote="Funds and stocks you can buy in parts of a share. At most 30 holdings."
           />
         </Section>
 
