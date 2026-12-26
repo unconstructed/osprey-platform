@@ -402,6 +402,15 @@ export function onTheWayText(swaps: readonly Pick<RealSwap, 'coin' | 'side' | 'u
   return `On its way: ${mine.map((s) => `${s.side === 'buy' ? 'Buy' : 'Sell'} ${formatUsd(s.usd)} of ${s.coin}, ${s.status === 'queued' ? 'waiting its turn' : 'trading now'}`).join('; ')}.`;
 }
 
+/** What to ask before the same trade again while one is on its way: a second Review is a second trade, not a retry.
+ * null when none is. */
+export function againText(swaps: readonly Pick<RealSwap, 'coin' | 'side' | 'usd' | 'status'>[], coin: string, side: Side): string | null {
+  const same = swaps.filter((s) => s.coin === coin && s.side === side);
+  if (same.length === 0) return null;
+  const which = same.length === 1 ? `A ${formatUsd(same[0]!.usd)} ${side} of ${coin} is already on its way` : `${same.length} ${side}s of ${coin} are already on their way`;
+  return `${which}. This would be another one.`;
+}
+
 /** A fill's fee line, its cash line (what was spent, or the cash it brought) and the note under them. The fees are inside
  * what a buy spent, and come out of what a sell sold for: 0.3% on paper; the exchange's and the network's for real. */
 export function fillCash(f: { side: Side; usd: number; fee: number }, paper = false, at: CryptoBook = 'real'): { feeLabel: string; label: string; usd: number; note: string } {

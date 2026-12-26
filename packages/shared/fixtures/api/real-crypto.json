@@ -36,7 +36,9 @@
       "matchesBooks": null,
       "status": null,
       "diff": {},
-      "reconciledAt": null
+      "reconciledAt": null,
+      "received": [],
+      "depositTest": false
     },
     "signer": {
       "id": "auth-key-id-1",

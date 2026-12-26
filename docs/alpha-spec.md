@@ -682,11 +682,12 @@ forward (the public address too if the owner is on the invite list; `infra/PROD.
     may fill at, fees included). Sells are never blocked by the buy caps. Nobody needs ETH: fees come out of USDC.
   - When crypto is first turned on, a 10% daily and 20% weekly loss limit is set on the real book if none is (they
     pause automation and sell nothing; the owner can change them).
-  - Every 5 minutes the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
+  - Every 5 minutes (every 30 seconds while the app is open) the wallet is reconciled with the books; money that came in or left outside Osprey is booked as a
     transfer, and a shortfall pauses everything.
-  - The app: Account, **Crypto** is one page with the switch, Deposit (USDC to the address, or Add money by bank or card
+  - The app: Account, Osprey, **Crypto** is one page with the switch, Deposit (USDC to the address, or Add money by bank or card
     in Privy's window), what the wallet holds, Withdraw (USDC to an address on Base, signed by the person's own Privy
-    login, fee out of the USDC), its history and Export key. Home's Get started: turn on crypto, add money, set a loss limit, choose
+    login, fee out of the USDC), its history and Export key. A payment by bank or card shows as not sure, sent, confirmed
+    or arrived until its money is on Base, and paying again before that asks first. Home's Get started: turn on crypto, add money, set a loss limit, choose
     what runs on it. Every trade shows its fees, "Powered by CoW Protocol" and its terms first.
   - `GET /me` `realMoney`: `allowed` (may use real crypto), `cryptoStarted` (has turned it on at least once: the app
     opens on Crypto), `started` (has any real-money account). `GET /real-money` on the real book: `crypto.on`, the caps

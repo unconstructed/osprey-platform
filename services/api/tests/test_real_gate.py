@@ -290,6 +290,14 @@ def test_a_customer_taken_off_the_list_is_off_at_once_and_for_good_at_the_next_s
         assert not gate.crypto_on(s, "real:" + ANN) and gate.crypto_on(s, "real:" + BEN)
 
 
+def test_the_deposit_test_mode_is_the_owners_alone(env: Env) -> None:
+    configure(real_money_crypto_invited_dids="all", real_money_crypto_deposit_test=True)
+    gate.set_checker(wallets_found)
+    ours = ok(real(env).post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]
+    theirs = ok(customer(env, ANN).post("/api/real-money/crypto", json=ON))["crypto"]["wallet"]
+    assert ours["depositTest"] is True and theirs["depositTest"] is False
+
+
 def test_a_customer_never_reads_what_the_server_is_missing(env: Env) -> None:
     configure(real_money_crypto_invited_dids=ANN, base_mainnet_rpc_url="")
     status = ok(customer(env, ANN).get("/api/real-money"))["crypto"]

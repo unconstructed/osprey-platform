@@ -105,6 +105,7 @@ services:
       REAL_MONEY_CRYPTO_DRY_RUN: ${REAL_MONEY_CRYPTO_DRY_RUN:-}
       REAL_MONEY_CRYPTO_COINS: ${REAL_MONEY_CRYPTO_COINS:-}
       REAL_MONEY_CRYPTO_INVITED_DIDS: ${REAL_MONEY_CRYPTO_INVITED_DIDS:-}
+      REAL_MONEY_CRYPTO_DEPOSIT_TEST: ${REAL_MONEY_CRYPTO_DEPOSIT_TEST:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000" # this machine only; reach it from elsewhere with a port forward or tunnel
     mem_limit: 384m

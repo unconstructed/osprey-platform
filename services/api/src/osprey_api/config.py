@@ -66,6 +66,8 @@ class Settings:
     real_money_crypto_dry_run: bool = False
     real_money_crypto_coins: str = ""  # the real coins traded, e.g. "BTC,ETH,AERO"; empty: BTC and ETH
     real_money_crypto_invited_dids: str = field(default="", repr=False)
+    # Deposit by bank or card in the payment partner's test mode, for the owner alone: no real money moves.
+    real_money_crypto_deposit_test: bool = False
 
 
 def from_env() -> Settings:
@@ -115,6 +117,7 @@ def from_env() -> Settings:
         real_money_crypto_dry_run=env("REAL_MONEY_CRYPTO_DRY_RUN") == "1",
         real_money_crypto_coins=env("REAL_MONEY_CRYPTO_COINS", "").strip(),
         real_money_crypto_invited_dids=env("REAL_MONEY_CRYPTO_INVITED_DIDS", "").strip(),
+        real_money_crypto_deposit_test=env("REAL_MONEY_CRYPTO_DEPOSIT_TEST") == "1",
     )
 
 

@@ -1,9 +1,11 @@
-"""Reconciliation: each person's wallet on Base against Osprey's books, run by the swap worker every 5 minutes (on or
-off: the server still reads balances while crypto is off, so the books stay true). Nothing is signed or sent here.
+"""Reconciliation: each person's wallet on Base against Osprey's books, run by the swap worker every 30 seconds while
+the person has the app open on it (money sent in shows in about a minute: owner, 2026-12-26), else every 5 minutes. On
+or off: the server still reads balances while crypto is off, so the books stay true. Nothing is signed or sent here.
 
-- It runs only while the wallet is quiet: no swap on its way, and none ended in the last 10 minutes (time for a
-  lagging RPC node to catch up with a receipt already booked). Then the chain is read at one block and each coin is
-  compared with the books: every pool's cash (USDC) or coins, together.
+- It runs only while the wallet is quiet: no swap on its way, and none ended in the last 30 seconds. Then the chain is
+  read at one block and each coin is compared with the books: every pool's cash (USDC) or coins, together.
+- A read from a node that is behind (its block is older than the last reconciliation, or than the end of the last swap)
+  is dropped: it would book money that already came in as sent out again, and then as received a second time.
 - A difference worth less than $0.05 is left alone (the books are rounded so they never show more than the chain).
   Rounding adds up over many swaps: up to $0.50 of USDC too much goes back into free cash as "Small change", which is
   no deposit.
@@ -27,7 +29,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, ledger
-from ..models import RealSwap, RealWallet, Transfer, User, iso
+from ..models import LedgerEntry, RealSwap, RealWallet, Transfer, User, iso
 from ..money import value_cents_of
 from ..prices import get_prices
 from . import book, gate, swaps
@@ -37,19 +39,48 @@ from .coins import CASH, RealCoin, by_coin, watched
 
 log = logging.getLogger(__name__)
 EVERY = timedelta(minutes=5)
-QUIET = timedelta(minutes=10)
+WHILE_OPEN = timedelta(seconds=30)
+OPEN_FOR = timedelta(seconds=75)  # after the app last asked anything: every page asks at least every 30 seconds
+QUIET = timedelta(seconds=30)  # after a swap ended, before the next read
+CLOCKS = timedelta(seconds=10)  # how far Osprey's clock and the chain's may be apart
 TOLERANCE_CENTS = 5
 SMALL_CHANGE_CENTS = 50
+CAME_IN = "came into your wallet from outside Osprey"
 SHORT = ("Your wallet on Base holds less than Osprey's books, even after taking what left it from your free cash. "
          "Automatic trading is paused and no real swap is made until the coins are back. Nothing was sold.")
 
 
+_asked: dict[str, datetime] = {}  # when the app last asked anything on each real book (auth.py); this process only
+
+
+def asked(user_key: str, now: datetime) -> None:
+    """The app shows this wallet now, so it is read more often."""
+    _asked[user_key] = now
+
+
+def reset() -> None:
+    _asked.clear()
+
+
 def due(row: RealWallet, now: datetime) -> bool:
-    return bool(row.address) and (row.reconciled_at is None or now - row.reconciled_at >= EVERY)
+    if not row.address:
+        return False
+    at = _asked.get(row.user_key)
+    every = WHILE_OPEN if at is not None and now - at < OPEN_FOR else EVERY
+    return row.reconciled_at is None or now - row.reconciled_at >= every
+
+
+def _behind(session: Session, row: RealWallet, block_time: int) -> bool:
+    """The node hasn't seen all that is in the books: its block is from before the last read, or the last swap."""
+    ended = session.scalars(select(RealSwap.done_at).where(
+        RealSwap.user_key == row.user_key, RealSwap.done_at.is_not(None)).order_by(RealSwap.done_at.desc()).limit(1)
+    ).first()
+    return ((row.reconciled_at is not None and block_time < int(row.reconciled_at.timestamp()))
+            or (ended is not None and block_time < int((ended + CLOCKS).timestamp())))
 
 
 def busy(session: Session, user_key: str, now: datetime) -> bool:
-    """A swap is on its way, or one ended in the last 10 minutes."""
+    """A swap is on its way, or one has only just ended."""
     return session.scalars(select(RealSwap.id).where(RealSwap.user_key == user_key, or_(
         RealSwap.status.in_(swaps.ACTIVE), RealSwap.done_at > now - QUIET)).limit(1)).first() is not None
 
@@ -71,6 +102,10 @@ def run(session: Session, chain: Chain, user_key: str, now: datetime) -> str | N
     with accounts.account_lock(acc.id):
         row = session.get(RealWallet, user_key, populate_existing=True)
         if row is None or busy(session, user_key, now):
+            session.commit()
+            return None
+        if _behind(session, row, snap.time):
+            log.warning("reconcile of a wallet: the node is behind (block %d), read dropped", snap.block)
             session.commit()
             return None
         on_chain = {c.coin: snap.balances.get(cd.address(c.address), 0) for c in read}
@@ -160,10 +195,17 @@ def _received(session: Session, account_id: str, user_key: str, coin: RealCoin, 
                                                        "price here, so rules that sell at a profit leave them alone"
     ledger.add_entry(session, user_key=user_key, account_id=account_id, kind="chain_in", now=now,
                      title="Received on Base", ref_id=t.id, amount_cents=value,
-                     detail=f"{amount} came into your wallet from outside Osprey (worth {_money(value)} now). It's in "
+                     detail=f"{amount} {CAME_IN} (worth {_money(value)} now). It's in "
                             f"{what}.")
     accounts.snapshot(session, account_id, now)
     return booked
+
+
+def received_usdc(session: Session, user_key: str, limit: int = 10) -> list[LedgerEntry]:
+    """The last USDC that came into the wallet from outside Osprey, newest first, as _received booked it."""
+    return list(session.scalars(select(LedgerEntry).where(
+        LedgerEntry.user_key == user_key, LedgerEntry.kind == "chain_in",
+        LedgerEntry.detail.like(f"% {CASH} {CAME_IN}%")).order_by(LedgerEntry.seq.desc()).limit(limit)))
 
 
 def _sent(session: Session, account_id: str, user_key: str, coin: RealCoin, units: int, price: Decimal,

@@ -4,7 +4,7 @@ import { Component, createContext, useCallback, useContext, useEffect, useMemo, 
 import { base } from 'viem/chains';
 
 import { PRIVY_APP_ID } from '../config';
-import { addMoneyRequest } from '../lib/addMoney';
+import { addMoneyRequest, type PaidStatus } from '../lib/addMoney';
 import { WALLET_LOADING, type Hex } from '../lib/chain';
 import { sendRealUsdc } from '../lib/realSend';
 import { signInEmail, signInProblem, signInWays, type SignInWay } from '../lib/signIn';
@@ -89,10 +89,14 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     (walletId: string, to: Hex, units: bigint) => sendRealUsdc({ transfer, getAction }, { walletId, to, units, nonce: randomUUID() }),
     [transfer, getAction],
   );
-  const addMoney = useCallback(async () => {
-    if (!address) throw new Error(WALLET_LOADING);
-    await depositFunds(addMoneyRequest(address as Hex));
-  }, [address, depositFunds]);
+  const addMoney = useCallback(
+    async (test: boolean): Promise<PaidStatus> => {
+      if (!address) throw new Error(WALLET_LOADING);
+      const { status } = await depositFunds(addMoneyRequest(address as Hex, test));
+      return status === 'confirmed' ? 'confirmed' : 'submitted';
+    },
+    [address, depositFunds],
+  );
   const exportKey = useCallback(async () => {
     if (address) await exportWallet({ address });
   }, [address, exportWallet]);
