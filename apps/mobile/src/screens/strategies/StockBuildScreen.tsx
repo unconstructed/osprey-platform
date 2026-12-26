@@ -31,7 +31,6 @@ import {
   newHoldingPct,
   OWN_BAND,
   OWN_GUARD,
-  OWN_STOCKS,
   OWN_STOCKS_NAME,
   OWN_PROTECTION_NOTE,
   PROTECT_NAMES,
@@ -104,7 +103,7 @@ function Builder({ source, typed }: { source?: StockMix; typed?: string }) {
 
   const done = test.data && (state === 'done' || state === 'failed') ? test.data : null;
   const pinned = done ? (
-    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', mix: OWN_STOCKS, settings: done.settings, testId: done.id, amount, named })} />
+    <Button label="Start this mix" variant="primary" onPress={() => nav.push({ name: 'stockStart', settings: done.settings, testId: done.id, amount, named })} />
   ) : (
     <Button
       label={state === 'stale' ? 'Test it again' : 'Test it first'}

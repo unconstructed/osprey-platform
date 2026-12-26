@@ -17,20 +17,11 @@ const OpenedSetting = createContext<Opened | null>(null);
 
 /**
  * Around a form and its "What it does" card: a setting's words in the sentence open the same sheet as its box. Boxes
- * and SettingSheets take part by their `id`, the setting's key. `onOpen`: also called as one opens (to show its box).
+ * and SettingSheets take part by their `id`, the setting's key.
  */
-export function TapToEdit({ onOpen, children }: { onOpen?: (key: string) => void; children: ReactNode }) {
-  const [open, setKey] = useState<string | null>(null);
-  const value = useMemo<Opened>(
-    () => ({
-      open,
-      setOpen: (key) => {
-        setKey(key);
-        if (key !== null) onOpen?.(key);
-      },
-    }),
-    [open, onOpen],
-  );
+export function TapToEdit({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const value = useMemo<Opened>(() => ({ open, setOpen }), [open]);
   return <OpenedSetting.Provider value={value}>{children}</OpenedSetting.Provider>;
 }
 

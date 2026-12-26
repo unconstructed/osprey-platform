@@ -18,7 +18,7 @@ import { FormSkeleton } from './skeletons';
 import { mixForLevel } from './stockMixes';
 
 // The stocks risk quiz (docs/stocks-plan.md section 4): an intro, six questions one at a time, then the level Osprey
-// suggests. One route whose content changes by step, like SubscribeScreen. The API scores the answers and sets your
+// suggests. One route whose content changes by step, like StrategyScreen. The API scores the answers and sets your
 // stock level to its suggestion (a retake too); you can pick another right after. Stocks only: crypto stays as it is.
 
 type Step = 'intro' | 'questions';
