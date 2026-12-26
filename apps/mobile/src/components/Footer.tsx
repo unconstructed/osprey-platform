@@ -20,9 +20,9 @@ const RECTS = (() => {
 /** What the money on screen is, and where it stays. */
 export const FOOTER_NOTE: Record<Side | 'coinbase' | 'both' | 'paper', string> = {
   crypto:
-    "Real money: your own wallet on Base. Osprey's key makes swaps within your caps; your coins stay in your wallet. Prices can fall as well as rise. Not FDIC insured.",
+    "Real money: your Osprey wallet, which only you own. Osprey's key makes swaps within your caps; your coins stay in your wallet. Prices can fall as well as rise. Not FDIC insured.",
   coinbase: "Real money: your own Coinbase, where your cash and coins stay. Osprey trades there only while it's on, within your caps. Prices can fall as well as rise.",
-  both: 'Real money: your coins stay in your own wallet on Base or your own Coinbase, and your cash and shares in your own stock account. Osprey trades within your caps. Prices can fall as well as rise. Not FDIC insured.',
+  both: 'Real money: your coins stay in your own Osprey wallet or your own Coinbase, and your cash and shares in your own stock account. Osprey trades within your caps. Prices can fall as well as rise. Not FDIC insured.',
   paper: 'Paper money: practice trades at live prices. Nothing here is real money, and it never touches your real accounts.',
   stocks: 'Real money: your own stock account, where your cash and shares stay. Osprey trades it only while real money for stocks is on, within your caps. Prices can fall as well as rise.',
 };

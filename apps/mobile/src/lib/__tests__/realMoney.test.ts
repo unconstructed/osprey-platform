@@ -20,6 +20,7 @@ import {
   unclearAnswer,
   capDollars,
   capField,
+  capsLine,
   capsNote,
   capsText,
   coinsText,
@@ -96,6 +97,9 @@ describe('turning it on', () => {
     expect(usedValue(on)).toBe('$450');
     expect(usedValue({ ...on, usedUsd: null })).toBe("Can't read it now");
     expect(usedValue({ ...on, on: false, usedUsd: null })).toBeNull();
+    expect(capsLine(on)).toBe('$100 a trade, $500 in stocks. $450 in stocks now');
+    expect(capsLine({ ...on, usedUsd: null })).toBe("$100 a trade, $500 in stocks. Can't read it now");
+    expect(capsLine({ ...on, on: false, usedUsd: null })).toBe('$100 a trade, $500 in stocks');
   });
 });
 
@@ -169,7 +173,7 @@ const swap = (over: Partial<RealSwap> = {}): RealSwap => ({ ...reconciled.recent
 describe('the two sides', () => {
   it('say where the money is', () => {
     expect(SIDES.map((o) => o.label)).toEqual(['Crypto', 'Stocks']);
-    expect(realBarDetail('crypto')).toBe('Your wallet on Base');
+    expect(realBarDetail('crypto')).toBe('Your Osprey wallet');
     expect(realBarDetail('stocks')).toBe('Your stock account');
   });
 });

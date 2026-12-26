@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import * as api from '../api/client';
@@ -14,10 +14,16 @@ const MAX_USD = 10_000_000;
 /** More paper cash, there at once. Only on the paper account: real money comes in from outside. */
 export function AddPaperCash({ style }: { style?: StyleProp<ViewStyle> }) {
   const { paper } = useSession();
+  return paper ? <PaperCash opener={(open) => <TextButton label="Add cash" icon="plus" onPress={open} style={[styles.button, style]} />} /> : null;
+}
+
+/** The same as the main button of the paper account's Crypto page. */
+export const PaperCashButton = () => <PaperCash opener={(open) => <Button label="Add cash" variant="primary" icon="plus" onPress={open} style={styles.grow} />} />;
+
+function PaperCash({ opener }: { opener: (open: () => void) => ReactNode }) {
   const { run, busy } = useRun();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
-  if (!paper) return null;
   const { usd } = checkAmount(amount, { min: 1, max: MAX_USD });
 
   const add = async () => {
@@ -28,7 +34,10 @@ export function AddPaperCash({ style }: { style?: StyleProp<ViewStyle> }) {
 
   return (
     <>
-      <TextButton label="Add cash" icon="plus" onPress={() => { setAmount(''); setOpen(true); }} style={[styles.button, style]} />
+      {opener(() => {
+        setAmount('');
+        setOpen(true);
+      })}
       <Sheet
         visible={open}
         onClose={() => setOpen(false)}
@@ -42,4 +51,4 @@ export function AddPaperCash({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-const styles = StyleSheet.create({ button: { alignSelf: 'flex-start' } });
+const styles = StyleSheet.create({ button: { alignSelf: 'flex-start' }, grow: { flex: 1 } });

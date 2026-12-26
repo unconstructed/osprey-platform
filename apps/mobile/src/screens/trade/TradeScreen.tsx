@@ -137,8 +137,8 @@ function CryptoTrade() {
         <Card style={styles.clip}>
           {at.coinbase ? <Row first label="Your Coinbase" detail="Add or take out money in the Coinbase app" onPress={() => nav.push({ name: 'realWallet' })} /> : (
           <>
-          <Row first label="Add money" detail="From your bank or card, or send USDC" onPress={() => nav.push({ name: 'realWallet' })} />
-          <Row label="Cash out" detail="To Coinbase, then your bank" onPress={() => nav.push({ name: 'realWallet' })} />
+          <Row first label="Deposit" detail="Send USDC, or pay by bank or card" onPress={() => nav.push({ name: 'cryptoDeposit' })} />
+          <Row label="Withdraw" detail="To Coinbase, then your bank" onPress={() => nav.push({ name: 'cryptoWithdraw' })} />
           </>
           )}
         </Card>

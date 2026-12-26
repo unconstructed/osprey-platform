@@ -14,7 +14,7 @@ import { lockedReason } from './access';
 import { PriceChart } from './CoinChart';
 import { useStockOrder } from './StockOrderPanel';
 import { StocksOff } from './StocksPanel';
-import { heldValue, marketText, noStockAccount, sharesText, stocksAreOff } from './stocks';
+import { heldValue, marketText, noStockAccount, placeOf, sharesText, stocksAreOff } from './stocks';
 
 const QUOTE_POLL_MS = 15_000;
 
@@ -58,7 +58,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
       >
         <PriceChart name={q?.name ?? name} cacheKey={`stockHistory:${symbol}`} load={(r) => api.getStockHistory(symbol, r)} live={price} />
         <Text style={[text.fine, styles.gap4]}>
-          {q?.at ? `Prices from Alpaca (IEX); the last trade as of ${formatWhen(q.at)}.` : 'Waiting for the price.'}
+          {q?.at ? `Prices from the IEX exchange; the last trade as of ${formatWhen(q.at)}.` : 'Waiting for the price.'}
           {market ? ` Market: ${marketText(market)}.` : ''}
         </Text>
       </Section>
@@ -82,7 +82,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
                   detail={`${held.qty} ${symbol}${p ? ` · ${formatSignedUsd(p.gainUsd)} so far` : ''}${p && p.inMixesQty > 0 ? ` · ${sharesText(p.inMixesQty)} in stock mixes` : ''}`}
                   value={formatUsd(held.usd)}
                 />
-                <Row label="Free cash" detail={`${a.broker}, ${a.ownerName}${a.freeCash < a.cash - 0.005 ? ` · ${formatUsd(a.cash)} in all` : ''}`} value={formatUsd(a.freeCash)} />
+                <Row label="Free cash" detail={`${placeOf(a)}${a.freeCash < a.cash - 0.005 ? ` · ${formatUsd(a.cash)} in all` : ''}`} value={formatUsd(a.freeCash)} />
               </Card>
             );
           }}
@@ -97,7 +97,7 @@ export function StockScreen({ symbol, name }: { symbol: string; name: string }) 
           <Card padded>{order.form}</Card>
         )}
         <Text style={[text.fine, styles.gap8]}>
-          {`${paper ? 'Paper' : 'Real'} money at real prices, in your own ${paper ? 'paper ' : ''}account at Alpaca.`}
+          {`${paper ? 'Paper' : 'Real'} money at real prices, in your own ${paper ? 'paper ' : ''}stock account.`}
         </Text>
       </Section>
         </>

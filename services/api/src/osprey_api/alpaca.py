@@ -12,6 +12,7 @@ httpx mock transport; no network.
 """
 
 import logging
+from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
@@ -27,6 +28,8 @@ from .broker import (
     Capabilities,
     DailyBar,
     MarketClock,
+    Move,
+    MoveKind,
     Order,
     Position,
     Side,
@@ -138,6 +141,10 @@ class _AlpacaAccount:
         rows = _call(self.client, "GET", "/v2/orders", params={"status": "open", "side": "buy", "limit": 500}) or []
         return [_order(o) for o in rows if o.get("side") == "buy"]
 
+    def history(self) -> list[Move]:
+        return _moves(_call(self.client, "GET", "/v2/account/activities",
+                            params={"activity_types": "FILL,CSD,CSW,JNLC,DIV", "page_size": 100}) or [])
+
 
 class AlpacaBroker(_AlpacaAccount):
     """One Alpaca paper account (pretend money): always paper-api.alpaca.markets."""
@@ -160,6 +167,26 @@ def _order(o: dict[str, Any]) -> Order:
     return Order(order_id=o["client_order_id"], symbol=o["symbol"], side=o["side"], status=o["status"],
                  notional=_d(o.get("notional")), qty=_d(o.get("qty")), filled_qty=_d(o.get("filled_qty")) or Decimal(0),
                  filled_avg_price=_d(o.get("filled_avg_price")), limit_price=_d(o.get("limit_price")))
+
+
+def _moves(rows: list[dict[str, Any]]) -> list[Move]:
+    """Alpaca's activities as history, newest first. An order that filled in parts is one line; cash moved to or from
+    the account by Alpaca itself (JNLC, such as a paper account's first money) counts as in or out."""
+    out: dict[str, Move] = {}
+    for a in rows:
+        if a["activity_type"] == "FILL":
+            qty, price = _d(a.get("qty")) or Decimal(0), _d(a.get("price")) or Decimal(0)
+            key, usd = str(a.get("order_id") or a["id"]), qty * price
+            before = out.get(key)
+            if before is not None:
+                out[key] = replace(before, qty=(before.qty or 0) + qty, usd=(before.usd or 0) + usd)
+                continue
+            side: Side = "buy" if a.get("side") == "buy" else "sell"
+            out[key] = Move(key, _t(a["transaction_time"]).astimezone(NEW_YORK).date(), side, a.get("symbol"), qty, usd)
+        elif moved := _d(a.get("net_amount")):
+            kind: MoveKind = "dividend" if a["activity_type"] == "DIV" else "deposit" if moved > 0 else "withdrawal"
+            out[a["id"]] = Move(a["id"], date.fromisoformat(a["date"]), kind, a.get("symbol") or None, None, abs(moved))
+    return sorted(out.values(), key=lambda m: m.day, reverse=True)
 
 
 class AlpacaMarket:

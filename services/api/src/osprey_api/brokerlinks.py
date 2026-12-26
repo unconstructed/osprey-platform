@@ -22,7 +22,7 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import accounts, ledger, realmoney, stocks
+from . import accounts, ledger, realmoney, snapbroker, stocks
 from .broker import BrokerError
 from .config import get_settings
 from .connections import box
@@ -205,7 +205,8 @@ def status(session: Session, user_key: str, now: datetime) -> dict[str, Any]:
     home = session.get(StockHome, user_key)
     at = home.account_id if home else None
     return {"available": True,
-            "brokers": [{"id": slug, "name": name} for slug, name in offered.items()],
+            "brokers": [{"id": slug, "name": name, "trades": _trades(user_key, name)}
+                        for slug, name in offered.items()],
             "links": [{"id": i, "broker": str(c["brokerage"]["slug"]), "name": names[i],
                        "connectedAt": iso(since[i]), "working": not c.get("disabled"),
                        "canTrade": c.get("type") == "trade",
@@ -295,6 +296,17 @@ def disconnect(session: Session, user_key: str, link_id: str, now: datetime) -> 
     _seen.pop(user_key, None)
 
 
+def history(session: Session, user_key: str, link_id: str, account_id: str) -> list[dict[str, Any]]:
+    """Money in and out of one connected account and its trades, newest first."""
+    snap, user, link = _require(user_key), _user(session, user_key), session.get(LinkedBroker, link_id)
+    if user is None or link is None or link.user_key != user_key or link.removed:
+        raise not_found()
+    try:
+        return stocks.history_json(snapbroker.history(snap, user, account_id))
+    except BrokerError as e:
+        raise (not_found() if e.status == 404 else _unreachable(e)) from None
+
+
 def reach(session: Session, user_key: str) -> tuple[SnapTrade, SnapUser] | None:
     """SnapTrade and the person's user there, or None when they may not use it or never connected a broker."""
     user = _user(session, user_key) if allowed(user_key) else None
@@ -318,6 +330,14 @@ def _crypto_off(session: Session, user_key: str, link_ids: set[str], now: dateti
 
 def _may_trade(user_key: str, broker: str) -> bool:
     return realmoney.may_link(user_key) and (broker in TRIED or realmoney.is_owner(user_key))
+
+
+def _trades(user_key: str, broker: str) -> list[str]:
+    """What Osprey could trade for them there once connected. Nothing: they can only see what is in it."""
+    from .coinbase import gate
+
+    crypto = broker == gate.BROKER and gate.may_use(user_key.removeprefix("privy:"))
+    return [*(["crypto"] if crypto else []), *(["stocks"] if _may_trade(user_key, broker) else [])]
 
 
 def stock_home(session: Session, user_key: str) -> bool:

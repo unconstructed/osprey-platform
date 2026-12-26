@@ -108,6 +108,12 @@ def trade_stocks(link_id: str, body: StocksBody, db: Db, user: CurrentUser) -> d
     return {"ok": True}
 
 
+@router.get("/brokers/linked/{link_id}/accounts/{account_id}/history")
+def linked_history(link_id: str, account_id: str, db: Db, user: CurrentUser) -> list[dict[str, Any]]:
+    """Money in and out of that account and its trades, newest first. SnapTrade reads them about once a day."""
+    return brokerlinks.history(db, user.key, link_id, account_id)
+
+
 @router.delete("/brokers/linked/{link_id}")
 def unlink(link_id: str, db: Db, user: CurrentUser) -> dict[str, bool]:
     brokerlinks.disconnect(db, user.key, link_id, get_clock().now())

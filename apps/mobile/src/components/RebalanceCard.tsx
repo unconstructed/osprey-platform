@@ -18,7 +18,7 @@ import { Appear, Button, Card, RealMoneyBadge, TextButton } from './ui';
 type Closed = { glyph: 'check' | 'dash'; title: string; body: string; meta: string; haptic: boolean };
 
 function closedView(rb: StockRebalance, outcome: RebalanceOutcome | null): Closed {
-  if (outcome?.kind === 'approved') return { ...approvedView(outcome.rebalance), meta: `${rb.mixName} · ${isReal(rb.owner) ? 'Real money' : 'Paper money at Alpaca'}` };
+  if (outcome?.kind === 'approved') return { ...approvedView(outcome.rebalance), meta: `${rb.mixName} · ${isReal(rb.owner) ? 'Real money' : 'Paper money'}` };
   const meta = rb.mixName;
   if (outcome?.kind === 'skipped') return { glyph: 'dash', title: 'Skipped', body: `Nothing was traded. ${askAgainText(rb)}`, meta, haptic: false };
   if (outcome?.kind === 'failed') return { glyph: 'dash', title: 'Not traded', body: outcome.message, meta, haptic: false };
@@ -118,7 +118,7 @@ export function RebalanceCard({
         ))}
       </View>
       {rb.statusReason ? <Text style={[text.body, styles.fine, styles.ink]}>{rb.statusReason}</Text> : null}
-      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now), rb.legs)} ${real ? 'Real money, in your real-money stock account.' : 'Paper money, in your Alpaca paper account.'}`}</Text>
+      <Text style={[text.fine, styles.fine]}>{`${approveByText(rb.expiresAt, new Date(now), rb.legs)} ${real ? 'Real money, in your real-money stock account.' : 'Paper money, in your paper stock account.'}`}</Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. */}
       <View style={styles.actions}>
         <Button label="Skip" accessibilityLabel={`Skip: ${rebalanceTitle(rb)}`} variant="secondary" onPress={onSkip} disabled={busy} style={styles.skip} />

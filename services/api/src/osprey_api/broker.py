@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Literal, Protocol
 
 Side = Literal["buy", "sell"]
+MoveKind = Literal["deposit", "withdrawal", "buy", "sell", "dividend"]
 # Where an order is. Final ones never change again.
 FINAL = frozenset({"filled", "canceled", "expired", "rejected"})
 
@@ -51,6 +52,18 @@ class Order:
 
 
 @dataclass(frozen=True)
+class Move:
+    """One line of an account's history at the broker, whoever made it: money in or out, a trade or a dividend."""
+
+    id: str
+    day: date
+    kind: MoveKind
+    symbol: str | None
+    qty: Decimal | None  # shares or coins, for a trade
+    usd: Decimal | None  # its size in dollars, never negative; None when the broker doesn't say
+
+
+@dataclass(frozen=True)
 class Capabilities:
     fractional: bool = True
     dollar_orders: bool = True
@@ -78,6 +91,10 @@ class Broker(Protocol):
 
     def open_buys(self) -> list[Order]:
         """The account's buy orders still open, whoever placed them (Osprey, or the customer at the broker)."""
+        ...
+
+    def history(self) -> list[Move]:
+        """The latest deposits, withdrawals, trades and dividends (about 100), newest first."""
         ...
 
 

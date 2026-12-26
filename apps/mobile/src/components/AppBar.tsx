@@ -33,21 +33,24 @@ export function Wordmark() {
 }
 
 /** Opens a page on the side it is about, switching the app to that side first. The server may refuse it (a toast says
- * why), and then nothing opens. `at`: which crypto book, when the page is about one. The paper account has one book for both sides, so there it just opens. */
-export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook) => Promise<void> {
+ * why), and then nothing opens. `at`: which crypto book, when the page is about one. `keep`: Back returns to this page,
+ * which both sides have. The paper account has one book for both sides, so there it just opens. */
+export function useOpenOnSide(): (route: Route, on: Side, at?: CryptoBook, keep?: boolean) => Promise<void> {
   const { side, setSide, cryptoBook, paper } = useSession();
-  const { push, tab } = useNav();
-  return async (route, on, at = cryptoBook) => {
+  const { push, tab, route: here } = useNav();
+  return async (route, on, at = cryptoBook, keep = false) => {
     if (paper || (on === side && (on === 'stocks' || at === cryptoBook))) return push(route);
-    landOn({ tab, route });
+    landOn({ tab, route, under: keep ? here : undefined });
     if (!(await setSide(on, at))) landOn(null);
   };
 }
 
 const PLACES = [
-  { value: 'real', label: 'Base wallet' },
+  { value: 'real', label: 'Osprey wallet' },
   { value: 'coinbase', label: 'Coinbase' },
 ] as const;
+/** Three on a phone: "Osprey wallet" doesn't fit. */
+const THREE = [{ value: 'real', label: 'Wallet' }, PLACES[1], { value: 'stocks', label: 'Stocks' }] as const;
 
 /** On a page whose setting or messages each side has its own of: whose they are, and the other side's. Nothing where
  * there is one for both (the paper account) or only one side. Crypto in your own Coinbase has its own too.
@@ -60,10 +63,10 @@ export function SidePicker({ cryptoOnly = false }: { cryptoOnly?: boolean }) {
   if (coinbase) {
     return (
       <Segmented
-        options={cryptoOnly ? PLACES : [...PLACES, { value: 'stocks', label: 'Stocks' }]}
+        options={cryptoOnly ? PLACES : THREE}
         value={side === 'stocks' ? 'stocks' : cryptoBook}
         onChange={(v) => void (v === 'stocks' ? openOnSide(route, 'stocks') : openOnSide(route, 'crypto', v))}
-        accessibilityLabel={cryptoOnly ? 'Base wallet or Coinbase' : 'Base wallet, Coinbase or stocks'}
+        accessibilityLabel={cryptoOnly ? 'Osprey wallet or Coinbase' : 'Osprey wallet, Coinbase or stocks'}
         shape="pill"
         style={styles.picker}
       />

@@ -4,7 +4,7 @@
 // JSON imports widen string and number literals ('device' becomes string), so a fixture is checked against
 // Wide<T>: every field of T, with the right kind of value. NoExtra also refuses fields that T doesn't declare.
 import type {
-  Account, ActivityEntry, Coins, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
+  Account, AccountMove, ActivityEntry, Coins, ApiError, Approval, ApprovalResult, Bank, Health, HistoryPoint, InboxMessage,
   Me, Permission, PriceHistory, Prices, RecurringBuy, RiskLevel, Rule, RuleTemplate, Strategy,
   BrokerLinks, BrokerStatus, StockAccount, StockLevels, StockMix, StockOrder, StockProfile, StockQuote, StockRecurringBuy, StockRebalance,
   StockSubscription, StockTest, MarketHours, Subscription, TradeResponse, StockRule, StockRuleTest,
@@ -35,6 +35,7 @@ import subscriptions from '../fixtures/api/subscriptions.json';
 import trade from '../fixtures/api/trade.json';
 import riskLevelsFile from '../risk-levels.json';
 import broker from '../fixtures/api/broker.json';
+import accountHistory from '../fixtures/api/account-history.json';
 import brokerLinks from '../fixtures/api/broker-links.json';
 import brokerLive from '../fixtures/api/broker-live.json';
 import stockAccount from '../fixtures/api/stock-account.json';
@@ -137,6 +138,8 @@ stockSearch satisfies Wide<StockQuote[]>;
 true satisfies NoExtra<typeof stockSearch, StockQuote[]>;
 broker satisfies Wide<BrokerStatus>;
 true satisfies NoExtra<typeof broker, BrokerStatus>;
+accountHistory satisfies Wide<AccountMove[]>;
+true satisfies NoExtra<typeof accountHistory, AccountMove[]>;
 brokerLinks satisfies Wide<BrokerLinks>;
 true satisfies NoExtra<typeof brokerLinks, Extract<BrokerLinks, { available: true }>>;
 brokerLive satisfies Wide<BrokerStatus>;
