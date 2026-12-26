@@ -2,7 +2,7 @@
 # Terraform creates only the containers; the owner fills in the values in the
 # AWS console, so no secret value is ever in code or state.
 #
-# - <name>/app: shared app secrets (Privy app secret, RPC URL, 0x API key).
+# - <name>/app: shared app secrets (Privy app secret, RPC URL).
 # - <name>/trading-auth-key: the auto-trading authorization key. Kept separate
 #   so that only the trade router's role can be granted it (technical.md).
 
@@ -19,7 +19,7 @@ resource "aws_kms_alias" "app" {
 
 resource "aws_secretsmanager_secret" "app" {
   name                    = "${var.name}/app"
-  description             = "Fill in: PRIVY_APP_SECRET, RPC_URL, ZEROX_API_KEY (JSON)"
+  description             = "Fill in: PRIVY_APP_SECRET, RPC_URL (JSON)"
   kms_key_id              = aws_kms_key.app.arn
   recovery_window_in_days = 7
 }

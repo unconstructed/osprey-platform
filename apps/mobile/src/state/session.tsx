@@ -16,10 +16,10 @@ import { useWallet } from '../wallet/WalletProvider';
 
 // Who is using the app: their Privy login (nothing shows without one). Loads GET /me before showing the app; if the API
 // can't be reached, says so plainly with a Retry. The side shown decides the book the API answers for (client.ts):
-// Crypto (the owner only, for now) is the real book; Stocks is the person's own, whose money is in their own Alpaca
-// account. The paper account is a separate account on the server, with both sides. The app opens on paper until the
-// person has a real-money account (me.realMoney.started), then always on real money: the owner on Crypto, everyone else
-// on Stocks. Account switches between the two at any time.
+// Crypto (the owner and invited customers) is the real book; Stocks is the person's own, whose money is in their own
+// Alpaca account. The paper account is a separate account on the server, with both sides. The app opens on paper until
+// the person has a real-money account (me.realMoney.started), then always on real money: on Crypto if they have turned
+// it on, else on Stocks. Account switches between the two at any time.
 
 export type Side = 'crypto' | 'stocks';
 
@@ -30,10 +30,10 @@ type Session = {
   refreshMe: () => Promise<void>;
   /** Crypto: your own wallet on Base. Stocks: your own Alpaca account. */
   side: Side;
-  /** Shows the other side (the server is asked first; it refuses crypto to anyone but the owner). */
+  /** Shows the other side (the server is asked first; it refuses crypto to anyone who may not use it yet). */
   setSide: (side: Side) => void;
-  /** The owner, who may trade crypto with real money. */
-  owner: boolean;
+  /** May trade crypto with real money: the owner and invited customers. */
+  realCrypto: boolean;
   /** In the paper account: paper money on both sides, for everyone. */
   paper: boolean;
   /** Opens the paper account (the server makes it the first time), or goes back to real money. */
@@ -57,7 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState(false);
   // The paper account is one book for both sides, so the side shown there is kept here.
   const [paperSide, setPaperSide] = useState<Side>('crypto');
-  const [owner, setOwner] = useState(false);
+  const [realCrypto, setRealCrypto] = useState(false);
 
   // Before /me is fetched (this effect runs before useApi's below): tell the client who is asking. When that
   // changes (log in or out), forget every answer and fetch again.
@@ -69,7 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (currentBook() !== 'own') switchBook('own');
       else resetApiCache();
       setOpened(false);
-      setOwner(false);
+      setRealCrypto(false);
     }
     appliedIdentity.current = identity;
   }, [getToken, identity]);
@@ -80,13 +80,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const paper = shown === 'paper';
   const side: Side = paper ? paperSide : shown === 'real' ? 'crypto' : 'stocks';
   const me = meQ.data;
-  // Only the live books say who the owner is (set while rendering, as React suggests for state that follows data).
-  const isOwner = me?.realMoney?.allowed === true;
-  if (me && !paper && isOwner !== owner) setOwner(isOwner);
+  // Only the live books say who may (set while rendering, as React suggests for state that follows data).
+  const may = me?.realMoney?.allowed === true;
+  if (me && !paper && may !== realCrypto) setRealCrypto(may);
   const toast = useToast();
 
-  /** Asks the server first, in the book we go to: only the owner's login may use the real book, and only through the
-   * port forward (403 otherwise). */
+  /** Asks the server first, in the book we go to: the real book refuses anyone who may not use it (403). */
   const goTo = useCallback(async (want: Book) => {
     const ticket = ++switchTicket;
     if (want === currentBook()) return;
@@ -105,22 +104,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPaperSide('crypto'); // ready at once; stocks need an Alpaca paper account first
         return goTo('paper').catch(refused);
       }
-      // Back where the login starts: the owner on Crypto, unless it is refused (through the public address, say).
-      if (owner && (await goTo('real').then(() => true, () => false))) return;
+      // Back to real money, on the side shown here; on Stocks when crypto isn't open to them, or is refused.
+      if (paperSide === 'crypto' && realCrypto && (await goTo('real').then(() => true, () => false))) return;
       return goTo('own').catch(refused);
     },
-    [goTo, owner, refused],
+    [goTo, paperSide, realCrypto, refused],
   );
 
   const opening = !!me && !opened;
   const first = me ? openOn(me) : 'own';
   useEffect(() => {
-    // Refused (the real book through the public address, say): stay on Stocks. Tapping Crypto says why.
+    // Refused: stay on Stocks. Tapping Crypto says why.
     if (opening) void goTo(first).catch(() => undefined).finally(() => setOpened(true));
   }, [opening, first, goTo]);
 
   const refreshMe = useCallback(() => invalidate('me'), []);
-  const value = useMemo(() => (me ? { me, refreshMe, side, setSide, owner, paper, setPaper } : null), [me, refreshMe, side, setSide, owner, paper, setPaper]);
+  const value = useMemo(() => (me ? { me, refreshMe, side, setSide, realCrypto, paper, setPaper } : null), [me, refreshMe, side, setSide, realCrypto, paper, setPaper]);
 
   const padding = { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 };
   if (!getToken && wallet.status !== 'loading') {

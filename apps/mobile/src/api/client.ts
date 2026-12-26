@@ -60,8 +60,8 @@ import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
 // The Osprey API (docs/alpha-spec.md, section 12): one typed function per endpoint. Every request carries this
-// device's id; on the web, when logged in with Privy, also the Privy access token; in REAL MONEY mode (the owner
-// only) also the book header, from one place (bookHeaders). Failures throw ApiError, whose message is written for the
+// device's id; on the web, when logged in with Privy, also the Privy access token; on the real or paper book
+// also the book header, from one place (bookHeaders). Failures throw ApiError, whose message is written for the
 // customer and can be shown as is.
 
 /** A failed request. `status` 0 means the API was never reached. */
@@ -136,8 +136,8 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Which book: 'own' is the person's own login, whose stocks live in their own Alpaca account; 'real' is the owner's
-// real money for crypto (the Crypto side, the owner only), which the server keeps as its own book (realcrypto/gate.py)
+// Which book: 'own' is the person's own login, whose stocks live in their own Alpaca account; 'real' is their real
+// money for crypto (the Crypto side; the owner and invited customers), which the server keeps as its own book (realcrypto/gate.py)
 // behind the X-Osprey-Book: real header. The header goes only to the routes the server allows on it
 // (main.REAL_ROUTES). Stocks never get it. Anything else is refused here, before it is sent. 'paper' is the person's
 // paper account (pretend.py), a separate account on the server for crypto and stocks alike: every request carries it.

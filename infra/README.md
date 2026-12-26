@@ -52,12 +52,12 @@ Private subnets have no route to the internet; a free S3 gateway endpoint lets t
 
 What that means in dev:
 - The dev box sits in a public subnet with a public address, so it can download updates and call Privy, the RPC
-  provider and 0x. It accepts no inbound connections.
+  provider and CoW Protocol. It accepts no inbound connections.
 - The private subnets are empty in dev.
 
 **A NAT gateway (or VPC interface endpoints) becomes required when** any service must reach the internet from a
 private subnet. That happens in **prod**: the trade router, chain watcher and workers belong in private subnets
-but must call Privy, the RPC provider, 0x and the ramps. Budget one NAT gateway per zone in prod (about $66 a month
+but must call Privy, the RPC provider, CoW Protocol and the ramps. Budget one NAT gateway per zone in prod (about $66 a month
 for two zones), or one shared NAT gateway (about $33) if a single-zone outage is acceptable for outbound calls.
 Interface endpoints for ECR, Logs and Secrets Manager cost about $7 a month each per zone, so in our case they
 are not cheaper than a NAT gateway.

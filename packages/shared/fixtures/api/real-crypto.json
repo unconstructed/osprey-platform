@@ -8,8 +8,7 @@
       "maxTradeUsd": 100.0,
       "maxTotalUsd": 500.0,
       "maxDayUsd": 1000.0,
-      "slippagePct": 0.5,
-      "maxGapPct": 1.0
+      "maxGapPct": 1.5
     },
     "coins": [
       {
@@ -32,9 +31,8 @@
     "dryRun": false,
     "wallet": {
       "address": "0xabababababababababababababababababababab",
+      "id": "wallet-1",
       "balances": null,
-      "ethForFees": null,
-      "lowOnFees": false,
       "matchesBooks": null,
       "status": null,
       "diff": {},

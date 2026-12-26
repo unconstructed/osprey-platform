@@ -1,9 +1,10 @@
-import { REAL_CHAIN_ID } from '@osprey/shared';
-import { PrivyProvider, useCreateWallet, useExportWallet, useLoginWithOAuth, usePrivy, usePrivyClient_experimental, useSigners, useWallets, type ConnectedWallet } from '@privy-io/react-auth';
+import { PrivyProvider, useCreateWallet, useDepositFunds, useExportWallet, useLoginWithOAuth, usePrivy, usePrivyClient_experimental, useSigners, useTransfer, useWalletActions } from '@privy-io/react-auth';
+import { randomUUID } from 'expo-crypto';
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { base } from 'viem/chains';
 
 import { PRIVY_APP_ID } from '../config';
+import { addMoneyRequest } from '../lib/addMoney';
 import { WALLET_LOADING, type Hex } from '../lib/chain';
 import { sendRealUsdc } from '../lib/realSend';
 import { signInEmail, signInProblem, signInWays, type SignInWay } from '../lib/signIn';
@@ -14,8 +15,8 @@ import type { Wallet } from './types';
 // their own pages and back) and an embedded wallet on Base, made automatically at first
 // login, which is also the sign-up. Privy holds the keys; the app never sees them.
 // If Privy can't load (its servers unreachable), login says it's unavailable.
-// Adding or removing Osprey's key, sending USDC out and exporting the key each
-// happen in Privy's own window.
+// Adding or removing Osprey's key, adding money and exporting the key each happen in Privy's own
+// window. Sending USDC out is signed by this login, after the app's own confirm.
 
 const WalletContext = createContext<Wallet>({ status: 'loading' });
 const PRIVY_DOWN: Wallet = { status: 'unavailable', reason: "Login couldn't start in this browser." };
@@ -38,9 +39,11 @@ class PrivyBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 
 function PrivyWallet({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
-  const { wallets } = useWallets();
   const { exportWallet } = useExportWallet();
+  const { depositFunds } = useDepositFunds();
   const { addSigners, removeSigners } = useSigners();
+  const { transfer } = useTransfer();
+  const { getAction } = useWalletActions();
   const hasUser = !!user;
   const email = signInEmail(user);
   const address = user?.wallet?.address;
@@ -82,20 +85,14 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     return () => clearTimeout(id);
   }, [ready]);
 
-  // The connected wallets change often; the send reads the latest without remaking the Wallet each time.
-  const walletsRef = useRef<ConnectedWallet[]>(wallets);
-  useEffect(() => {
-    walletsRef.current = wallets;
-  }, [wallets]);
   const sendRealUsdcFn = useCallback(
-    async (to: Hex, units: bigint): Promise<Hex> => {
-      const own = walletsRef.current.find((w) => !!address && w.address.toLowerCase() === address.toLowerCase());
-      if (!own || !address) throw new Error(WALLET_LOADING);
-      await own.switchChain(REAL_CHAIN_ID);
-      return sendRealUsdc(await own.getEthereumProvider(), address as Hex, to, units);
-    },
-    [address],
+    (walletId: string, to: Hex, units: bigint) => sendRealUsdc({ transfer, getAction }, { walletId, to, units, nonce: randomUUID() }),
+    [transfer, getAction],
   );
+  const addMoney = useCallback(async () => {
+    if (!address) throw new Error(WALLET_LOADING);
+    await depositFunds(addMoneyRequest(address as Hex));
+  }, [address, depositFunds]);
   const exportKey = useCallback(async () => {
     if (address) await exportWallet({ address });
   }, [address, exportWallet]);
@@ -119,9 +116,9 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     }
     const signOut = () => void logout();
     return address
-      ? { status: 'in', address, email, logout: signOut, getAccessToken, sendRealUsdc: sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn }
+      ? { status: 'in', address, email, logout: signOut, getAccessToken, sendRealUsdc: sendRealUsdcFn, addMoney, exportKey, addOspreyKey, removeOspreyKey, keyOn }
       : { status: 'creating', email, logout: signOut, getAccessToken };
-  }, [ready, slow, authenticated, hasUser, address, email, returning, client, signIn, problem, logout, getAccessToken, sendRealUsdcFn, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
+  }, [ready, slow, authenticated, hasUser, address, email, returning, client, signIn, problem, logout, getAccessToken, sendRealUsdcFn, addMoney, exportKey, addOspreyKey, removeOspreyKey, keyOn]);
   return <WalletContext.Provider value={wallet}>{children}</WalletContext.Provider>;
 }
 
@@ -136,7 +133,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           // PrivyWallet makes it (createWallet), so there is one path for every way in.
           embeddedWallets: { ethereum: { createOnLogin: 'off' } },
           defaultChain: base,
-          // Every send goes through lib/realSend.ts.
           supportedChains: [base],
         }}
       >

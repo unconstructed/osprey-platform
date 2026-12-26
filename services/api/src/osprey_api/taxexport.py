@@ -42,7 +42,7 @@ HEADER = ["date", "account", "coin", "side", "quantity", "price_usd", "gross_usd
           "gain_usd", "source", "why"]
 
 
-REAL_HEADER = ("# Real money on Base mainnet (Osprey). Network fees are in fee_usd. Coins that came into the wallet "
+REAL_HEADER = ("# Real money on Base mainnet (Osprey). Fees are in fee_usd. Coins that came into the wallet "
                "from outside Osprey have no cost basis here: it says unknown. Check it with a tax adviser.\n")
 
 

@@ -4,7 +4,7 @@ import { Animated, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../../api/client';
-import { useAccount, useApi, usePendingApprovals } from '../../api/hooks';
+import { useAccount, useApi, usePendingApprovals, useRealCrypto } from '../../api/hooks';
 import { AppBar, MoneyBar } from '../../components/AppBar';
 import { BalanceDisplay } from '../../components/BalanceDisplay';
 import { Footer } from '../../components/Footer';
@@ -89,6 +89,7 @@ function CryptoHome() {
   const strategies = useApi('strategies', api.getStrategies);
   const rules = useApi('rules', api.getRules);
   const recurring = useApi('recurring', api.getRecurring);
+  const realCrypto = useRealCrypto(!paper);
   const paused = me.pause.paused;
 
   const holdings = useMemo(() => account.data?.holdings ?? [], [account.data]);
@@ -161,9 +162,10 @@ function CryptoHome() {
     ? { start: 2, approvals: 3, holdings: 4, guardrails: 5 }
     : { approvals: 2, strategies: 3, own: 4, holdings: 5, guardrails: 6 };
 
+  const steps = startSteps(total, me.limits, paper, realCrypto.data?.crypto?.on);
   const getStarted = (
-    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(startSteps(total, me.limits))}</Meta>}>
-      <GetStartedCard valueUsd={total} lossLimits={me.limits} />
+    <Section key="start" n={n2(num.start ?? 0)} title="Get started" meta={<Meta>{startMeta(steps)}</Meta>}>
+      <GetStartedCard steps={steps} />
     </Section>
   );
 
@@ -207,7 +209,7 @@ function CryptoHome() {
           list.length === 0 ? (
             <Empty
               title="No strategies yet"
-              body={`Follow a strategy with part of your ${paper ? 'paper money' : 'money on Base'}.`}
+              body={`Follow a strategy with part of your ${paper ? 'paper money' : 'money'}.`}
               action={{ label: 'Pick a strategy', onPress: () => push({ name: 'strategies' }) }}
             />
           ) : (

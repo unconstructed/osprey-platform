@@ -101,16 +101,15 @@ def test_nobody_is_invited_by_default_and_nothing_hints_at_it(env: Env) -> None:
 
 def test_the_invite_list_reads_only_privy_dids() -> None:
     invite("did:privy:a", "nonsense", "", "did:privy:")
+    people = ["did:privy:a", "did:privy:b", "did:privy:c", "nonsense", "did:privy:"]
     set_settings(dataclasses.replace(get_settings(), real_money_invited_dids="did:privy:a,did:privy:b did:privy:c"))
-    assert realmoney.invited_dids() == {"did:privy:a", "did:privy:b", "did:privy:c"}
+    assert [d for d in people if realmoney.invited("privy:" + d)] == people[:3]
     set_settings(dataclasses.replace(get_settings(), real_money_invited_dids="did:privy:a nonsense did:privy:"))
-    assert realmoney.invited_dids() == {"did:privy:a"}
-    assert not realmoney.everyone_invited() and not realmoney.invited("privy:did:privy:b")
+    assert [d for d in people if realmoney.invited("privy:" + d)] == ["did:privy:a"]
 
 
 def test_all_invites_every_privy_user_but_never_the_owner_or_a_device(env: Env) -> None:
     invite("ALL", real_money_privy_did=OWNER_DID)
-    assert realmoney.everyone_invited() and realmoney.invited_dids() == frozenset()
     assert realmoney.invited("privy:" + ANN) and realmoney.invited("privy:" + BEN)
     assert not realmoney.invited("privy:" + OWNER_DID)
     for key in ("device:" + ANN, "real:" + ANN, "privy:", "privy:did:privy:", "privy:someone"):

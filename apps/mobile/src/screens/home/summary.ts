@@ -104,22 +104,32 @@ export function justSetUp(before: SetUpState | null, now: SetUpState): boolean {
   return before === 'fresh' && now === 'set';
 }
 
-export type StartStep = { key: 'account' | 'limit' | 'choose'; title: string; detail: string; done: boolean };
+export type StartStep = { key: 'account' | 'crypto' | 'money' | 'limit' | 'choose'; title: string; detail: string; done: boolean };
 
 /**
- * "Get started" as three steps. The account is already open, so it starts at 1 of 3 (people finish what they've
- * started); then a loss limit, daily, weekly or monthly (a safety net, owner 2026-12-05) and choosing what runs on the money. It
- * rewards setting up safely, never trading: nothing here counts trades.
+ * "Get started" as steps. On paper the account is already open, so it starts at 1 of 3 (people finish what they've
+ * started). With real money, turning crypto on and adding money come first (`cryptoOn`: whether it is on). Then a loss
+ * limit, daily, weekly or monthly (a safety net, owner 2026-12-05) and choosing what runs on the money. It rewards
+ * setting up safely, never trading: nothing here counts trades.
  */
-export function startSteps(valueUsd: number | null, lossLimits: LossLimits | null, paper = false): StartStep[] {
+export function startSteps(valueUsd: number | null, lossLimits: LossLimits | null, paper: boolean, cryptoOn = false): StartStep[] {
   const limits = lossLimits ? lossLimitsSummary(lossLimits) : 'Off';
+  const funded = (valueUsd ?? 0) > 0;
+  const first: StartStep[] = paper
+    ? [
+        {
+          key: 'account',
+          title: 'Your paper account',
+          detail: valueUsd === null ? 'Paper money, at live prices' : `${formatUsd(valueUsd)} of paper money, at live prices`,
+          done: true,
+        },
+      ]
+    : [
+        { key: 'crypto', title: 'Turn on crypto', detail: cryptoOn ? 'Osprey can trade for you, from your own wallet.' : 'Lets Osprey trade for you, from your own wallet.', done: cryptoOn },
+        { key: 'money', title: 'Add money', detail: funded ? `${formatUsd(valueUsd ?? 0)} in your own wallet` : 'From your bank or card, or another wallet.', done: funded },
+      ];
   return [
-    {
-      key: 'account',
-      title: paper ? 'Your paper account' : 'Your wallet on Base',
-      detail: `${valueUsd === null ? '' : `${formatUsd(valueUsd)} of `}${paper ? 'paper money, at live prices' : 'real money, in your own wallet'}`.replace(/^[pr]/, (c) => c.toUpperCase()),
-      done: true,
-    },
+    ...first,
     {
       key: 'limit',
       title: 'Set a loss limit',

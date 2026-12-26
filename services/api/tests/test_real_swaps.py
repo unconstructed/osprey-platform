@@ -6,18 +6,17 @@ net of the swaps on their way; one swap per trade. All on fakes, no network.
 
 import dataclasses
 from collections.abc import Iterator
-from decimal import Decimal
 
 import pytest
 from conftest import Env
 from fakes_real import WALLET
-from real_world import REAL_KEY, REF, World, make, teardown
+from real_world import REAL_KEY, World, make, teardown
 from sqlalchemy import select
 
 from osprey_api import accounts
 from osprey_api.config import get_settings, set_settings
-from osprey_api.models import Fill, RealSwap, TradeIntentRecord, User, set_setting
-from osprey_api.realcrypto import book, gate, policy, swaps
+from osprey_api.models import Fill, RealSwap, RealWallet, TradeIntentRecord, User, set_setting
+from osprey_api.realcrypto import book, swaps
 from osprey_api.trading import router
 from osprey_api.trading.intent import TradeIntent
 
@@ -103,18 +102,22 @@ def test_the_day_cap_counts_fills_and_swaps(env: Env) -> None:
         teardown()
 
 
-def test_what_the_real_book_refuses(w: World) -> None:
-    assert w.submit("SOL", "buy", 20).code == "coin_not_real"
-    w.hold("ETH", 10**11)  # ETH held, then taken out of the coins traded: a sell says how to sell it
+def test_a_coin_no_longer_traded_can_still_be_sold(w: World) -> None:
+    w.hold("ETH", 10**11)
     before = get_settings()
     set_settings(dataclasses.replace(before, real_money_crypto_coins="BTC"))
     try:
-        r = w.submit("ETH", "sell", 20)
-        assert r.code == "coin_not_real" and r.reason is not None
-        assert "add ETH back to REAL_MONEY_CRYPTO_COINS" in r.reason
-        assert "REAL_MONEY" not in (w.submit("SOL", "buy", 20).reason or "")
+        assert w.submit("ETH", "buy", 20).code == "coin_not_real"
+        assert w.submit("ETH", "sell", 20).status == "sending"
+        w.drive()
+        assert [(x.coin, x.side, x.status) for x in w.swaps()] == [("ETH", "sell", "confirmed")]
     finally:
         set_settings(before)
+
+
+def test_what_the_real_book_refuses(w: World) -> None:
+    assert w.submit("SOL", "buy", 20).code == "coin_not_real"
+    assert w.submit("AVAX", "sell", 20).code == "coin_not_real"  # not on Osprey's list at all
     assert w.submit("BTC", "buy", 20, source="dev").code == "not_on_real_money"
     assert w.submit("BTC", "buy", 0.5).code == "too_small"
     assert w.submit("BTC", "sell", 20).code == "not_enough_coin"
@@ -165,42 +168,18 @@ def test_demo_still_fills_at_once(env: Env) -> None:
         teardown()
 
 
-def test_the_policy_is_above_the_caps_and_sell_legs_fit_it_after_a_fall(w: World) -> None:
-    trade, total, day = gate.caps_cents()
-    lims = {lim.coin: lim for lim in policy.limits(REF)}
-    usdc = lims["USDC"]
-    assert usdc.per_approve > book.usdc_units(trade) and usdc.per_day > book.usdc_units(day)
-    for lim, price in ((lims["BTC"], REF["BTC"]), (lims["ETH"], REF["ETH"])):
-        assert Decimal(lim.per_approve) / 10**lim.decimals * price >= 4 * trade / 100
-        assert Decimal(lim.per_day) / 10**lim.decimals * price >= 4 * total / 100
-        # 75% down: a $100 leg is 4x the coins; 90% of the per-approve limit still holds it
-        fallen = price / 4
-        leg = Decimal(trade) / 100 / fallen
-        assert leg * 10**lim.decimals <= lim.per_approve
-        assert min(leg * 10**lim.decimals, Decimal(lim.per_approve) * 9 / 10) > 0
-
-
 def test_units_round_so_the_books_never_show_more_than_the_chain() -> None:
     assert book.units_of_e12(123_456_789, 8) == 12_345  # 1e-12 BTC to satoshis: down
     assert book.e12_of_units(12_345, 8) == 123_450_000
     assert book.e12_of_units(1_999_999, 18) == 1 and book.e12_of_units(1_999_999, 18, up=True) == 2
     assert book.cents_of_usdc(1_234_567) == 123 and book.cents_of_usdc(1_234_567, up=True) == 124
-    assert book.fee_cents(5 * 10**12, Decimal(2000)) == 1 and book.fee_cents(0, Decimal(2000)) == 0
 
 
 def test_the_real_layer_reads_the_wallet(w: World) -> None:
-    from osprey_api.models import RealWallet
-
     with w.env.session() as s:
         row = s.get(RealWallet, REAL_KEY)
         assert row is not None and row.address == WALLET and row.wallet_id
-        row.eth_wei = "1"  # read by reconciliation: too little for fees
-        s.commit()
-    assert w.submit("BTC", "buy", 20).code == "gas_low"
-    with w.env.session() as s:
-        row = s.get(RealWallet, REAL_KEY)
-        assert row is not None
-        row.eth_wei, row.reconcile_status = None, "short"
+        row.reconcile_status = "short"  # reconciliation found less than the books hold
         s.commit()
     assert w.submit("BTC", "buy", 20).code == "wallet_short"
     with w.env.session() as s:

@@ -30,7 +30,7 @@ function closedView(approval: Approval, outcome: Outcome | null, paper: boolean)
     return {
       glyph: 'check',
       title: 'Sending',
-      body: "Approved. The swap is on its way to Base, signed by Osprey's key. Activity shows it once it's done, or why not.",
+      body: "Approved. It usually takes a minute or two. Activity shows it once it's done, or why not.",
       meta: `${formatUsd(outcome.swap.usd)} · ${approval.sourceName}`,
     };
   }
@@ -118,7 +118,7 @@ export function SignalCard({
       </View>
       <Text style={[text.fine, styles.fine]}>
         {approval.priceAtDecision !== null ? `Suggested at ${formatPrice(approval.priceAtDecision)}. ` : ''}
-        {paper ? 'Paper money, filled at the live price once you approve.' : "Real money: a swap on Base, signed by Osprey's key once you approve."}
+        {paper ? 'Paper money, filled at the live price once you approve.' : 'Real money: it trades from your own wallet once you approve.'}
       </Text>
       {/* Skip : Approve is 1 : 1.618, so the bigger target is the one that acts. Under 340 wide "Skip trade" won't fit. */}
       <View style={styles.actions}>

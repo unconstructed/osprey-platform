@@ -35,9 +35,8 @@ The last row has never run anywhere. Build it and test it with testnet money bef
 4. **App hosting:** write the modules in the last table row, then plan, review and apply them.
 5. **Before real money for customers:** an independent security review of the trade router and the auto-trading
    permission (`technical.md`, Security baseline), restore a backup to prove it works, and the owner's explicit go for
-   mainnet. Also before any customer: a lawyer (money transmission, whether a server key that signs is "control",
-   adviser rules), a production Privy app, and the signing key in KMS or Secrets Manager
-   (`docs/real-money-crypto.md`, Before any customer).
+   mainnet. Also before any customer: a production Privy app, the signing key in KMS or Secrets Manager, and a load
+   test of the swap worker (`docs/real-money-crypto.md`, Before any customer).
 
 ## The owner's own real money, before prod
 
@@ -48,7 +47,8 @@ of it): the owner's own real money runs on the **dev box** until this prod accou
   (`http://localhost:8000`), never the public Cloudflare tunnel. The API port is bound to the box itself, and the box
   takes no inbound connections. The API enforces it too: real money (crypto, and changes to real stocks) is refused
   with 403 `real_money_local_only` for a request that came through Cloudflare (its `Cf-*` headers) or for a host
-  other than localhost. Real money is web only; the app is not published.
+  other than localhost. Real money is web only; the app is not published. Customers' own crypto is built to work from
+  the public address, and stays off here: `REAL_MONEY_CRYPTO_INVITED_DIDS` is unset until this prod account exists.
 - **What:** the owner's own live Alpaca stock account (capped, `REAL_MONEY_MAX_*`) and real-money crypto on Base
   mainnet from the owner's own Privy wallet, signed by Osprey's key within Osprey's caps and a Privy policy
   (`REAL_MONEY_CRYPTO_*`; the runbook: `docs/real-money-crypto.md`).

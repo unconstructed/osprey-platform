@@ -5,25 +5,19 @@ Osprey's signing key (the 'osprey-signer' key quorum, PRIVY_AUTH_KEY_ID).
   to read.
 - Reads: the owner's user by DID and its Privy embedded wallet (ID and address); a wallet (owner_id, additional_signers
   with their override_policy_ids); a policy (owner_id, rules). Paths and fields are from Privy's own type definitions
-  (@privy-io/api-types 0.25.0 in node_modules), except GET /v1/users/{did}, which is from Privy's docs.
-- One write that moves money: POST /v1/wallets/{id}/rpc, eth_sendTransaction on caip2 eip155:8453 with a transaction
-  Osprey built and checked (calldata.Tx: to, data, value 0, chain_id 8453) and, when given, the nonce Osprey pinned.
-  It carries privy-authorization-signature: Osprey's P-256 key signs the RFC 8785 canonical JSON of {version 1,
-  method, url, body, headers {privy-app-id, privy-idempotency-key}} with SHA-256 (DER, base64), and the same
-  idempotency key goes in reference_id. A timeout or a 5xx is retried with the identical request and key, so Privy
-  answers a repeat with its first answer and never sends twice. Once a try may have been sent, any later answer that
-  isn't a transaction hash (a refusal, a 409, nonce too low) is reported as timeout: the chain decides.
+  (@privy-io/api-types 0.29.0), except GET /v1/users/{did}, which is from Privy's docs.
+- Two requests signed by Osprey's key, both POST /v1/wallets/{id}/rpc: eth_signTypedData_v4 (an order at CoW Protocol,
+  cow.Order; Privy only signs it, Osprey posts it) and eth_sendTransaction on eip155:8453 (an approval of CoW's relayer,
+  calldata.approve_tx; its network fee comes out of the wallet's USDC, "user pays" in Privy's Fee sponsorship). They
+  carry privy-authorization-signature: Osprey's P-256 key signs the RFC 8785 canonical JSON of {version 1, method, url,
+  body, headers {privy-app-id, privy-idempotency-key}} with SHA-256 (DER, base64). A timeout or a 5xx is retried with
+  the identical request and idempotency key, so Privy answers a repeat with its first answer.
 - The policy's setup write (POST /v1/policies) uses the app secret only, never this key (policy.py).
 
 Errors are PrivyError(code) with a plain sentence, raised without the URL, the headers, the key, the DID or Privy's
 own words. Codes: policy_denied (Privy's policy refused it; nothing was sent), rejected (Privy refused it; nothing was
-sent), unavailable (Privy wasn't reached or asked to wait; nothing was sent), timeout (no clear answer: it may have been
-sent; resolve it by its nonce on the chain), not_found, bad_answer, bad_key (Osprey's key can't be read).
-
-Unverified until the owner's check (python -m osprey_api.realcrypto.check) and the first live swaps: the key's
-'wallet-auth:' prefix and the signature encoding, the user-by-DID path, whether Privy keeps a caller-set nonce (the
-worker reads each mined swap back and turns crypto off on a mismatch; it never signs a step twice),
-and whether a repeated idempotency key returns the first transaction hash. Each fails closed.
+sent), unavailable (Privy wasn't reached or asked to wait; nothing was sent), timeout (no clear answer: a transaction
+may have been sent; the chain shows it), not_found, bad_answer, bad_key (Osprey's key can't be read).
 """
 
 import base64
@@ -58,7 +52,14 @@ MAX_SAFE_INT = 2**53 - 1  # JSON numbers above this aren't exact in JavaScript, 
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 _DID = re.compile(r"^did:privy:[A-Za-z0-9_-]{1,100}$")
 _KEY = re.compile(r"^[A-Za-z0-9:_-]{1,64}$")  # an idempotency key: '<swap>:<leg>:<step>:<attempt>'
-_HASH = re.compile(r"^0x[0-9a-fA-F]{64}$")
+_SIGNATURE = re.compile(r"^0x[0-9a-fA-F]{130}$")
+FEE_IN_USDC = {"sponsor": True, "sponsor_options": {"asset": "usdc"}}  # the wallet's USDC pays, so it needs no ETH
+# Privy's two refusals of a network fee in USDC: it gives both the code invalid_data, so its words tell them apart
+# (seen on 2026-12-26). It looks at these before Osprey's policy.
+FEE_REFUSED = {"has no balance of the token": ("no_fee_money", "The wallet has no USDC to pay the network fee, so "
+                                                               "nothing was sent."),
+               "not configured for gas payments": ("fee_not_set", "Privy isn't set to take network fees in USDC on "
+                                                                  "Base, so nothing was sent.")}
 UNREADABLE = "Privy sent an answer Osprey can't read."
 UNCLEAR = "Privy didn't answer clearly, so Osprey checks the chain before anything else."
 
@@ -73,8 +74,7 @@ class PrivyError(Exception):
 
     @property
     def maybe_sent(self) -> bool:
-        """Privy may have signed and sent the transaction: find out from the chain by its nonce, never by signing
-        another one at a new nonce."""
+        """Privy may have signed and sent the transaction: the chain shows whether it did."""
         return self.code == "timeout"
 
 
@@ -204,15 +204,6 @@ class PolicyInfo:
     rules: list[dict[str, Any]]  # as Privy sends them (policy.py reads and checks them)
 
 
-@dataclass(frozen=True)
-class Sent:
-    """Privy signed and sent the transaction: its hash on Base (the receipt says whether it worked)."""
-
-    tx_hash: str  # lower case
-    transaction_id: str | None
-    reference_id: str | None
-
-
 class Privy:
     """Privy's server API for one app. `auth_key` (PRIVY_AUTH_KEY's text) is needed only to send; it is read when
     first used, so a bad one fails that request, never the server's start. `client` is for tests (an
@@ -308,48 +299,56 @@ class Privy:
         """POST /v1/policies. Returns its ID."""
         return _created(self._json("POST", "/v1/policies", "policy", body))
 
-    # --- the one write that moves money ---
+    # --- signed by Osprey's key, within the policy ---
 
-    def send_transaction(self, wallet_id: str, tx: cd.Tx, *, key: str, nonce: int | None = None) -> Sent:
-        """Asks Privy to sign `tx` with Osprey's key (within the policy) and send it on Base. `key` is the
-        idempotency key and reference_id ('<swap>:<leg>:<step>:<attempt>'); `nonce` pins the transaction's nonce.
-        Only the transactions calldata.py builds or checks may be passed here. A timeout, a cut connection or a 5xx
-        is tried again (up to SEND_TRIES in all) with the identical request; a refusal is never tried again."""
+    def sign_order(self, wallet_id: str, typed_data: Mapping[str, Any], *, key: str) -> str:
+        """The wallet's signature (0x..., 65 bytes) of an order at CoW (cow.Order.typed_data). Nothing is sent
+        anywhere: an error means there is no order."""
+        data = self._rpc(wallet_id, {"method": "eth_signTypedData_v4", "params": {"typed_data": typed_data}}, key)
+        signature = data.get("signature")
+        if not isinstance(signature, str) or not _SIGNATURE.match(signature):
+            raise PrivyError("bad_answer", UNREADABLE)
+        return signature
+
+    def send_transaction(self, wallet_id: str, tx: cd.Tx, *, key: str) -> None:
+        """Signs `tx` (calldata.approve_tx) and sends it on Base, its network fee paid from the wallet's USDC. The
+        chain shows what came of it."""
         if tx.value != 0:
-            raise PrivyError("rejected", "Osprey never sends ETH with a swap.")
-        if not _KEY.match(key) or (nonce is not None and not 0 <= nonce <= MAX_SAFE_INT):
+            raise PrivyError("rejected", "Osprey never sends ETH.")
+        self._rpc(wallet_id, {"method": "eth_sendTransaction", "caip2": CAIP2, **FEE_IN_USDC, "params": {
+            "transaction": {"to": cd.checksum(tx.to), "data": tx.data_hex, "value": 0, "chain_id": CHAIN_ID}}}, key)
+
+    def _rpc(self, wallet_id: str, request: Mapping[str, Any], key: str) -> dict[str, Any]:
+        """One request signed with Osprey's key; its answer's `data`. `key`: the idempotency key
+        ('<swap>:<leg>:<step>:<attempt>'). A timeout, a cut connection or a 5xx is tried again (up to SEND_TRIES in
+        all) with the identical request; a refusal is never tried again."""
+        if not _KEY.match(key):
             raise PrivyError("rejected", "Osprey built a request it won't send.")
-        transaction: dict[str, Any] = {"to": cd.checksum(tx.to), "data": tx.data_hex, "value": 0, "chain_id": CHAIN_ID}
-        if nonce is not None:
-            transaction["nonce"] = nonce
-        body = {"method": "eth_sendTransaction", "caip2": CAIP2, "chain_type": "ethereum",
-                "params": {"transaction": transaction}, "reference_id": key}
+        body = {"chain_type": "ethereum", **request}
         path = f"/v1/wallets/{_id(wallet_id)}/rpc"
         payload = signature_payload("POST", API + path, body, self._app_id, key)
         headers = {**self._headers, "privy-idempotency-key": key,
                    "privy-authorization-signature": sign(self._signing_key(), payload),
                    "Content-Type": "application/json"}
         content = canonical_json(body)  # exactly what was signed
-        last: PrivyError | None = None
         maybe = False
-        for attempt in range(SEND_TRIES):
-            if attempt:
-                self._sleep(RETRY_WAIT * attempt)
+        for attempt in range(1, SEND_TRIES + 1):
             try:
                 answer = self._call("POST", path, "rpc", headers, content)
-                return _sent(answer)
+                data = answer.get("data") if isinstance(answer, dict) else None
+                if isinstance(data, dict):
+                    return data
+                raise PrivyError("timeout", UNREADABLE)
             except PrivyError as e:
-                last, again = e, e.code in ("timeout", "unavailable")
-                if maybe and not again:  # an earlier try may have gone through: a refusal now proves nothing
-                    log.warning("Privy answered %s after a try that may have been sent; the chain decides", e.code)
-                    raise PrivyError("timeout", UNCLEAR) from None
+                again = e.code in ("timeout", "unavailable") and attempt < SEND_TRIES
                 maybe = maybe or e.maybe_sent
                 if not again:
+                    if maybe and not e.maybe_sent:  # an earlier try may have gone through: this proves nothing
+                        log.warning("Privy answered %s after a try that may have been sent", e.code)
+                        raise PrivyError("timeout", UNCLEAR) from None
                     raise
-        assert last is not None
-        if maybe and not last.maybe_sent:  # an earlier try may have gone through
-            raise PrivyError("timeout", UNCLEAR)
-        raise last
+            self._sleep(RETRY_WAIT * attempt)
+        raise AssertionError("unreachable")
 
     # --- plumbing ---
 
@@ -386,6 +385,9 @@ class Privy:
             except ValueError:
                 log.warning("privy %s: unreadable answer", what)
                 raise PrivyError("timeout" if what == "rpc" else "bad_answer", UNREADABLE) from None
+        fee = _fee_refused(r) if what == "rpc" else None
+        if fee is not None:
+            raise PrivyError(*fee)
         code = _error_code(r)
         log.warning("privy %s: HTTP %s %s", what, r.status_code, code or "")
         raise _status_error(r.status_code, code, what)
@@ -411,16 +413,6 @@ def _created(body: dict[str, Any]) -> str:
     return new_id
 
 
-def _sent(answer: Any) -> Sent:
-    data = answer.get("data") if isinstance(answer, dict) else None
-    tx_hash = data.get("hash") if isinstance(data, dict) else None
-    if not isinstance(tx_hash, str) or not _HASH.match(tx_hash):  # it may have been sent: the chain decides
-        raise PrivyError("timeout", UNREADABLE)
-    assert isinstance(data, dict)
-    tid, ref = data.get("transaction_id"), data.get("reference_id")
-    return Sent(tx_hash.lower(), tid if isinstance(tid, str) else None, ref if isinstance(ref, str) else None)
-
-
 def _error_code(r: httpx.Response) -> str | None:
     """Privy's error code (a short enum like 'policy_violation'), never its message."""
     try:
@@ -429,6 +421,13 @@ def _error_code(r: httpx.Response) -> str | None:
         return None
     code = body.get("code") if isinstance(body, dict) else None
     return code if isinstance(code, str) and re.fullmatch(r"[a-z0-9_]{1,64}", code) else None
+
+
+def _fee_refused(r: httpx.Response) -> tuple[str, str] | None:
+    """Why Privy wouldn't take the network fee in USDC: Osprey's own code and sentence, never Privy's words."""
+    if r.status_code != 400:
+        return None
+    return next((said for words, said in FEE_REFUSED.items() if words in r.text), None)
 
 
 def _status_error(status: int, code: str | None, what: str) -> PrivyError:

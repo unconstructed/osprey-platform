@@ -1,43 +1,48 @@
 """Real money for crypto: reading Base mainnet (realcrypto/chain.py) against FakeChain. No network.
 
-The chain check (8453 or nothing), balances and allowances at one block, nonces, receipts (status, the wallet's
-token moves, gas plus l1Fee, a foreign token leaving the wallet), dropped and replaced transactions, the wallet's
-logs, the coins' contracts, 0x's Settler registry (kept 10 minutes; paused means nothing is signed), and errors that
-never show the RPC URL, which holds the provider's key.
+The chain check (8453 or nothing), every balance and approval in one request at one block, how much of an order is
+filled, the transaction that filled it (found among other traders' fills, 10 blocks at a time) and the one that approved
+a coin, receipts (status, the wallet's token moves, another token leaving it), the coins' and CoW's contracts, and
+errors that never show the RPC URL, which holds the provider's key.
 """
 
-import hashlib
 import logging
 import traceback
+from typing import Any
 
 import pytest
-from fakes_real import ALLOWANCE_HOLDER, PREV_SETTLER, SETTLER, WALLET, FakeChain, call
+from fakes_real import (
+    ATTACKER,
+    MULTICALL,
+    OTHER,
+    PAYMASTER,
+    RELAYER,
+    SETTLEMENT,
+    WALLET,
+    FakeChain,
+    call,
+)
 
-from osprey_api.realcrypto import calldata as cd
-from osprey_api.realcrypto.chain import LOG_SPAN, SETTLER_TTL, TIMEOUT, ChainError
+from osprey_api.realcrypto.chain import LOG_SPAN, TIMEOUT, ChainError, OrderState
 from osprey_api.realcrypto.coins import REAL_COINS, by_coin
 
 USDC, WETH, CBBTC = (c.address.lower() for c in REAL_COINS[:3])
 TOKENS = [USDC, WETH, CBBTC]
-ETH = 10**15  # 0.001 ETH for fees
+UID = "0x" + "a1" * 56
+START = 200 * 10**6
 
 
-def funded(usdc: int = 200 * 10**6) -> FakeChain:
+def funded(usdc: int = START) -> FakeChain:
     fake = FakeChain()
     fake.fund(WALLET, "USDC", usdc)
-    fake.fund(WALLET, "ETH_GAS", ETH)
     return fake
 
 
-def swap_usdc_for_btc(fake: FakeChain, amount: int, min_out: int = 1, nonce: int = 0) -> tuple[str, str]:
-    """Approve then exec through the Settler, the way Osprey's key will (fake calldata, real shape)."""
-    approve = fake.send(WALLET, USDC, call("approve(address,uint256)", ALLOWANCE_HOLDER, amount), 0, nonce)
-    inner = call("execute((address,address,uint256),bytes[],bytes32)", (WALLET, CBBTC, min_out), [b"\x01"],
-                 b"\x00" * 32)
-    swap = fake.send(WALLET, ALLOWANCE_HOLDER, call("exec(address,address,uint256,address,bytes)", SETTLER, USDC,
-                                                    amount, SETTLER, inner), 0, nonce + 1)
-    fake.mine()
-    return approve, swap
+def buy(fake: FakeChain, uid: str = UID, usdc: int = 100 * 10**6, btc: int = 199_800, **more: Any) -> None:
+    """One of the wallet's orders filled in a new block: USDC for cbBTC."""
+    fake.block += 1
+    fake.allow(WALLET, "USDC")
+    assert fake.settle(uid, WALLET, USDC, CBBTC, usdc, btc, WALLET, **more)
 
 
 def test_only_base_mainnet_is_read() -> None:
@@ -54,166 +59,139 @@ def test_only_base_mainnet_is_read() -> None:
     assert fake.methods().count("eth_chainId") == 2  # checked once per client, after it passes
 
 
-def test_snapshot_reads_every_balance_at_one_block() -> None:
+def test_a_snapshot_is_one_request_at_one_block() -> None:
     fake = funded()
     chain = fake.client()
-    before = fake.block
+    chain.require_base()
     fake.mine()
     fake.fund(WALLET, "BTC", 12_345)
-    snap = chain.snapshot(WALLET, [c.address for c in REAL_COINS[:3]])
-    assert snap.block == before + 1
-    assert snap.eth_wei == ETH
-    assert snap.balances == {USDC: 200 * 10**6, WETH: 0, CBBTC: 12_345}
-    assert snap.allowances == {USDC: 0, WETH: 0, CBBTC: 0}
-    tags = {params[-1] for method, params in fake.calls if method in ("eth_call", "eth_getBalance")}
-    assert tags == {hex(snap.block)}
-    # An earlier block still reads as it was.
-    assert chain.token_balance(CBBTC, WALLET, before) == 0
-    assert chain.token_balance(CBBTC, WALLET, snap.block) == 12_345
+    fake.allow(WALLET, "BTC", 7)
+    fake.allow(OTHER, "USDC")  # someone else's
+    fake.state.allowances[(WETH, WALLET, ATTACKER)] = 9  # the wallet's, to someone else
+    fake.calls.clear()
+    snap = chain.snapshot(WALLET.upper().replace("0X", "0x"), [c.address for c in REAL_COINS[:3]])
+    assert fake.methods() == ["eth_call"]
+    assert (snap.block, snap.time) == (fake.block, fake.time)
+    assert snap.balances == {USDC: START, WETH: 0, CBBTC: 12_345}
+    assert snap.allowances == {USDC: 0, WETH: 0, CBBTC: 7}
+    (params,) = [p for _, p in fake.calls]
+    assert params[0]["to"] == MULTICALL and params[1] == "latest" and "value" not in params[0]
+    # Every coin Osprey knows, still one request.
+    fake.calls.clear()
+    assert len(chain.snapshot(WALLET, [c.address for c in REAL_COINS]).balances) == len(REAL_COINS)
+    assert fake.methods() == ["eth_call"]
 
 
-def test_nonces_latest_and_pending() -> None:
+def test_a_token_that_doesnt_answer_stops_the_snapshot() -> None:
+    fake = funded()
+    with pytest.raises(ChainError) as e:
+        fake.client().snapshot(WALLET, [USDC, ATTACKER])  # nothing is there: not a balance of 0
+    assert e.value.code == "bad_answer"
+
+
+def test_how_much_of_an_order_is_filled() -> None:
     fake = funded()
     chain = fake.client()
-    assert chain.nonces(WALLET) == (0, 0)
-    fake.send(WALLET, USDC, call("approve(address,uint256)", ALLOWANCE_HOLDER, 5), 0, 0)
-    assert chain.nonces(WALLET) == (0, 1)
-    fake.mine()
-    assert chain.nonces(WALLET) == (1, 1)
+    assert chain.order(UID) == OrderState(fake.block, fake.time, 0)
+    buy(fake)
+    assert chain.order(UID) == OrderState(fake.block, fake.time, 100 * 10**6)
+    assert chain.order("0x" + "a2" * 56).filled == 0
+    asked = [p[0]["data"] for m, p in fake.calls if m == "eth_call"]
+    assert call("filledAmount(bytes)", bytes.fromhex(UID[2:])).hex() in asked[0]
 
 
-def test_a_swap_receipt_gives_the_moves_and_the_fee_with_l1() -> None:
+def test_the_transaction_that_filled_an_order() -> None:
     fake = funded()
     chain = fake.client()
-    approve, swap = swap_usdc_for_btc(fake, 100 * 10**6)
-    first = chain.receipt(approve)
-    assert first is not None and first.ok
-    assert [(lg.event, lg.a, lg.b, lg.amount) for lg in first.logs] == [
-        ("approval", WALLET, ALLOWANCE_HOLDER, 100 * 10**6)]
-    r = chain.receipt(swap)
-    assert r is not None and r.ok
+    chain.require_base()
+    start = fake.block
+    fake.block += LOG_SPAN  # some blocks later
+    buy(fake, "0x" + "a2" * 56, usdc=20 * 10**6, btc=39_960)  # another order of the same wallet's
+    buy(fake)
+    fake.calls.clear()
+    r = chain.fill(UID, WALLET, start, fake.block)
+    assert fake.methods() == ["eth_getLogs", "eth_getLogs", "eth_getTransactionReceipt"]  # 10 blocks at a time
+    assert r is not None and r.ok and r.block == fake.block
+    # The settlement also filled another trader's order: only the wallet's own moves count.
     result = r.swap(WALLET, USDC, CBBTC)
-    btc = by_coin("BTC")
-    assert btc is not None
-    assert result.sold == 100 * 10**6
-    assert result.bought == fake.balance(WALLET, "BTC") > 0  # $100 at $50,000, 0.1% worse: 199,800 sats
-    assert result.bought == 199_800
-    assert result.fee_wei == 180_000 * fake.gas_price + 1_500_000_000_000 == r.fee_wei
-    assert r.l1_fee == 1_500_000_000_000
-    assert result.foreign_out == {}
-    assert chain.allowance(USDC, WALLET) == 0  # the exact approval was used up
+    assert (result.sold, result.bought, result.foreign_out) == (100 * 10**6, 199_800, {})
+    assert r.net(OTHER, CBBTC) == 7
+    # Only the wallet's trades at CoW's settlement contract are asked for.
+    asked = [p[0] for m, p in fake.calls if m == "eth_getLogs"]
+    assert {a["address"] for a in asked} == {SETTLEMENT} and {len(a["topics"]) for a in asked} == {2}
+    assert [(int(a["fromBlock"], 16), int(a["toBlock"], 16)) for a in asked] == [
+        (start, start + LOG_SPAN - 1), (start + LOG_SPAN, fake.block)]
+    assert chain.fill(UID, WALLET, start, fake.block - 1) is None  # not in these blocks
+    assert chain.fill("0x" + "a3" * 56, WALLET, start, fake.block) is None
+    fake.hide_logs = True  # the node is behind
+    assert chain.fill(UID, WALLET, start, fake.block) is None
 
 
-def test_a_receipt_without_l1_fee_counts_gas_only() -> None:
-    fake = funded()
-    fake.l1_fee = None
-    _, swap = swap_usdc_for_btc(fake, 10 * 10**6)
-    r = fake.client().receipt(swap)
-    assert r is not None and r.l1_fee is None and r.fee_wei == 180_000 * fake.gas_price
-
-
-def test_a_revert_moves_nothing_but_costs_gas() -> None:
+def test_the_transaction_that_approved_a_coin() -> None:
     fake = funded()
     chain = fake.client()
-    # Below the minimum: the Settler reverts.
-    _, swap = swap_usdc_for_btc(fake, 100 * 10**6, min_out=10**8)
-    r = chain.receipt(swap)
-    assert r is not None and not r.ok and r.logs == ()
-    assert r.swap(WALLET, USDC, CBBTC).sold == r.swap(WALLET, USDC, CBBTC).bought == 0
-    assert r.fee_wei == 60_000 * fake.gas_price + 1_500_000_000_000
-    assert fake.balance(WALLET, "USDC") == 200 * 10**6
-    assert chain.eth_balance(WALLET) < ETH
+    start = fake.block
+    fake.send(WALLET, USDC, call("approve(address,uint256)", ATTACKER, 5))  # to someone else: not it
+    tx = fake.send(WALLET, USDC, call("approve(address,uint256)", RELAYER, 2**256 - 1))
+    fake.mine()
+    r = chain.approval(USDC, WALLET, start, fake.block)
+    assert r is not None and r.ok and r.tx_hash == tx
+    assert [(lg.event, lg.a, lg.b) for lg in r.logs] == [("approval", WALLET, RELAYER), ("transfer", WALLET, PAYMASTER)]
+    assert r.net(WALLET, USDC) == -fake.fee_usdc  # its network fee, in USDC
+    assert chain.approval(WETH, WALLET, start, fake.block) is None
+    assert chain.approval(USDC, OTHER, start, fake.block) is None
+
+
+def test_a_revert_moves_nothing_but_its_fee() -> None:
+    fake = funded()
+    fake.revert_next = True
+    tx = fake.send(WALLET, USDC, call("approve(address,uint256)", RELAYER, 1))
+    assert fake.client().receipt(tx) is None  # not mined yet
+    fake.mine()
+    r = fake.client().receipt(tx)
+    assert r is not None and not r.ok
+    assert fake.allowance(WALLET, "USDC") == 0 and r.net(WALLET, USDC) == -fake.fee_usdc
 
 
 def test_another_token_leaving_the_wallet_is_flagged() -> None:
     fake = funded()
     fake.fund(WALLET, "ETH", 5 * 10**17)
-    fake.steal_next = (WETH, 10**17)
-    _, swap = swap_usdc_for_btc(fake, 100 * 10**6)
-    r = fake.client().receipt(swap)
-    assert r is not None and r.ok
-    assert r.swap(WALLET, USDC, CBBTC).foreign_out == {WETH: 10**17}
-
-
-def test_dropped_and_replaced_transactions() -> None:
-    fake = funded()
-    chain = fake.client()
-    data = call("approve(address,uint256)", ALLOWANCE_HOLDER, 7)
-    dropped = fake.send(WALLET, USDC, data, 0, 0)
-    pending = chain.transaction(dropped)
-    assert pending is not None and pending.block is None and pending.nonce == 0
-    assert pending.data_sha256 == hashlib.sha256(data).hexdigest()  # matched against the sign log's hash
-    fake.drop(dropped)
-    assert chain.transaction(dropped) is None and chain.receipt(dropped) is None
-    # Two attempts at one nonce: the first to mine wins, the other can never mine.
-    first = fake.send(WALLET, USDC, data, 0, 0)
-    second = fake.send(WALLET, USDC, call("approve(address,uint256)", ALLOWANCE_HOLDER, 8), 0, 0)
-    fake.mine([second])
-    fake.mine()
-    assert chain.receipt(second) is not None and chain.receipt(first) is None
-    assert chain.transaction(first) is None
-    assert chain.nonces(WALLET) == (1, 1)
-    assert fake.allowance(WALLET, "USDC") == 8
-    with pytest.raises(ValueError, match="nonce too low"):
-        fake.send(WALLET, USDC, data, 0, 0)
-
-
-def test_the_wallets_own_logs_in_chunks() -> None:
-    fake = funded()
-    chain = fake.client()
     start = fake.block
-    fake.block += 2 * LOG_SPAN  # a long way back
-    approve, swap = swap_usdc_for_btc(fake, 50 * 10**6)
-    fake.calls.clear()
-    found = chain.logs_from(WALLET, start)
-    assert fake.methods().count("eth_getLogs") == 3
-    # The approval and the USDC leaving the wallet; the cbBTC coming in is the Settler's Transfer "from".
-    assert [(lg.event, lg.token, lg.tx_hash) for lg in found] == [("approval", USDC, approve), ("transfer", USDC, swap)]
-    assert chain.logs_from(WALLET, start, tokens=[CBBTC]) == []
+    buy(fake, steal=(WETH, 10**17))
+    r = fake.client().fill(UID, WALLET, start, fake.block)
+    assert r is not None and r.swap(WALLET, USDC, CBBTC).foreign_out == {WETH: 10**17}
+    # So is the coin being bought, when more of it leaves than comes in.
+    fake.fund(WALLET, "BTC", 10**6)
+    buy(fake, "0x" + "a4" * 56, steal=(CBBTC, 200_800))
+    r = fake.client().fill("0x" + "a4" * 56, WALLET, fake.block, fake.block)
+    assert r is not None
+    assert (r.swap(WALLET, USDC, CBBTC).bought, r.swap(WALLET, USDC, CBBTC).foreign_out) == (0, {CBBTC: 1_000})
 
 
 def test_the_coins_contracts_are_checked() -> None:
     fake = FakeChain()
     chain = fake.client()
     assert chain.coin_problems(REAL_COINS) == {}
+    assert fake.methods() == ["eth_chainId", "eth_call"]  # every coin in one request
     fake.decimals[CBBTC] = 18
     fake.symbols[WETH] = "WETH9"
-    del fake.code[USDC]
-    problems = chain.coin_problems(REAL_COINS)
-    assert set(problems) == {"USDC", "ETH", "BTC"}
-    assert "no contract" in problems["USDC"] and "18 decimals" in problems["BTC"] and "WETH9" in problems["ETH"]
+    del fake.symbols[USDC]
+    coins = {name: by_coin(name) for name in ("USDC", "ETH", "BTC")}
+    assert chain.coin_problems(REAL_COINS) == {
+        "USDC": f"USDC isn't a token at {coins['USDC'].address} on Base.",  # type: ignore[union-attr]
+        "ETH": "WETH's contract says WETH9 with 18 decimals, not 18.",
+        "BTC": "cbBTC's contract says cbBTC with 18 decimals, not 8."}
 
 
-def test_the_settler_registry_is_read_and_kept_ten_minutes() -> None:
+def test_cows_contracts_are_the_ones_osprey_signs_for() -> None:
     fake = FakeChain()
-    clock = [0.0]
-    chain = fake.client(monotonic=lambda: clock[0])
-    assert chain.settlers() == (SETTLER, PREV_SETTLER)
-    calls = fake.methods().count("eth_call")
-    fake.settler = "0x" + "44" * 20
-    clock[0] += SETTLER_TTL - 1
-    assert chain.settlers() == (SETTLER, PREV_SETTLER)
-    assert fake.methods().count("eth_call") == calls
-    clock[0] += 2
-    assert chain.settlers() == ("0x" + "44" * 20, PREV_SETTLER)
-    # Asked with ownerOf(2) and prev(2) at the registry.
-    asked = [params[0] for method, params in fake.calls if method == "eth_call"]
-    assert {a["to"] for a in asked} == {cd.address(cd.SETTLER_REGISTRY)}
-    assert {a["data"] for a in asked} == {"0x" + call("ownerOf(uint256)", 2).hex(),
-                                          "0x" + call("prev(uint128)", 2).hex()}
-
-
-def test_a_paused_settler_or_no_previous_one() -> None:
-    fake = FakeChain()
-    fake.prev_settler = None
-    assert fake.client().settlers() == (SETTLER,)
-    fake.settler = None
     chain = fake.client()
-    with pytest.raises(ChainError) as e:
-        chain.settlers()
-    assert e.value.code == "settler_paused"
-    fake.settler = SETTLER
-    assert chain.settlers() == (SETTLER,)  # a failure isn't kept
+    assert chain.exchange_problem() is None
+    problem = "CoW Protocol's contracts on Base aren't the ones Osprey knows, so nothing is swapped."
+    fake.relayer = ATTACKER
+    assert chain.exchange_problem() == problem
+    fake.relayer, fake.separator = RELAYER, b"\x01" * 32  # another chain's domain, say
+    assert chain.exchange_problem() == problem
 
 
 @pytest.mark.parametrize("failure", ["offline", "timeout", "http", "rpc_error", "bad_answer"])
@@ -241,8 +219,23 @@ def test_errors_never_show_the_rpc_url(failure: str, caplog: pytest.LogCaptureFi
     assert (TIMEOUT.connect, TIMEOUT.read) == (5, 10)
 
 
-def test_a_revert_on_a_read_is_its_own_code() -> None:
-    fake = FakeChain()
+def test_answers_that_make_no_sense_are_refused() -> None:
+    fake = funded()
+    chain = fake.client()
+    chain.require_base()
+    answers: list[tuple[str, Any, Any]] = [
+        ("_eth_call", "0x", lambda: chain.snapshot(WALLET, TOKENS)),
+        ("_eth_call", "nonsense", lambda: chain.order(UID)),
+        ("_eth_getLogs", {"not": "a list"}, lambda: chain.fill(UID, WALLET, 1, 2)),
+        ("_eth_getLogs", [{"data": "0x01", "transactionHash": "0x1"}], lambda: chain.fill(UID, WALLET, 1, 2)),
+        ("_eth_getTransactionReceipt", {"status": "0x1"}, lambda: chain.receipt("0x1"))]
+    for method, answer, ask in answers:
+        fake.__dict__[method] = lambda *_a, answer=answer: answer
+        with pytest.raises(ChainError) as e:
+            ask()
+        assert e.value.code == "bad_answer", method
+        del fake.__dict__[method]
+    fake.errors["eth_call"] = (3, "execution reverted")
     with pytest.raises(ChainError) as e:
-        fake.client().decimals(ALLOWANCE_HOLDER)  # not a token: the fake reverts
+        chain.order(UID)
     assert e.value.code == "reverted"

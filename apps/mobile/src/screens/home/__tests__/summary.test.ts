@@ -113,18 +113,26 @@ describe('getting started on Home', () => {
     expect(justSetUp('fresh', 'loading')).toBe(false);
   });
 
-  it('starts at 1 of 3: the account is already open', () => {
-    const steps = startSteps(10_000, null);
+  it('starts at 1 of 3 on paper: the account is already open', () => {
+    const steps = startSteps(10_000, null, true);
     expect(steps.map((s) => s.key)).toEqual(['account', 'limit', 'choose']);
     expect(steps.map((s) => s.done)).toEqual([true, false, false]);
-    expect(steps[0]).toMatchObject({ title: 'Your wallet on Base', detail: '$10,000.00 of real money, in your own wallet' });
-    expect(startSteps(null, null)[0].detail).toBe('Real money, in your own wallet');
-    expect(startSteps(10_000, null, true)[0]).toMatchObject({ title: 'Your paper account', detail: '$10,000.00 of paper money, at live prices' });
+    expect(steps[0]).toMatchObject({ title: 'Your paper account', detail: '$10,000.00 of paper money, at live prices' });
     expect(startSteps(null, null, true)[0].detail).toBe('Paper money, at live prices');
   });
 
+  it('asks for crypto and money first with real money, and ticks each once it is true', () => {
+    const steps = startSteps(null, null, false);
+    expect(steps.map((s) => s.key)).toEqual(['crypto', 'money', 'limit', 'choose']);
+    expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
+    expect(startSteps(0, null, false, true).map((s) => s.done)).toEqual([true, false, false, false]);
+    const funded = startSteps(25, null, false, true);
+    expect(funded.map((s) => s.done)).toEqual([true, true, false, false]);
+    expect(funded[1].detail).toBe('$25.00 in your own wallet');
+  });
+
   it('ticks the loss-limit step once any limit is set, and says what it does', () => {
-    const steps = startSteps(10_000, { ...limits, dailyLossLimitPct: 5, monthlyLossLimitPct: 20 });
+    const steps = startSteps(10_000, { ...limits, dailyLossLimitPct: 5, monthlyLossLimitPct: 20 }, true);
     expect(steps.map((s) => s.done)).toEqual([true, true, false]);
     expect(steps[1].detail).toBe('Pauses automatic trading at 5% a day · 20% a month.');
   });

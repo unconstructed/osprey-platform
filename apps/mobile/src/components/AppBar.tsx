@@ -30,12 +30,12 @@ export function Wordmark() {
   );
 }
 
-/** Crypto or Stocks, for the owner (real-money crypto is only theirs for now) and for everyone in the paper account: an ink thumb that slides, with a tick you can feel.
- * While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
+/** Crypto or Stocks, for whoever may trade real crypto and for everyone in the paper account: an ink thumb that slides,
+ * with a tick you can feel. While Stocks shows, a red dot on Crypto says something waits there (an unread message or a trade to approve). */
 export function SideSwitch() {
-  const { side, setSide, owner, paper } = useSession();
-  const waiting = realWaitingText(useRealBookWaiting(owner && !paper && side !== 'crypto'));
-  if (!owner && !paper) return null;
+  const { side, setSide, realCrypto, paper } = useSession();
+  const waiting = realWaitingText(useRealBookWaiting(realCrypto && !paper && side !== 'crypto'));
+  if (!realCrypto && !paper) return null;
   return (
     <View>
       <Segmented

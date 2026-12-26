@@ -2,22 +2,19 @@
 here sends a transaction (Privy sends the signed ones).
 
 - Every call first checks, once per client, that the RPC is Base mainnet (eth_chainId 8453); otherwise nothing is read.
-- The wallet's ETH, token balances and allowances to AllowanceHolder, all at one block (snapshot).
-- Nonces (latest and pending), receipts, transactions by hash, and the wallet's own Transfer and Approval logs.
-- Receipts give the status, the tokens that moved to and from the wallet, the fee (gasUsed x effectiveGasPrice plus
-  Base's l1Fee) and any other token that left the wallet (an alert).
-- The coins' contract code, decimals() and symbol(), checked against the pinned list.
-- 0x's Settler registry: ownerOf(2) and prev(2), kept 10 minutes. A reverting ownerOf means 0x paused the Settler:
-  nothing is signed.
+- The wallet's token balances and allowances to CoW's relayer, all at one block (snapshot). Many reads go in one
+  request, through Multicall3, so a wallet with 26 coins costs one request, not 53.
+- An order at CoW (order: how much of it is filled, with the block and its time) and the transaction that filled it
+  (fill: found by the settlement contract's own Trade log). The same for a coin's approval.
+- Receipts give the tokens that moved to and from the wallet, and any other token that left it (an alert).
+- The coins' decimals() and symbol() against the pinned list, and CoW's contracts against the pinned ones.
 
 5 s to connect and 10 s to read. The URL holds the provider's key, so it is never logged or put in an error: every
 failure is a ChainError with a code and a plain sentence, raised without its cause.
 """
 
-import hashlib
 import logging
-import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,20 +22,22 @@ import httpx
 from eth_abi import decode
 
 from . import calldata as cd
+from . import cow
 from .coins import CHAIN_ID, RealCoin
 
 log = logging.getLogger(__name__)
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
-SETTLER_TTL = 600.0  # seconds the registry's answer is kept
-LOG_SPAN = 500  # blocks per eth_getLogs call (providers limit the range)
+LOG_SPAN = 10  # blocks per eth_getLogs call (a free plan allows no more)
 OFFLINE = "The Base network can't be reached right now."
 TRANSFER = cd.topic(cd.TRANSFER_EVENT)
 APPROVAL = cd.topic(cd.APPROVAL_EVENT)
+TRADE = cd.topic(cd.TRADE_EVENT)
+UNREADABLE = "The Base network sent an answer Osprey can't read."
 
 
 class ChainError(Exception):
-    """A read that failed: a code (chain_offline, chain_error, reverted, bad_answer, wrong_chain, settler_paused) and
+    """A read that failed: a code (chain_offline, chain_error, reverted, bad_answer, wrong_chain) and
     a plain sentence. Never the URL, a header or the provider's own words."""
 
     def __init__(self, code: str, message: str) -> None:
@@ -49,25 +48,31 @@ class ChainError(Exception):
 
 def _int(value: Any) -> int:
     if not isinstance(value, str) or not value.startswith("0x"):
-        raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.")
+        raise ChainError("bad_answer", UNREADABLE)
     try:
         return int(value, 16)
     except ValueError:
-        raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.") from None
+        raise ChainError("bad_answer", UNREADABLE) from None
 
 
 def _bytes(value: Any) -> bytes:
     try:
         return cd.from_hex(value)
     except cd.Refused:
-        raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.") from None
+        raise ChainError("bad_answer", UNREADABLE) from None
 
 
 def _addr(value: Any) -> str:
     try:
         return cd.address(value if isinstance(value, str | bytes) else "")
     except cd.Refused:
-        raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.") from None
+        raise ChainError("bad_answer", UNREADABLE) from None
+
+
+def _uint(answer: bytes | None) -> int:
+    if answer is None or len(answer) != 32:
+        raise ChainError("bad_answer", UNREADABLE)
+    return int.from_bytes(answer, "big")
 
 
 def _word(addr: str) -> str:
@@ -79,13 +84,22 @@ def _word(addr: str) -> str:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """The wallet at one block: ETH (for fees), each token's balance and its allowance to AllowanceHolder (base
-    units, keyed by the token's address in lower case)."""
+    """The wallet at one block (and its time, unix seconds): each token's balance and its allowance to CoW's relayer
+    (base units, keyed by the token's address in lower case)."""
 
     block: int
-    eth_wei: int
+    time: int
     balances: dict[str, int]
     allowances: dict[str, int]
+
+
+@dataclass(frozen=True)
+class OrderState:
+    """What the settlement contract says of an order at one block: how much of its sell amount it took (0: none)."""
+
+    block: int
+    time: int
+    filled: int
 
 
 @dataclass(frozen=True)
@@ -106,23 +120,15 @@ class Log:
 class SwapResult:
     sold: int  # of the sell token, net, out of the wallet
     bought: int  # of the buy token, net, into the wallet
-    fee_wei: int
     foreign_out: dict[str, int]  # any other token that left the wallet: an alert
 
 
 @dataclass(frozen=True)
 class Receipt:
     tx_hash: str
-    ok: bool  # status 1; a revert moves nothing but still costs the fee
+    ok: bool  # status 1; a revert moves nothing
     block: int
-    gas_used: int
-    gas_price: int  # effectiveGasPrice
-    l1_fee: int | None  # Base's L1 data fee; None when the RPC doesn't give it
     logs: tuple[Log, ...]  # the ERC-20 Transfer and Approval logs
-
-    @property
-    def fee_wei(self) -> int:
-        return self.gas_used * self.gas_price + (self.l1_fee or 0)
 
     def net(self, wallet: str, token: str) -> int:
         """How much of `token` came into the wallet, less what left it."""
@@ -137,30 +143,17 @@ class Receipt:
         bought = self.net(w, buy)
         if bought < 0:
             foreign[buy] = -bought
-        return SwapResult(max(-self.net(w, sell), 0), max(bought, 0), self.fee_wei, foreign)
-
-
-@dataclass(frozen=True)
-class TxInfo:
-    tx_hash: str
-    nonce: int
-    sender: str
-    to: str | None
-    data_sha256: str  # matched against real_sign_log, which stores hashes only
-    block: int | None  # None while pending
+        return SwapResult(max(-self.net(w, sell), 0), max(bought, 0), foreign)
 
 
 class Chain:
     """Base mainnet over JSON-RPC. `client` is for tests (an httpx.MockTransport over a FakeChain)."""
 
-    def __init__(self, url: str, client: httpx.Client | None = None,
-                 monotonic: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, url: str, client: httpx.Client | None = None) -> None:
         self._url = url
         self._client = client or httpx.Client(timeout=TIMEOUT, headers={"User-Agent": "osprey"})
-        self._monotonic = monotonic
         self._id = 0
         self._is_base = False
-        self._settlers: tuple[float, tuple[str, ...]] | None = None
         for name in ("httpx", "httpcore"):  # they would log the URL, which holds the key
             logging.getLogger(name).setLevel(logging.WARNING)
 
@@ -190,7 +183,7 @@ class Chain:
         except ValueError:
             body = None
         if not isinstance(body, dict):
-            raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.")
+            raise ChainError("bad_answer", UNREADABLE)
         error = body.get("error")
         if error is not None:
             code = error.get("code") if isinstance(error, dict) else None
@@ -207,147 +200,108 @@ class Chain:
             raise ChainError("wrong_chain", "BASE_MAINNET_RPC_URL isn't a Base mainnet RPC.")
         self._is_base = True
 
-    def _call(self, to: str, data: bytes, block: int | str = "latest") -> bytes:
-        tag = hex(block) if isinstance(block, int) else block
-        return _bytes(self._rpc("eth_call", [{"to": cd.address(to), "data": "0x" + data.hex()}, tag]))
-
-    def _uint(self, to: str, data: bytes, block: int | str = "latest") -> int:
-        out = self._call(to, data, block)
-        if len(out) != 32:
-            raise ChainError("bad_answer", "The Base network sent an answer Osprey can't read.")
-        return int.from_bytes(out, "big")
+    def _read(self, calls: Sequence[tuple[str, bytes]]) -> tuple[int, int, list[bytes | None]]:
+        """Contract reads, all at one block, in one request (Multicall3). Returns the block, its time, and each
+        call's answer (None where the contract refused it)."""
+        every = [*calls, (cd.MULTICALL, cd.selector(cd.BLOCK_NUMBER)), (cd.MULTICALL, cd.selector(cd.BLOCK_TIME))]
+        data = cd.encode_call(cd.AGGREGATE, [(cd.address(to), True, asked) for to, asked in every])
+        out = _bytes(self._rpc("eth_call", [{"to": cd.address(cd.MULTICALL), "data": "0x" + data.hex()}, "latest"]))
+        try:
+            (answers,) = decode(["(bool,bytes)[]"], out)
+        except Exception:  # eth_abi raises many kinds
+            raise ChainError("bad_answer", UNREADABLE) from None
+        got = [bytes(said) if ok else None for ok, said in answers]
+        if len(got) != len(every):
+            raise ChainError("bad_answer", UNREADABLE)
+        return _uint(got[-2]), _uint(got[-1]), got[:-2]
 
     # --- reads ---
 
     def block_number(self) -> int:
         return _int(self._rpc("eth_blockNumber", []))
 
-    def eth_balance(self, owner: str, block: int | str = "latest") -> int:
-        tag = hex(block) if isinstance(block, int) else block
-        return _int(self._rpc("eth_getBalance", [cd.address(owner), tag]))
-
-    def token_balance(self, token: str, owner: str, block: int | str = "latest") -> int:
-        return self._uint(token, cd.encode_call(cd.BALANCE_OF, cd.address(owner)), block)
-
-    def allowance(self, token: str, owner: str, spender: str = cd.ALLOWANCE_HOLDER,
-                  block: int | str = "latest") -> int:
-        return self._uint(token, cd.encode_call(cd.ALLOWANCE, cd.address(owner), cd.address(spender)), block)
-
     def snapshot(self, wallet: str, tokens: Iterable[str]) -> Snapshot:
-        """The wallet's ETH, balances and allowances to AllowanceHolder, all at the same block."""
-        block = self.block_number()
-        listed = [cd.address(t) for t in tokens]
-        return Snapshot(block, self.eth_balance(wallet, block),
-                        {t: self.token_balance(t, wallet, block) for t in listed},
-                        {t: self.allowance(t, wallet, cd.ALLOWANCE_HOLDER, block) for t in listed})
+        """The wallet's balances and allowances to CoW's relayer, all at the same block."""
+        w, listed = cd.address(wallet), [cd.address(t) for t in tokens]
+        block, time, got = self._read(
+            [(t, cd.encode_call(cd.BALANCE_OF, w)) for t in listed]
+            + [(t, cd.encode_call(cd.ALLOWANCE, w, cd.address(cd.RELAYER))) for t in listed])
+        amounts = [_uint(g) for g in got]
+        n = len(listed)
+        return Snapshot(block, time, dict(zip(listed, amounts[:n], strict=True)),
+                        dict(zip(listed, amounts[n:], strict=True)))
 
-    def nonce(self, owner: str, tag: str = "latest") -> int:
-        """The next nonce: "latest" counts mined transactions, "pending" also those waiting."""
-        return _int(self._rpc("eth_getTransactionCount", [cd.address(owner), tag]))
-
-    def nonces(self, owner: str) -> tuple[int, int]:
-        return self.nonce(owner, "latest"), self.nonce(owner, "pending")
-
-    def code(self, at: str) -> bytes:
-        return _bytes(self._rpc("eth_getCode", [cd.address(at), "latest"]))
-
-    def decimals(self, token: str) -> int:
-        return self._uint(token, cd.selector(cd.DECIMALS))
-
-    def symbol(self, token: str) -> str:
-        out = self._call(token, cd.selector(cd.SYMBOL))
-        try:
-            (text,) = decode(["string"], out)
-        except Exception:
-            raise ChainError("bad_answer", "A token's symbol can't be read.") from None
-        return str(text)
+    def order(self, uid: str) -> OrderState:
+        block, time, got = self._read([(cd.SETTLEMENT, cd.encode_call(cd.FILLED, cd.from_hex(uid)))])
+        return OrderState(block, time, _uint(got[0]))
 
     def coin_problems(self, coins: Sequence[RealCoin]) -> dict[str, str]:
         """Each pinned coin whose contract isn't what the list says (no code, other decimals or symbol), with a plain
         sentence. Empty: they all check out."""
+        _, _, got = self._read([(c.address, cd.selector(sig)) for c in coins for sig in (cd.DECIMALS, cd.SYMBOL)])
         out: dict[str, str] = {}
-        for c in coins:
-            if not self.code(c.address):
-                out[c.coin] = f"{c.token} has no contract at {c.address} on Base."
-                continue
+        for i, c in enumerate(coins):
             try:
-                decimals, symbol = self.decimals(c.address), self.symbol(c.address)
-            except ChainError as e:
-                if e.code != "reverted":
-                    raise
-                out[c.coin] = f"{c.token}'s contract doesn't answer decimals() and symbol()."
+                decimals = _uint(got[2 * i])
+                (symbol,) = decode(["string"], got[2 * i + 1] or b"")
+            except Exception:  # nothing there, a refusal, or an answer that isn't a token's
+                out[c.coin] = f"{c.token} isn't a token at {c.address} on Base."
                 continue
             if decimals != c.decimals or symbol != c.token:
                 out[c.coin] = f"{c.token}'s contract says {symbol} with {decimals} decimals, not {c.decimals}."
         return out
 
-    def settlers(self) -> tuple[str, ...]:
-        """0x's Settler for AllowanceHolder quotes: the registry's ownerOf(2), then prev(2) when there is one. Kept
-        10 minutes. Raises settler_paused when ownerOf reverts (0x paused it)."""
-        now = self._monotonic()
-        if self._settlers is not None and now - self._settlers[0] < SETTLER_TTL:
-            return self._settlers[1]
-        try:
-            current = self._call(cd.SETTLER_REGISTRY, cd.encode_call(cd.OWNER_OF, cd.TAKER_SUBMITTED))
-        except ChainError as e:
-            if e.code == "reverted":
-                raise ChainError("settler_paused", "0x has paused its Settler, so no swap is sent.") from None
-            raise
-        found = [_addr(current)]
-        try:
-            found.append(_addr(self._call(cd.SETTLER_REGISTRY, cd.encode_call(cd.PREV, cd.TAKER_SUBMITTED))))
-        except ChainError as e:
-            if e.code != "reverted":
+    def exchange_problem(self) -> str | None:
+        """Why CoW's contracts on Base aren't the ones Osprey signs for (None when they are)."""
+        _, _, (relayer, separator) = self._read([(cd.SETTLEMENT, cd.selector(cd.VAULT_RELAYER)),
+                                                 (cd.SETTLEMENT, cd.selector(cd.DOMAIN_SEPARATOR))])
+        if separator != cow.SEPARATOR or relayer is None or len(relayer) != 32 or not cd.same(
+                _addr(relayer), cd.RELAYER):
+            return "CoW Protocol's contracts on Base aren't the ones Osprey knows, so nothing is swapped."
+        return None
+
+    # --- which transaction did it ---
+
+    def fill(self, uid: str, wallet: str, start: int, end: int) -> Receipt | None:
+        """The transaction that filled an order, from the settlement contract's Trade log in these blocks (both
+        counted), or None when there is none (or the node doesn't show it yet)."""
+        for item in self._find(cd.SETTLEMENT, [TRADE, _word(wallet)], start, end):
+            try:
+                *_, found = decode(["address", "address", "uint256", "uint256", "uint256", "bytes"],
+                                   _bytes(item.get("data")))
+            except ChainError:
                 raise
-        settlers = tuple(dict.fromkeys(a for a in found if a != cd.ZERO_ADDRESS))
-        if not settlers:
-            raise ChainError("settler_paused", "0x's registry has no Settler, so no swap is sent.")
-        self._settlers = (now, settlers)
-        return settlers
+            except Exception:
+                raise ChainError("bad_answer", UNREADABLE) from None
+            if bytes(found) == cd.from_hex(uid):
+                return self.receipt(str(item.get("transactionHash", "")))
+        return None
+
+    def approval(self, token: str, wallet: str, start: int, end: int) -> Receipt | None:
+        """The transaction that approved `token` to CoW's relayer, from its Approval log in these blocks."""
+        for item in self._find(token, [APPROVAL, _word(wallet), _word(cd.RELAYER)], start, end):
+            return self.receipt(str(item.get("transactionHash", "")))
+        return None
+
+    def _find(self, at: str, topics: list[str], start: int, end: int) -> Iterator[dict[str, Any]]:
+        while start <= end:
+            stop = min(start + LOG_SPAN - 1, end)
+            raw = self._rpc("eth_getLogs", [{"address": cd.address(at), "topics": topics, "fromBlock": hex(start),
+                                             "toBlock": hex(stop)}])
+            if not isinstance(raw, list) or not all(isinstance(item, dict) for item in raw):
+                raise ChainError("bad_answer", UNREADABLE)
+            yield from raw
+            start = stop + 1
 
     def receipt(self, tx_hash: str) -> Receipt | None:
-        """The receipt once mined; None while pending or when the transaction was dropped."""
+        """The receipt once mined; None while the node doesn't show it."""
         raw = self._rpc("eth_getTransactionReceipt", [tx_hash])
         if raw is None:
             return None
         if not isinstance(raw, dict) or not isinstance(raw.get("logs"), list):
-            raise ChainError("bad_answer", "The Base network sent a receipt Osprey can't read.")
-        l1 = raw.get("l1Fee")
+            raise ChainError("bad_answer", UNREADABLE)
         return Receipt(str(raw.get("transactionHash", tx_hash)), _int(raw.get("status")) == 1,
-                       _int(raw.get("blockNumber")), _int(raw.get("gasUsed")), _int(raw.get("effectiveGasPrice")),
-                       None if l1 is None else _int(l1), tuple(_logs(raw["logs"])))
-
-    def transaction(self, tx_hash: str) -> TxInfo | None:
-        raw = self._rpc("eth_getTransactionByHash", [tx_hash])
-        if raw is None:
-            return None
-        if not isinstance(raw, dict):
-            raise ChainError("bad_answer", "The Base network sent a transaction Osprey can't read.")
-        block = raw.get("blockNumber")
-        to = raw.get("to")
-        return TxInfo(str(raw.get("hash", tx_hash)), _int(raw.get("nonce")), _addr(raw.get("from")),
-                      None if to is None else _addr(to), hashlib.sha256(_bytes(raw.get("input"))).hexdigest(),
-                      None if block is None else _int(block))
-
-    def logs_from(self, wallet: str, from_block: int, to_block: int | None = None,
-                  tokens: Iterable[str] = ()) -> list[Log]:
-        """The wallet's own Transfer (from the wallet) and Approval (by the wallet) logs, in order. `tokens` narrows
-        them to those contracts."""
-        end = self.block_number() if to_block is None else to_block
-        where: dict[str, Any] = {"topics": [[TRANSFER, APPROVAL], _word(wallet)]}
-        listed = [cd.address(t) for t in tokens]
-        if listed:
-            where["address"] = listed
-        out: list[Log] = []
-        start = from_block
-        while start <= end:
-            stop = min(start + LOG_SPAN - 1, end)
-            raw = self._rpc("eth_getLogs", [{**where, "fromBlock": hex(start), "toBlock": hex(stop)}])
-            if not isinstance(raw, list):
-                raise ChainError("bad_answer", "The Base network sent logs Osprey can't read.")
-            out.extend(_logs(raw))
-            start = stop + 1
-        return out
+                       _int(raw.get("blockNumber")), tuple(_logs(raw["logs"])))
 
 
 def _logs(raw: list[Any]) -> list[Log]:
@@ -356,7 +310,7 @@ def _logs(raw: list[Any]) -> list[Log]:
     out = []
     for item in raw:
         if not isinstance(item, dict):
-            raise ChainError("bad_answer", "The Base network sent logs Osprey can't read.")
+            raise ChainError("bad_answer", UNREADABLE)
         topics = [str(t).lower() for t in item.get("topics") or []]
         if len(topics) != 3 or topics[0] not in (TRANSFER, APPROVAL):
             continue

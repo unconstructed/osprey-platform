@@ -96,7 +96,8 @@ def grant(session: Session, user: User, now: datetime, max_per_trade_cents: int 
     ends = f"Ends on {p.expires_at.day} {p.expires_at:%b %Y}."
     if real:
         s = get_settings()
-        detail = (f"Real money. Swaps only, through 0x on Base, in {', '.join(coins)}; {_caps_text(trade, day)}. "
+        detail = (f"Real money. Swaps only, through CoW Protocol on Base, in {', '.join(coins)}; "
+                  f"{_caps_text(trade, day)}. "
                   f"Osprey's key ({s.privy_auth_key_id}) signs them within its Privy policy ({s.privy_policy_id}), "
                   f"which never lets money be sent out of your wallet. {ends}")
     else:

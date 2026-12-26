@@ -1,205 +1,146 @@
 # Real money for crypto: the owner's runbook
 
-How the owner sets up, runs, stops and recovers real-money crypto. The owner only: nobody else has
-crypto in the app.
+How to set up, run, stop and recover real-money crypto. Today the owner only: nobody else has crypto in the app until
+`REAL_MONEY_CRYPTO_INVITED_DIDS` lets customers in ([Before any customer](#before-any-customer)).
 
-- **What it is:** swaps of coins on Base against USDC (the cash) on Base mainnet (chain 8453): BTC (held as cbBTC)
-  and ETH (held as WETH) by default, and any of the 35 checked Base coins in `packages/shared/real-coins.json` (XRP as
-  cbXRP, AERO, SOL...) once it passes [the liquidity check](#choosing-the-coins) and `REAL_MONEY_CRYPTO_COINS` lists
-  it, from the owner's own Privy wallet. Each swap is a 0x quote that Osprey decodes and checks in full, signed by
-  Osprey's own key (`osprey-signer`) through Privy, within Osprey's caps and a Privy policy that Privy enforces. Hand
-  trades, approvals, Osprey mixes, Your own mix, rules, recurring buys, catch-ups and Auto-trade all work this way.
-- **The owner's OK** (2026-12-16, in the owner's words): "I want real money in crypto as wel", "We want to get to
-  production ready so do what gets us there no shortcuts", "Approve everything once you complete the design while I
-  sleep".
-- **Status:** built, not set up on the box yet. Nothing has been sent to Base mainnet, Privy's server API or 0x. It
-  starts in a dry run.
-- **Where:** the dev box, on the web, through the Session Manager port forward only (`http://localhost:8000`), never
-  the public Cloudflare tunnel (`infra/PROD.md`). The API enforces it: real money (crypto and stocks) is refused with
-  403 `real_money_local_only` for any request that came through Cloudflare (its `Cf-*` headers) or for a host other
-  than localhost. The phone has no real money.
-- **Setup, step by step:** [deploy/devbox/README.md, Real money for crypto](../deploy/devbox/README.md#real-money-for-crypto-owner-only).
-  **How it works:** [architecture.md](architecture.md), the real-money flows. **Outside services:**
-  [third-party-services.md](third-party-services.md).
+- **What it is:** buying and selling coins on Base against USDC (the cash), on Base mainnet (chain 8453), from each
+  person's own Privy wallet. The coins: BTC (held as cbBTC) and ETH (held as WETH), and any other of the 35 in
+  `packages/shared/real-coins.json` (XRP as cbXRP, AERO, SOL...) that passed [the coin check](#choosing-the-coins).
+- **How a swap works:** Osprey's key (`osprey-signer`) signs an order through Privy: sell exactly this, for at least
+  that, paid into this same wallet, within 90 seconds. CoW Protocol's traders compete to fill it, and the best offer
+  wins. An order nobody fills moves nothing. Hand trades, approvals, Osprey mixes, Your own mix, rules, recurring buys,
+  catch-ups and Auto-trade all work this way.
+- **The lock:** Privy holds Osprey's policy and refuses everything else, so even someone who broke into the server
+  couldn't have coins sent anywhere but the person's own wallet ([what the key can do](#what-ospreys-key-can-and-cant-do)).
+- **The owner's OK** (2026-12-16): "I want real money in crypto as wel", "We want to get to production ready so do what
+  gets us there no shortcuts". For customers (2026-12-26): "alright we need to build it all!"
+- **Status (2026-12-26):** built. The owner's wallet and settings passed the check. Privy signed the right order and
+  refused eight wrong ones on the box, and CoW took Osprey's order format. No swap with real money has been made yet.
+- **Where:** the dev box, on the web. The owner's own crypto works only through the port forward
+  (`http://localhost:8000`): the API refuses it (403 `real_money_local_only`) from the public address, unless the owner
+  is on the invite list too. Invited customers' works from the public address. The phone app has no real money.
+- **Setup:** [deploy/devbox/README.md](../deploy/devbox/README.md#real-money-for-crypto-owner-only). **How it works:**
+  [architecture.md](architecture.md). **Outside services:** [third-party-services.md](third-party-services.md).
 
-## Decided for the owner overnight (change any)
-
-The owner asked for everything to be approved overnight. These were decided then; each can be changed.
+## Decided (the owner can change any)
 
 | # | Decided | To change it |
 |---|---|---|
-| 1 | **Consent:** the owner's words above. CLAUDE.md rule 3 names real-money crypto as its second exception (owner, 2026-12-16: "Yes to all"; [below](#claudemd-rule-3)) | Edit rule 3 |
-| 2 | **A separate real book:** its own account starting at $0 (never pretend cash, never reset), shown only on the app's Crypto side, with its own limits, pause, Activity and inbox | Not a setting |
-| 3 | **Coins:** USDC as cash; the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 in `packages/shared/real-coins.json` (each checked on 2026-12-16; BTC as cbBTC, ETH as WETH); unset, BTC and ETH only, never the whole list. Strategies whose coins aren't all traded can't run on real money | Set it from [the liquidity check's last line](#choosing-the-coins), then [a new policy](#a-new-policy); a coin not in the file needs code |
-| 4 | **Where:** the dev box through the port forward, never the tunnel | `infra/PROD.md` |
-| 5 | **Go live slowly:** a day of dry run, then 5 USD swaps, then at most about 100 USD in the wallet until the owner decides on an independent security review; afterwards keep the wallet near the caps, not more | The owner's call, any time |
-| 6 | **Free plans only, no card:** 0x's free plan (no Osprey fee), a free-tier RPC provider, Privy's free plan. If 0x shows a fee on these pairs or Privy charges for signers, the owner decides before go-live | [What it costs](#what-it-costs) |
-| 7 | **Caps:** 100 USD a swap (a hand buy over it is refused, an automatic buy cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins (coins at today's price, plus buys on their way, plus this buy); 1,000 USD traded a UTC day, and buys at most 1,000 USD in any 24 hours; slippage at most 0.5%; at most 1% worse than Coinbase's price (a sell may be up to 5% better); 0.0005 ETH kept for network fees. Sells are never blocked by the buy caps, nor by the Auto-trade permission's caps | `.env`, then [a new policy](#a-new-policy) |
-| 8 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on the real book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Crypto, Account, Limits |
-| 9 | **Backups:** a copy every night on the box; a copy to S3 only when the owner sets a bucket (a few cents a month) | [deploy/devbox/README.md, Backups](../deploy/devbox/README.md#backups) |
-| 10 | **One signing path:** Osprey's key signs every real swap: after the owner's tap (Review, then Confirm, or Approve) or under the owner's real Auto-trade permission. The owner keeps the box on all the time once crypto is live (owner, 2026-12-16: "Yes to all"), so stop-losses and Auto-trade work while the owner is away | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
+| 1 | **Consent:** the owner's words above; CLAUDE.md rule 3 names real-money crypto as its second exception ([below](#claudemd-rule-3)) | Edit rule 3 |
+| 2 | **A separate real book** for each person: its own account starting at $0, with its own limits, pause, Activity and inbox, on the app's Crypto side | Not a setting |
+| 3 | **Coins:** only those `REAL_MONEY_CRYPTO_COINS` lists can be bought; unset, BTC and ETH. Any coin on Osprey's list that someone holds can always be sold. Strategies whose coins aren't all bought can't run on real money | [A new policy](#a-new-policy); a coin not in the file needs code |
+| 4 | **Go live slowly:** 5 USD swaps first, then at most about 100 USD in the wallet until the security check ([Before any customer](#before-any-customer)) | The owner's call |
+| 5 | **Free plans only, no card:** Privy's free plan and a free RPC provider. CoW has no plan: its fee is inside each swap | [What it costs](#what-it-costs) |
+| 6 | **Caps, for each person:** 100 USD a swap (a hand buy over it is refused, an automatic one cut, a sell split into swaps of at most 100 USD so a stop-loss sells everything); 500 USD in coins; 1,000 USD traded a UTC day; never more than 1.5% (and 5 cents for the network) under Coinbase's price. Sells are never blocked by the caps | `.env`; the cap on a swap also needs [a new policy](#a-new-policy) |
+| 7 | **Preset protection:** the first time crypto is turned on, a 10% daily and 20% weekly loss limit on that book. They pause automatic trading and sell nothing. While paused, stop-losses and take-profits don't fire either; a sell already under way still finishes | Crypto, Account, Limits |
+| 8 | **One signing path:** Osprey's key signs every real swap, after the person's tap (Confirm, or Approve) or under their real Auto-trade permission. The box stays on all the time once crypto is live | [Keep the box running](../deploy/devbox/README.md#keep-the-box-running) |
 
 ## What it costs
 
-- **0x:** the free plan; Osprey adds no fee. *Not checked from here:* whether 0x adds its own fee on the BTC and ETH
-  pairs. Check 0x.org/pricing; `liquidity` (below) prints any fee. If there is one, the owner decides before go-live.
-  It would be paid out of each swap and shows on each fill.
-- **Privy:** the free plan. *Not checked from here:* whether signers and policies are free. Check privy.io/pricing;
-  if they cost money, stop and decide.
-- **RPC provider:** Coinbase Developer Platform's Node free tier, or Alchemy's free plan; no card, so no bill. About
-  40,000 calls a month expected (the wallet check every 5 minutes, about 10 calls a swap, the hourly check).
-- **Network fees:** paid in ETH from the owner's wallet: about 0.001 to 0.05 USD a transaction. A swap is one or two
-  (an approve only when needed). A swap that fails on Base still pays its fee. Keep about 5 USD of ETH.
-- **Inside the price:** the pools' own fees (about 0.01% to 0.3%) and price impact; Osprey refuses a swap more than
-  1% from Coinbase's price.
-- **The box:** about 19 USD a month if it runs all the time (about 5 stopped). **S3 backups:** a few cents a month,
-  only if turned on. **The independent security review:** price unknown; the owner gets a quote.
+- **CoW Protocol, inside each swap:** 0.02% of it, half of whatever the trade beat CoW's own quote by, and the network
+  fee (a few cents on Base). Osprey shows the total as the trade's fee and adds none of its own. The first 5 USD swaps
+  show the real numbers.
+- **One-time setup of a coin:** the first buy of each coin approves it (and the first of all, USDC): a network fee of
+  about a cent or less each, taken out of the wallet's USDC. Nobody needs ETH.
+- **Privy:** free up to 499 people a month. **RPC provider:** a free tier, no card, so no bill.
+- **The box:** about 19 USD a month running all the time. **The outside security check:** the owner gets quotes.
 
+<a id="what-ospreys-key-can-and-cant-do"></a>
 ## What Osprey's key can and can't do
 
-Plainly, because this is what a break-in could reach:
+Plainly, because this is what a break-in could reach. Privy checks every request against the policy:
 
-- **Can:** approve an exact amount of USDC or a traded coin's token (WETH, cbBTC...) to 0x's AllowanceHolder, and
-  run 0x swaps through it, on Base, with no ETH sent. Privy's policy caps each approve and each swap (110 USD of
-  USDC; each coin 4 times the swap cap at the policy's price). The day limits are Osprey's own (1,100 USD of USDC;
-  each coin 4 times the coin cap): before it signs an approve, Osprey adds up what it approved of that token in the
-  last 24 hours (every try, from its own sign log; USDC and every coin alike) and stays under 95% of that token's day
-  limit (a buy is refused, a sell waits). Privy can't hold a day limit here ([below](#the-day-limit-per-token)). The
-  hourly check warns once a day when a coin's price is under half the policy's price: then make
-  [a new policy](#a-new-policy).
-- **Can't:** send a plain transfer, move ETH, sign messages, export the wallet's key, change the policy (its owner key
-  is not on the box) or add or remove signers. Privy denies everything the policy doesn't allow.
-- **A stolen box** holds the App Secret and Osprey's key. Privy can't see where a 0x swap's coins end up (that is
-  inside 0x's data), so a thief could steer swaps to themselves, up to the policy's limits a day. With the wallet
-  kept near the caps (about 500 USD), that is about all of it. Hence: keep the wallet near the caps, not more.
-- **The box also serves the web app** the owner signs into. A stolen box could serve a look-alike turn-on or send
-  screen, or its own signer or policy ID, and ask the owner's own key to approve it in Privy's window. After a
-  suspected break-in, never approve a Privy window from the box's app ([the incident checklist](#the-incident-checklist)).
-- **The owner's own key** (the Privy login) is separate. Osprey never has it; Send USDC out and Export key use it in
-  Privy's own window.
-- *Not checked from here:* that a policy owned by a key quorum can't be changed with the App Secret alone. If it
-  can, the policy guards against bugs only, not a break-in.
+- **Can:** sign an order at CoW that sells at most 110 USD of USDC for a coin bought today, or sells a coin on Osprey's
+  list for USDC. Both only when the order pays the very wallet it comes from. And approve those coins to CoW's relayer
+  (the contract that moves them, only for orders the wallet signed), with no ETH.
+- **Can't:** send coins or ETH anywhere, pay another address, approve anyone else, sign any other message, export the
+  wallet's key, change the policy (its owner key is not on the box) or add signers.
+- **What is left:** Privy can't judge a price. Someone with the server's keys could make orders at bad prices, and the
+  caps on a day are Osprey's own, so they wouldn't hold. The coins would still come back to the same wallet, through
+  CoW's auction, where approved traders outbid each other. Keep the wallet near the caps until the security check.
+- **The box also serves the web app** people sign into. A stolen box could serve a look-alike screen and ask the
+  person's own key to approve something in Privy's window. After a suspected break-in, never approve a Privy window
+  from it ([the incident checklist](#the-incident-checklist)).
+- **Each person's own key** (their Privy login) is separate, and Osprey never has it. Cash out is signed with it from
+  the person's own browser; Export key shows it in Privy's own window.
 
 ## Setup and the check
 
-Setup is in [deploy/devbox/README.md](../deploy/devbox/README.md#real-money-for-crypto-owner-only): the Privy
-dashboard (TEE mode, signers on, the `osprey-signer` and `osprey-policy-owner` keys, the App Secret), the 0x key, the
-RPC URL, the install (it asks for each secret on the screen and starts in a dry run), `privy-policy.sh`, the check,
-funding and turning it on. Then:
-
-**The check** (any time; nothing is bought, sold or approved):
+Setup is in [deploy/devbox/README.md](../deploy/devbox/README.md#real-money-for-crypto-owner-only). **The check** can be
+run at any time; nothing is bought, sold or approved:
 
 ```sh
 cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.check
 ```
 
-Every line must say OK. Before crypto is first turned on, two lines say SKIP (Osprey's key isn't on the wallet yet).
-What a FAIL means:
+Every line must say OK. Before crypto is first turned on, two say SKIP (Osprey's key isn't on the wallet yet), and the
+last one does while the wallet holds no USDC (Privy looks at its fee before the policy). What a FAIL means:
 
 | Line | FAIL means | Do |
 |---|---|---|
 | Settings | something in `.env` is missing or wrong (it names the setting, never a value) | Fix `.env`, run the install again |
 | Base mainnet | the RPC isn't answering, or isn't Base mainnet | Check the RPC URL and the provider's status page |
-| USDC and each coin traded (e.g. BTC (cbBTC)) | a coin's contract on Base isn't what Osprey expects (no code, other decimals or symbol) | Don't turn crypto on. Take that coin out of `REAL_MONEY_CRYPTO_COINS`, make [a new policy](#a-new-policy), and tell the session (the list may be wrong). For USDC, BTC or ETH: stop |
-| 0x Settler registry | 0x's registry has paused Settler, or can't be read | Wait (0x pauses during incidents); [below](#0x-moves-or-pauses-settler) |
-| 0x price | no quote, or 0x's price is more than 1% from Coinbase's | Check the 0x key; try again later |
+| USDC or a coin | its contract on Base isn't what Osprey expects | Take the coin out of `REAL_MONEY_CRYPTO_COINS`, make [a new policy](#a-new-policy) and tell the session. For USDC, BTC or ETH: stop |
+| CoW Protocol | its contracts aren't the ones Osprey signs for | Leave crypto off and tell the session: it needs code and a new policy |
+| CoW price | no price, or too far from Coinbase's | Try again later; swaps wait or end untraded meanwhile |
 | Privy | Osprey's key, the wallet or the policy isn't right (the line says which) | Follow what the line says; for the policy, [a new policy](#a-new-policy) |
-| Policy refusal | Privy did NOT refuse a call Osprey never makes | **Stop at once:** [turn it off](#turning-it-off) and read [the incident checklist](#the-incident-checklist) |
+| An order that pays someone else; An approval of someone else | Privy did NOT refuse something its policy must refuse | **Stop at once:** [turn it off](#turning-it-off) and read [the incident checklist](#the-incident-checklist) |
 
-The last line sends one 0 USD call to a random address with Osprey's key: Privy must refuse it. It runs only once
-Osprey's key is on the wallet.
-
-<a id="choosing-the-coins"></a>**The liquidity check, which chooses the coins** (reads Base and 0x prices only, nothing
-signed; needs `ZEROX_API_KEY` and `BASE_MAINNET_RPC_URL`):
+<a id="choosing-the-coins"></a>**Choosing the coins.** `deploy/devbox/privy-policy.sh` does it: it reads each coin's
+contract on Base (its symbol and decimals must match Osprey's list) and compares its price at CoW with Coinbase's. A
+coin within 1% passes; one further off, or with no price, has too few people trading it. The coins that pass become
+`REAL_MONEY_CRYPTO_COINS`. The first time it looks at all 35, later at the ones traded now. To see all 35 without
+changing anything:
 
 ```sh
 cd /opt/osprey/src && sudo docker compose exec api python -m osprey_api.realcrypto.liquidity
 ```
 
-For each of the 35 coins it first reads the token's contract on Base: a coin whose `decimals()` or `symbol()` differ
-from the file is refused (FAIL, and 0x isn't asked). cbXRP, cbDOGE, SOL and ENA matter most: no source showed their
-decimals (expected 6, 8, 9 and 18). Then it compares 0x's price with Coinbase's for 100 and 500 USD buys and sells
-(each within 0.5%) and prints any 0x fee. A coin passes when its contract checks out and all four of its lines pass.
-The last line is the setting, for example:
-
-```
-REAL_MONEY_CRYPTO_COINS=ETH,BTC,AERO,LINK
-```
-
-1. In the app, turn crypto off.
-2. Copy that line into `/opt/osprey/.env` (replace any earlier one). Only these coins trade. Leaving it out means BTC
-   and ETH only. If no coin passes there is no line: keep crypto off. You may leave a passing coin out; never add one
-   that didn't pass.
-3. Make [a new policy](#a-new-policy) (the policy lists exactly the coins traded), turn crypto on and run the check.
-
-A coin whose price is too small or too large for the policy's limits fails here too ("Osprey's Privy policy can't
-limit ..."), so it never reaches the line. Reference prices keep 6 significant figures (0.000412345 for a coin under a
-cent), never fewer than the cents.
-
-<a id="the-day-limit-per-token"></a>**The day limit per token is Osprey's, not Privy's.** Privy's 24-hour sums
-(aggregations) work only on transactions Privy signs without sending, and Osprey has Privy sign and send
-(`eth_sendTransaction`): Privy refused the first policy for that on 2026-12-20. So the policy caps each approve and
-each swap, and Osprey's own check holds every token's day cap at 95% of its day limit (tested). Keep the wallet near the caps (about 500 USD), so the most a break-in could approve
-past a day's limit stays small. Having Privy hold the day limit too means Osprey asking Privy only to sign, then
-sending to Base itself: a bigger change, for before the wallet holds much more.
-
-Run it again before adding coins later: liquidity on Base moves. A coin taken out stays readable in the wallet (its
-balance is still reconciled while the wallet or Osprey's books hold any), but Osprey no longer trades it, not even to
-sell: the policy no longer lists it, so a sell is refused with "To sell it, add <coin> back to
-REAL_MONEY_CRYPTO_COINS and make a new Privy policy". **Sell a coin before taking it out**, or to sell it later, add it
-back (it must still pass the check), make [a new policy](#a-new-policy), sell, then take it out again.
-
-## The dry run
-
-With `REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts it), everything runs up to a checked 0x quote, and nothing
-is signed or booked. Run it for about a day:
-
-1. Crypto on (Real money, Account, Real money (crypto), type REAL MONEY, allow Osprey's key in Privy's window). Run
-   the check: every line OK.
-2. Make a few small hand trades, approve a strategy's trade, and let a recurring buy or Auto-trade run.
-3. In Activity, each one says "Dry run: would buy ..." or "would sell ...". If one ends "Not traded" with a quote or
-   price problem instead, stop and tell the session: it means 0x's answers don't decode as expected, and every real
-   swap would stop the same way (safely).
-4. Check Your wallet on Base: the balances match the books, and ETH for fees isn't low.
-5. Check the RPC provider's dashboard: no errors or limits hit.
+On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX, CTSI and BTRST.
 
 ## Go live: the first 5 USD swaps
 
-1. On the Crypto side: Pause everything (Account) and revoke Auto-trade, so the dry run's strategies, rules and
-   recurring buys don't start trading real money before the first hand swap.
-2. On the box: `sudo nano /opt/osprey/.env`, set `REAL_MONEY_CRYPTO_DRY_RUN=0`, save, then
-   `cd /opt/osprey/src && sudo docker compose up -d api`. Crypto turned on during the dry run turns itself off at this
-   start (inbox: "The dry run ended, so it was turned off"): turn it on again and type REAL MONEY.
-3. Trade, Buy 5 USD of BTC, Review, Confirm. It shows Sending, then Done with a BaseScan link. Check on BaseScan: an
-   approve (the first time) and a swap from the owner's wallet, and the fill in Activity with the network fee. Osprey
-   reads each mined swap back from Base and turns crypto off if one isn't the transaction its key signed, at the
-   transaction number Osprey set.
+`REAL_MONEY_CRYPTO_DRY_RUN=1` (how the install starts) runs everything up to the order and signs nothing; Activity says
+"Dry run: would buy ...". To trade for real:
+
+1. On the box: set `REAL_MONEY_CRYPTO_DRY_RUN=0` in `/opt/osprey/.env`, then
+   `cd /opt/osprey/src && sudo docker compose up -d api`. Crypto turned on during a dry run turns itself off at this
+   start: turn it on again and type REAL MONEY.
+2. Put 10 USD of USDC in the wallet, then run the check: every line OK, the last two being Privy refusing what it must
+   refuse. A SKIP on the last one means the USDC isn't there yet. Don't trade before both say OK.
+3. Trade, buy 5 USD of BTC, Review, Confirm. It shows Sending, then Done with a BaseScan link: the first time an
+   approval or two, then the swap. Compare the fill in Activity with BaseScan.
 4. Sell it all the same way.
-5. Resume (Account). A 5 USD recurring buy in Approve mode: approve it when it comes. Then the same in Auto.
-6. If wanted, grant Auto-trade on the Crypto side (Account): the coins traded only, its caps never above Osprey's.
-7. Only then add money, up to about 100 USD in all, until the owner decides on the security review (decision 5).
+5. Then a 5 USD recurring buy in Approve mode, then in Auto. If wanted, grant Auto-trade (Account).
 
 ## Day to day
 
-- **Your wallet on Base** (Account) shows the balances, ETH for fees, and whether the wallet matches the books
-  (checked every 5 minutes while no swap is on its way).
-- **The inbox** says when a swap fails or gets stuck, the wallet is short, ETH for fees is low (once a day), a coin's
-  price is under half the policy's, or crypto was turned off and why. These alerts are also copied to the inbox on the
-  Stocks side, where a red dot on Crypto says when unread messages or trades to approve wait.
-- **Money in:** send USDC, ETH or the coins to the wallet on the Base network. Within about 5 minutes it shows as
-  "Received on Base" and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit
-  and trailing stop leave them alone.
-- **Money out:** Send USDC out (Your wallet on Base) takes it from free cash; it shows as "Sent from Base". For WETH or
-  cbBTC, sell them first, or use Export key. Taking out money that strategies or rules hold makes the wallet
-  [short](#the-wallet-is-short).
+- **Your wallet on Base** (Account) is the one page for real crypto: the switch, Add money, the balances and whether
+  they match the books (checked every 5 minutes while no swap is on its way), Cash out and Export key.
+- **The inbox** says when a swap fails or gets no answer, the wallet is short, or crypto was turned off and why. These
+  alerts also go to the inbox on the Stocks side, where a red dot on Crypto says when something waits.
+- **Money in:** Add money pays by bank or card in Privy's window and delivers USDC; the partner's fee shows before you
+  pay. It needs **card onramps** switched on once in Privy's dashboard (Funding page): cards, and US bank payments
+  through Stripe, not in New York. (The page's own "bank transfer" needs a business account with Bridge; not used.) Or
+  send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
+  and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave
+  them alone.
+- **Money out:** Cash out (Your wallet on Base) sends USDC from free cash to an address on Base; it shows as "Sent from
+  Base". Privy takes the network fee, usually about a cent, out of the same USDC (10 cents always stay for it), so no
+  ETH is needed. Sent to your own Coinbase account, it can be withdrawn to your bank there: that is the way to a bank
+  today, as Privy pays banks directly only for a business signed up with its partner Bridge. For a coin, sell it first,
+  or use Export key. Taking out money that strategies or rules hold makes the wallet [short](#the-wallet-is-short).
+- **What every trade shows first:** its fees, "Powered by CoW Protocol" and a link to CoW's terms, also when crypto is
+  turned on and when Auto-trade is allowed. CoW's terms for apps ask for all three (cow.fi/legal/integrator-terms,
+  3.3), so they are never folded away (`SwapTerms` in the app).
 
 ## Turning it off
 
 Four ways, from the gentlest:
 
-1. **In the app:** Crypto, Account, Real money (crypto), off. Queued swaps are cancelled (strategies' trades catch
-   up when it is back on), a swap already sent is still followed and booked, nothing is sold, and the app removes
-   Osprey's key from the wallet.
+1. **In the app:** Crypto, Account, Your wallet on Base, Turn off crypto. Queued swaps are cancelled (strategies' trades
+   catch up when it is back on), an order already placed is still followed and booked, nothing is sold, and the app
+   removes Osprey's key from the wallet.
 2. **On the box, without the app:**
 
    ```sh
@@ -215,7 +156,7 @@ Four ways, from the gentlest:
    sudo bash -c 't=$(sed -n "s/^ADMIN_TOKEN=//p" /opt/osprey/.env); curl -fsS --noproxy "*" -X POST -H "Authorization: Bearer $t" -H "Content-Type: application/json" -d "{\"on\":true}" http://127.0.0.1:8000/api/admin/kill-switch'
    ```
 
-   (`{\"on\":false}` turns it off.) Swaps already sent are followed; nothing new is signed.
+   (`{\"on\":false}` turns it off.) Orders already placed are followed; nothing new is signed.
 4. **In Privy's dashboard** (works even if the box is lost): delete the `osprey-signer` authorization key. Nothing
    can sign with it again; the next hourly check turns crypto off. *Not checked from here:* the exact menus, and
    whether a signer can also be removed from one wallet there.
@@ -231,78 +172,52 @@ automatic trading pauses, and the inbox says so once. Either send the missing co
 strategy or rule whose money left (its money goes back to free cash, and the next check takes the gap from there).
 When Your wallet on Base says it matches the books again, resume in Account (it doesn't resume by itself).
 
-### A swap with no answer (unknown or stuck)
+### A swap that ends without trading
 
-- **Osprey handles most of it.** If Privy's answer is lost, Osprey asks again with the same key (Privy answers, it
-  doesn't send twice). Any later answer from Privy, a refusal included, then counts as "maybe sent": the chain
-  decides. Once the wallet's next transaction number has moved, the swap is found by its hash or the wallet's records
-  and booked; if another transaction used that number, the swap ends as **unknown** and is never sent again (the
-  wallet check keeps looking for it for a day, and books it if it ran after all).
-- **Never signed twice.** Osprey signs each step of a swap once. If nothing happened on Base for 10 minutes after a
-  signing with no clear answer, the swap ends as unknown and the wallet's queue goes on. It is not signed again,
-  because nothing can prove from here that Privy would put a second signing at the same transaction number (if it
-  didn't, both could run). If it runs later, the wallet check books it; if it ran at a different transaction number
-  than Osprey set, it is booked and crypto turns off.
-- **A price gap:** 0x's price more than 1% from Coinbase's (a sell may be up to 5% better) stops a swap before it is
-  signed. A rule tries again each minute the first 5 times in a UTC day, then every 15 minutes while the gap lasts;
-  the inbox says so once a day.
-- **Unknown** swaps are not tried again by strategies, rules or recurring buys for a day, since they may have run;
-  after a day without them on Base, a strategy's trade is owed again.
-- **Read back:** each mined swap's transaction number, sender and data must be the ones Osprey signed. If not, crypto
-  turns off ("A swap on Base wasn't the transaction Osprey's key signed"): follow
-  [the incident checklist](#the-incident-checklist).
-- **Stuck:** a transaction pending on Base for 30 minutes. The inbox says so once; Osprey keeps checking, and the
-  wallet's other swaps wait. Open the swap's BaseScan link (or the wallet's) and look:
-  - a transaction from the wallet marked Pending: wait;
-  - the RPC provider is down (its status page): wait, or put another provider's URL in (below);
-  - nothing at all after a few hours: turn crypto off (queued swaps are cancelled; this one is still followed) and
-    tell the session the swap's time and the BaseScan link. Don't send anything from the wallet meanwhile (the app's
-    Send waits too), and don't change the database by hand.
-- While a swap is unresolved, Your wallet on Base may show a difference (drift); nothing is booked twice.
+Nothing moved; the reason is in Activity.
 
-### 0x moves or pauses Settler
+- **"Nobody on Base would trade it close enough to Coinbase's price":** the order ran out unfilled. A hand trade ends
+  there; an automatic one tries up to 3 orders at the price then. A rule tries again each minute the first 5 times in a
+  UTC day, then every 15 minutes; the inbox says so once a day. If it keeps happening with one coin, run the check of
+  [the coins](#choosing-the-coins).
+- **"The exchange on Base didn't take the order in time":** CoW didn't answer. Try again later.
+- **"The one-time setup this coin needs didn't go through":** the approval failed. The network fee is paid in USDC
+  through Privy: the wallet needs about 10 cents of USDC on top of the trade, and Privy's dashboard (Fee sponsorship)
+  must list USDC on Base under Custom gas payment tokens, with Sponsor gas fees off.
 
-0x deploys new Settler contracts often. Osprey reads the current one (and the one before) from 0x's on-chain registry
-every 10 minutes and accepts only those, so a normal move needs nothing. If 0x pauses Settler, swaps wait (the check
-says FAIL on the registry) and go on when 0x resumes; one that waits past its deadline expires, and a strategy's trade
-catches up later. If 0x ever announces a new AllowanceHolder address, turn
-crypto off: that needs a code change and a new policy, never a hand edit.
+### A swap with no answer
+
+Osprey asks the chain, never CoW, what became of an order, and signs another only once the last one can no longer
+fill. So no swap runs twice, whatever gets lost on the way. If Base can't say for 30 minutes, the inbox says so once;
+Osprey keeps checking, and the wallet's other swaps wait. Usually the RPC provider is down: look at its status page, or
+put another provider's URL in ([Rotating keys](#rotating-keys)). Don't change the database by hand.
 
 ### Privy refused a swap, or another coin left the wallet
 
-Either turns crypto off at once, with an inbox note. Osprey's caps and its own 24-hour sums sit inside the policy, so
-a refusal means a bug or a break-in, and a swap that took any other coin out of the wallet should never happen. Follow
+Either turns crypto off at once, with an inbox note. Osprey's own checks sit inside the policy, so a refusal means a bug
+or a break-in, and a swap that takes any other coin out of the wallet should never happen. Follow
 [the incident checklist](#the-incident-checklist) before turning it back on.
 
 ### The hourly check turned crypto off
 
-Its inbox note says why: the wallet changed, Osprey's key or its policy changed, the policy no longer matches the caps,
-a coin's contract or the chain is wrong. Fix that, run the check (every line OK), then turn it on and type REAL MONEY
-again. Privy or Base merely not answering doesn't turn it off: the check tries again in 5 minutes, and nothing is
+Its inbox note says why: the wallet changed, Osprey's key or its policy changed, the policy no longer matches the cap or
+the coins, a contract or the chain is wrong. Fix that, run the check (every line OK), then turn it on and type REAL
+MONEY again. Privy or Base merely not answering doesn't turn it off: the check tries again in 5 minutes, and nothing is
 signed meanwhile.
-
-### Little ETH for network fees
-
-Below 0.0005 ETH, swaps are refused. Send ETH to the wallet on the Base network (about 5 USD lasts a long time).
 
 ## A new policy
 
-Needed when a cap changes (`REAL_MONEY_CRYPTO_MAX_TRADE_USD`, `_MAX_TOTAL_USD`, `_MAX_DAY_USD`) or the coins change:
-the policy must match them exactly, or crypto turns off at the next check. Also worth doing when BTC or ETH has
-halved or doubled since the policy was made (its prices show on the check's "Osprey's Privy policy" line): the coin
-limits are counted in coins at that price, so after a big rise they are looser than intended.
+Needed when the cap on a swap (`REAL_MONEY_CRYPTO_MAX_TRADE_USD`) or the coins change: the policy must match them
+exactly, or crypto turns off at the next check. It holds no prices and no other cap, so nothing else needs one.
 
 1. In the app, turn crypto off.
-2. On the box, change the caps in `/opt/osprey/.env` if needed (plain numbers; each swap cap at most the total and
-   day caps).
-3. `sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh`, type MAKE. It first starts the API from `.env` as it
-   is now (so the policy is made from the new caps), then saves the new `PRIVY_POLICY_ID` and restarts the API.
+2. If needed, change the cap or `REAL_MONEY_CRYPTO_COINS` in `/opt/osprey/.env`. To look at all 35 coins again, delete
+   the `REAL_MONEY_CRYPTO_COINS` line.
+3. `sudo bash /opt/osprey/src/deploy/devbox/privy-policy.sh`, type MAKE. It checks the coins, makes the policy, saves
+   both and runs the check. The old policy stays in Privy unused.
 4. In the app, turn crypto on (type REAL MONEY, allow Osprey's key with the new policy).
-5. Run the check: every line OK. The old policy stays in Privy unused.
 
-The policy is rules only, two a token, each named in under 50 characters (Privy's limit). A policy made before
-2026-12-20 (with 24-hour sums, which Privy refuses, or longer rule names) isn't recognised: make a new one before
-turning crypto on. An aggregation left in Privy from an earlier try is unused; leave it or delete it.
+A coin taken out can't be bought any more, but whoever holds it can still sell it.
 
 ## Rotating keys
 
@@ -316,9 +231,9 @@ check.
 - **The Privy App Secret:** in Privy's dashboard make a new one, replace `PRIVY_APP_SECRET`, then delete the old one.
   *Not checked from here:* whether Privy keeps two secrets at once; if not, crypto can't reach Privy for the few
   minutes in between (it waits, nothing is signed).
-- **The 0x key** (`ZEROX_API_KEY`) and **the RPC URL** (`BASE_MAINNET_RPC_URL`): make a new one in their dashboards,
-  replace, then delete the old one.
+- **The RPC URL** (`BASE_MAINNET_RPC_URL`): make a new one in the provider's dashboard, replace, then delete the old one.
 - **The admin and engine tokens:** delete the line and run the install: it makes a new one.
+- `ZEROX_API_KEY` is no longer used (swaps went through 0x until 2026-12-26): delete its line, and the key at 0x.
 
 ## Backups and restore
 
@@ -357,7 +272,7 @@ change what it asks you to approve.
    USDC, WETH and cbBTC to the owner's own Coinbase account on Base. The owner's own key works whatever happened to
    the box.
 3. **Then stop the box** (EC2, Stop) if it may be in someone else's hands.
-4. **Rotate:** the App Secret, Osprey's key, the 0x key, the RPC URL and the admin and engine tokens
+4. **Rotate:** the App Secret, Osprey's key, the RPC URL and the admin and engine tokens
    ([above](#rotating-keys)).
 5. **Keep the record:** make a database copy (`backup.sh`), note the times and BaseScan links, and look at Activity
    and the API's log (`sudo docker compose logs --since 24h api`; keys and the owner's DID never appear there).
@@ -366,32 +281,34 @@ change what it asks you to approve.
 
 ## Before any customer
 
-Out of scope now; all of it before anyone but the owner uses real money:
+Customers' own real crypto is built and off (owner, 2026-12-26). Each customer trades from their own Privy wallet, on a
+real book and a switch of their own, within the same caps. The one setting that lets them in is
+`REAL_MONEY_CRYPTO_INVITED_DIDS` in `/opt/osprey/.env`: their Privy DIDs, or `all`. Someone taken off the list is off at
+once. All of this comes before the owner sets it for anyone but themself:
 
-- a lawyer: money transmission, whether a server key that can sign is "control" of customers' money, and adviser
-  rules for strategies and Auto-trade;
-- OFAC screening and blocking where it isn't allowed;
-- the independent security review (`infra/PROD.md`);
-- a production Privy app (new logins and wallets for everyone, the owner too);
+- the owner's own 5 USD swaps, there and back;
+- Claude's own security pass, then the outside security check (one can cover SnapTrade too; `infra/PROD.md`);
+- a production Privy app (new logins and wallets for everyone, the owner too), with USDC on Base again under Custom gas
+  payment tokens;
 - the prod AWS account, with the signing key in KMS or Secrets Manager and the web app hosted apart from the API;
+- a way to change the coins or the cap without every customer turning crypto off and on: today a new policy needs that;
+- a load test: one worker follows every wallet, and CoW takes 5 requests a second;
+- OFAC screening and blocking where it isn't allowed;
 - a restore proven on prod, push or email alerts (today the inbox only), and the phone build for real money.
 
 ## Not checked from here
 
 No real key exists in the build, so these were never tried against the real services. Each fails closed (refuses,
-holds or turns crypto off) until the owner's check, dry run and first 5 USD swaps show it works. The dry run signs
-nothing, so it shows none of Privy's sending.
+holds or turns crypto off) until the owner's check and first 5 USD swaps show it works.
 
-- **0x:** the quote's field names, and whether its transaction data decodes exactly as Osprey checks it (if not,
-  every swap stops before signing); any fee on the free plan.
-- **Privy:** the key format (`wallet-auth:` and base64), the user-by-DID lookup, that a nonce Osprey sets is used
-  as is (read back from every mined swap: a mismatch turns crypto off; nothing relies on it, since a step is never
-  signed twice), that a repeated idempotency key answers the first result, the field names in the policy's conditions, the refusal code (`policy_violation`), the wallet's owner field,
-  pricing, and the dashboard menus named here. In the app: that `addSigners` adds exactly Osprey's key and that
-  `removeSigners` removes it.
-- **The RPC provider:** whether its free tier allows the 500-block log searches Osprey uses (if not, an unknown swap
-  stays held; lower `chain.LOG_SPAN`), and whether receipts carry the L1 fee (if not, the wallet check shows the
-  small difference).
+- **CoW Protocol:** a filled order: its Trade record on Base as Osprey reads it, and the fee CoW reports.
+- **Privy:** that the policy also holds for a request whose network fee comes out of USDC. Privy takes such fees for
+  this app (seen on 2026-12-26), but looks at the wallet's USDC before the policy, and the test wallet was empty. The
+  check proves it once the wallet holds USDC; if it FAILs, stay off: the approvals need another way. That a repeated
+  idempotency key answers the first result. In the app: that `addSigners` adds exactly Osprey's key, that
+  `removeSigners` removes it, and that Cash out goes through with its fee out of USDC.
+- **Add money:** a payment by bank or card, once switched on in Privy's dashboard (Funding page, card onramps).
+- **The RPC provider:** whether its free tier allows the log searches Osprey uses (10 blocks at a time).
 - **Backups:** the copy to S3 (the box's AWS CLI in Docker with its role).
 
 ## CLAUDE.md rule 3

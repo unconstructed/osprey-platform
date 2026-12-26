@@ -57,6 +57,11 @@ def is_tradable(coin: str) -> bool:
     return coin in tradable()
 
 
+def sellable() -> tuple[str, ...]:
+    """Every coin on the list but the cash: one no longer traded can't be bought, but whoever holds it can sell it."""
+    return tuple(c.coin for c in REAL_COINS if c.coin != CASH)
+
+
 def watched(balances: Mapping[str, str] | None = None, booked: Iterable[str] = ()) -> list[RealCoin]:
     """The coins the wallet is read for: the cash, the coins traded, any coin the last read found in it, and any coin
     Osprey's books hold (`booked`), so a coin taken out of REAL_MONEY_CRYPTO_COINS while held is still reconciled, even

@@ -33,7 +33,8 @@ describe('recurring buy words', () => {
   it('never mix the paper account up with real money', () => {
     const real = Object.values(recurringCopy(false)).join(' ');
     expect(real).not.toMatch(/pretend|0\.3%|demo|paper/i);
-    expect(real).toMatch(/paid in ETH/);
+    expect(real).toMatch(/Fees are inside the price/);
+    expect(real).not.toMatch(/ETH|server/);
     const paper = Object.values(recurringCopy(true)).join(' ');
     expect(paper).not.toMatch(/real money|USDC|ETH|wallet/i);
     expect(paper).toMatch(/Paper money.*0\.3% fee/);

@@ -123,7 +123,7 @@ function CryptoTrade() {
         <Text style={[text.fine, styles.gap8]}>
           {paper
             ? 'Live prices from Coinbase. A paper trade fills at the live price with a 0.3% fee, standing in for a real swap’s costs.'
-            : "Live prices from Coinbase. Osprey trades the coins listed here, each as its token on Base (BTC as cbBTC, ETH as WETH): swaps through 0x, signed by Osprey's key within your caps. The network fee is about a cent or two; no Osprey fee."}
+            : 'Live prices from Coinbase. Trades come from your own wallet, with fees inside the price. No Osprey fee.'}
         </Text>
       </Section>
 
@@ -134,8 +134,8 @@ function CryptoTrade() {
       {paper ? null : (
       <Section n="04" title="Cash" meta={<Meta>USDC on Base</Meta>}>
         <Card style={styles.clip}>
-          <Row first label="Add cash" detail="Send USDC on Base to your wallet's address" onPress={() => nav.push({ name: 'realWallet' })} />
-          <Row label="Send USDC out" detail="From your wallet, signed by you in Privy" onPress={() => nav.push({ name: 'realWallet' })} />
+          <Row first label="Add money" detail="From your bank or card, or send USDC" onPress={() => nav.push({ name: 'realWallet' })} />
+          <Row label="Cash out" detail="To Coinbase, then your bank" onPress={() => nav.push({ name: 'realWallet' })} />
         </Card>
       </Section>
       )}

@@ -11,6 +11,7 @@ import {
   fillCash,
   onTheWayText,
   openOn,
+  priceGuard,
   realBarDetail,
   realWaitingText,
   SIDES,
@@ -170,24 +171,29 @@ describe('the two sides', () => {
 
 describe('real money for crypto', () => {
   it('names the real coins and the caps the server set', () => {
-    expect(coinsText(crypto)).toBe('ETH (held as WETH) and BTC (as cbBTC)');
-    expect(cryptoTurnOnText(crypto)).toContain('up to $100 a swap, $500 in coins and $1,000 traded a day');
+    expect(coinsText(crypto)).toBe('ETH and BTC');
+    const many = ['USDC', 'BTC', 'ETH', 'SOL', 'XRP', 'DOGE'].map((coin) => ({ coin, token: coin, address: '0x' }));
+    expect(coinsText({ coins: many })).toBe('BTC, ETH, SOL and 2 more');
+    expect(coinsText({ coins: many.slice(0, 5) })).toBe('BTC, ETH, SOL and XRP');
+    expect(coinsText({ coins: many.slice(0, 1) })).toBe('no coins');
+    expect(cryptoTurnOnText(crypto)).toContain('up to $100 a trade, $500 in coins and $1,000 traded a day');
+    expect(priceGuard(crypto)).toContain('more than 1.5% worse than Coinbase');
     expect(cryptoTurnOnText(crypto)).not.toMatch(/demo|pretend|paper|test money/i);
-    expect(cryptoCapLines(reconciled).map((l) => l.value)).toEqual(['$100', '$49.95 of $500', '$50 of $1,000']);
+    expect(cryptoCapLines(reconciled).map((l) => l.value)).toEqual(['$100', '$49.86 of $500', '$50 of $1,000']);
   });
 
   it('says what state the switch is in', () => {
     expect(cryptoState(crypto)).toMatchObject({ title: 'On', on: true });
-    expect(cryptoState({ ...crypto, dryRun: true })).toMatchObject({ title: 'On, dry run', on: true });
+    expect(cryptoState({ ...crypto, dryRun: true })).toMatchObject({ title: 'On, practice run', on: true });
     expect(cryptoState({ ...crypto, on: false })).toMatchObject({ title: 'Off', on: false });
     const notSetUp = cryptoState({ ...crypto, ready: false, reasons: [{ code: 'config_missing', message: 'Missing: BASE_MAINNET_RPC_URL.' }] });
-    expect(notSetUp).toMatchObject({ title: 'Not set up on the server', on: false, detail: 'Missing: BASE_MAINNET_RPC_URL.' });
+    expect(notSetUp).toMatchObject({ title: 'Not ready yet', on: false, detail: 'Missing: BASE_MAINNET_RPC_URL.' });
   });
 
   it("can't be turned on before the server and the wallet are ready", () => {
     expect(cryptoOnProblem(crypto, '0xabab')).toBeNull();
-    expect(cryptoOnProblem({ ...crypto, ready: false }, '0xabab')).toMatch(/not set up/);
-    expect(cryptoOnProblem({ ...crypto, signer: null }, '0xabab')).toMatch(/Osprey's key/);
+    expect(cryptoOnProblem({ ...crypto, ready: false }, '0xabab')).toMatch(/isn't set up/);
+    expect(cryptoOnProblem({ ...crypto, signer: null }, '0xabab')).toMatch(/isn't set up/);
     expect(cryptoOnProblem(crypto, null)).toMatch(/still loading/);
   });
 
@@ -195,18 +201,19 @@ describe('real money for crypto', () => {
     const on = { ...crypto, usedTotalUsd: 450, usedTodayUsd: 950 };
     expect(cryptoTradeProblem({ side: 'buy', usd: 50, crypto: null })).toMatch(/Checking/);
     expect(cryptoTradeProblem({ side: 'sell', usd: 50, crypto: { ...on, on: false } })).toMatch(/off/);
-    expect(cryptoTradeProblem({ side: 'buy', usd: 100.01, crypto: { ...crypto } })).toMatch(/\$100 a swap/);
+    expect(cryptoTradeProblem({ side: 'buy', usd: 100.01, crypto: { ...crypto } })).toMatch(/\$100 a trade/);
     expect(cryptoTradeProblem({ side: 'buy', usd: 60, crypto: on })).toMatch(/\$500 in coins: this buy would take it to \$510/);
     expect(cryptoTradeProblem({ side: 'buy', usd: 50, crypto: on })).toBeNull();
     expect(cryptoTradeProblem({ side: 'buy', usd: 50, crypto: { ...on, usedTotalUsd: 0, usedTodayUsd: 960 } })).toMatch(/\$1,000 traded a day/);
     expect(cryptoTradeProblem({ side: 'sell', usd: 5000, crypto: on })).toBeNull();
-    expect(sellLegsText(350, 100)).toMatch(/4 swaps of at most \$100/);
+    expect(sellLegsText(350, 100)).toMatch(/4 parts of at most \$100/);
     expect(sellLegsText(100, 100)).toBeNull();
   });
 
   it('follows a swap to Done or why not, with its BaseScan link', () => {
     expect(swapView(swap({ status: 'queued', fillIds: [] }))).toMatchObject({ title: 'Waiting its turn', done: false });
-    expect(swapView(swap({ status: 'working', fillIds: [] }))).toMatchObject({ title: 'Sending', done: false });
+    expect(swapView(swap({ status: 'working', step: 'approve', fillIds: [] }))).toMatchObject({ title: 'Setting up', done: false });
+    expect(swapView(swap({ status: 'working', step: 'swap', fillIds: [] }))).toMatchObject({ title: 'Finding the best price', done: false });
     expect(swapView(swap())).toMatchObject({ title: 'Done', done: true, ok: true });
     expect(swapView(swap({ status: 'failed', reason: 'The price moved too far.', fillIds: [] }))).toMatchObject({
       title: 'Failed',
@@ -214,7 +221,7 @@ describe('real money for crypto', () => {
       ok: false,
     });
     expect(swapView(swap({ status: 'failed', reason: null, fillIds: ['a', 'b'] })).body).toMatch(/2 swaps went through/);
-    expect(swapView(swap({ status: 'dry_run', fillIds: [] }))).toMatchObject({ title: 'Dry run', ok: false });
+    expect(swapView(swap({ status: 'dry_run', fillIds: [] }))).toMatchObject({ title: 'Practice run', ok: false });
     expect(txUrl(swap().txHash!)).toBe(`https://basescan.org/tx/${swap().txHash}`);
 
     const sent = swap({ status: 'working', fillIds: [] });
@@ -225,14 +232,12 @@ describe('real money for crypto', () => {
   it("reads what a swap got from its fills, only once they're all in", () => {
     const fill = (id: string, qty: number, usd: number, fee: number) =>
       ({ id: `e-${id}`, at: '', kind: 'trade', title: '', detail: '', why: null, amountUsd: null, fill: { id, qty, usd, fee } }) as unknown as ActivityEntry;
-    const w = swap({ fillIds: ['f1', 'f2'] });
-    expect(swapReceipt(w, [fill('f1', 0.001, 50, 0.02)])).toBeNull();
-    expect(swapReceipt(w, [fill('f1', 0.001, 50, 0.02), fill('f2', 0.001, 50, 0.03), fill('x', 9, 9, 9)])).toEqual({
-      qty: 0.002,
-      usd: 100,
-      fee: 0.05,
-      price: 50000,
-    });
+    const w = swap({ side: 'sell', fillIds: ['f1', 'f2'] });
+    const fills = [fill('f1', 0.001, 50, 0.5), fill('f2', 0.001, 50, 0.5), fill('x', 9, 9, 9)];
+    expect(swapReceipt(w, fills.slice(0, 1))).toBeNull();
+    expect(swapReceipt(w, fills)).toEqual({ qty: 0.002, usd: 100, fee: 1, price: 50000 });
+    // A buy's dollars include the fees, so its price is what was left over the coins.
+    expect(swapReceipt({ ...w, side: 'buy' }, fills)?.price).toBeCloseTo(49500, 6);
   });
 });
 
@@ -244,12 +249,11 @@ describe('real money: what the review fixed', () => {
     expect(realWaitingText({ unread: 0, approvals: 3 })).toBe('3 to approve');
   });
 
-  it('shows the cash a real fill moved, the network fee apart, and never the 0.3% fee', () => {
+  it('shows the cash a fill moved: fees inside what a buy spent, out of what a sell got', () => {
     const sell = fillCash({ side: 'sell', usd: 100, fee: 0.3 });
-    expect(sell).toMatchObject({ label: 'Cash received', usd: 100, feeLabel: 'Network fee (paid in ETH)' });
-    expect(sell.note).not.toMatch(/0\.3%|comes out of|pretend/i);
+    expect(sell).toMatchObject({ label: 'Cash received', usd: 99.7, feeLabel: 'Fees' });
+    expect(sell.note).not.toMatch(/0\.3%|ETH|pretend/i);
     expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }).usd).toBe(50);
-    // Paper: the 0.3% fee is inside what was spent, and comes out of a sale.
     expect(fillCash({ side: 'sell', usd: 100, fee: 0.3 }, true)).toMatchObject({ feeLabel: 'Fee', usd: 99.7 });
     expect(fillCash({ side: 'buy', usd: 50, fee: 0.15 }, true).usd).toBe(50);
   });
@@ -270,7 +274,7 @@ describe('real money: what the review fixed', () => {
       { coin: 'BTC' as const, side: 'buy' as const, usd: 100, status: 'working' as const },
       { coin: 'ETH' as const, side: 'sell' as const, usd: 50, status: 'queued' as const },
     ];
-    expect(onTheWayText(swaps, 'BTC')).toBe('On its way: Buy $100.00 of BTC, sending.');
+    expect(onTheWayText(swaps, 'BTC')).toBe('On its way: Buy $100.00 of BTC, trading now.');
     expect(onTheWayText(swaps, 'ETH')).toBe('On its way: Sell $50.00 of ETH, waiting its turn.');
     expect(onTheWayText([], 'BTC')).toBeNull();
     expect([0, 500, 504].map(unclearAnswer)).toEqual([true, true, true]);
@@ -279,10 +283,12 @@ describe('real money: what the review fixed', () => {
 });
 
 describe('the book a login opens on', () => {
-  it('is paper until there is a real-money account, then real money: crypto for the owner, stocks for everyone else', () => {
-    expect(openOn({ realMoney: { allowed: false, started: false } })).toBe('paper');
-    expect(openOn({ realMoney: { allowed: true, started: false } })).toBe('paper');
-    expect(openOn({ realMoney: { allowed: true, started: true } })).toBe('real');
-    expect(openOn({ realMoney: { allowed: false, started: true } })).toBe('own');
+  it('is paper until there is a real-money account, then real money: crypto once they turned it on, else stocks', () => {
+    const opens = (allowed: boolean, started: boolean, cryptoStarted: boolean) => openOn({ realMoney: { allowed, started, cryptoStarted } });
+    expect(opens(false, false, false)).toBe('paper');
+    expect(opens(true, false, false)).toBe('paper');
+    expect(opens(true, true, true)).toBe('real');
+    expect(opens(true, true, false)).toBe('own'); // stocks only so far
+    expect(opens(false, true, true)).toBe('own'); // no longer invited
   });
 });

@@ -1,7 +1,7 @@
 """Real money for crypto: reconciliation (realcrypto/reconcile.py) and the hourly health check (realcrypto/health.py),
 both run by the swap worker's tick, on fakes with no network. Money that came into or left the wallet outside Osprey
-is booked as a transfer; a shortfall pauses everything; a swap whose transaction was found only later is booked once;
-a failed health check turns crypto off and says why.
+is booked as a transfer; a shortfall pauses everything; a swap the node shows late is booked once; a failed health check
+turns crypto off and says why.
 """
 
 import dataclasses
@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from osprey_api import accounts, scheduler
 from osprey_api.config import get_settings, set_settings
-from osprey_api.models import InboxMessage, LedgerEntry, RealSignLog, RealWallet, Transfer, User
+from osprey_api.models import InboxMessage, LedgerEntry, RealWallet, Transfer, User
 from osprey_api.realcrypto import reconcile
 from osprey_api.realcrypto.coins import by_coin
 from osprey_api.trading import controls
@@ -95,7 +95,6 @@ def test_the_books_match_the_wallet(w: World) -> None:
     assert row.balances is not None and row.balances["USDC"] == str(500 * USDC)
     crypto = status(w)
     assert crypto["wallet"]["matchesBooks"] is True and crypto["wallet"]["balances"]["USDC"] == 500.0
-    assert crypto["wallet"]["ethForFees"] == 0.01 and crypto["wallet"]["lowOnFees"] is False
     assert transfers(w) == [] and entries(w, "chain_in") == []
 
 
@@ -205,6 +204,17 @@ def test_dust_is_left_alone(w: World) -> None:
     assert w.cash() == 50_000 and entries(w, "chain_in") == [] and wallet(w).reconcile_status == "ok"
 
 
+def test_what_rounding_leaves_goes_back_to_free_cash_and_is_no_deposit(w: World) -> None:
+    w.chain.fund(WALLET, "USDC", 60_000)  # 6 cents more than the books, as after a dozen swaps
+    w.tick()
+    assert w.cash() == 50_006 and transfers(w) == [] and entries(w, "chain_in") == []
+    [entry] = [e for e in entries(w, "real_money") if e.title == "Small change"]
+    assert entry.amount_cents == 6 and (entry.detail or "").startswith("$0.06 of USDC in your wallet")
+    w.chain.fund(WALLET, "USDC", USDC // 2)  # 50 cents: money that came in
+    later(w)
+    assert w.cash() == 50_056 and [t.usd_cents for t in transfers(w)] == [50]
+
+
 def test_nothing_is_reconciled_while_a_swap_is_on_its_way_or_just_ended(w: World) -> None:
     w.tick()
     r = w.submit("BTC", "buy", 50)
@@ -223,9 +233,8 @@ def test_what_a_foreign_swap_took_is_booked_as_sent(w: World) -> None:
     w.chain.fund(WALLET, "ETH", WETH // 10)  # 0.1 WETH
     w.tick()
     assert w.held("ETH") == 10**11
-    w.chain.state.allowances[(by_coin("USDC").address.lower(), WALLET.lower(),  # type: ignore[union-attr]
-                              "0x0000000000001ff3684f28c67538d4d072c22734")] = 10**9
-    w.chain.steal_next = (by_coin("ETH").address, WETH // 100)  # type: ignore[union-attr]
+    w.ready("BTC")
+    w.cow.steal_next = (by_coin("ETH").address, WETH // 100)  # type: ignore[union-attr]
     w.submit("BTC", "buy", 50)
     w.drive()
     assert status(w)["on"] is False  # the worker turned it off
@@ -236,48 +245,26 @@ def test_what_a_foreign_swap_took_is_booked_as_sent(w: World) -> None:
     assert w.held("ETH") == 9 * 10**10 and wallet(w).reconcile_status == "ok"
 
 
-def test_a_swap_found_only_later_is_booked_once(w: World) -> None:
-    w.chain.state.allowances[(by_coin("USDC").address.lower(), WALLET.lower(),  # type: ignore[union-attr]
-                              "0x0000000000001ff3684f28c67538d4d072c22734")] = 10**9
-    w.privy.fail_sends = ["lost", "timeout", "timeout"]  # it went, then no answer at all
+def test_a_swap_the_node_shows_late_is_booked_once(w: World) -> None:
+    w.ready("BTC")
+    w.chain.hide_logs = True  # the node knows the order was filled, but not yet in which transaction
     r = w.submit("BTC", "buy", 50)
     assert r.swap is not None
+    for _ in range(4):
+        w.tick()
+        w.chain.mine()
+    w.env.advance(minutes=15)
     w.tick()
-    w.chain.mine()
-    hidden = [lg for lg in w.chain.logs if lg["transactionHash"] in w.chain.receipts]
-    w.chain.logs[:] = [lg for lg in w.chain.logs if lg not in hidden]  # the provider lost sight of its logs
-    w.tick(n=3)
-    w.env.advance(minutes=5)
-    w.tick()
-    swap = w.swap(r.swap.id)
-    assert (swap.status, swap.code) == ("failed", "swap_unknown") and w.fills() == [] and w.cash() == 50_000
+    assert w.swap(r.swap.id).status == "working" and w.fills() == [] and w.cash() == 50_000
+    assert reconcile_now(w) is None  # on its way: nothing is booked as sent or received meanwhile
 
+    w.chain.hide_logs = False
+    w.env.advance(seconds=10)
+    w.tick(n=8)
+    assert w.swap(r.swap.id).status == "confirmed" and len(w.fills()) == 1 and w.cash() == 45_000
     later(w, 11)
-    row = wallet(w)
-    assert row.reconcile_status == "drift" and w.cash() == 50_000 and w.fills() == []  # shown, nothing booked
-    assert entries(w, "chain_out") == [] and entries(w, "chain_in") == []
-
-    w.chain.logs.extend(hidden)
-    later(w)
-    swap = w.swap(r.swap.id)
-    assert swap.status == "confirmed" and len(w.fills()) == 1 and w.cash() == 45_000
     assert wallet(w).reconcile_status == "ok", wallet(w).diff
-    with w.env.session() as s:
-        last = s.scalars(select(RealSignLog).order_by(RealSignLog.seq.desc())).first()
-        assert last is not None and last.outcome == "resolved" and last.tx_hash is not None
-        assert (last.detail or "").startswith(reconcile.FOUND_LATE)
-    later(w)
     assert len(w.fills()) == 1 and entries(w, "chain_in") == [] and entries(w, "chain_out") == []
-
-
-def test_low_on_fees_is_said_once_a_day(w: World) -> None:
-    w.chain.fund(WALLET, "ETH_GAS", -(10**16 - 10**14))  # 0.0001 ETH left
-    w.tick()
-    assert len(inbox(w, "real_gas_low")) == 1 and status(w)["wallet"]["lowOnFees"] is True
-    later(w)
-    assert len(inbox(w, "real_gas_low")) == 1
-    later(w, 24 * 60)
-    assert len(inbox(w, "real_gas_low")) == 2
 
 
 def test_get_real_money_shows_the_wallet_and_the_swaps_on_their_way(w: World) -> None:

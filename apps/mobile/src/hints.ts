@@ -129,7 +129,7 @@ export const HINTS = {
   },
   permission: {
     title: 'Auto-trading permission',
-    body: 'Lets Auto-trade strategies and rules swap coins for you without asking each time. Swaps only: money can never leave your wallet. It lasts 90 days, and you can turn it off any time.',
+    body: 'Lets Auto-trade strategies and rules swap coins for you without asking each time. Trades only: it can never send your money to anyone else. It lasts 90 days, and you can turn it off any time.',
   },
   accessTiers: {
     title: 'Access',

@@ -4,19 +4,18 @@ last a sleeve's fee budget (so it holds a buy back only when nothing else stops 
 On the owner's real book (realcrypto/), the real-money layer comes right after the kill switch: crypto on, a real
 coin, the wallet, Osprey's caps (a buy at most REAL_MONEY_CRYPTO_MAX_TRADE_USD; coins held at today's price plus buys
 on their way at most _MAX_TOTAL_USD; traded today plus swaps on their way at most _MAX_DAY_USD), and cash and coins
-net of the swaps on their way (booked only from their receipts), and buys in any 24 hours (the USDC Osprey's key
-approved, as Privy's policy counts it, plus buys on their way) at most _MAX_DAY_USD. A hand buy over a cap is refused;
-an automatic one is cut, with a note. Sells are never stopped by the caps, nor by the Auto-trade permission's caps
-(they go out in legs within the policy), and a sell already under way finishes through a loss limit's pause. The
-worker runs check() again right before each signing (`real_swap`: that swap's own commitment left out, and a cap
-refuses rather than cuts).
+net of the swaps on their way (booked only from their receipts). These caps are Osprey's own: Privy's policy holds
+only the most USDC one order may sell. A hand buy over a cap is refused; an automatic one is cut, with a note. Sells
+are never stopped by the caps, nor by the Auto-trade permission's caps (they go out in legs), and a sell already under
+way finishes through a loss limit's pause. The worker runs check() again right before each signing (`real_swap`: that
+swap's own commitment left out, and a cap refuses rather than cuts).
 
 check() fails closed: an error inside any check blocks the trade with a generic message (the error is logged).
 """
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -24,7 +23,6 @@ from osprey_strategies import by_slug
 from sqlalchemy.orm import Session
 
 from .. import accounts, mixnames, risklevels
-from ..config import get_settings
 from ..models import (
     Account,
     Permission,
@@ -39,7 +37,6 @@ from ..models import (
 )
 from ..money import FEE_RATE, MIN_ORDER_CENTS, qty_dec, value_cents, value_cents_of
 from ..prices import get_prices
-from ..realcrypto import book as real_book
 from ..realcrypto import coins as real_coins
 from ..realcrypto import gate as real_gate
 from ..realcrypto import swaps as real_swaps
@@ -56,7 +53,6 @@ PAUSED = {"user": "Trading is paused (you paused everything), so this automatic 
           "monthly_loss_limit": "Trading is paused because your monthly loss limit was reached.",
           "wallet_short": "Trading is paused because your wallet on Base holds less than Osprey's books."}
 LOSS_PAUSES = ("daily_loss_limit", "weekly_loss_limit", "monthly_loss_limit")
-DAY_WINDOW = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -250,20 +246,15 @@ def _real(session: Session, intent: TradeIntent, now: datetime, price: Decimal, 
         raise Stop("blocked", "real_money_off", "Real money for crypto is off, so nothing was swapped.")
     if intent.source == "dev":
         raise Stop("blocked", "not_on_real_money", "This can't be done with real money, so nothing was swapped.")
-    if not real_coins.is_tradable(intent.coin):  # a sell too: Osprey's Privy policy lists only the coins traded
-        fix = (f" To sell it, add {intent.coin} back to REAL_MONEY_CRYPTO_COINS and make a new Privy policy."
-               if intent.side == "sell" else "")
+    if intent.coin not in (real_coins.sellable() if intent.side == "sell" else real_coins.tradable()):
         raise Stop("blocked", "coin_not_real", f"{intent.coin} isn't one of the coins traded with real money, so "
-                                                f"nothing was swapped.{fix}")
+                                                "nothing was swapped.")
     wallet = session.get(RealWallet, user.key, populate_existing=True)
     if wallet is None or not wallet.wallet_id or not wallet.address:
         raise Stop("blocked", "no_wallet", "Your wallet on Base wasn't found, so nothing was swapped.")
     if wallet.reconcile_status == "short":
         raise Stop("blocked", "wallet_short", "Your wallet on Base holds less than Osprey's books, so nothing was "
                                               "swapped.")
-    min_gas = Decimal(str(get_settings().real_money_crypto_min_gas_eth)) * 10**18
-    if wallet.eth_wei is not None and Decimal(wallet.eth_wei) < min_gas:
-        raise Stop("blocked", "gas_low", "Your wallet has too little ETH for network fees, so nothing was swapped.")
     if swap is None and cents < MIN_ORDER_CENTS:
         raise Stop("blocked", "too_small", "The smallest swap is $1.")
     pool = accounts.get_pool(session, intent.account_id, intent.pool)
@@ -291,14 +282,6 @@ def _real(session: Session, intent: TradeIntent, now: datetime, price: Decimal, 
                                                  f"way; {_m(max(total - in_coins, 0))} left)"),
             ("real_day_cap", day - traded, f"Real money trades at most {_m(day)} a day ({_m(traded)} so far, with "
                                            "swaps on their way)")]
-    if swap is None:  # buys in any 24 hours, as Privy's policy counts them (the worker counts again to sign)
-        cash_token = real_coins.by_coin(real_coins.CASH)
-        assert cash_token is not None
-        bought = real_book.cents_of_usdc(real_swaps.approved_units(
-            session, user.key, cash_token.address.lower(), now - DAY_WINDOW), up=True)
-        bought += real_swaps.buy_cents(session, intent.account_id)
-        caps.append(("real_day_cap", day - bought, f"Real money buys at most {_m(day)} in any 24 hours "
-                                                   f"({_m(bought)} so far, with buys on their way)"))
     for code, room, what in caps:
         if cents <= room:
             continue

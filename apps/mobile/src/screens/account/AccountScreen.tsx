@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
-import { invalidateAll, useApi, useInbox, useRealBookWaiting, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
+import { invalidateAll, useApi, useInbox, useRealBookWaiting, useRealCrypto, useRealMoney, useRun, useStockAccount, useStockLevels, useStockProfile } from '../../api/hooks';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, ConfirmSheet, Led, Meta, Row, Section, Toggle } from '../../components/ui';
 import { realMoneyFor, realWaitingText } from '../../lib/realMoney';
@@ -13,16 +13,15 @@ import { color, text } from '../../theme';
 import { levelLine } from '../trade/access';
 import { needsPaperAccount, needsRealMoney, stocksAreOff } from '../trade/stocks';
 import { limitsSummary, lossLimitsSummary, pauseText, permissionStatus } from './logic';
-import { RealCryptoSection } from './RealCryptoSection';
 import { RealMoneySection } from './RealMoneySection';
 
-// The Account tab, for the side shown: your login, Pause everything, your settings, money and messages, and the switch
-// for real money. Crypto (the owner only) has the wallet on Base, loss limits and the tax export; Stocks has the
-// Alpaca account and the stock risk level. The paper account is opened from here, and in it this screen has its reset and
-// the way back instead of the real-money switch.
+// The Account tab, for the side shown: your login, Pause everything, your settings, money and messages. Crypto has your
+// wallet on Base (its own page: the switch, add money, cash out), loss limits and the tax export; Stocks has the Alpaca
+// account, the stock risk level and its real-money switch. The paper account is opened from here, and in it this screen
+// has its reset and the way back instead.
 
 export function AccountScreen() {
-  const { me, side, setSide, owner, paper, setPaper } = useSession();
+  const { me, side, setSide, realCrypto, paper, setPaper } = useSession();
   const stocksSide = side === 'stocks';
   const nav = useNav();
   const permission = useApi('permission', api.getPermission);
@@ -36,8 +35,9 @@ export function AccountScreen() {
   const [sheet, setSheet] = useState<'pause' | 'resume' | 'reset' | null>(null);
   const [switching, setSwitching] = useState(false);
   const hintsOn = useHintsOn();
-  // The owner on Stocks: what waits on the crypto side (alerts and trades to approve land there).
-  const cryptoWaiting = realWaitingText(useRealBookWaiting(owner && stocksSide && !paper));
+  // On Stocks: what waits on the crypto side (alerts and trades to approve land there).
+  const cryptoWaiting = realWaitingText(useRealBookWaiting(realCrypto && stocksSide && !paper));
+  const crypto = useRealCrypto(!stocksSide && !paper).data?.crypto;
 
   const unread = inbox.data?.filter((m) => !m.read).length;
   const pause = pauseText(me.pause);
@@ -98,7 +98,7 @@ export function AccountScreen() {
           ) : (
             <Button label="Pause everything" variant="ink" icon="pause" onPress={() => setSheet('pause')} style={styles.gap16} />
           )}
-          {owner && !paper ? <Text style={[text.fine, styles.gap8]}>{`This covers ${stocksSide ? 'stocks' : 'crypto'} only. ${stocksSide ? 'Crypto' : 'Stocks'} has its own, on the other side.`}</Text> : null}
+          {realCrypto && !paper ? <Text style={[text.fine, styles.gap8]}>{`This covers ${stocksSide ? 'stocks' : 'crypto'} only. ${stocksSide ? 'Crypto' : 'Stocks'} has its own, on the other side.`}</Text> : null}
         </Card>
       </Section>
 
@@ -126,7 +126,12 @@ export function AccountScreen() {
           {stocksSide ? (
             <Row first label="Stock broker" detail={brokerDetail} onPress={() => nav.push({ name: 'broker' })} />
           ) : paper ? null : (
-            <Row first label="Your wallet on Base" detail="Address, balances, send USDC out, export key" onPress={() => nav.push({ name: 'realWallet' })} />
+            <Row
+              first
+              label="Your wallet on Base"
+              detail={!crypto ? 'Add money, cash out, balances' : crypto.on ? 'Crypto is on. Add money, cash out, balances' : 'Crypto is off. Turn it on here'}
+              onPress={() => nav.push({ name: 'realWallet' })}
+            />
           )}
           <Row first={paper && !stocksSide} label="Inbox" detail={unread ? `${unread} unread` : 'Messages from Osprey'} onPress={() => nav.push({ name: 'inbox' })} />
           {cryptoWaiting ? <Row label="Crypto needs you" detail={cryptoWaiting} onPress={() => setSide('crypto')} /> : null}
@@ -134,9 +139,9 @@ export function AccountScreen() {
         </Card>
       </Section>
 
-      {paper ? null : stocksSide ? realMoney ? <RealMoneySection n="05" status={realMoney} /> : null : <RealCryptoSection n="05" />}
+      {!paper && stocksSide && realMoney ? <RealMoneySection n="05" status={realMoney} /> : null}
 
-      <Section n={paper || (stocksSide && !realMoney) ? '05' : '06'} title="Paper account">
+      <Section n={!paper && stocksSide && realMoney ? '06' : '05'} title="Paper account">
         <Card padded>
           <Text style={text.body}>
             {paper
