@@ -820,7 +820,7 @@ Everyone else has only the Stocks side with real money.
   in. The cache (`api/hooks.ts`) keeps each book's answers apart and forgets them all on a switch, so one side's number
   never shows on the other.
 - **Base or Coinbase:** the Crypto side shows one crypto book at a time, the wallet on Base or their own Coinbase
-  (header `coinbase`). Switch in the red bar, or open either in Account (Osprey, or Coinbase); the device remembers the last one.
+  (header `coinbase`). Switch in the red bar, or open either in Account; the device remembers the last one.
 - **Trade:** the coins `REAL_MONEY_CRYPTO_COINS` lists from the 35 checked Base coins of `packages/shared/real-coins.json`
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
