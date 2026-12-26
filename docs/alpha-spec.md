@@ -293,7 +293,9 @@ SubmitResult: filled (fill) | pending (approval) | blocked (reason) | dropped (r
   at most 100% in all, the rest is cash; the builder starts on 25% BTC and 15% ETH), and a drift band of 5-100% of a
   coin's share (typed, any whole number, with quick picks like every strategy's settings). The app has one
   Coins box, which opens a list of every coin with its share beside it (stepped by 5 or typed), a bar with what stays
-  in cash, and a Done that waits while the shares add up to more than 100%. It trades back to the mix at the start, when the mix changes (a coin taken out is
+  in cash, and a Done that waits while the shares add up to more than 100%. The customer can **name** it (up to 40
+  characters, when they build it or later; table `mix_names`, your own stock mixes too), and the name shows wherever
+  the mix does; left empty, it is called Your own mix. Osprey's strategies and mixes keep their names. It trades back to the mix at the start, when the mix changes (a coin taken out is
   sold), and when a coin leaves its band. Mixes saved before any coins (a crypto share split between BTC and ETH) are
   turned into shares once when the API starts (BTC's part rounded to a whole percent; the same coins keep their
   saved state, so the rounding alone trades nothing). A plan's buys are sized after its sells, so a mix all in
@@ -508,7 +510,7 @@ type Limits = { maxPerTradeUsd: Usd | null; maxPerDayUsd: Usd | null; slippagePc
   monthlyLossLimitPct: number | null };
 type PauseState = { paused: boolean; reason: 'user' | 'daily_loss_limit' | 'weekly_loss_limit' | 'monthly_loss_limit' | null; since: Iso | null };
 type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
-type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
+type Sleeve = Pool & { subscriptionId: string; strategy: string; name: string; allocationUsd: Usd; valueUsd: Usd | null };
 type Account = { id: string; startedAt: Iso; startUsd: Usd; free: Pool; sleeves: Sleeve[];
   totalValueUsd: Usd | null; dayChangeUsd: Usd | null; dayStartUsd: Usd | null; pnlUsd: Usd | null;
   pendingCashOutUsd: Usd; tradedTodayUsd: Usd;  // dayStartUsd: base of today's change and the daily loss limit
@@ -526,7 +528,7 @@ type StrategySetting = { key: string; label: string; help: string; unit: '%' | '
   // default: recommended; off: 0 also accepted, it turns the setting off
 type ModelAccount = { startedAt: Iso; startUsd: Usd; valueUsd: Usd; returnPct: number; maxDrawdownPct: number;
   targets: Partial<Record<TradeCoin, number>>; updatedAt: Iso; series: { t: number; v: Usd }[] };
-type Subscription = { id: string; strategy: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
+type Subscription = { id: string; strategy: string; name: string; mode: 'auto' | 'approve'; allocationUsd: Usd;
   settings: Record<string, number>; customSettings: boolean; lossLimitPct: number;
   status: 'active' | 'paused'; pausedReason: string | null; createdAt: Iso; fees30dUsd: Usd;
   feeBudgetPct: number; feeBudgetUsd: Usd; nextBuyAt: Iso | null;
@@ -569,8 +571,8 @@ the last item you have):
 | `POST /trades` | `{ coin, side, usd, all? }` | `{ fill, account }` (hand trade, free pool; `all: true` on a sell sells everything held, valued at the server's price) |
 | `GET /activity` | | `ActivityEntry[]` |
 | `GET /strategies` · `GET /strategies/{slug}` | | `Strategy[]` · `Strategy` |
-| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct? }` | `Subscription[]` · `Subscription` |
-| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
+| `GET /subscriptions` · `POST /subscriptions` | `{ strategy, allocationUsd, mode, settings?, lossLimitPct?, feeBudgetPct?, name? }` (name: your own mix only) | `Subscription[]` · `Subscription` |
+| `PATCH /subscriptions/{id}` | `{ mode?, settings?, allocationUsd?, lossLimitPct?, feeBudgetPct?, status?, name? (your own mix only, empty takes it off), autoTopUp?: { usd, every: week, month } or null (off) }` | `Subscription` (back to `active`, a new mode or a bigger fee budget: it catches up, section 7) |
 | `DELETE /subscriptions/{id}` | | `{ ok }` (sleeve back to the free pool) |
 | `GET /approvals?status=pending` | | `Approval[]` |
 | `POST /approvals/{id}/approve` · `/skip` | | `{ approval, fill \| null }` (an approve that fails or is late is a 400 error with the reason; the approval is saved as failed or expired) |

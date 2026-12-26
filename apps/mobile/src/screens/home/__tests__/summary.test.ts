@@ -1,13 +1,11 @@
-import type { Account, Limits, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, Subscription } from '@osprey/shared';
 
 import accountFixture from '../../../../../../packages/shared/fixtures/api/account.json';
-import strategiesFixture from '../../../../../../packages/shared/fixtures/api/strategies.json';
 import subscriptionsFixture from '../../../../../../packages/shared/fixtures/api/subscriptions.json';
-import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps, strategyName } from '../summary';
+import { cashByPool, cryptoAndCash, justSetUp, lossToday, nothingSetUp, pauseText, poolsOf, setUpState, startSteps } from '../summary';
 
 const account = accountFixture as Account;
 const subscriptions = subscriptionsFixture as Subscription[];
-const strategies = strategiesFixture as Strategy[];
 const limits: Limits = { maxPerTradeUsd: 2500, maxPerDayUsd: 10000, slippagePct: 2, dailyLossLimitPct: null, weeklyLossLimitPct: null, monthlyLossLimitPct: null };
 
 describe('the daily loss limit on Home', () => {
@@ -36,7 +34,7 @@ describe('the daily loss limit on Home', () => {
 describe('where the money sits', () => {
   it('puts the free pool first: the total less every sleeve', () => {
     const withSleeve: Account = { ...account, totalValueUsd: 10_000, sleeves: [subscriptions[0].sleeve] };
-    const pools = poolsOf(withSleeve, strategies);
+    const pools = poolsOf(withSleeve);
     expect(pools.map((p) => [p.label, p.valueUsd])).toEqual([
       ['Free pool', 9001.2],
       ['Steady mix', 998.8],
@@ -46,8 +44,13 @@ describe('where the money sits', () => {
 
   it("doesn't guess the free pool when a sleeve has no value yet", () => {
     const sleeve = { ...subscriptions[0].sleeve, valueUsd: null };
-    expect(poolsOf({ ...account, sleeves: [sleeve] }, undefined)[0].valueUsd).toBeNull();
-    expect(poolsOf({ ...account, sleeves: [sleeve] }, undefined)[1].label).toBe('steady-mix');
+    expect(poolsOf({ ...account, sleeves: [sleeve] })[0].valueUsd).toBeNull();
+  });
+
+  it('calls a mix of your own what you named it', () => {
+    const mine = { ...account, sleeves: [{ ...subscriptions[0].sleeve, name: 'Rainy day' }] };
+    expect(poolsOf(mine)[1].label).toBe('Rainy day');
+    expect(cashByPool(mine)[1].label).toBe('Rainy day');
   });
 });
 
@@ -64,7 +67,7 @@ describe("Home's Crypto / Cash switch", () => {
   };
 
   it('lists the cash in each pool: free cash first, then each strategy', () => {
-    expect(cashByPool(withSleeve, strategies).map((p) => [p.label, p.valueUsd, p.subscriptionId])).toEqual([
+    expect(cashByPool(withSleeve).map((p) => [p.label, p.valueUsd, p.subscriptionId])).toEqual([
       ['Free cash', 9000, null],
       ['Steady mix', 250.1, subscriptions[0].id],
     ]);
@@ -89,8 +92,7 @@ describe('Get started', () => {
 });
 
 describe('plain words', () => {
-  it('names strategies and why trading is paused', () => {
-    expect(strategyName('dip-buy-btc', strategies)).toBe('BTC dip buyer');
+  it('says why trading is paused', () => {
     expect(pauseText({ paused: true, reason: 'daily_loss_limit', since: null })).toBe('Paused by your daily loss limit. Nothing was sold: you keep what you hold, and it still moves with prices.');
     expect(pauseText({ paused: false, reason: null, since: null })).toMatch(/sells nothing: you keep what you hold/);
   });

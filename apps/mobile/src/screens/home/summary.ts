@@ -1,4 +1,4 @@
-import type { Account, Limits, PauseState, RecurringBuy, Rule, Strategy, Subscription } from '@osprey/shared';
+import type { Account, Limits, PauseState, RecurringBuy, Rule, Subscription } from '@osprey/shared';
 
 import { formatUsd } from '../../lib/format';
 import { lossLimitsSummary, type LossLimits } from '../account/logic';
@@ -40,15 +40,10 @@ export function pauseText(pause: PauseState): string {
   return `${pause.reason ? PAUSE_REASON[pause.reason] : 'Everything is paused.'} Nothing was sold: you keep what you hold, and it still moves with prices.`;
 }
 
-/** A strategy's name from its slug, or the slug while the list loads. */
-export function strategyName(slug: string, strategies: readonly Strategy[] | undefined): string {
-  return strategies?.find((s) => s.slug === slug)?.name ?? slug;
-}
-
 export type PoolLine = { key: string; label: string; detail: string; valueUsd: number | null; subscriptionId: string | null };
 
 /** The free pool, then each strategy's sleeve. The free pool's value is the total less the sleeves. */
-export function poolsOf(account: Account, strategies: readonly Strategy[] | undefined): PoolLine[] {
+export function poolsOf(account: Account): PoolLine[] {
   const sleeves = account.sleeves;
   const sleeveSum = sleeves.reduce<number | null>((sum, s) => (sum === null || s.valueUsd === null ? null : sum + s.valueUsd), 0);
   const free = account.totalValueUsd === null || sleeveSum === null ? null : Math.round((account.totalValueUsd - sleeveSum) * 100) / 100;
@@ -56,7 +51,7 @@ export function poolsOf(account: Account, strategies: readonly Strategy[] | unde
     { key: 'free', label: 'Free pool', detail: 'For hand trades, rules and the mix', valueUsd: free, subscriptionId: null },
     ...sleeves.map((s) => ({
       key: s.subscriptionId,
-      label: strategyName(s.strategy, strategies),
+      label: s.name,
       detail: `Put in ${formatUsd(s.allocationUsd)}`,
       valueUsd: s.valueUsd,
       subscriptionId: s.subscriptionId,
@@ -67,10 +62,10 @@ export function poolsOf(account: Account, strategies: readonly Strategy[] | unde
 export type CashLine = { key: string; label: string; valueUsd: number; subscriptionId: string | null };
 
 /** The cash in each pool, in the order "Where it sits" lists them: free cash (the free pool's), then each strategy's. */
-export function cashByPool(account: Account, strategies: readonly Strategy[] | undefined): CashLine[] {
+export function cashByPool(account: Account): CashLine[] {
   return [
     { key: 'free', label: 'Free cash', valueUsd: account.free.cash, subscriptionId: null },
-    ...account.sleeves.map((s) => ({ key: s.subscriptionId, label: strategyName(s.strategy, strategies), valueUsd: s.cash, subscriptionId: s.subscriptionId })),
+    ...account.sleeves.map((s) => ({ key: s.subscriptionId, label: s.name, valueUsd: s.cash, subscriptionId: s.subscriptionId })),
   ];
 }
 

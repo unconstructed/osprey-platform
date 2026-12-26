@@ -33,10 +33,10 @@ from typing import TYPE_CHECKING, Any
 from osprey_strategies import stock_mix as sm
 from osprey_strategies import stock_rules as sr
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from sqlalchemy.sql import Select
 
-from . import accounts, ledger, realmoney, scheduler, stocklevels, stocks
+from . import accounts, ledger, mixnames, realmoney, scheduler, stocklevels, stocks
 from .broker import BrokerError, StockQuote
 from .db import new_id
 from .errors import ApiError, bad_request, not_found
@@ -103,10 +103,11 @@ def name_of(mix: str) -> str:
 
 
 def run_name(run: StockSubscription) -> str:
-    """A run's own name: a stock rule's ("Buy the SPY dip"), else its mix's."""
+    """A run's own name: a stock rule's ("Buy the SPY dip"), your own mix's if you gave it one, else its mix's."""
     if is_rule(run):
         return str(run.settings.get("name") or sr.default_name(run.settings))
-    return name_of(run.mix)
+    session = object_session(run)
+    return (mixnames.get(session, run.id) if run.mix == OWN and session is not None else None) or name_of(run.mix)
 
 
 def _word(run: StockSubscription) -> str:
@@ -553,11 +554,13 @@ def _check_not_running(session: Session, user_key: str, mix: str) -> None:
 
 def start(session: Session, user: User, now: datetime, *, mix: str, allocation_cents: int, mode: str,
           settings: Mapping[str, Any] | None = None, test_id: str | None = None,
-          loss_limit_pct: float | None = None, real_money: bool | None = None) -> StockSubscription:
+          loss_limit_pct: float | None = None, real_money: bool | None = None,
+          name: str | None = None) -> StockSubscription:
     """Starts a run with `allocation_cents` of the stock account's free stock cash, kept in its book, on the account
     new things go to now (stocks.broker_for; `real_money`: realmoney.check_choice; on real money, within the caps:
     realmoney.check_start). Its first trades come at the next check in the trading window. Commits. An Osprey mix
-    runs on its own settings (any given are ignored: Make it mine starts Your own stock mix)."""
+    runs on its own settings (any given are ignored: Make it mine starts Your own stock mix) and keeps its name;
+    `name` is for Your own stock mix."""
     svc = get_stocks()
     if not svc.on:
         raise ApiError(503, "stocks_off", stocks.OFF)
@@ -567,7 +570,6 @@ def start(session: Session, user: User, now: datetime, *, mix: str, allocation_c
             spec = sm.stock_mix_by_slug(mix)
         except KeyError:
             raise bad_request("unknown_mix", "We don't have that stock mix.") from None
-    name = name_of(mix)
     if strategy_halted(session, mix):
         raise bad_request("strategy_halted", HALTED)
     try:
@@ -614,7 +616,10 @@ def start(session: Session, user: User, now: datetime, *, mix: str, allocation_c
                                 peak_cents=allocation_cents, test_id=test_id if spec is None else None,
                                 created_at=now)
         session.add(run)
-        ledger.add_entry(session, user_key=user.key, kind="subscription_started", now=now, title=f"Started {name}",
+        if spec is None:
+            mixnames.save(session, run.id, name)
+        ledger.add_entry(session, user_key=user.key, kind="subscription_started", now=now,
+                         title=f"Started {run_name(run)}",
                          detail=f"{_m(allocation_cents)} kept for it from your stock cash. {MODES[mode]}, in "
                                 f"{OWNER_NAME[owner]}.", amount_cents=allocation_cents, ref_id=run.id)
         session.commit()
@@ -629,9 +634,10 @@ def _live_value(session: Session, run: StockSubscription, now: datetime) -> Deci
 
 def update(session: Session, user: User, run: StockSubscription, now: datetime, *, paused: bool | None = None,
            mode: str | None = None, loss_limit_pct: float | None = None,
-           allocation_cents: int | None = None) -> None:
-    """Pause (a waiting rebalance is skipped), resume (its high starts again from today's value), switch mode,
-    change the loss limit or its money (_reallocate). Commits. Stock rules use it too (all but the loss limit)."""
+           allocation_cents: int | None = None, rename: str | None = None) -> None:
+    """Rename (your own mix; empty takes the name off), pause (a waiting rebalance is skipped), resume (its high
+    starts again from today's value), switch mode, change the loss limit or its money (_reallocate). Commits. Stock
+    rules use it too (all but the name and the loss limit)."""
     name = run_name(run)
     with accounts.account_lock(lock_key(account_of(run))):
         session.refresh(run)
@@ -639,6 +645,14 @@ def update(session: Session, user: User, run: StockSubscription, now: datetime, 
             raise bad_request("stopped", f"{name} has stopped. Start it again from Strategies." if not is_rule(run)
                               else f"{name} has stopped. Make a new rule in Strategies.")
         changes = []
+        if rename is not None:
+            if run.mix != OWN:
+                raise bad_request("bad_change", "Only your own mixes can be named.")
+            old_name = name
+            mixnames.save(session, run.id, rename)
+            name = run_name(run)
+            if name != old_name:
+                changes.append(f"renamed from {old_name}")
         if mode is not None and mode != run.mode:
             _check_mode(session, user.key, mode, now)
             run.mode = mode

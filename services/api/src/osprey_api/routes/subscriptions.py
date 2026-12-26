@@ -21,6 +21,7 @@ class SubscribeBody(BaseModel):
     settings: dict[str, Any] | None = None
     lossLimitPct: float | None = None
     feeBudgetPct: float | None = None
+    name: str | None = Field(None, max_length=200)  # Your own mix only
 
 
 class TopUpBody(BaseModel):
@@ -36,6 +37,7 @@ class PatchBody(BaseModel):
     feeBudgetPct: float | None = None
     status: Literal["active", "paused"] | None = None
     autoTopUp: TopUpBody | None = None  # sent as null: off
+    name: str | None = Field(None, max_length=200)  # Your own mix only; "" takes it off
 
 
 @router.get("/subscriptions")
@@ -49,7 +51,8 @@ def list_subs(db: Db, user: CurrentUser) -> list[dict[str, Any]]:
 def subscribe(body: SubscribeBody, db: Db, user: CurrentUser) -> dict[str, Any]:
     sub = subs.create(db, user, get_clock().now(), strategy=body.strategy,
                       allocation_cents=to_cents(body.allocationUsd), mode=body.mode,
-                      settings=body.settings, loss_limit_pct=body.lossLimitPct, fee_budget_pct=body.feeBudgetPct)
+                      settings=body.settings, loss_limit_pct=body.lossLimitPct, fee_budget_pct=body.feeBudgetPct,
+                      name=body.name)
     return subs.sub_json(db, sub)
 
 
@@ -58,7 +61,8 @@ def change(sub_id: str, body: PatchBody, db: Db, user: CurrentUser) -> dict[str,
     sub = subs.get_own(db, user, sub_id)
     subs.update(db, user, sub, get_clock().now(), mode=body.mode, settings=body.settings,
                 allocation_cents=None if body.allocationUsd is None else to_cents(body.allocationUsd),
-                loss_limit_pct=body.lossLimitPct, fee_budget_pct=body.feeBudgetPct, status=body.status)
+                loss_limit_pct=body.lossLimitPct, fee_budget_pct=body.feeBudgetPct, status=body.status,
+                name=body.name)
     if "autoTopUp" in body.model_fields_set:
         topups.save(db, sub, body.autoTopUp.model_dump() if body.autoTopUp else None, get_clock().now())
     return subs.sub_json(db, sub)

@@ -42,7 +42,7 @@ export type PauseState = {
 };
 
 export type Pool = { cash: Usd; qty: Partial<Record<TradeCoin, number>> };
-export type Sleeve = Pool & { subscriptionId: string; strategy: string; allocationUsd: Usd; valueUsd: Usd | null };
+export type Sleeve = Pool & { subscriptionId: string; strategy: string; name: string; allocationUsd: Usd; valueUsd: Usd | null };
 export type Account = {
   id: string;
   startedAt: Iso;
@@ -159,6 +159,8 @@ export type AutoTopUpChange = { usd: Usd; every: 'week' | 'month' } | null;
 export type Subscription = {
   id: string;
   strategy: string;
+  /** The strategy's name, or yours for a mix of your own. */
+  name: string;
   mode: 'auto' | 'approve';
   allocationUsd: Usd;
   settings: Record<string, number>;
@@ -582,10 +584,13 @@ export type StockSubscriptionRequest = {
   testId?: string;
   lossLimitPct?: number;
   realMoney?: boolean;
+  /** Your own stock mix only. */
+  name?: string;
 };
-/** PATCH /stocks/subscriptions/{id}. Resuming starts the loss limit from the value then. */
+/** PATCH /stocks/subscriptions/{id}. Resuming starts the loss limit from the value then. name: your own stock mix
+ * only ('' takes it off). */
 /** autoTopUp null turns it off. */
-export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number; allocationUsd?: Usd; autoTopUp?: AutoTopUpChange };
+export type StockSubscriptionChange = { paused?: boolean; mode?: 'approve' | 'auto'; lossLimitPct?: number; allocationUsd?: Usd; autoTopUp?: AutoTopUpChange; name?: string };
 /** One trade of a rebalance. Sells are by qty (usd is an estimate), buys by usd (qty null). status is its order's
  * (as StockOrder.status), or refused or skipped (never sent), or null (not sent yet). */
 export type StockLeg = { symbol: string; side: Side; usd: Usd; qty: number | null; status: string | null };
