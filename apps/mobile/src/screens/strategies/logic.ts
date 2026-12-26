@@ -290,6 +290,9 @@ export function lowestFitting(targets: Partial<Record<TradeCoin, number>>, level
   return [...levels].sort((a, b) => levelRank(a.id) - levelRank(b.id)).find(fits)?.id ?? null;
 }
 
+/** The slug of Your own mix, the strategy whose coins and shares you pick. */
+export const OWN_MIX = 'own-mix';
+
 export type LevelFit = { level: RiskLevelId; lossOptions: number[] } | { level: null; problem: string };
 
 /**

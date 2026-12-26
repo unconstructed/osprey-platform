@@ -17,25 +17,30 @@ import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { capsText } from '../account/logic';
 import { CryptoMoney, MIN_STRATEGY_USD } from './HowMuch';
-import { DEFAULT_LIMITS, defaultSettings, isCustom, LEVEL_NAMES, levelFit, mixName, mixPreview, MONEY, permissionNeed, readLimits, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins, type LimitTexts } from './logic';
-import { LimitTiles, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
+import { DEFAULT_LIMITS, defaultSettings, isCustom, LEVEL_NAMES, levelFit, mixName, mixPreview, mixText, MONEY, OWN_MIX, ownMixTargets, permissionNeed, readLimits, readSettings, settingTexts, simpleText, startingEntries, startingText, subscriptionCoins, type LimitTexts } from './logic';
+import { LimitTiles, Lines, MODE_NAMES, ModeRow, PoolRows, permissionText, SettingFields, shared, type Mode } from './parts';
 import { NameTile, TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 import { FormSkeleton } from './skeletons';
 
 const ENGINE_POLL_MS = 4000; // how often the started screen looks for the engine's first trades
 const ENGINE_WAIT_MS = 90_000; // and for how long
+const OWN_TITLE = 'Build your own mix';
 const AFTER_SUBSCRIBE: ApiKey[] = ['subscriptions', 'account', 'activity', 'approvals', 'permission', 'inbox', 'strategy'];
 
-/** Subscribe to a strategy: its settings (`settings`, `amount`, `named` and `limits`: what was set on its page), allocation, mode, loss limit; then the starting position. */
-export function SubscribeScreen({ slug, settings, amount, named, limits }: { slug: string; settings?: Record<string, number>; amount?: string; named?: string; limits?: LimitTexts }) {
+/**
+ * Subscribe to a strategy: its settings (`settings`, `amount` and `limits`: what was set on its page), allocation, mode,
+ * loss limit; then the starting position. For Your own mix this is its only page: everything to set, how it works, and a
+ * summary to confirm before it starts.
+ */
+export function SubscribeScreen({ slug, settings, amount, limits }: { slug: string; settings?: Record<string, number>; amount?: string; limits?: LimitTexts }) {
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
   const [done, setDone] = useState<Done | null>(null);
   // Each state draws its own frame, so the form can pin its button and "Started" opens at the top.
   if (q.data && done) return <Started strategy={q.data} {...done} />;
-  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} initialName={named} initialLimits={limits} onDone={setDone} stale={q.error} />;
+  if (q.data) return <SubscribeForm strategy={q.data} initial={settings} typed={amount} initialLimits={limits} onDone={setDone} stale={q.error} />;
   return (
-    <ScreenFrame title="Subscribe">
+    <ScreenFrame title={slug === OWN_MIX ? OWN_TITLE : 'Subscribe'}>
       <Loaded q={q} label="Loading the strategy" skeleton={<FormSkeleton label="Loading the strategy" />}>
         {() => null}
       </Loaded>
@@ -45,7 +50,7 @@ export function SubscribeScreen({ slug, settings, amount, named, limits }: { slu
 
 type Done = { sub: Subscription; entries: ActivityEntry[] | null };
 
-function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits = DEFAULT_LIMITS, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; initialName?: string; initialLimits?: LimitTexts; onDone: (r: Done) => void; stale?: { message: string } }) {
+function SubscribeForm({ strategy: s, initial, typed, initialLimits = DEFAULT_LIMITS, onDone, stale }: { strategy: Strategy; initial?: Record<string, number>; typed?: string; initialLimits?: LimitTexts; onDone: (r: Done) => void; stale?: { message: string } }) {
   const { me, paper } = useSession();
   const nav = useNav();
   const account = useAccount();
@@ -57,7 +62,7 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits
   const [texts, setTexts] = useState<Record<string, string>>(() => settingTexts({ ...defaultSettings(s), ...initial }));
   const { values: settings, problem } = readSettings(s, texts);
   const [amount, setAmount] = useState(typed ?? '');
-  const [named, setNamed] = useState(initialName ?? ''); // your own mix's name
+  const [named, setNamed] = useState(''); // your own mix's name
   const name = mixName(named, s.name);
   const [mode, setMode] = useState<Mode>('approve');
   const [typedLimits, setTypedLimits] = useState(initialLimits);
@@ -122,12 +127,13 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits
   }
 
   const grant = need !== null;
-  const press = () => (grant ? setSheet(true) : void go(false));
+  // Your own mix has one page, so what it will do is said once more before it starts.
+  const press = () => (grant || s.own ? setSheet(true) : void go(false));
 
   // The screen's one action, pinned in the thumb zone (and above the keyboard while typing the amount).
   const pinned = (
     <Button
-      label={grant ? 'Grant permission for these coins' : s.own ? 'Start your mix' : 'Subscribe'}
+      label={s.own ? 'Start your mix' : grant ? 'Grant permission for these coins' : 'Subscribe'}
       variant="primary"
       onPress={press}
       loading={working}
@@ -136,7 +142,7 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits
   );
 
   return (
-    <ScreenFrame title={s.own ? 'Set up your mix' : `Subscribe: ${s.name}`} pinned={pinned}>
+    <ScreenFrame title={s.own ? OWN_TITLE : `Subscribe: ${s.name}`} pinned={pinned}>
       {stale ? <StaleNote error={stale} /> : null}
       <TapToEdit onOpen={(key) => key !== MONEY && setMore(true)}>
         <StrategyDoes strategy={s} values={settings} preview={preview} usd={usd} style={shared.gap16} />
@@ -189,33 +195,49 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits
         </Section>
       ) : null}
 
-      <Section n={n()} title="Start">
-        <Card padded>
-          <Text style={text.body}>
-            {usd !== null ? `${formatUsd(usd)} into ${name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${name} with ${paper ? 'paper' : 'real'} money.`}
-          </Text>
-          {me.pause.paused ? (
-            <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
-          ) : (
-            <Details label="What happens next" style={shared.gap8}>
-              <Text style={text.fine}>{startingText(s, custom, false)}</Text>
+      {s.own ? (
+        <Section n={n()} title="Good to know">
+          <Card padded>
+            <Lines items={s.risks.slice(0, 1)} />
+            <Details label={`${s.risks.length - 1} more risks`} style={shared.gap8}>
+              <Lines items={s.risks.slice(1)} />
             </Details>
-          )}
-          {!more ? (
-            <View style={shared.gap16}>
-              <Text style={text.body}>{simpleText(lossLimit)}</Text>
-              <Button label="Change settings" variant="ghost" onPress={() => setMore(true)} style={shared.gap8} />
-            </View>
-          ) : null}
-          {grant && !blocked ? (
-            <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} style={shared.gap8} />
-          ) : null}
-        </Card>
-      </Section>
+            <Details label="How it works">
+              <View style={shared.gap8}>
+                <Lines items={s.howItWorks} numbered />
+              </View>
+            </Details>
+          </Card>
+        </Section>
+      ) : (
+        <Section n={n()} title="Start">
+          <Card padded>
+            <Text style={text.body}>
+              {usd !== null ? `${formatUsd(usd)} into ${name}, ${MODE_NAMES[mode]}, loss limit ${lossLimit ?? '?'}%, fee budget ${feeBudget ?? '?'}%.` : `Starts ${name} with ${paper ? 'paper' : 'real'} money.`}
+            </Text>
+            {me.pause.paused ? (
+              <Text style={[text.body, shared.gap8, shared.ink]}>{startingText(s, custom, true)}</Text>
+            ) : (
+              <Details label="What happens next" style={shared.gap8}>
+                <Text style={text.fine}>{startingText(s, custom, false)}</Text>
+              </Details>
+            )}
+            {!more ? (
+              <View style={shared.gap16}>
+                <Text style={text.body}>{simpleText(lossLimit)}</Text>
+                <Button label="Change settings" variant="ghost" onPress={() => setMore(true)} style={shared.gap8} />
+              </View>
+            ) : null}
+            {grant && !blocked ? (
+              <Button label="Use Approve each trade instead" variant="ghost" onPress={() => setMode('approve')} style={shared.gap8} />
+            ) : null}
+          </Card>
+        </Section>
+      )}
 
       <ConfirmSheet
         visible={sheet}
-        title={grant ? 'Turn on auto-trading and start?' : `Start ${name}?`}
+        title={grant ? 'Turn on auto-trading and start?' : `Start ${name === s.name ? 'your mix' : name}?`}
         confirmLabel={grant ? 'Grant and start' : s.own ? 'Start your mix' : 'Subscribe'}
         cancelLabel="Keep editing"
         busy={working}
@@ -231,7 +253,18 @@ function SubscribeForm({ strategy: s, initial, typed, initialName, initialLimits
               </Text>
             </View>
           ) : null}
-          {usd !== null ? <Text style={text.body}>{`Then ${formatUsd(usd)} moves into ${name}, ${MODE_NAMES[mode]}.`}</Text> : null}
+          {s.own && usd !== null ? (
+            <Card style={styles.clip}>
+              <Row first label="Put in" value={`${formatUsd(usd)} ${paper ? 'paper' : 'real'} money`} />
+              <Row label="Mix" detail={mixText(ownMixTargets(settings))} />
+              <Row label="Each trade" value={MODE_NAMES[mode]} />
+              <Row label="Loss limit" value={`${lossLimit ?? '?'}%`} />
+              <Row label="Fee budget" value={`${feeBudget ?? '?'}%`} />
+            </Card>
+          ) : usd !== null ? (
+            <Text style={text.body}>{`Then ${formatUsd(usd)} moves into ${name}, ${MODE_NAMES[mode]}.`}</Text>
+          ) : null}
+          {s.own ? <Text style={text.fine}>{startingText(s, custom, me.pause.paused)}</Text> : null}
         </View>
       </ConfirmSheet>
     </ScreenFrame>
@@ -330,4 +363,5 @@ function Started({ strategy: s, sub, entries: first }: Done & { strategy: Strate
 
 const styles = StyleSheet.create({
   done: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  clip: { overflow: 'hidden' },
 });

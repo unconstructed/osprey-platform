@@ -1,7 +1,7 @@
 import type { Rule, StockMixSettings } from '@osprey/shared';
 import type { ReactNode } from 'react';
 
-import type { LimitTexts } from './logic';
+import { OWN_MIX, type LimitTexts } from './logic';
 import { LevelScreen } from './LevelScreen';
 import { QuizScreen } from './QuizScreen';
 import { RuleNewScreen } from './RuleNewScreen';
@@ -23,7 +23,7 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 export type StrategiesRoute =
   | { name: 'strategies' }
   | { name: 'strategy'; slug: string }
-  | { name: 'subscribe'; slug: string; settings?: Record<string, number>; amount?: string; named?: string; limits?: LimitTexts }
+  | { name: 'subscribe'; slug: string; settings?: Record<string, number>; amount?: string; limits?: LimitTexts }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'stockQuiz' }
@@ -45,9 +45,10 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'strategies':
       return <StrategiesScreen />;
     case 'strategy':
-      return <StrategyScreen slug={route.slug} />;
+      // Your own mix has nothing to read up on first: its page is the form that starts it.
+      return route.slug === OWN_MIX ? <SubscribeScreen slug={route.slug} /> : <StrategyScreen slug={route.slug} />;
     case 'subscribe':
-      return <SubscribeScreen slug={route.slug} settings={route.settings} amount={route.amount} named={route.named} limits={route.limits} />;
+      return <SubscribeScreen slug={route.slug} settings={route.settings} amount={route.amount} limits={route.limits} />;
     case 'subscription':
       return <SubscriptionScreen id={route.id} />;
     case 'level':

@@ -15,10 +15,10 @@ import { DEFAULT_LIMITS, defaultSettings, isCustom, levelFit, mixPreview, mixTex
 import { SubscriptionMoney } from './MoneyCard';
 import { LevelTag, LimitTiles, Lines, ModelRecordView, SettingFields, shared } from './parts';
 import { StrategySkeleton } from './skeletons';
-import { NameTile, TapToEdit } from './tiles';
+import { TapToEdit } from './tiles';
 import { StrategyDoes } from './WhatItDoes';
 
-/** One strategy: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
+/** One of Osprey's strategies: how it works, risks, coins, its model account, its settings (ours, or your own typed values) and Subscribe. */
 export function StrategyScreen({ slug }: { slug: string }) {
   const nav = useNav();
   const q = useApi(`strategy:${slug}`, () => api.getStrategy(slug));
@@ -31,23 +31,20 @@ export function StrategyScreen({ slug }: { slug: string }) {
   const read = strategy ? readSettings(strategy, texts) : { values: {}, problem: null };
   const mine = strategy ? (subs.data?.filter((x) => x.strategy === strategy.slug) ?? []) : [];
   const [amount, setAmount] = useState('');
-  const [named, setNamed] = useState(''); // your own mix's name
   const [typedLimits, setTypedLimits] = useState<LimitTexts>(DEFAULT_LIMITS);
   const free = useAccount().data?.free.cash;
   const { usd } = checkAmount(amount, { min: MIN_STRATEGY_USD, max: free });
   let section = 0;
   const n = () => String(++section).padStart(2, '0');
-  // Your own mix: no coin, more than 100% in all, or a mix no level allows can't be set up.
-  const fit = strategy ? levelFit(strategy, read.values, levels.data) : null;
-  const limits = fit ? readLimits(fit, typedLimits) : null;
+  const limits = strategy ? readLimits(levelFit(strategy, read.values, levels.data), typedLimits) : null;
 
   // The screen's one action, in the thumb zone.
   const subscribe = strategy ? (
     <Button
-      label={strategy.own ? (mine.length ? 'Set up another mix' : 'Set up your mix') : mine.length ? 'Subscribe again' : 'Subscribe'}
+      label={mine.length ? 'Subscribe again' : 'Subscribe'}
       variant="primary"
-      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount, named, limits: typedLimits })}
-      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? (fit?.level === null ? fit.problem : (limits?.problem ?? null)))}
+      onPress={() => nav.push({ name: 'subscribe', slug: strategy.slug, settings: read.values, amount, limits: typedLimits })}
+      disabledReason={strategy.halted ? 'On hold right now, so it can’t be started.' : (read.problem ?? limits?.problem ?? null)}
     />
   ) : undefined;
 
@@ -72,7 +69,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
                       <Row
                         key={x.id}
                         first={i === 0}
-                        label={s.own ? x.name : mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
+                        label={mine.length > 1 ? `Your subscription ${i + 1}` : 'Your subscription'}
                         detail={`${formatUsd(x.allocationUsd)} put in · ${x.status === 'paused' ? 'paused' : x.mode === 'auto' ? 'Auto-trade' : 'Approve each trade'}`}
                         value={x.sleeve.valueUsd !== null ? formatUsd(x.sleeve.valueUsd) : undefined}
                         onPress={() => nav.push({ name: 'subscription', id: x.id })}
@@ -85,7 +82,7 @@ export function StrategyScreen({ slug }: { slug: string }) {
               <Section n={n()} title="Strategy">
                 <Card padded>
                   <View style={shared.head}>
-                    {s.own ? <Text style={text.label}>Level comes from your mix</Text> : <LevelTag level={s.level} />}
+                    <LevelTag level={s.level} />
                     {s.halted ? (
                       <View style={shared.head}>
                         <Led on tint={color.loss} />
@@ -100,13 +97,12 @@ export function StrategyScreen({ slug }: { slug: string }) {
               </Section>
 
               <Section n={n()} title="Settings" hint={<Hint id="strategySettings" />}>
-                {s.own ? <NameTile value={named} onChange={setNamed} unnamed={s.name} /> : null}
                 <SettingFields strategy={s} texts={texts} onChange={(key, v) => setTyped({ ...texts, [key]: v })}>
                   {limits ? <LimitTiles limits={limits} typed={typedLimits} onChange={setTypedLimits} /> : null}
                 </SettingFields>
                 {limits?.over ? <Text style={[text.body, shared.gap8, shared.ink]}>{limits.over}</Text> : null}
                 {mine.length ? <Text style={[text.fine, shared.gap8]}>These are for a new one. To change one you run, open it above.</Text> : null}
-                {!s.own && isCustom(s, read.values) ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} /> : null}
+                {isCustom(s, read.values) ? <Button label="Back to our recommendations" variant="ghost" onPress={() => setTyped(null)} style={shared.gap8} /> : null}
               </Section>
 
               <Section n={n()} title="How it works">
@@ -140,16 +136,10 @@ export function StrategyScreen({ slug }: { slug: string }) {
                 </Card>
               </Section>
 
-              <Section n={n()} title={s.own ? 'Track record' : 'Model account'}>
+              <Section n={n()} title="Model account">
                 <Card padded>
-                  {s.own ? (
-                    <Text style={text.body}>None: it’s your mix, not one of our strategies, so there is no model account.</Text>
-                  ) : (
-                    <>
-                      <ModelRecordView ma={s.modelAccount} />
-                      {s.modelAccount ? <Text style={[text.body, shared.gap16]}>{`Holds now: ${mixText(s.modelAccount.targets)}.`}</Text> : null}
-                    </>
-                  )}
+                  <ModelRecordView ma={s.modelAccount} />
+                  {s.modelAccount ? <Text style={[text.body, shared.gap16]}>{`Holds now: ${mixText(s.modelAccount.targets)}.`}</Text> : null}
                 </Card>
               </Section>
             </TapToEdit>
