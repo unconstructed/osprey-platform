@@ -370,11 +370,10 @@ No real key exists in the build, so these were never tried against the real serv
 holds or turns crypto off) until the owner's check and first 5 USD swaps show it works.
 
 - **CoW Protocol:** a filled order: its Trade record on Base as Osprey reads it, and the fee CoW reports.
-- **Privy:** that the policy also holds for a request whose network fee comes out of USDC. Privy takes such fees for
-  this app (seen on 2026-12-26), but looks at the wallet's USDC before the policy, and the test wallet was empty. The
-  check proves it once the wallet holds USDC; if it FAILs, stay off: the approvals need another way. That a repeated
-  idempotency key answers the first result. In the app: that `addSigners` adds exactly Osprey's key, that
-  `removeSigners` removes it, and that Withdraw goes through with its fee out of USDC.
+- **Privy:** that a repeated idempotency key answers the first result. In the app: that `addSigners` adds exactly
+  Osprey's key, that `removeSigners` removes it, and that Withdraw goes through with its fee out of USDC. (Seen on the
+  owner's wallet on 2026-12-26, with USDC in it: the check's last two lines, Privy's policy refusing an order and an
+  approval for someone else, the approval's fee being asked out of USDC. If either FAILs after a new policy, stay off.)
 - **Add money:** a payment by bank or card, in test mode or for real, once switched on in Privy's dashboard (Funding
   page, card onramps). How Privy reports its end comes from its docs and the code of its web SDK (3.52.1): read both
   again when that is updated (`NOBODY_KNOWS` in `apps/mobile/src/lib/addMoney.ts`).
