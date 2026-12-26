@@ -329,7 +329,7 @@ def test_a_node_that_has_not_seen_the_last_swap_books_nothing(w: World) -> None:
 
 def test_money_shows_within_a_minute_while_the_app_is_open(w: World) -> None:
     w.tick()
-    status(w)  # the app asks every 30 seconds
+    ok(w.owner.get("/api/inbox"))  # any page on this book will do: they all ask for the inbox every 20 seconds
     w.chain.fund(WALLET, "USDC", 40 * USDC)
     w.env.advance(seconds=30)
     w.tick()

@@ -40,7 +40,7 @@ from .coins import CASH, RealCoin, by_coin, watched
 log = logging.getLogger(__name__)
 EVERY = timedelta(minutes=5)
 WHILE_OPEN = timedelta(seconds=30)
-OPEN_FOR = timedelta(seconds=75)  # after the app last asked: it asks every 30 seconds
+OPEN_FOR = timedelta(seconds=75)  # after the app last asked anything: every page asks at least every 30 seconds
 QUIET = timedelta(seconds=30)  # after a swap ended, before the next read
 CLOCKS = timedelta(seconds=10)  # how far Osprey's clock and the chain's may be apart
 TOLERANCE_CENTS = 5
@@ -50,7 +50,7 @@ SHORT = ("Your wallet on Base holds less than Osprey's books, even after taking 
          "Automatic trading is paused and no real swap is made until the coins are back. Nothing was sold.")
 
 
-_asked: dict[str, datetime] = {}  # when the app last asked for each wallet (GET /real-money); this process only
+_asked: dict[str, datetime] = {}  # when the app last asked anything on each real book (auth.py); this process only
 
 
 def asked(user_key: str, now: datetime) -> None:

@@ -31,6 +31,7 @@ from .db import get_db
 from .errors import ApiError
 from .models import User
 from .realcrypto import gate as real_gate
+from .realcrypto import reconcile
 
 JWKS_URL = "https://auth.privy.io/api/v1/apps/{app_id}/jwks.json"
 SIGNED_OUT = ApiError(401, "signed_out", "Please sign in again.")
@@ -132,6 +133,7 @@ def current_user(request: Request, session: Annotated[Session, Depends(get_db)])
             raise LOCAL_ONLY
         if coinbase:
             return get_or_create_user(session, coinbase_gate.key_of(sub), coinbase_gate.BOOK, now)
+        reconcile.asked(real_gate.real_user_key(sub), now)  # the app is open on this wallet: read it more often
         return get_or_create_user(session, real_gate.real_user_key(sub), "real", now)
     if header.lower().startswith("bearer "):
         return get_or_create_user(session, f"privy:{_verified_sub(header)}", "privy", now)
