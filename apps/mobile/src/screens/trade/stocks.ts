@@ -103,6 +103,10 @@ export function freeShares(account: StockAccount | undefined, symbol: string): {
   return { qty, usd, inMixes, line: qty > 0 ? `${head} You can sell up to ${sharesText(qty)}.` : `${head} There's none to sell by hand.` };
 }
 
+/** Which account it is: "Your real-money account", with the broker's name when it is one you brought yourself (Osprey's
+ * own is at Alpaca, which only Account names). */
+export const placeOf = (a: Pick<StockAccount, 'broker' | 'ownerName'>): string => (a.broker === 'Alpaca' ? a.ownerName : `${a.ownerName} in ${a.broker}`);
+
 /** True when the server has no Alpaca key: stocks are simply not offered. */
 export const stocksAreOff = (error: { code: string } | undefined): boolean => error?.code === 'stocks_off';
 

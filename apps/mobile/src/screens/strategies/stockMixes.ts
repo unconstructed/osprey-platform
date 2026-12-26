@@ -302,7 +302,7 @@ export function runStatusText(
   if (run.status === 'stopped') return run.pausedReason === 'real_money_off' ? 'Stopped: real money was turned off' : 'Stopped';
   if (run.status === 'paused') {
     if (run.pausedReason === 'loss_limit') return `Paused: fell ${formatPct(run.lossLimitPct)} from its high`;
-    if (run.pausedReason === 'disconnected') return 'Paused: your Alpaca account was disconnected';
+    if (run.pausedReason === 'disconnected') return 'Paused: your stock account was disconnected';
     return 'Paused';
   }
   if (o.allPaused) return 'On hold: everything is paused';

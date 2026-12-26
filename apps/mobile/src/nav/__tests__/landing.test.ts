@@ -22,4 +22,10 @@ describe('where the app opens after switching between Crypto and Stocks', () => 
     expect(s.stacks.account.map((e) => e.route)).toEqual([{ name: 'account' }, { name: 'limits' }]);
     expect(s.stacks.home).toHaveLength(1);
   });
+
+  it('keeps the page it was opened from under it', () => {
+    const from = { name: 'linkedAccount', link: 'l', account: 'a' } as const;
+    landOn({ tab: 'account', route: { name: 'realWallet' }, under: from });
+    expect(firstNav(ROOTS).stacks.account.map((e) => e.route)).toEqual([{ name: 'account' }, from, { name: 'realWallet' }]);
+  });
 });

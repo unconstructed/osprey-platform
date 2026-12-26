@@ -32,6 +32,7 @@ from .broker import (
     DailyBar,
     Market,
     MarketClock,
+    Move,
     Order,
     Position,
     StockQuote,
@@ -341,6 +342,12 @@ def account_json(session: Session, user: User, now: datetime) -> dict[str, Any]:
                        "price": float(p.price), "gainUsd": _f(p.unrealized_pl)} for p in positions],
         "market": market_json(svc.clock(now)),
     }
+
+
+def history_json(moves: list[Move]) -> list[dict[str, Any]]:
+    return [{"id": m.id, "day": m.day.isoformat(), "kind": m.kind, "symbol": m.symbol,
+             "qty": None if m.qty is None else float(m.qty), "usd": None if m.usd is None else _f(m.usd)}
+            for m in moves]
 
 
 def _f(d: Decimal) -> float:

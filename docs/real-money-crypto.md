@@ -64,7 +64,7 @@ Plainly, because this is what a break-in could reach. Privy checks every request
 - **The box also serves the web app** people sign into. A stolen box could serve a look-alike screen and ask the
   person's own key to approve something in Privy's window. After a suspected break-in, never approve a Privy window
   from it ([the incident checklist](#the-incident-checklist)).
-- **Each person's own key** (their Privy login) is separate, and Osprey never has it. Cash out is signed with it from
+- **Each person's own key** (their Privy login) is separate, and Osprey never has it. Withdraw is signed with it from
   the person's own browser; Export key shows it in Privy's own window.
 
 ## Setup and the check
@@ -118,17 +118,17 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 
 ## Day to day
 
-- **Crypto** (Account) is the one page for real crypto: the switch, Add money, the balances and whether
-  they match the books (checked every 5 minutes while no swap is on its way), Cash out and Export key.
+- **Crypto** (Account, Osprey, Crypto) is the one page for real crypto: the switch, Deposit, Withdraw, the balances and whether
+  they match the books (checked every 5 minutes while no swap is on its way), the history and Export key.
 - **The inbox** says when a swap fails or gets no answer, the wallet is short, or crypto was turned off and why. These
   alerts also go to the inbox on the Stocks side, where a red dot on Crypto says when something waits.
-- **Money in:** Add money pays by bank or card in Privy's window and delivers USDC; the partner's fee shows before you
+- **Money in:** Account, Osprey, Crypto, Deposit. Add money there pays by bank or card in Privy's window and delivers USDC; the partner's fee shows before you
   pay. It needs **card onramps** switched on once in Privy's dashboard (Funding page): cards, and US bank payments
   through Stripe, not in New York. (The page's own "bank transfer" needs a business account with Bridge; not used.) Or
   send USDC or the coins to the wallet on the **Base** network. Within about 5 minutes it shows as "Received on Base"
   and goes to free cash or coins. Coins sent in have no purchase price in Osprey, so take profit and trailing stop leave
   them alone.
-- **Money out:** Cash out (Account, Crypto) sends USDC from free cash to an address on Base; it shows as "Sent from
+- **Money out:** Withdraw (Account, Osprey, Crypto) sends USDC from free cash to an address on Base; it shows as "Sent from
   Base". Privy takes the network fee, usually about a cent, out of the same USDC (10 cents always stay for it), so no
   ETH is needed. Sent to your own Coinbase account, it can be withdrawn to your bank there: that is the way to a bank
   today, as Privy pays banks directly only for a business signed up with its partner Bridge. For a coin, sell it first,
@@ -141,7 +141,7 @@ On 2026-12-26, 8 of the 35 had no fair price: KAITO, SNX, GRT, COMP, SUSHI, ZRX,
 
 Four ways, from the gentlest:
 
-1. **In the app:** Account, Crypto, Turn off crypto. Queued swaps are cancelled (strategies' trades
+1. **In the app:** Account, Osprey, Crypto, Turn off crypto. Queued swaps are cancelled (strategies' trades
    catch up when it is back on), an order already placed is still followed and booked, nothing is sold, and the app
    removes Osprey's key from the wallet.
 2. **On the box, without the app:**
@@ -173,7 +173,7 @@ Stopping the box (EC2, Stop) also stops everything automatic; nothing is sold.
 The wallet holds less than the books (money left outside Osprey, beyond free cash). Every real trade is refused,
 automatic trading pauses, and the inbox says so once. Either send the missing coins back to the wallet, or stop the
 strategy or rule whose money left (its money goes back to free cash, and the next check takes the gap from there).
-When Account, Crypto says it matches the books again, resume in Account (it doesn't resume by itself).
+When Account, Osprey, Crypto says it matches the books again, resume in Account (it doesn't resume by itself).
 
 ### A swap that ends without trading
 
@@ -254,7 +254,7 @@ the books, strategies, rules and Activity; the coins themselves are on Base.
   3. In the app, turn crypto off. Wait about 20 minutes: the wallet check books what changed on Base since the copy
      as "Received on Base" or "Sent from Base" (swaps made since then show this way, not as trades; BaseScan has
      them all).
-  4. Check Activity and Account, Crypto. Then set `REAL_MONEY_CRYPTO_DRY_RUN=0`, restart the API and turn crypto
+  4. Check Activity and Account, Osprey, Crypto. Then set `REAL_MONEY_CRYPTO_DRY_RUN=0`, restart the API and turn crypto
      on again.
 
 ## The incident checklist
@@ -270,7 +270,7 @@ change what it asks you to approve.
    (so nothing reaches the box), then on the owner's own computer, from a clean checkout of the repo,
    `pnpm install`, `cd apps/mobile && npx expo start --web` and open http://localhost:8081 (already a Privy allowed
    domain). With no Osprey server to reach, the app shows that it can't reach Osprey and, once logged in with Privy,
-   offers **Export your wallet's key** (Privy's own window). (In REAL MONEY mode, Account, Crypto also offers
+   offers **Export your wallet's key** (Privy's own window). (In REAL MONEY mode, Account, Osprey, Crypto also offers
    Export key when the server doesn't answer.) Import the key into a wallet app the owner trusts and move
    USDC, WETH and cbBTC to the owner's own Coinbase account on Base. The owner's own key works whatever happened to
    the box.
@@ -309,7 +309,7 @@ holds or turns crypto off) until the owner's check and first 5 USD swaps show it
   this app (seen on 2026-12-26), but looks at the wallet's USDC before the policy, and the test wallet was empty. The
   check proves it once the wallet holds USDC; if it FAILs, stay off: the approvals need another way. That a repeated
   idempotency key answers the first result. In the app: that `addSigners` adds exactly Osprey's key, that
-  `removeSigners` removes it, and that Cash out goes through with its fee out of USDC.
+  `removeSigners` removes it, and that Withdraw goes through with its fee out of USDC.
 - **Add money:** a payment by bank or card, once switched on in Privy's dashboard (Funding page, card onramps).
 - **The RPC provider:** whether its free tier allows the log searches Osprey uses (10 blocks at a time).
 - **Backups:** the copy to S3 (the box's AWS CLI in Docker with its role).

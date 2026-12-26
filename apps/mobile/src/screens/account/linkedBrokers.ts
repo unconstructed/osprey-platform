@@ -7,8 +7,6 @@ export function brokersToAdd(d: Extract<BrokerLinks, { available: true }>) {
   return d.brokers.filter((b) => !d.links.some((l) => l.broker === b.id));
 }
 
-export const moneyText = (usd: number) => formatUsd(usd);
-
 /** "Primary ****8443", or that its money is still on the way. */
 export function accountDetail(a: LinkedAccount): string {
   const name = [a.name, a.number].filter(Boolean).join(' ');

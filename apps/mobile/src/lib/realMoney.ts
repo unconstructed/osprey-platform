@@ -36,9 +36,6 @@ export function capsText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>
   return `Up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks.`;
 }
 
-/** What the card says it is, in two sentences. */
-export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own stock account. Only you can see this.';
-
 /** The card's line while there is no real-money account to trade in (a customer connects their own first). */
 export const NO_ACCOUNT_TEXT =
   'Connect your own real-money stock account first.';
@@ -79,9 +76,16 @@ export function usedValue(s: Pick<RealMoneyStatus, 'on' | 'usedUsd'>): string | 
   return s.usedUsd === null ? "Can't read it now" : capDollars(s.usedUsd);
 }
 
+/** Your caps in one line: "$100 a trade, $500 in stocks. $450 in stocks now". */
+export function capsLine(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' | 'on' | 'usedUsd'>): string {
+  const line = `${capDollars(s.maxTradeUsd)} a trade, ${capDollars(s.maxTotalUsd)} in stocks`;
+  const used = usedValue(s);
+  return used === null ? line : s.usedUsd === null ? `${line}. ${used}` : `${line}. ${used} in stocks now`;
+}
+
 /** The confirm sheet that turns it on. */
-export function turnOnText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>): string {
-  return `New stock orders, mixes, rules and recurring buys will use real dollars in your stock account, up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks. You can lose money.`;
+export function turnOnText(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd'>, at = 'your stock account'): string {
+  return `New stock orders, mixes, rules and recurring buys will use real dollars in ${at}, up to ${capDollars(s.maxTradeUsd)} a trade and ${capDollars(s.maxTotalUsd)} in stocks. You can lose money.`;
 }
 
 /** The confirm sheet that turns it off. */
@@ -112,34 +116,31 @@ export const accountWords = (owner: StockOwner | null | undefined): string => (i
 
 /** A stock form's account words before the stock account has loaded (or when it can't be read). */
 export function formWords(o: { owner: StockOwner | undefined; ownerName: string | undefined; failed: boolean }): { name: string; money: string; account: string } {
-  if (o.owner !== undefined) return { name: o.ownerName ?? 'Your Alpaca account', money: isReal(o.owner) ? 'Real money, real prices.' : 'Paper money, real prices.', account: accountWords(o.owner) };
+  if (o.owner !== undefined) return { name: o.ownerName ?? 'Your stock account', money: isReal(o.owner) ? 'Real money, real prices.' : 'Paper money, real prices.', account: accountWords(o.owner) };
   return { name: o.failed ? "Can't check where it runs right now." : 'Checking where it runs…', money: '', account: 'your stock account' };
 }
 
 /** The Stocks page's words about your own Alpaca paper account, in the paper account. */
 export const PAPER_ACCOUNT_WORDS = {
   connect:
-    'Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Alpaca’s own page opens over the app: sign in there and pick your paper account.',
-  connected: 'Your paper stock orders go to your own Alpaca paper account. Osprey never sees your Alpaca password, and the app never holds the access.',
+    'Practice stocks at real prices, with no real dollars. Your free paper account is held at Alpaca, a US broker, and its page opens over the app: sign in there and pick your paper account.',
   disconnected: 'Disconnected. Nothing was sold.',
   disconnectBody:
-    'Your paper stock mixes and rules stop, and Osprey forgets its access to your Alpaca paper account. Nothing there is sold or moved. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
+    'Your paper stock mixes and rules stop, and Osprey forgets its access. Nothing is sold or moved. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
 };
 
 /** The Stocks page's words about your own real-money (live) Alpaca account, for invited customers. */
 export const LIVE_ACCOUNT_WORDS = {
   connect:
-    'Trade stocks with real dollars in your own stock account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
-  connected:
-    'Your real-money Alpaca account is connected. Osprey only trades it while real money is on, within your caps.',
+    'Trade stocks with real dollars. Your account is held at Alpaca, a US broker, and its page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
   fine: 'Osprey never sees your Alpaca password, and the app never holds the access. Connecting another account, or disconnecting this one, turns real money off first.',
   disconnected: 'Disconnected. Real money is off. Nothing was sold.',
   disconnectBody:
-    'Real money turns off first: your real-money stock mixes, rules and recurring buys stop. Nothing is sold: your shares stay in your Alpaca account, and orders already sent still go through there. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
+    'Real money turns off first: your real-money stock mixes, rules and recurring buys stop. Nothing is sold: your shares stay in your account at Alpaca, and orders already sent still go through there. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// The two sides of the app: Crypto (your own wallet on Base) and Stocks (your own Alpaca account). The paper account
+// The two sides of the app: Crypto (your Osprey wallet, on Base) and Stocks (your own stock account, at Alpaca). The paper account
 // has both sides for everyone.
 
 export const SIDES = [
@@ -148,7 +149,7 @@ export const SIDES = [
 ] as const;
 
 /** Where the money on a side is, in the bar at the top. */
-export const realBarDetail = (side: 'crypto' | 'stocks', at: CryptoBook = 'real') => (side === 'stocks' ? 'Your stock account' : at === 'coinbase' ? 'Your Coinbase' : 'Your wallet on Base');
+export const realBarDetail = (side: 'crypto' | 'stocks', at: CryptoBook = 'real') => (side === 'stocks' ? 'Your stock account' : at === 'coinbase' ? 'Your Coinbase' : 'Your Osprey wallet');
 
 /** What Coinbase takes from a trade at its first level; the server measures each trade's (coinbase/worker.py FEE). */
 const COINBASE_FEE = 0.009;
@@ -160,10 +161,10 @@ export const COINBASE_FEES = "Coinbase charges its own fee, about 0.9% of the tr
 export const CRYPTO_AT = {
   real: {
     coinbase: false,
-    money: 'Your money on Base',
+    money: 'Your Osprey wallet',
     from: 'your own wallet',
-    cash: 'USDC, in your wallet on Base',
-    strategyMoney: 'Real money, in your wallet on Base.',
+    cash: 'USDC, in your Osprey wallet',
+    strategyMoney: 'Real money, in your Osprey wallet.',
     rule: 'Real money, swapped on Base.',
     did: 'Swapped on Base',
     record: 'Recorded on Base.',
@@ -204,7 +205,7 @@ export function openOn({ realMoney: r }: Pick<Me, 'realMoney'>, last: CryptoBook
 
 /** The paper account's bar. */
 export const PAPER_BAR = 'Paper money';
-export const paperBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'practice crypto at live prices' : 'your Alpaca paper account');
+export const paperBarDetail = (side: 'crypto' | 'stocks') => (side === 'crypto' ? 'practice crypto at live prices' : 'practice stocks at live prices');
 
 /** What waits for you on the crypto side while Stocks shows, or null when nothing does: "2 unread, 1 to approve". */
 export function realWaitingText(w: { unread: number; approvals: number } | undefined): string | null {

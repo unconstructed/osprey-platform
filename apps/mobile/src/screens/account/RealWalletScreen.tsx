@@ -1,66 +1,100 @@
-import { CASH, type Coin, type RealWallet } from '@osprey/shared';
+import type { Coin } from '@osprey/shared';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { invalidate, useAccount, useBook, useRealCrypto } from '../../api/hooks';
+import * as api from '../../api/client';
+import { invalidate, POLL, useAccount, useApi, useBook, useRealCrypto } from '../../api/hooks';
+import { PaperCashButton } from '../../components/AddPaperCash';
 import { SuccessMark } from '../../components/Celebrate';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
 import { useToast } from '../../components/Toast';
-import { Button, Card, ConfirmSheet, Details, ErrorBox, Loading, Meta, RealMoneyBadge, Row, Section, TextField } from '../../components/ui';
+import { Button, Card, CoinMark, ConfirmSheet, Details, ErrorBox, Loading, Row, TextField } from '../../components/ui';
 import { addMoneyBlocked, addMoneyErrorMessage } from '../../lib/addMoney';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { shortAddress } from '../../lib/chain';
-import { formatQty, formatUsd, formatWhen } from '../../lib/format';
+import { formatUsd, formatWhen } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
 import { addressUrl, type RealCrypto } from '../../lib/realMoney';
 import { checkRealSend, mostToSend, realSendErrorMessage } from '../../lib/realSend';
+import { useNav } from '../../nav/nav';
 import { color, font, text } from '../../theme';
 import type { Wallet } from '../../wallet/types';
 import { useWallet } from '../../wallet/WalletProvider';
 import { Chip } from '../trade/parts';
+import { AccountCard, HistorySection, MoveMoney, OwnedSection, ThisAccount } from './AccountPage';
+import { activityLines, cashIn, coinLines } from './accounts';
 import { CoinbaseCryptoScreen } from './CoinbaseCryptoScreen';
 import { RealCryptoSection } from './RealCryptoSection';
 import { Link } from './WalletScreen';
 
-// Account > Crypto: everything about your own crypto wallet on one page. Turn crypto on (first while it is
-// off, near the end once it is on), Add money by bank or card (Privy's own window, lib/addMoney.ts guards it) or by
-// sending USDC in, what is in the wallet as the server last read it (every 5 minutes), Cash out (USDC to Coinbase, say,
-// which pays your bank; signed by your own login, lib/realSend.ts guards it) and Export key (Privy's own window: the way
-// out if Osprey breaks). Osprey's key can't send money; only you can, here.
+// Account > Crypto: your own crypto wallet, on the page every account has: what is in it, Deposit and Withdraw (each
+// its own page, below), what you own, its history, the switch that turns crypto on (first while it is off), the
+// wallet's address and Export key (Privy's own window: the way out if Osprey breaks). Osprey's key can't send money;
+// only you can, on the Withdraw page. In the paper account: the paper money.
 
 type LoggedIn = Extract<Wallet, { status: 'in' }>;
 
-/** The cash, then each coin the wallet holds, with the token it is held as when that has another name. */
-export function walletRows(
-  coins: readonly { coin: Coin; token: string }[],
-  balances: Partial<Record<Coin, number>> | null,
-): { coin: Coin; label: string; detail?: string; value: string }[] {
-  return coins
-    .filter((c) => c.coin === CASH || (balances?.[c.coin] ?? 0) > 0)
-    .map(({ coin, token }) => ({
-      coin,
-      label: coin === CASH ? 'Cash' : coin,
-      detail: coin === CASH ? 'USDC, digital dollars' : token === coin ? undefined : `Held as ${token}`,
-      value: !balances ? '—' : coin === CASH ? formatUsd(balances[CASH] ?? 0) : formatQty(balances[coin] ?? 0),
-    }));
+/** Account > Crypto, for the crypto book shown: the wallet on Base, their own Coinbase, or the paper account's. */
+export function CryptoScreen() {
+  const book = useBook();
+  return book === 'coinbase' ? <CoinbaseCryptoScreen /> : book === 'paper' ? <PaperCryptoScreen /> : <RealWalletScreen />;
 }
 
-/** Account > Crypto, for the crypto book shown: the wallet on Base, or their own Coinbase. */
-export function CryptoScreen() {
-  return useBook() === 'coinbase' ? <CoinbaseCryptoScreen /> : <RealWalletScreen />;
+/** What is in the crypto book shown. */
+function useCryptoAccount(on = true) {
+  const account = useAccount();
+  const history = useApi(on ? 'activity:account' : null, () => api.getActivity({ limit: 200 }), { pollMs: POLL.account });
+  const a = account.data;
+  const cash = a && cashIn(a);
+  const total = a ? a.totalValueUsd : account.error ? null : undefined;
+  return { account, history, total, cash, invested: total == null || cash === undefined ? undefined : total - cash };
+}
+
+function Holdings({ n, account }: { n: string; account: ReturnType<typeof useAccount> }) {
+  const nav = useNav();
+  if (!account.data) return account.error ? <ErrorBox error={account.error} onRetry={() => void account.refresh()} retrying={account.refreshing} /> : null;
+  return (
+    <OwnedSection n={n} empty="No coins yet">
+      {coinLines(account.data).map((c, i) => (
+        <Row key={c.coin} first={i === 0} mark={<CoinMark coin={c.coin} size={36} />} label={c.name} detail={c.qty} value={formatUsd(c.usd)} onPress={() => nav.push({ name: 'coin', coin: c.coin })} />
+      ))}
+    </OwnedSection>
+  );
+}
+
+function PaperCryptoScreen() {
+  const { account, history, total, cash, invested } = useCryptoAccount();
+  return (
+    <ScreenFrame title="Crypto" refresh={{ refreshing: account.refreshing, onRefresh: () => void Promise.all([account.refresh(), history.refresh()]) }}>
+      <AccountCard name="Paper crypto" total={total} cash={cash} invested={invested} actions={<PaperCashButton />} />
+      <Holdings n="01" account={account} />
+      <HistorySection n="02" q={history} lines={activityLines} />
+    </ScreenFrame>
+  );
 }
 
 function RealWalletScreen() {
+  const nav = useNav();
+  const toast = useToast();
   const q = useRealCrypto();
   const wallet = useWallet();
   const mine = wallet.status === 'in' ? wallet : null;
   const c = q.data?.crypto;
+  const w = c?.wallet;
+  const { account, history, total, cash, invested } = useCryptoAccount(!!w);
+  const [exporting, setExporting] = useState(false);
   let count = 0;
   const n = () => String(++count).padStart(2, '0');
+  // Export key needs only your Privy login, never Osprey's server: the way out still works.
+  const canExport = mine && (w || (!c && q.error));
+  const exportKey = () => {
+    setExporting(false);
+    void mine?.exportKey().catch(() => toast.show("Privy's window didn't open. Try again.", 'error'));
+  };
   return (
-    <ScreenFrame title="Crypto" refresh={{ refreshing: q.refreshing, onRefresh: () => void q.refresh() }}>
+    <ScreenFrame title="Crypto" refresh={{ refreshing: q.refreshing, onRefresh: () => void Promise.all([q.refresh(), account.refresh(), history.refresh()]) }}>
       {!c ? (
         q.error ? (
           <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />
@@ -69,28 +103,88 @@ function RealWalletScreen() {
         )
       ) : (
         <>
+          {w ? (
+            <AccountCard
+              name="Your Osprey wallet"
+              total={total}
+              cash={cash}
+              invested={invested}
+              actions={<MoveMoney quiet={!c.on} ways={[{ kind: 'crypto', detail: '', go: (out) => nav.push({ name: out ? 'cryptoWithdraw' : 'cryptoDeposit' }) }]} />}
+            />
+          ) : null}
+          {w?.status === 'short' ? (
+            <Notice tone="error" body="Your wallet holds less than Osprey's books, so automatic trading is paused. Add the difference, or resume once it matches." style={styles.gap8} />
+          ) : null}
           {c.on ? null : <RealCryptoSection n={n()} crypto={c} />}
-          {c.wallet ? (
+          {w ? (
             <>
-              <AddMoneySection n={n()} address={c.wallet.address} wallet={mine} />
-              <BalancesSection n={n()} crypto={c} w={c.wallet} />
-              {mine ? <CashOutSection n={n()} wallet={mine} crypto={c} /> : null}
+              <Holdings n={n()} account={account} />
+              <AboutNumbers crypto={c} />
+              <HistorySection n={n()} q={history} lines={activityLines} />
             </>
           ) : null}
           {c.on ? <RealCryptoSection n={n()} crypto={c} /> : null}
         </>
       )}
-      {/* Export key needs only your Privy login, never Osprey's server: the way out still works. */}
-      {mine && (c?.wallet || (!c && q.error)) ? <ExportSection n={n()} wallet={mine} /> : null}
+      <ThisAccount n={n()}>
+        {w ? <Row label="Wallet address" detail={shortAddress(w.address)} onPress={() => nav.push({ name: 'cryptoDeposit' })} /> : null}
+        {canExport ? <Row label="Export key" detail="To use your wallet in another app" onPress={() => setExporting(true)} /> : null}
+      </ThisAccount>
+      <ConfirmSheet
+        visible={exporting}
+        title="Export your wallet's key?"
+        body="It works in any wallet app, even without Osprey. Anyone who has it can take everything, so never share it."
+        confirmLabel="Export key"
+        cancelLabel="Not now"
+        onConfirm={exportKey}
+        onCancel={() => setExporting(false)}
+      />
     </ScreenFrame>
   );
 }
 
-function AddMoneySection({ n, address, wallet }: { n: string; address: string; wallet: LoggedIn | null }) {
+function AboutNumbers({ crypto: c }: { crypto: RealCrypto }) {
+  const w = c.wallet;
+  if (!w) return null;
+  const matches = w.matchesBooks === null ? 'Not checked yet' : w.matchesBooks ? "Matches Osprey's books" : w.status === 'short' ? 'Less than the books' : 'Differs from the books';
+  const diffs = Object.entries(w.diff).filter((e): e is [Coin, number | null] => e[1] !== undefined);
+  return (
+    <Details label="About these numbers" style={styles.gap8}>
+      <Text style={text.fine}>
+        {`Osprey reads your wallet every 5 minutes${w.reconciledAt ? `, last at ${formatWhen(w.reconciledAt)}` : ''}. ${matches}${diffs.length ? `: ${diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(', ')}` : ''}.`}
+      </Text>
+      <Text style={[text.fine, styles.gap8]}>
+        Coins you send in yourself have no purchase price here, so take-profit and trailing-stop rules leave them alone. You can still sell them by hand.
+      </Text>
+      <Link label="See your wallet on BaseScan" url={addressUrl(w.address)} />
+    </Details>
+  );
+}
+
+/** Your wallet for the pages below, or what to say while there is none to show. */
+function useMyWallet() {
+  const q = useRealCrypto();
+  const wallet = useWallet();
+  const c = q.data?.crypto;
+  const missing = c ? (
+    c.wallet ? null : <Notice tone="info" body="Turn crypto on once, so Osprey knows your wallet." style={styles.gap24} />
+  ) : q.error ? (
+    <ErrorBox error={q.error} onRetry={() => void q.refresh()} retrying={q.refreshing} />
+  ) : (
+    <Loading label="Loading your wallet" />
+  );
+  return { crypto: c, mine: wallet.status === 'in' ? wallet : null, missing };
+}
+
+/** Crypto > Deposit: send USDC in from another wallet or exchange, or pay by bank or card (Privy's own window,
+ * lib/addMoney.ts guards it). */
+export function CryptoDepositScreen() {
+  const { crypto: c, mine: wallet, missing } = useMyWallet();
+  const address = c?.wallet?.address;
   const toast = useToast();
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);
-  const blocked = wallet ? addMoneyBlocked(wallet.address, address) : null;
+  const blocked = wallet && address ? addMoneyBlocked(wallet.address, address) : null;
   async function pay() {
     if (!wallet || blocked) return;
     setPaying(true);
@@ -105,6 +199,7 @@ function AddMoneySection({ n, address, wallet }: { n: string; address: string; w
     }
   }
   async function copy() {
+    if (!address) return;
     try {
       await Clipboard.setStringAsync(address);
       haptics.success();
@@ -114,51 +209,42 @@ function AddMoneySection({ n, address, wallet }: { n: string; address: string; w
     }
   }
   return (
-    <Section n={n} title="Add money" meta={<RealMoneyBadge />}>
-      {wallet ? (
-        <Card padded>
+    <ScreenFrame title="Deposit">
+      {missing}
+      {address ? (
+        <Card padded style={styles.gap24}>
+          <Text style={text.heading}>From another wallet or exchange</Text>
+          <Text style={[text.body, styles.gap8]}>Send only USDC, and only on the Base network. Anything else could be lost.</Text>
+          <Text selectable style={[styles.address, styles.gap8]}>
+            {address}
+          </Text>
+          <Button label="Copy address" variant="primary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
+        </Card>
+      ) : null}
+      {address && wallet ? (
+        <Card padded style={styles.gap16}>
           <Text style={text.heading}>From your bank or card</Text>
           <Text style={[text.body, styles.gap8]}>
             Pay in dollars and get USDC, the cash you buy coins with. The payment company checks who you are the first time, and shows its fee before you pay.
           </Text>
+          <Text style={[text.fine, styles.gap8]}>If a payment seems slow, don&apos;t pay again. Check your history here first.</Text>
           {blocked ? <Notice tone="error" body={blocked} style={styles.gap8} /> : null}
           {paid ? <Notice tone="info" live body="Payment sent. Your money shows here within about 5 minutes of arriving. A bank payment can take a few days." style={styles.gap8} /> : null}
-          <Button label="Add money" variant="primary" loading={paying} onPress={() => void pay()} disabledReason={blocked} style={styles.gap16} />
+          <Button label="Add money" variant="secondary" loading={paying} onPress={() => void pay()} disabledReason={blocked} style={styles.gap16} />
         </Card>
       ) : null}
-      <Card padded style={wallet ? styles.gap16 : undefined}>
-        <Text style={text.heading}>From another wallet or exchange</Text>
-        <Text style={[text.body, styles.gap8]}>Send only USDC, and only on the Base network. Anything else could be lost.</Text>
-        <Text selectable style={[styles.address, styles.gap8]}>
-          {address}
-        </Text>
-        <Button label="Copy address" variant="secondary" icon="copy" onPress={() => void copy()} style={styles.gap16} />
-      </Card>
-    </Section>
+    </ScreenFrame>
   );
 }
 
-function BalancesSection({ n, crypto: c, w }: { n: string; crypto: RealCrypto; w: RealWallet }) {
-  const matches = w.matchesBooks === null ? 'Not checked yet' : w.matchesBooks ? "Matches Osprey's books" : w.status === 'short' ? 'Less than the books' : 'Differs from the books';
-  const diffs = Object.entries(w.diff).filter((e): e is [Coin, number | null] => e[1] !== undefined);
+/** Crypto > Withdraw: USDC out of the wallet, to Coinbase, say, which pays your bank; signed by your own login. */
+export function CryptoWithdrawScreen() {
+  const { crypto: c, mine: wallet, missing } = useMyWallet();
   return (
-    <Section n={n} title="In your wallet" meta={<Meta>{w.reconciledAt ? `Read ${formatWhen(w.reconciledAt)}` : 'Not read yet'}</Meta>}>
-      <Card>
-        {walletRows(c.coins, w.balances).map((s, i) => (
-          <Row key={s.coin} first={i === 0} label={s.label} detail={s.detail} value={s.value} />
-        ))}
-      </Card>
-      {w.status === 'short' ? (
-        <Notice tone="error" body="Your wallet holds less than Osprey's books, so automatic trading is paused. Add the difference, or resume once it matches." style={styles.gap8} />
-      ) : null}
-      <Details label="About these numbers" style={styles.gap8}>
-        <Text style={text.fine}>{`Osprey reads your wallet every 5 minutes. ${matches}${diffs.length ? `: ${diffs.map(([coin, usd]) => `${coin} ${usd === null ? 'differs' : formatUsd(usd)}`).join(', ')}` : ''}.`}</Text>
-        <Text style={[text.fine, styles.gap8]}>
-          Coins you send in yourself have no purchase price here, so take-profit and trailing-stop rules leave them alone. You can still sell them by hand.
-        </Text>
-        <Link label="See your wallet on BaseScan" url={addressUrl(w.address)} />
-      </Details>
-    </Section>
+    <ScreenFrame title="Withdraw">
+      {missing}
+      {c?.wallet && wallet ? <CashOut wallet={wallet} crypto={c} /> : null}
+    </ScreenFrame>
   );
 }
 
@@ -169,7 +255,7 @@ const TO_YOUR_BANK = [
   'In Coinbase, turn the USDC into dollars and cash out to your bank.',
 ];
 
-function CashOutSection({ n, wallet, crypto: c }: { n: string; wallet: LoggedIn; crypto: RealCrypto }) {
+function CashOut({ wallet, crypto: c }: { wallet: LoggedIn; crypto: RealCrypto }) {
   const toast = useToast();
   const account = useAccount();
   const [to, setTo] = useState('');
@@ -203,8 +289,8 @@ function CashOutSection({ n, wallet, crypto: c }: { n: string; wallet: LoggedIn;
   }
 
   return (
-    <Section n={n} title="Cash out" meta={<RealMoneyBadge />}>
-      <Card padded>
+    <>
+      <Card padded style={styles.gap24}>
         <Text style={text.body}>Send USDC to an exchange such as Coinbase, which can pay it into your bank.</Text>
         <Details label="How to get it to your bank">
           {TO_YOUR_BANK.map((step, i) => (
@@ -246,26 +332,7 @@ function CashOutSection({ n, wallet, crypto: c }: { n: string; wallet: LoggedIn;
         onConfirm={() => void send()}
         onCancel={() => setConfirming(false)}
       />
-    </Section>
-  );
-}
-
-function ExportSection({ n, wallet }: { n: string; wallet: LoggedIn }) {
-  const toast = useToast();
-  return (
-    <Section n={n} title="Export key">
-      <Card padded>
-        <Text style={text.body}>
-          Your wallet&apos;s secret key, to use it in another app, even without Osprey. Anyone who has it can take everything, so never share it.
-        </Text>
-        <Button
-          label="Export key"
-          variant="secondary"
-          onPress={() => void wallet.exportKey().catch(() => toast.show("Privy's window didn't open. Try again.", 'error'))}
-          style={styles.gap16}
-        />
-      </Card>
-    </Section>
+    </>
   );
 }
 
@@ -273,6 +340,7 @@ const styles = StyleSheet.create({
   gap4: { marginTop: 4 },
   gap8: { marginTop: 8 },
   gap16: { marginTop: 16 },
+  gap24: { marginTop: 24 },
   address: { fontFamily: font.mono, fontSize: 13, lineHeight: 20, color: color.ink },
   chips: { flexDirection: 'row', gap: 8, marginTop: 8 },
   sent: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: color.line },
