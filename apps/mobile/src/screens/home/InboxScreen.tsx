@@ -4,12 +4,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import * as api from '../../api/client';
 import { useInbox, useRun } from '../../api/hooks';
+import { SidePicker } from '../../components/AppBar';
 import { Icon } from '../../components/Icon';
 import { ScreenFrame } from '../../components/ScreenFrame';
 import { Button, Card, Empty, ErrorBox, Loaded, Meta, Section, Tap, TextButton } from '../../components/ui';
 import { usePullToRefresh } from '../../hooks/refresh';
 import { formatWhen, zoneNote } from '../../lib/format';
 import { useNav } from '../../nav/nav';
+import { useSession } from '../../state/session';
 import { color, text } from '../../theme';
 import { PAGE, usePaged } from '../activity/paging';
 import { kindLabel, opensApprovals, unreadMeta } from './inbox';
@@ -19,6 +21,11 @@ import { InboxSkeleton } from './skeletons';
  * mark them all. A trade that was waiting and has been decided says what happened. Marking read shows at once; if
  * the server says no, the message goes back to unread and a toast says why. */
 export function InboxScreen() {
+  // Each side has its own messages: the other's start the list again.
+  return <Messages key={useSession().side} />;
+}
+
+function Messages() {
   const nav = useNav();
   const inbox = useInbox();
   const fetchOlder = useCallback((before: string) => api.getInbox({ limit: PAGE, before }), []);
@@ -52,6 +59,7 @@ export function InboxScreen() {
       refresh={refresh}
       headerRight={unread > 0 ? <TextButton label="Mark all read" icon="check" onPress={markAll} haptic="select" /> : undefined}
     >
+      <SidePicker />
       <Section n="01" title="Messages" meta={paged.items ? <Meta led={<Dot unread={unread > 0} />}>{unreadMeta(unread)}</Meta> : undefined}>
         <Loaded q={inbox} label="Loading messages" skeleton={<InboxSkeleton />}>
           {() => {

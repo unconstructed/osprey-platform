@@ -62,7 +62,7 @@ export function LinkedBrokersSection({ n }: { n: string }) {
     setLeaving(null);
   };
   const move = async () => {
-    if (moving) await run(() => api.tradeStocksAt(moving.link.id, moving.account, moving.on), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: moving.on ? 'Now turn on real money for stocks.' : 'Stopped. Nothing was sold.' });
+    if (moving) await run(() => api.tradeStocksAt(moving.link.id, moving.account, moving.on), { invalidates: ['brokerLinks', ...AFTER_REAL_MONEY_CHANGE], success: moving.on ? 'Now turn on real money for stocks, in Account, Stocks.' : 'Stopped. Nothing was sold.' });
     setMoving(null);
   };
   const add = brokersToAdd(d);

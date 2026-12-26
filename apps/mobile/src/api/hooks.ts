@@ -60,6 +60,8 @@ type Entry = {
   snap: Snapshot;
   fn: () => Promise<unknown>;
   subs: Set<() => void>;
+  /** How many of them asked for this book by name (Account shows both sides): a switch keeps its answer. */
+  named: number;
   inflight: Promise<void> | null;
   again: boolean;
   gen: number;
@@ -76,7 +78,7 @@ function entryFor(key: CacheKey, book: Book): Entry {
   const slot = slotOf(book, key);
   let e = entries.get(slot);
   if (!e) {
-    e = { book, key, snap: NOTHING, fn: () => Promise.resolve(undefined), subs: new Set(), inflight: null, again: false, gen: 0 };
+    e = { book, key, snap: NOTHING, fn: () => Promise.resolve(undefined), subs: new Set(), named: 0, inflight: null, again: false, gen: 0 };
     entries.set(slot, e);
   }
   return e;
@@ -176,12 +178,14 @@ export const usePaper = (): boolean => useBook() === 'paper';
 
 /**
  * Show another book: every answer is forgotten (a request still running is dropped when it ends) and the screens
- * fetch the new book's. `primed`: answers already fetched in the new book (the session's /me), shown at once.
+ * fetch the new book's, except those shown for a book asked for by name. `primed`: answers already fetched in the new
+ * book (the session's /me), shown at once.
  */
 export function switchBook(next: Book, primed: Partial<Record<CacheKey, unknown>> = {}): void {
   if (next === currentBook()) return;
   setBook(next);
   for (const e of entries.values()) {
+    if (e.named > 0) continue;
     e.gen++;
     // A request still running is dropped when it ends; then, if still shown, it is fetched again.
     e.again = e.inflight !== null;
@@ -191,14 +195,17 @@ export function switchBook(next: Book, primed: Partial<Record<CacheKey, unknown>
   bookSubs.forEach((notify) => notify());
 }
 
-/** Show `key` somewhere: fetches it now, and `notify` hears every change until the returned stop is called. */
-export function watch(key: CacheKey, fn: () => Promise<unknown>, notify: () => void, book: Book = currentBook()): () => void {
+/** Show `key` somewhere: fetches it now, and `notify` hears every change until the returned stop is called. `named`:
+ * this book was asked for by name, so it stays when the app shows another one. */
+export function watch(key: CacheKey, fn: () => Promise<unknown>, notify: () => void, book: Book = currentBook(), named = false): () => void {
   const e = entryFor(key, book);
   e.subs.add(notify);
+  if (named) e.named++;
   e.fn = fn;
   void load(slotOf(book, key), false);
   return () => {
     e.subs.delete(notify);
+    if (named) e.named--;
   };
 }
 
@@ -220,17 +227,20 @@ export type ApiQuery<T> = {
 
 /**
  * One API read, shared by key. `key` must name everything `fn` depends on ('strategy:' + slug); null skips it.
- * Fetches when first shown, on refresh(), on invalidate(<its base key>) and every `pollMs`.
+ * Fetches when first shown, on refresh(), on invalidate(<its base key>) and every `pollMs`. `book` reads that one
+ * whichever the app shows.
  */
-export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { pollMs?: number } = {}): ApiQuery<T> {
+export function useApi<T>(key: CacheKey | null, fn: () => Promise<T>, opts: { pollMs?: number; book?: Book } = {}): ApiQuery<T> {
   const { pollMs } = opts;
+  const named = opts.book !== undefined;
   const fnRef = useRef(fn);
   useEffect(() => {
     fnRef.current = fn;
   });
 
-  const book = useBook();
-  const subscribe = useCallback((notify: () => void) => (key ? watch(key, () => fnRef.current(), notify, book) : () => undefined), [key, book]);
+  const shown = useBook();
+  const book = opts.book ?? shown;
+  const subscribe = useCallback((notify: () => void) => (key ? watch(key, () => fnRef.current(), notify, book, named) : () => undefined), [key, book, named]);
   const snap = useSyncExternalStore(subscribe, () => (key ? snapshotOf(key, book) : NOTHING));
 
   useEffect(() => {

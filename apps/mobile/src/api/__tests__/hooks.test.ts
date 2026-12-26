@@ -140,3 +140,18 @@ describe('one cache per book', () => {
     stop();
   });
 });
+
+test('an answer asked for by book stays when the app shows another book; the rest are forgotten', async () => {
+  clearApiCacheForTests();
+  const quiet = () => undefined;
+  const stops = [watch('me', async () => 'crypto me', quiet, 'real', true), watch('account', async () => 'own account', quiet)];
+  await new Promise((r) => setTimeout(r, 0));
+  switchBook('real');
+  expect(snapshotOf('me', 'real').data).toBe('crypto me');
+  expect(snapshotOf('account', 'own').data).toBeUndefined();
+  // Once nothing asks for it by name, it is forgotten like the others.
+  stops.forEach((stop) => stop());
+  switchBook('own');
+  expect(snapshotOf('me', 'real').data).toBeUndefined();
+  clearApiCacheForTests();
+});

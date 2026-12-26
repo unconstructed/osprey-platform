@@ -60,7 +60,7 @@ run `python3 docs/architecture/build_diagram.py`. Changes made in Visio itself a
 
 | Layer | What's in it | Today |
 |---|---|---|
-| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID and the hints switch on the device. An admin dashboard later | Built: all five tabs on the API, after login, on paper until there is a real-money account, then on real money; the owner has a Crypto / Stocks switch at the top, everyone else sees Stocks; anyone can open a separate paper account from Account, with both sides; for stocks, a short quiz sets your level, and Account shows your access (Training wheels, Standard, God mode); Strategies has the five Osprey stock mixes, Your own stock mix (build it, Test it first, then start it) and Your stock rules (make one: Buy the dip, Price drop, Buy at a price, Take profit or Trailing stop; Test it first, start it, then see its money, open buys, pause or delete it), and Home shows a stock mix's or a stock rule's trade to approve. Login: web only. For the owner only, on the web: the Crypto side shows the five tabs on the owner's real book, crypto on Base mainnet. A red bar on every screen says whose real money it is. Phone: Expo Go has no login yet, so it shows only the login screen |
+| **1. Application** | The Osprey app: one Expo codebase for iOS, Android and web. It talks to the App API, and on the web also to Privy and Base. It keeps only a device ID and the hints switch on the device. An admin dashboard later | Built: all five tabs on the API, after login, on paper until there is a real-money account, then on real money; the owner has a Crypto / Stocks switch at the top, everyone else sees Stocks; Account is one page for both sides; anyone can open a separate paper account from Account, with both sides; for stocks, a short quiz sets your level, and Account shows your access (Training wheels, Standard, God mode); Strategies has the five Osprey stock mixes, Your own stock mix (build it, Test it first, then start it) and Your stock rules (make one: Buy the dip, Price drop, Buy at a price, Take profit or Trailing stop; Test it first, start it, then see its money, open buys, pause or delete it), and Home shows a stock mix's or a stock rule's trade to approve. Login: web only. For the owner only, on the web: the Crypto side shows the five tabs on the owner's real book, crypto on Base mainnet. A red bar on every screen says whose real money it is. Phone: Expo Go has no login yet, so it shows only the login screen |
 | **2. Hosting** | App stores, web hosting, our servers, and the front door to them (domain, HTTPS, firewall) | Testing only: the AWS dev box runs everything in Docker Compose, and the API serves the web app. You reach it through a Session Manager port forward (`localhost:8000`), a free Cloudflare quick tunnel (for a phone, or Expo Go; new address at each start), or, once set up, a fixed address on the owner's own domain through a Cloudflare named tunnel (`PUBLIC_URL`, the `named-tunnel` container; `deploy/devbox/README.md`, "A fixed web address"). The owner's real money runs here too, until the prod AWS account is built before any customer, and only through the port forward (`infra/PROD.md`); invited customers' real-money stocks come through the tunnel, with their own Privy login and their own Alpaca sign-in; the box then stays on 24/7 if the owner wants automation to run while away |
 | **3. Our services** | App API, Permissions, Ramps, Notifications, Nautilus engine, Rules, Trade router, Risk engine, Chain watcher | Built: the App API (FastAPI, one process holding the trade router, risk checks, rules, the scheduler, a pretend permission, a pretend bank, the inbox, the broker plug with its Alpaca adapter for stocks, your stock level and access: the quiz, the three tiers, God mode, and the stock mixes: runs, their books, rebalances and Test it first, and stock rules: each with its own money (or none, for a rule that only sells your shares), made after Test it first, paused or deleted, and its trades raised from engine-stocks' decisions, approved or auto-traded, and the real-money switch for stocks with its caps (the owner's, and each invited customer's, with their own lower caps and their own live Alpaca connection), and for the owner's real-money crypto the swap worker: one thread, one in the whole system by a Postgres advisory lock, that signs and follows the owner's swaps one at a time, and every 5 minutes reconciles the wallet with the books and every hour checks Osprey's key and policy) and seven Nautilus engines: five crypto stand-ins (one per risk level) and one for Your own mix, each also deciding for every customer on their own settings, and engine-stocks for the five Osprey stock mixes, Your own stock mix and each stock rule (live decisions once a session, on daily closes; Test it first in a backtest, for mixes and stock rules). The swap worker is the chain watcher for the owner's own swaps. Planned: the chain watcher for customers, push, real ramps |
 | **4. Data** | Postgres, Redis, trade queue, secret store, locked archive | Postgres: built (on the dev box; SQLite when the API runs on its own), now with the stock mixes' tables: stock_subscriptions (stock rules too), stock_mix_orders, stock_rebalances, stock_tests (rules' tests too), stock_recurring_buys, auto_top_ups (free cash moved into a strategy on a schedule, crypto too), mix_names (the names customers give their own mixes, crypto too), and real money: real_money_switches, real_money_recurring, real_money_caps (a customer's own lower caps), live_broker_connections (an invited customer's live Alpaca token, encrypted), and for crypto (built, not set up yet) real_wallets,
@@ -187,7 +187,7 @@ sequenceDiagram
   participant API as App API
   participant AL as Alpaca
   participant DB as Postgres
-  U->>A: in the paper account: Account, Stock broker, Connect with Alpaca
+  U->>A: in the paper account: Account, Stocks, Connect with Alpaca
   A->>API: start
   API->>DB: a sign-in with a random state (15 minutes)
   API-->>A: Alpaca's sign-in address (paper accounts only)
@@ -215,7 +215,7 @@ sequenceDiagram
   participant API as App API
   participant ST as SnapTrade
   participant DB as Postgres
-  U->>A: Account, Stock broker, Your own broker: picks one (Coinbase, Kraken, Webull, Public, E*TRADE, tastytrade, Moomoo)
+  U->>A: Account, Connect a broker: picks one (Coinbase, Kraken, Webull, Public, E*TRADE, tastytrade, Moomoo)
   A->>API: POST /brokers/linked/connect
   API->>ST: first time: a SnapTrade user under a random name
   API->>DB: snaptrade_users: its secret, encrypted with BROKER_TOKEN_KEY
@@ -464,7 +464,7 @@ sequenceDiagram
   participant AL as Alpaca (live)
   A->>API: GET /stocks/real-money
   API-->>A: the owner (Privy user "privy:" + REAL_MONEY_PRIVY_DID, server set up): on or off, the caps, what is used. Anyone not invited (next section) gets only { available: false }
-  O->>A: Account, Real money (stocks), switch on, types REAL MONEY
+  O->>A: Account, Stocks, Real money for stocks: switch on, types REAL MONEY
   A->>API: POST /stocks/real-money { on: true, confirm: "REAL MONEY" }
   API->>AL: the live key reads its account (it must work)
   API->>DB: real_money_switches: on, and Activity "Turned on real money for stocks"
@@ -521,7 +521,7 @@ sequenceDiagram
   participant AL as Alpaca (live)
   A->>API: GET /brokers/alpaca, GET /stocks/real-money
   API-->>A: for a Privy user on REAL_MONEY_INVITED_DIDS, or any when it says all (server set up): live { available, connected }, and the switch, the caps and whether there is an account. Anyone else: live { available: false } and { available: false }
-  C->>A: Account, Stock broker, Connect real-money account
+  C->>A: Account, Stocks, Connect real-money account
   A->>API: POST /brokers/alpaca/live/connect
   API->>DB: a sign-in with a random state marked live (15 minutes)
   API-->>A: Alpaca's sign-in address, env=live
@@ -530,7 +530,7 @@ sequenceDiagram
   API->>API: still invited? (else 403, nothing kept)
   API->>AL: code + client secret for a token, then the token reads the account: it must be a live one (a paper account is refused, nothing kept)
   API->>DB: real money off first (a new account), then live_broker_connections: the token, encrypted with BROKER_TOKEN_KEY; Activity "Connected your real-money Alpaca account"
-  C->>A: Account, Real money (stocks): switch on, types REAL MONEY, then Face ID or a fingerprint (where the phone has one)
+  C->>A: Account, Stocks, Real money for stocks: switch on, types REAL MONEY, then Face ID or a fingerprint (where the phone has one)
   A->>API: POST /stocks/real-money { on: true, confirm: "REAL MONEY" }
   API->>AL: the customer's token reads their live account (it must work)
   API->>DB: real_money_switches: on, and Activity
@@ -663,7 +663,7 @@ sequenceDiagram
 
 #### Turn real money for crypto on (built, not set up yet)
 
-The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Real money, Crypto). The app adds
+The owner (owner, 2026-12-16) and invited customers (off today), on the web, in REAL MONEY mode (Account, Crypto). The app adds
 Osprey's key to the wallet with Privy's `addSigners` (the signer and policy IDs come from GET /api/real-money), then
 asks the server; if the server refuses, the key is removed again. Turning off asks the server first, then removes
 the key with `removeSigners`. Code: `apps/mobile/src/screens/account/RealCryptoSection.tsx`. The swaps: [the next flow](#a-real-money-crypto-swap-built-not-set-up-yet).
@@ -788,7 +788,7 @@ Everyone else has only the Stocks side with real money.
   (BTC and ETH, as cbBTC and WETH, when unset; each listed only after the liquidity check). Review shows the caps, the price guard and a sell's legs, and makes
   one idempotency key per Review (a retry after a lost answer sends the same one). Then Sending, followed from GET
   /api/real-money, to Done with the BaseScan link, or Failed with why.
-- **Your wallet on Base** (Account), one page: the switch (first while crypto is off), Add money (bank or card in
+- **Crypto** (Account), one page: the switch (first while crypto is off), Add money (bank or card in
   Privy's window, or the address to send USDC to), the balances as reconciliation last read them and whether they match
   the books, Cash out and Export key.
 - **Fees and CoW's terms** show before every trade and before crypto is turned on (`SwapTerms`; CoW's terms for apps
@@ -802,7 +802,7 @@ sequenceDiagram
   participant P as Privy
   participant B as Base mainnet
   participant API as App API
-  O->>A: Account, Your wallet on Base, Cash out: address (their Coinbase account, say) and amount
+  O->>A: Account, Crypto, Cash out: address (their Coinbase account, say) and amount
   A->>A: the guard (lib/realSend.ts): the wallet the books follow, no swap on its way, not a coin's contract, at most the balance less 10 cents for the fee, and a warning past free cash
   O->>A: reads the full address and the amount, and says Send
   A->>P: a USDC transfer on Base (useTransfer, the only transfer the app may ask for), signed by the person's own login (Osprey's key can't send)
@@ -887,7 +887,7 @@ sequenceDiagram
 
 #### Add money by bank or card (built for the owner's wallet, web only)
 
-Account, Your wallet on Base, Add money. Osprey's server takes no part until the USDC is on Base.
+Account, Crypto, Add money. Osprey's server takes no part until the USDC is on Base.
 
 ```mermaid
 sequenceDiagram

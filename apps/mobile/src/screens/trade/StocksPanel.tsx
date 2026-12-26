@@ -113,13 +113,13 @@ export function StocksOff() {
   return status.account ? (
     <Empty
       title="Turn on real money"
-      body="Your stock account is ready. Turn on real money for stocks in Account to start trading."
-      action={{ label: 'Go to Account', onPress: () => nav.selectTab('account'), variant: 'primary' }}
+      body="Your stock account is ready. Turn on real money for stocks to start trading."
+      action={{ label: 'Go to the switch', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   ) : (
     <Empty
       title="Connect your stock account"
-      body="Stocks trade with real dollars in your own stock account. Connect it, then turn on real money in Account."
+      body="Stocks trade with real dollars in your own stock account. Connect it, then turn on real money."
       action={{ label: 'Connect a broker', onPress: () => nav.push({ name: 'broker' }), variant: 'primary' }}
     />
   );

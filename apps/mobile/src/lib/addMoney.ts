@@ -3,7 +3,7 @@ import { REAL_CHAIN_ID } from '@osprey/shared';
 import type { Hex } from './chain';
 import { REAL_USDC, WRONG_WALLET } from './realSend';
 
-// Add money by bank or card (Account > Your wallet on Base): Privy's own window, where a licensed partner
+// Add money by bank or card (Account > Crypto): Privy's own window, where a licensed partner
 // (Stripe, or MoonPay) checks who you are, takes the payment and sends USDC on Base to your wallet. Osprey never sees
 // the bank or card. This file is the guard: always USDC, always Base mainnet, always the wallet the books follow. The
 // server then books what arrives as "Received on Base", as for any USDC sent in.

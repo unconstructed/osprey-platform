@@ -17,8 +17,24 @@ const PlaceContext = createContext<Place | null>(null);
 /** Open sheets and dialogs, so Escape closes them instead of going back. ConfirmSheet counts itself in. */
 export const overlays = { open: 0 };
 
+/** A page on top of a tab's first screen. */
+export type Landing = { tab: Tab; route: Route };
+let landing: Landing | null = null;
+/** Where the next NavProvider opens, once. Switching between Crypto and Stocks starts every tab again (App.tsx); this
+ * keeps you on a page that both sides have, or opens one that only the other side has. null: Home, as usual. */
+export function landOn(place: Landing | null): void {
+  landing = place;
+}
+
+/** The first state: every tab at its first screen, and the page asked for (landOn) open on its tab. */
+export function firstNav(roots: Record<StackName, Route>, to: Landing | null = landing): NavState<Route> {
+  const start = initialNav(roots, to?.tab);
+  return to ? navReducer(start, { type: 'push', stack: to.tab, route: to.route }) : start;
+}
+
 export function NavProvider({ roots, children }: { roots: Record<StackName, Route>; children: ReactNode }) {
-  const [state, dispatch] = useReducer(navReducer<Route>, roots, (r) => initialNav(r));
+  const [state, dispatch] = useReducer(navReducer<Route>, roots, (r) => firstNav(r));
+  useEffect(() => landOn(null), []);
   const active: StackName = state.tab;
 
   const latest = useRef({ state, active });

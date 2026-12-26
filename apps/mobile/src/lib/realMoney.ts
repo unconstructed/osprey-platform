@@ -41,7 +41,7 @@ export const REAL_MONEY_ABOUT = 'Trade stocks with real dollars in your own stoc
 
 /** The card's line while there is no real-money account to trade in (a customer connects their own first). */
 export const NO_ACCOUNT_TEXT =
-  'First connect your own real-money stock account on Stock broker. Real money stays off until then, and Osprey only trades it while this is on.';
+  'Connect your own real-money stock account first.';
 
 /** The note under the caps: the most Osprey allows, whether yours are lower, and what counts. */
 export function capsNote(s: Pick<RealMoneyStatus, 'maxTradeUsd' | 'maxTotalUsd' | 'limitTradeUsd' | 'limitTotalUsd'>): string {
@@ -116,7 +116,7 @@ export function formWords(o: { owner: StockOwner | undefined; ownerName: string 
   return { name: o.failed ? "Can't check where it runs right now." : 'Checking where it runs…', money: '', account: 'your stock account' };
 }
 
-/** The Stock broker screen's words about your own Alpaca paper account, in the paper account. */
+/** The Stocks page's words about your own Alpaca paper account, in the paper account. */
 export const PAPER_ACCOUNT_WORDS = {
   connect:
     'Paper stocks trade in your own free Alpaca paper account, at real prices with no real dollars. Alpaca’s own page opens over the app: sign in there and pick your paper account.',
@@ -126,12 +126,12 @@ export const PAPER_ACCOUNT_WORDS = {
     'Your paper stock mixes and rules stop, and Osprey forgets its access to your Alpaca paper account. Nothing there is sold or moved. To remove Osprey at Alpaca too, do it in Alpaca’s dashboard.',
 };
 
-/** The Stock broker screen's words about your own real-money (live) Alpaca account, for invited customers. */
+/** The Stocks page's words about your own real-money (live) Alpaca account, for invited customers. */
 export const LIVE_ACCOUNT_WORDS = {
   connect:
     'Trade stocks with real dollars in your own stock account. Alpaca’s own page opens over the app: sign in there and pick your real-money (live) account, not a paper one.',
   connected:
-    'Your real-money Alpaca account is connected. Osprey only trades it while Real money is on in Account, within your caps.',
+    'Your real-money Alpaca account is connected. Osprey only trades it while real money is on, within your caps.',
   fine: 'Osprey never sees your Alpaca password, and the app never holds the access. Connecting another account, or disconnecting this one, turns real money off first.',
   disconnected: 'Disconnected. Real money is off. Nothing was sold.',
   disconnectBody:

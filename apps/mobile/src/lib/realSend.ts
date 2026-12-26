@@ -4,7 +4,7 @@ import { formatUnits, isAddress, parseUnits, zeroAddress } from 'viem';
 import type { Hex } from './chain';
 import { formatUsd } from './format';
 
-// Cash out: send USDC on Base out of your own wallet (Account > Your wallet on Base), to Coinbase, say, which pays it
+// Cash out: send USDC on Base out of your own wallet (Account > Crypto), to Coinbase, say, which pays it
 // into your bank. Only you can: your own Privy login signs it, and Osprey's key can't send. Privy takes Base's network
 // fee out of the same USDC, so the wallet never needs ETH. This file is the guard: the form's checks, and the one
 // transfer the app may ask Privy for, USDC on Base. Pure, for tests.
