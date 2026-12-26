@@ -40,6 +40,7 @@ import {
   splitPreview,
   splitText,
   stockMixDoes,
+  startedText,
   startProblem,
   stepPct,
   testCostText,
@@ -291,7 +292,6 @@ describe('starting a mix', () => {
       'Auto-trade needs the auto-trading permission. Turn it on in Account, or start with Approve each trade.',
     );
     expect(startProblem({ ...base, own: true })).toBe('Test it first: run the test for these exact holdings before you start.');
-    expect(startProblem({ ...base, running: 'Steady mix' })).toBe('You’re already running Steady mix.');
     expect(startProblem({ ...base, lossLimit: null })).toContain('Loss limit');
   });
   it('says why the free stock cash is unknown, not "Checking…" for ever', () => {
@@ -299,6 +299,12 @@ describe('starting a mix', () => {
     expect(startProblem({ ...base, free: undefined, freeError: 'Sign in to Alpaca again in Account.' })).toBe(
       "Can't check your stock cash: Sign in to Alpaca again in Account.",
     );
+  });
+  it('says when the first trades come: soon in the trading window, else after the market opens', () => {
+    const now = new Date('2026-12-28T15:10:00Z');
+    expect(startedText({ name: 'Steady mix', nextCheckAt: '2026-12-28T15:10:30Z' }, now)).toBe('Steady mix started. Its first trades come in the next few minutes.');
+    expect(startedText({ name: 'Steady mix', nextCheckAt: '2026-12-29T15:00:00Z' }, now)).toBe('Steady mix started. Its first trades come about 30 minutes after the market opens.');
+    expect(startedText({ name: 'Steady mix', nextCheckAt: null }, now)).toContain('about 30 minutes after');
   });
   it('says what stock cash is free and what is kept', () => {
     expect(freeCashText({ cash: 10_000, freeCash: 10_000, owner: 'real' })).toBe('You have $10,000.00 of stock cash free.');

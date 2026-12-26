@@ -5,7 +5,7 @@ import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from
 import { coinName } from '../../state/coins';
 import { Field } from '../../components/Field';
 import { usePaper } from '../../api/hooks';
-import { Card, Choice, Row, Tap } from '../../components/ui';
+import { Card, Choice, Details, Row, Tap } from '../../components/ui';
 import { NATIVE_DRIVER, useReducedMotion } from '../../hooks/motion';
 import { formatOption, formatPct, formatPrice, formatQty, formatUsd, formatWhen } from '../../lib/format';
 import { usePrices } from '../../state/prices';
@@ -56,7 +56,7 @@ export function FeeBudgetTile({ value, onChange }: { value: string; onChange: (t
   return <NumberTile label="Fee budget" help={FEE_BUDGET_HELP} unit="%" options={FEE_BUDGET_PICKS} recommended={DEFAULT_FEE_BUDGET} range={FEE_BUDGET_RANGE} value={value} onChange={onChange} />;
 }
 
-/** Both boxes, for a strategy not started yet: on its page and on its start form. */
+/** Both boxes, for a strategy not started yet. */
 export function LimitTiles({ limits, typed, onChange }: { limits: Limits; typed: LimitTexts; onChange: (next: LimitTexts) => void }) {
   return (
     <>
@@ -66,7 +66,7 @@ export function LimitTiles({ limits, typed, onChange }: { limits: Limits; typed:
   );
 }
 
-/** A stock mix's loss limit, as a box: on an Osprey mix's page and on the start form. */
+/** A stock mix's loss limit, as a box. */
 export function StockLossTile({ value, onChange, suggested }: { value: string; onChange: (t: string) => void; suggested: number }) {
   return (
     <NumberTile
@@ -330,6 +330,27 @@ export function Lines({ items, numbered = false }: { items: readonly string[]; n
         </View>
       ))}
     </View>
+  );
+}
+
+/** What to know before starting: its main risk, with the other risks and how it works folded away. `children` go on top. */
+export function GoodToKnow({ risks, howItWorks, children }: { risks: readonly string[]; howItWorks: readonly string[]; children?: ReactNode }) {
+  const more = risks.length - 1;
+  return (
+    <Card padded>
+      {children}
+      <Lines items={risks.slice(0, 1)} />
+      {more > 0 ? (
+        <Details label={`${more} more ${more === 1 ? 'risk' : 'risks'}`} style={styles.gap8}>
+          <Lines items={risks.slice(1)} />
+        </Details>
+      ) : null}
+      <Details label="How it works">
+        <View style={styles.gap8}>
+          <Lines items={howItWorks} numbered />
+        </View>
+      </Details>
+    </Card>
   );
 }
 

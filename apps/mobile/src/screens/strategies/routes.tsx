@@ -1,7 +1,6 @@
 import type { Rule, StockMixSettings } from '@osprey/shared';
 import type { ReactNode } from 'react';
 
-import { OWN_MIX, type LimitTexts } from './logic';
 import { LevelScreen } from './LevelScreen';
 import { QuizScreen } from './QuizScreen';
 import { RuleNewScreen } from './RuleNewScreen';
@@ -15,7 +14,6 @@ import { StockRunScreen } from './StockRunScreen';
 import { StockStartScreen } from './StockStartScreen';
 import { StrategiesScreen } from './StrategiesScreen';
 import { StrategyScreen } from './StrategyScreen';
-import { SubscribeScreen } from './SubscribeScreen';
 import { SubscriptionScreen } from './SubscriptionScreen';
 
 // The Strategies tab's screens: its routes and their params. Push one from any tab with useNav().push(route). Other tabs push 'level' and 'stockQuiz' too.
@@ -23,12 +21,11 @@ import { SubscriptionScreen } from './SubscriptionScreen';
 export type StrategiesRoute =
   | { name: 'strategies' }
   | { name: 'strategy'; slug: string }
-  | { name: 'subscribe'; slug: string; settings?: Record<string, number>; amount?: string; limits?: LimitTexts }
   | { name: 'subscription'; id: string }
   | { name: 'level' }
   | { name: 'stockQuiz' }
   | { name: 'stockMix'; slug: string }
-  | { name: 'stockStart'; mix: string; settings?: StockMixSettings; testId?: string; amount?: string; named?: string; loss?: string }
+  | { name: 'stockStart'; settings: StockMixSettings; testId: string; amount: string; named: string }
   | { name: 'stockBuild'; from?: string; amount?: string }
   | { name: 'stockRun'; id: string }
   | { name: 'stockRuleNew' }
@@ -38,17 +35,14 @@ export type StrategiesRoute =
   | { name: 'rule'; id: string };
 
 /** Every route name of this tab: the app finds a route's screen by these. Add new routes here and below. */
-export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscribe: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, stockRuleNew: true, stockRule: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
+export const STRATEGIES_ROUTES = { strategies: true, strategy: true, subscription: true, level: true, stockQuiz: true, stockMix: true, stockStart: true, stockBuild: true, stockRun: true, stockRuleNew: true, stockRule: true, rules: true, ruleNew: true, rule: true } satisfies Record<StrategiesRoute['name'], true>;
 
 export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
   switch (route.name) {
     case 'strategies':
       return <StrategiesScreen />;
     case 'strategy':
-      // Your own mix has nothing to read up on first: its page is the form that starts it.
-      return route.slug === OWN_MIX ? <SubscribeScreen slug={route.slug} /> : <StrategyScreen slug={route.slug} />;
-    case 'subscribe':
-      return <SubscribeScreen slug={route.slug} settings={route.settings} amount={route.amount} limits={route.limits} />;
+      return <StrategyScreen slug={route.slug} />;
     case 'subscription':
       return <SubscriptionScreen id={route.id} />;
     case 'level':
@@ -58,7 +52,7 @@ export function renderStrategiesRoute(route: StrategiesRoute): ReactNode {
     case 'stockMix':
       return <StockMixScreen slug={route.slug} />;
     case 'stockStart':
-      return <StockStartScreen mix={route.mix} settings={route.settings} testId={route.testId} amount={route.amount} named={route.named} loss={route.loss} />;
+      return <StockStartScreen settings={route.settings} testId={route.testId} amount={route.amount} named={route.named} />;
     case 'stockBuild':
       return <StockBuildScreen from={route.from} amount={route.amount} />;
     case 'stockRun':

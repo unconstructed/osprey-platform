@@ -397,8 +397,7 @@ export function autoProblem(permission: boolean | undefined): string | null {
 /**
  * Why Start is off, or null: the API's checks (stockmix.start) in words, as far as the app can know them. `usd`: the
  * amount typed (null when empty or not a number); `free`: the free stock cash (undefined while it loads or when it
- * couldn't be read: `freeError` then says why); `running`: the mix's name when you already run it; `tested`: Your own
- * stock mix has a finished test of these settings.
+ * couldn't be read: `freeError` then says why); `tested`: Your own stock mix has a finished test of these settings.
  */
 export function startProblem(o: {
   usd: number | null;
@@ -408,10 +407,8 @@ export function startProblem(o: {
   lossLimit: number | null;
   own: boolean;
   tested: boolean;
-  running?: string | null;
   freeError?: string;
 }): string | null {
-  if (o.running) return `You’re already running ${o.running}.`;
   if (o.lossLimit === null) return STOCK_LOSS_PROBLEM;
   if (o.usd === null) return `Enter how much to put in: at least ${formatUsd(MIN_MIX_USD)}.`;
   if (o.usd < MIN_MIX_USD) return `A stock mix starts at ${formatUsd(MIN_MIX_USD, 0)}.`;
@@ -426,8 +423,9 @@ export function startProblem(o: {
   return null;
 }
 
-/** The toast after a start: when its first trades come. `inWindow`: the trading window is open now. */
-export function startedText(name: string, inWindow: boolean): string {
+/** The toast after a start: when its first trades come. The trading window is open now when its next check is due. */
+export function startedText({ name, nextCheckAt }: Pick<StockSubscription, 'name' | 'nextCheckAt'>, now = new Date()): string {
+  const inWindow = nextCheckAt !== null && Date.parse(nextCheckAt) <= now.getTime() + 60_000;
   return `${name} started. Its first trades come ${inWindow ? 'in the next few minutes' : 'about 30 minutes after the market opens'}.`;
 }
 

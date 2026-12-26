@@ -328,11 +328,9 @@ export type Limits = {
   problem: string | null;
   /** Said when the loss limit is looser than its level's budget. */
   over: string | null;
-  /** True when either isn't our suggestion. */
-  changed: boolean;
 };
 
-/** A strategy's loss limit and fee budget as typed: its page and its start form read them the same way. */
+/** A strategy's loss limit and fee budget as typed. */
 export function readLimits(fit: LevelFit, typed: LimitTexts): Limits {
   const options = fit.level ? fit.lossOptions : [];
   const suggested = options[options.length - 1];
@@ -351,7 +349,6 @@ export function readLimits(fit: LevelFit, typed: LimitTexts): Limits {
       fit.level && suggested !== undefined && lossLimit !== null && lossLimit > suggested
         ? `That loss limit is above the ${LEVEL_NAMES[fit.level]} level’s budget for falls, ${suggested}%.`
         : null,
-    changed: lossLimit !== (suggested ?? null) || feeBudget !== DEFAULT_FEE_BUDGET,
   };
 }
 
@@ -441,7 +438,7 @@ export function mixText(targets: Partial<Record<TradeCoin, number>>): string {
 }
 
 /**
- * What the subscribe form promises about the starting position. Default settings copy the model account's mix at once
+ * What a start promises about the starting position. Default settings copy the model account's mix at once
  * (none yet: cash until the engine's first trades). With your own settings, and for Your own mix, the strategy engine
  * decides it within a minute. While everything is paused nothing trades until you resume.
  */
@@ -710,11 +707,3 @@ export function fillsOf(entries: readonly ActivityEntry[], by: { subscriptionId?
     (e) => e.kind === 'trade' && e.fill !== null && (by.subscriptionId ? e.fill.subscriptionId === by.subscriptionId : e.fill.ruleId === by.ruleId),
   );
 }
-
-/** What the simple form starts with, in words: our settings, Approve each trade and the recommended loss limit. */
-export function simpleText(lossLimit: number | null): string {
-  const loss = lossLimit !== null ? ` It pauses if it falls ${lossLimit}% from its peak.` : '';
-  return `Our recommended settings. It asks before every trade.${loss}`;
-}
-
-

@@ -49,7 +49,6 @@ import {
   settingTexts,
   canSay,
   dipExample,
-  simpleText,
   startingEntries,
   startingText,
   stopFacts,
@@ -104,15 +103,14 @@ describe('your own mix', () => {
   });
   it('suggests its level’s loss limit and a 1% fee budget until you type your own', () => {
     const fit = { level: 'steady' as const, lossOptions: [5, 10, 35] };
-    expect(readLimits(fit, DEFAULT_LIMITS)).toEqual({ options: [5, 10, 35], suggested: 35, lossText: '35', lossLimit: 35, feeBudget: 1, problem: null, over: null, changed: false });
-    expect(readLimits(fit, { loss: '35', fee: '1' }).changed).toBe(false); // typed, but the same
-    expect(readLimits(fit, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, over: null, changed: true });
+    expect(readLimits(fit, DEFAULT_LIMITS)).toEqual({ options: [5, 10, 35], suggested: 35, lossText: '35', lossLimit: 35, feeBudget: 1, problem: null, over: null });
+    expect(readLimits(fit, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, over: null });
     expect(readLimits(fit, { loss: '50', fee: '2' })).toMatchObject({ feeBudget: 2, over: 'That loss limit is above the Steady level’s budget for falls, 35%.' });
     expect(readLimits(fit, { loss: '', fee: '1' }).problem).toMatch(/^Loss limit: /);
     expect(readLimits(fit, { loss: null, fee: '50' }).problem).toMatch(/^Fee budget: /);
     // A typed limit stays when the mix's level is unknown; without one there is nothing to suggest yet.
     expect(readLimits({ level: null, problem: '' }, { loss: '20', fee: '1' })).toMatchObject({ lossLimit: 20, problem: null });
-    expect(readLimits({ level: null, problem: '' }, DEFAULT_LIMITS)).toMatchObject({ lossText: '', suggested: undefined, changed: false });
+    expect(readLimits({ level: null, problem: '' }, DEFAULT_LIMITS)).toMatchObject({ lossText: '', suggested: undefined });
   });
   it('is always decided by the strategy engine, which buys the mix within a minute', () => {
     expect(isCustom({ own: true, settings: [] }, {})).toBe(true);
@@ -532,12 +530,6 @@ describe('the words that open a setting', () => {
   });
 });
 
-describe('simpleText', () => {
-  it('says in words what the simple subscribe form starts with', () => {
-    expect(simpleText(35)).toBe('Our recommended settings. It asks before every trade. It pauses if it falls 35% from its peak.');
-    expect(simpleText(null)).toBe('Our recommended settings. It asks before every trade.');
-  });
-});
 
 
 describe("fees beside a strategy's gain", () => {
