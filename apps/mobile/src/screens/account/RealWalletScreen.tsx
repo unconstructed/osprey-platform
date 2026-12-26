@@ -11,7 +11,7 @@ import { ScreenFrame } from '../../components/ScreenFrame';
 import { Notice } from '../../components/StateView';
 import { useToast } from '../../components/Toast';
 import { Button, Card, CoinMark, ConfirmSheet, Details, ErrorBox, Loading, Row, TextButton, TextField } from '../../components/ui';
-import { addMoneyBlocked, arrivedSince, keepWaiting, pay, type Payment, paymentWords } from '../../lib/addMoney';
+import { addMoneyBlocked, arrivedSince, keepWaiting, pay, type Payment, paymentWords, stillOut } from '../../lib/addMoney';
 import { confirmWithBiometrics } from '../../lib/biometric';
 import { shortAddress } from '../../lib/chain';
 import { formatUsd, formatWhen } from '../../lib/format';
@@ -189,7 +189,7 @@ export function CryptoDepositScreen() {
   const [paying, setPaying] = useState(false);
   const [again, setAgain] = useState(false);
   const blocked = wallet && address ? addMoneyBlocked(wallet.address, address) : null;
-  const waiting = !!payment && !payment.test && !!w && arrivedSince(payment, w.received).length < payment.count;
+  const waiting = !!payment && !!w && stillOut(payment, w.received);
   async function start() {
     setAgain(false);
     if (!wallet || !w || blocked || payment === undefined) return;

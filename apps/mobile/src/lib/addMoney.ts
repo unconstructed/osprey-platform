@@ -36,7 +36,8 @@ export function addMoneyBlocked(loggedIn: string, bookAddress: string | null): s
 /** How a payment ended, as Privy says it: `submitted`, the window closed before the partner confirmed it; `confirmed`,
  * the partner has it. Neither means the USDC has reached Base. */
 export type PaidStatus = 'submitted' | 'confirmed';
-/** USDC the server saw come in (GET /real-money's wallet.received), newest first. */
+/** USDC the server saw come in (GET /real-money's wallet.received), newest first. It books what the wallet gained since
+ * its last look (every 5 minutes), so two payments that land together are one of these. */
 export type Arrival = { at: string; usd: number };
 /** The payment (or payments) being waited for. */
 export type Payment = {
@@ -66,8 +67,16 @@ export function readPayment(kept: string | null): Payment | null {
 export const arrivedSince = (p: Payment, received: readonly Arrival[]): Arrival[] =>
   p.test ? [] : received.filter((r) => p.after === null || Date.parse(r.at) > Date.parse(p.after));
 
-/** The same payment, still waited for: what came in so far was something else. */
-export const keepWaiting = (p: Payment, received: readonly Arrival[]): Payment => ({ ...p, after: received[0]?.at ?? p.after });
+/** Real money is out and nothing has come in since: paying again asks first. Once something has, the person says whether
+ * that was all of it, because how many payments it was can't be told. */
+export const stillOut = (p: Payment, received: readonly Arrival[]): boolean => !p.test && arrivedSince(p, received).length === 0;
+
+/** Still waited for: what came in so far was something else, or not all of it. */
+export const keepWaiting = (p: Payment, received: readonly Arrival[]): Payment => ({
+  ...p,
+  after: received[0]?.at ?? p.after,
+  count: Math.max(1, p.count - 1),
+});
 
 /** Privy's words when the payment may have gone through all the same: it stops asking the partner after 10 minutes, and
  * the connection can drop right after you pay. (From its web SDK 3.52: check them when it is updated.) */
@@ -113,7 +122,7 @@ export function paymentWords(p: Payment, arrived: readonly Arrival[]): { title: 
   if (arrived.length > 0) {
     return {
       title: `${arrived.map((a) => formatUsd(a.usd)).join(' and ')} arrived`,
-      body: p.count > arrived.length ? `It's in your cash. You paid ${p.count} times, so more may come.` : "It's in your cash.",
+      body: p.count > 1 ? `It's in your cash. You paid ${p.count} times: if this isn't all of it, keep waiting.` : "It's in your cash.",
     };
   }
   switch (p.status) {

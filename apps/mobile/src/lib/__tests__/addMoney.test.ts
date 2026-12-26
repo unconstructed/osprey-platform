@@ -1,4 +1,4 @@
-import { addMoneyBlocked, addMoneyRequest, type Arrival, arrivedSince, keepWaiting, pay, type Payment, paymentWords, readPayment } from '../addMoney';
+import { addMoneyBlocked, addMoneyRequest, type Arrival, arrivedSince, keepWaiting, pay, type Payment, paymentWords, readPayment, stillOut } from '../addMoney';
 import { WRONG_WALLET } from '../realSend';
 
 const ME = '0x1111111111111111111111111111111111111aaa';
@@ -121,14 +121,29 @@ describe('a payment', () => {
     const d = device({ status: 'submitted', after: EARLIER.at, count: 1, test: false });
     await paying(d, async () => 'confirmed', [EARLIER]);
     expect(d.reopen()).toEqual({ status: 'submitted', after: EARLIER.at, count: 2, test: false });
-    expect(paymentWords(d.reopen()!, [LATER]).body).toMatch(/paid 2 times/);
-    expect(paymentWords(d.reopen()!, [LATER, { ...LATER, usd: 10 }])).toEqual({ title: '$23.72 and $10.00 arrived', body: "It's in your cash." });
+    expect(stillOut(d.reopen()!, [EARLIER])).toBe(true);
+    expect(paymentWords(d.reopen()!, [LATER, { ...LATER, usd: 10 }]).title).toBe('$23.72 and $10.00 arrived');
+  });
+
+  it('that landed together with another shows as one arrival, and is not waited for by itself any longer', async () => {
+    const d = device({ status: 'submitted', after: EARLIER.at, count: 2, test: false });
+    const together = [{ ...LATER, usd: 47.44 }, EARLIER];
+    expect(paymentWords(d.reopen()!, arrivedSince(d.reopen()!, together))).toEqual({
+      title: '$47.44 arrived',
+      body: "It's in your cash. You paid 2 times: if this isn't all of it, keep waiting.",
+    });
+    expect(stillOut(d.reopen()!, together)).toBe(false);
+    // Only one of the two landed: the person keeps waiting, for one.
+    const rest = keepWaiting(d.reopen()!, together);
+    expect(rest).toEqual({ status: 'submitted', after: LATER.at, count: 1, test: false });
+    expect(stillOut(rest, together)).toBe(true);
   });
 
   it('in test mode never waits for money', async () => {
     const d = device();
     await paying(d, async () => 'confirmed', [], true);
     expect(arrivedSince(d.reopen()!, [LATER])).toEqual([]);
+    expect(stillOut(d.reopen()!, [])).toBe(false);
     expect(paymentWords(d.reopen()!, [])).toEqual({ title: 'Test payment confirmed', body: 'No real money moved, so nothing arrives here.' });
   });
 

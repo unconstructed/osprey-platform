@@ -153,8 +153,8 @@ these it is:
 
 A cancel or a sure failure forgets the payment. While one is out, paying again asks first. Two limits: Privy can't be
 asked about an old payment, so a doubtful one is checked with the bank or card, or on BaseScan (linked there); and any
-USDC that comes in counts as an arrival, so "Keep waiting" is there for money that was something else. The kept payment
-is on one device only.
+USDC that comes in counts as an arrival (two payments that land within the same 5 minutes are one), so "Keep waiting" is
+there for money that was something else or not all of it. The kept payment is on one device only.
 
 **Counted once.** The server books what the wallet holds beyond the books, at one block, under the account's lock. So
 reading the same money again, a crash before saving or a restart books it once, net of the partner's fee. A read from a
